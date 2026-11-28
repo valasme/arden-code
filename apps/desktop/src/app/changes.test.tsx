@@ -217,3 +217,80 @@ describe("Changes in the inspector (ADR 0070)", () => {
     await user.click(within(inspector).getByRole("button", { name: "Refresh" }));
   });
 });
+
+/** A session of the trusted `arden` folder open, with the inspector hidden. */
+async function inspectorHidden(agent: "claude" | "demo") {
+  const rust = startSessionsRust({
+    folders: [project],
+    sessions: [sessionNamed("session-1", "Fix the build", project.id, agent)],
+    changes: () => files(modified),
+  });
+  const user = userEvent.setup();
+  render(<App history={createMemoryHistory({ initialEntries: ["/session/session-1"] })} />);
+  const box = await screen.findByRole("textbox", { name: "Message" });
+  if (agent === "claude") await screen.findByRole("button", { name: /^Model:/ });
+  expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull();
+  return { rust, user, box };
+}
+
+describe("Opening Changes, and when it is read again (ADR 0070)", () => {
+  it("/diff opens the inspector on Changes, and sends nothing", async () => {
+    const { rust, user, box } = await inspectorHidden("claude");
+
+    await user.type(box, "/diff");
+    expect(await screen.findByRole("option", { name: /\/diff/ })).toHaveTextContent(
+      "Show the project's uncommitted changes",
+    );
+    await user.keyboard("{Enter}");
+
+    const inspector = await screen.findByRole("complementary", { name: "Inspector" });
+    expect(await within(inspector).findByRole("button", { name: /src\/main\.rs/ })).toBeVisible();
+    expect(rust.sent()).toHaveLength(0);
+    expect(box).toHaveValue("");
+  });
+
+  it("Show changes in the command palette opens it, for any agent's session", async () => {
+    const { user } = await inspectorHidden("demo");
+
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    await user.click(within(palette).getByRole("option", { name: /Show changes/ }));
+
+    const inspector = await screen.findByRole("complementary", { name: "Inspector" });
+    expect(await within(inspector).findByRole("button", { name: /src\/main\.rs/ })).toBeVisible();
+  });
+
+  it("is read again when a reply ends", async () => {
+    const { rust, user, inspector } = await inSession();
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    await within(inspector).findByRole("button", { name: /src\/main\.rs/ });
+    await user.type(box, "Fix it{Enter}");
+    await screen.findByText("The Demo agent is replying…");
+    const before = reads(rust);
+
+    rust.emit({ type: "finished", turnId: "turn-1" });
+
+    await waitFor(() => {
+      expect(reads(rust)).toBe(before + 1);
+    });
+  });
+
+  it("is read again when the window gets the focus back, but not while hidden", async () => {
+    const { rust } = await inSession();
+    await waitFor(() => {
+      expect(reads(rust)).toBe(1);
+    });
+
+    globalThis.dispatchEvent(new FocusEvent("focus"));
+    await waitFor(() => {
+      expect(reads(rust)).toBe(2);
+    });
+
+    useLayoutStore.setState({ inspectorOpen: false });
+    await waitFor(() => {
+      expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull();
+    });
+    globalThis.dispatchEvent(new FocusEvent("focus"));
+    expect(reads(rust)).toBe(2);
+  });
+});

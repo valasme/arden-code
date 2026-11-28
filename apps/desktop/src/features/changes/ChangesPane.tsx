@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlertIcon, RefreshCwIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,7 @@ export function ChangesPane({ shown }: { shown: boolean }) {
   const { t } = useTranslation();
   const project = useOpenProject();
   const changes = useChanges(project?.id, shown);
+  useReadAgain(changes.refetch, shown && project !== undefined);
 
   return (
     <>
@@ -95,6 +96,29 @@ export function ChangesPane({ shown }: { shown: boolean }) {
       </div>
     </>
   );
+}
+
+/**
+ * Reads Changes again, while `active`, when a reply in the open session ends and when the window
+ * gets the focus back (ADR 0070). Nothing watches the folder.
+ */
+function useReadAgain(refetch: () => Promise<unknown>, active: boolean) {
+  const busy = useRepliesStore((state) => state.busy);
+  const wasBusy = useRef(busy);
+  useEffect(() => {
+    if (wasBusy.current && !busy && active) void refetch();
+    wasBusy.current = busy;
+  }, [busy, active, refetch]);
+
+  useEffect(() => {
+    const readAgain = () => {
+      if (active) void refetch();
+    };
+    globalThis.addEventListener("focus", readAgain);
+    return () => {
+      globalThis.removeEventListener("focus", readAgain);
+    };
+  }, [active, refetch]);
 }
 
 function Quiet({ children }: { children: ReactNode }) {

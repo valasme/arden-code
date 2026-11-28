@@ -55,6 +55,7 @@
   },
   "commands": {
     "archivedOpen": "Archived sessions",
+    "changesShow": "Show changes",
     "focusNext": "Move to the next area",
     "focusPrevious": "Move to the previous area",
     "folderOpen": "Open folder…",
@@ -731,6 +732,7 @@
       "nothingToCopy": "There is no reply to copy yet.",
       "own": {
         "copy": "Copy Claude's last reply, or the Nth latest with a number",
+        "diff": "Show the project's uncommitted changes",
         "export": "Copy the whole session as text",
         "help": "Show the keyboard shortcuts",
         "keybindings": "Change the keyboard shortcuts",

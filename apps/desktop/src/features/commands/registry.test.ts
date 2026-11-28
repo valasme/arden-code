@@ -137,6 +137,7 @@ describe("the groups", () => {
     "focus.previous": "goTo",
     "sidebar.toggle": "view",
     "inspector.toggle": "view",
+    "changes.show": "view",
     "statusBar.toggle": "view",
     "window.fullScreen": "view",
     "zoom.in": "view",

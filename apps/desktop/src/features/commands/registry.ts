@@ -5,6 +5,7 @@ import {
   ArrowRightIcon,
   BlocksIcon,
   CommandIcon,
+  FileDiffIcon,
   FolderOpenIcon,
   ChevronsLeftIcon,
   ChevronsRightIcon,
@@ -48,6 +49,7 @@ export type CommandId =
   | "settings.open"
   | "sidebar.toggle"
   | "inspector.toggle"
+  | "changes.show"
   | "statusBar.toggle"
   | "messageBox.focus"
   | "window.fullScreen"
@@ -86,6 +88,7 @@ export interface CommandDefinition {
     | "commands.settingsOpen"
     | "commands.sidebarToggle"
     | "commands.inspectorToggle"
+    | "commands.changesShow"
     | "commands.statusBarToggle"
     | "commands.messageBoxFocus"
     | "commands.windowFullScreen"
@@ -232,6 +235,13 @@ export const commandDefinitions = [
     labelKey: "commands.inspectorToggle",
     icon: PanelRightIcon,
     shortcuts: ["Ctrl+J"],
+  },
+  {
+    id: "changes.show",
+    group: "view",
+    labelKey: "commands.changesShow",
+    icon: FileDiffIcon,
+    shortcuts: [],
   },
   {
     id: "statusBar.toggle",

@@ -91,6 +91,7 @@ export const ardenSlashCommands = [
   "export",
   "release-notes",
   "upgrade",
+  "diff",
 ] as const;
 
 export type ArdenSlashCommand = (typeof ardenSlashCommands)[number];

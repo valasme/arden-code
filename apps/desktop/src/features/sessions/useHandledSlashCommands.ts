@@ -130,6 +130,10 @@ export function useHandledSlashCommands() {
         run("palette.open");
         return true;
       }
+      case "diff": {
+        run("changes.show");
+        return true;
+      }
       case "help": {
         run("shortcuts.show");
         return true;

@@ -14,13 +14,15 @@ export const changesQuery = (projectId: string) =>
   });
 
 /**
- * The changes of `projectId` while Changes is on screen: read when it comes into view and when
- * the window gets the focus back. Nothing while it is hidden or no session is open.
+ * The changes of `projectId` while Changes is on screen, read when it comes into view. Nothing
+ * while it is hidden or no session is open.
  */
 export function useChanges(projectId: string | undefined, shown: boolean) {
   return useQuery({
     ...changesQuery(projectId ?? ""),
     enabled: isTauri() && shown && projectId !== undefined,
-    refetchOnWindowFocus: "always",
+    // The window getting the focus back is heard by ChangesPane: the web engine's visibility does
+    // not change when the person comes back from another window.
+    refetchOnWindowFocus: false,
   });
 }
