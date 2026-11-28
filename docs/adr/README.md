@@ -63,7 +63,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0053](0053-plugins-through-the-agent-cli.md) | Plugins through the agent CLI | Accepted |
 | [0054](0054-what-moves-and-how.md) | What moves, and how | Accepted |
 | [0055](0055-the-warm-start-gate-is-on-the-pages-share.md) | The warm start's gate is on the page's share | Accepted |
-| [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) | The stock theme and a lighter accessibility bar | Accepted |
+| [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) | The stock theme and a lighter accessibility bar | Accepted, accessibility superseded by 0067 |
 | [0057](0057-linux-x64-as-a-second-platform.md) | Linux x64 as a second platform | Accepted |
 | [0058](0058-what-replaces-the-job-object-on-linux.md) | What replaces the Job Object on Linux | Accepted |
 | [0059](0059-where-files-live-on-linux.md) | Where files live on Linux | Accepted |
@@ -71,3 +71,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0061](0061-the-desktop-settings-linux-reads.md) | The desktop settings Linux reads | Accepted |
 | [0062](0062-linux-packages-and-updates.md) | Linux packages and updates | Accepted |
 | [0063](0063-the-linux-end-to-end-test.md) | The Linux end-to-end test | Accepted |
+| [0067](0067-accessibility-comes-back.md) | Accessibility comes back | Accepted |

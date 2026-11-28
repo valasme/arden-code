@@ -15,6 +15,7 @@ Arden Code is a desktop app for Windows 11 and Linux for running and supervising
 coding agents from one place. The goals:
 
 - **Keyboard-first:** a command palette, rebindable shortcuts, and full keyboard navigation.
+- **Accessible:** WCAG 2.2 AA, tested with NVDA and Narrator, and it follows Windows contrast themes.
 - **Private:** no telemetry. The only automatic network request is the update check.
 - **Hands off your credentials:** Claude Code and Codex sign in through their own CLIs.
   Arden Code never reads, stores or forwards your tokens.

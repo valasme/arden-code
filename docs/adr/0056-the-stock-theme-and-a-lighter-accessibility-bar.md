@@ -1,6 +1,6 @@
 # 0056. The stock theme and a lighter accessibility bar
 
-- Status: Accepted
+- Status: Accepted; its accessibility decisions are superseded by [0067](0067-accessibility-comes-back.md)
 - Date: 2026-10-15
 - Supersedes [0015](0015-accessibility-bar.md). Changes the token corrections and the radius of
   [0010](0010-visual-design-system.md), the component adjustments and high contrast of

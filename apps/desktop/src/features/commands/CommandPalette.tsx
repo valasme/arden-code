@@ -61,11 +61,13 @@ function SessionItem({ session, onOpen }: { session: PaletteSession; onOpen: () 
   return (
     <CommandItem
       value={sessionValue(session.id)}
+      // The session, then its project: the name holds what the row shows (WCAG 2.5.3).
       aria-label={t("palette.session", { session: session.name, project: session.project })}
       onSelect={onOpen}
     >
       <MessageSquareIcon aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.5} />
       <span className="min-w-0 truncate">{session.name}</span>
+      {/* A space the layout ignores, so the row's text reads as two words, not one. */}{" "}
       <span className="ms-auto shrink-0 text-xs text-muted-foreground">{session.project}</span>
     </CommandItem>
   );

@@ -1,8 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const themes = [
-  { name: "light", colorScheme: "light" },
-  { name: "dark", colorScheme: "dark" },
+  { name: "light", colorScheme: "light", forcedColors: "none" },
+  { name: "dark", colorScheme: "dark", forcedColors: "none" },
+  // Windows contrast themes report forced colors; dark is the more common high contrast palette.
+  { name: "high-contrast", colorScheme: "dark", forcedColors: "active" },
 ] as const;
 
 async function openDesignSystem(page: Page, search = "") {
@@ -50,6 +52,19 @@ const drawn = (page: Page) =>
       }),
   );
 
+/** The theme's system colors, read from a sample drawn in each in turn. */
+const systemColors = (page: Page) =>
+  page.evaluate(() => {
+    const sample = document.createElement("span");
+    document.body.append(sample);
+    sample.style.color = "Canvas";
+    const canvas = getComputedStyle(sample).color;
+    sample.style.color = "LinkText";
+    const linkText = getComputedStyle(sample).color;
+    sample.remove();
+    return { canvas, linkText };
+  });
+
 /**
  * Opens the page in a window tall enough to show all of it, so a screenshot sees everything. The
  * app's frame is as tall as the window and the page scrolls inside the session view, so it is the
@@ -72,9 +87,9 @@ async function showWholePage(page: Page, search = "") {
   expect(Math.max(...Object.values(missed)), JSON.stringify(missed)).toBeLessThanOrEqual(0);
 }
 
-for (const { name, colorScheme } of themes) {
+for (const { name, colorScheme, forcedColors } of themes) {
   test(`the design system page looks right in ${name}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
+    await page.emulateMedia({ colorScheme, forcedColors });
     await showWholePage(page);
 
     // The window is the whole page now; the document itself never scrolls.
@@ -82,9 +97,9 @@ for (const { name, colorScheme } of themes) {
   });
 }
 
-for (const { name, colorScheme } of themes) {
+for (const { name, colorScheme, forcedColors } of themes) {
   test(`a toast looks right in ${name}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
+    await page.emulateMedia({ colorScheme, forcedColors });
     await openDesignSystem(page);
 
     // The error toast has every part: icon, title, description, action and close button.
@@ -94,9 +109,9 @@ for (const { name, colorScheme } of themes) {
   });
 }
 
-for (const { name, colorScheme } of themes) {
+for (const { name, colorScheme, forcedColors } of themes) {
   test(`the message box's choices look right in ${name}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
+    await page.emulateMedia({ colorScheme, forcedColors });
     await openDesignSystem(page);
 
     // The whole page's screenshot is 1% tolerant: this one is of the four menus alone.
@@ -160,4 +175,46 @@ test("keyboard focus shows a 1px outline, and mouse clicks show none", async ({ 
   });
   expect(keyboardRing).toEqual({ width: "1px", style: "solid", offset: "1px", shadow: "none" });
   expect(await outline("input")).toMatchObject({ style: "none" });
+});
+
+test("in a high contrast theme, borders and the focus outline stay visible", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active", colorScheme: "dark" });
+  await openDesignSystem(page);
+
+  const input = page.getByRole("textbox");
+  await input.focus();
+  await page.keyboard.press("Shift+Tab");
+  await input.focus();
+
+  const look = await input.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      borderWidth: style.borderTopWidth,
+      borderStyle: style.borderTopStyle,
+      borderColor: style.borderTopColor,
+      outlineStyle: style.outlineStyle,
+      outlineColor: style.outlineColor,
+    };
+  });
+  const { canvas } = await systemColors(page);
+
+  expect(look.borderStyle).toBe("solid");
+  expect(look.borderWidth).toBe("1px");
+  expect(look.borderColor).not.toBe(canvas);
+  expect(look.outlineStyle).toBe("solid");
+  expect(look.outlineColor).not.toBe(canvas);
+});
+
+test("in a high contrast theme, a link in an agent's reply has the theme's link color", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active", colorScheme: "dark" });
+  await openDesignSystem(page);
+
+  const link = page.getByRole("link", { name: "link", exact: true });
+  const { canvas, linkText } = await systemColors(page);
+  const color = await link.evaluate((element) => getComputedStyle(element).color);
+
+  expect(color).toBe(linkText);
+  expect(color).not.toBe(canvas);
 });

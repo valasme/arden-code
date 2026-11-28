@@ -38,7 +38,7 @@ export function MessageBoxList({
   onHover: (index: number) => void;
 }) {
   return (
-    <ul
+    <div
       id={id}
       data-message-box-list
       // The list a text box controls, which a native select cannot be.
@@ -47,16 +47,18 @@ export function MessageBoxList({
       className="absolute inset-x-0 bottom-full z-10 max-h-64 overflow-auto rounded-lg border border-input bg-popover p-1 text-popover-foreground"
     >
       {options === null ? null : options.length === 0 ? (
-        <li role="presentation" className="px-3 py-1.5 text-xs text-muted-foreground">
+        <div role="presentation" className="px-3 py-1.5 text-xs text-muted-foreground">
           {none}
-        </li>
+        </div>
       ) : (
         options.map((option, index) => (
-          <li
+          <div
             key={option.key}
             id={optionId(id, index)}
             role="option"
             aria-selected={index === active}
+            // The text box keeps the focus and names the chosen option; a click never moves it.
+            tabIndex={-1}
             className={cn(
               "flex cursor-pointer flex-col gap-0.5 px-3 py-1.5 text-sm",
               index === active && "bg-accent text-accent-foreground",
@@ -71,10 +73,10 @@ export function MessageBoxList({
             }}
           >
             {option.content}
-          </li>
+          </div>
         ))
       )}
-    </ul>
+    </div>
   );
 }
 

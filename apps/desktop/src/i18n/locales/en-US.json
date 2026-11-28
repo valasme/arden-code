@@ -430,7 +430,7 @@
       "run": "to run"
     },
     "placeholder": "Type a command or a session's name",
-    "session": "{{session}}, in {{project}}",
+    "session": "{{session}}, {{project}}",
     "sessions": "Sessions",
     "title": "Command palette"
   },
@@ -954,6 +954,7 @@
       "empty": "No command matches.",
       "none": "No shortcut",
       "pressKeys": "Press keys…",
+      "pressKeysFor": "Press keys… for {{command}}",
       "problems": {
         "altgr": "Many keyboards type characters with Ctrl and Alt together, so a shortcut cannot use both. Press another shortcut.",
         "editing": "{{shortcut}} edits text in every text field. Press another shortcut.",

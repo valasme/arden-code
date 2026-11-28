@@ -122,6 +122,7 @@ export function PlanItem({ id, agent, plan, feedback, state, onAnswer }: PlanIte
             placeholder={t("items.plan.whatShouldChange")}
             value={words}
             // The field appears because the person asked for it: the focus goes there.
+            // oxlint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
             className="h-7 min-w-0 flex-1"
             onChange={(event) => {

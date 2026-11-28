@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { page } from "vitest/browser";
 
+import { expectNoAccessibilityViolations } from "@/test/axe";
+
 import { Toaster } from "./Toaster";
 
 import "@/styles/global.css";
@@ -174,5 +176,17 @@ describe("Toaster", () => {
 
     await shown("Imported the settings");
     expect(screen.getByRole("region", { name: "Notices (Alt+T)" })).toBeInTheDocument();
+  });
+
+  it("has no accessibility violations", async () => {
+    const { container } = render(<Toaster />);
+
+    toast.error("Could not export", {
+      description: "The folder is read-only.",
+      action: { label: "Copy details", onClick: () => {} },
+    });
+
+    await shown("Could not export");
+    await expectNoAccessibilityViolations(container);
   });
 });

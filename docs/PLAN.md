@@ -71,8 +71,8 @@ All of it is production-grade, so real features plug into it later.
 
 1. **Private by default.** No telemetry. The only automatic network request is the update check to GitHub.
 2. **Hands off credentials.** Vendor CLIs handle sign-in. Arden Code never reads, stores or forwards tokens.
-3. **Native to its platform.** On Windows 11, Snap Layouts, Windows keyboard conventions, regional formats and text scaling; on Linux, the desktop's frame, locale and text size ([ADR 0057](adr/0057-linux-x64-as-a-second-platform.md)).
-4. **Keyboard-first.** Everything works by keyboard. Keyboard focus is visible, never loud.
+3. **Native to its platform.** On Windows 11, Snap Layouts, Windows keyboard conventions, regional formats, contrast themes and text scaling; on Linux, the desktop's frame, locale and text size ([ADR 0057](adr/0057-linux-x64-as-a-second-platform.md)).
+4. **Keyboard-first and accessible.** WCAG 2.2 AA ([ADR 0067](adr/0067-accessibility-comes-back.md)). Everything works by keyboard. Keyboard focus is visible, never loud.
 5. **Calm.** A neutral palette, softly rounded corners, no flashy effects. The brand color appears only in brand moments.
 6. **Fail safe.** Broken state falls back to defaults and keeps a backup. Every error has a code that also appears in the logs.
 7. **Typed end to end.** Rust types generate the TypeScript contract.
@@ -457,7 +457,7 @@ The decisions and the options turned down are in [ADR 0053](adr/0053-plugins-thr
 
 ### 7.1 Theme tokens
 
-This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the councils](research/ui-and-accessibility-councils.md) ([ADR 0056](adr/0056-the-stock-theme-and-a-lighter-accessibility-bar.md)), with the dark sidebar kept neutral, plus three brand tokens: the logo's orange and brown, and a warm tint behind selected text. Corners are rounded from `--radius`: `sm`, `md`, `lg` and `xl` are the radius less 4px, less 2px, itself and plus 4px.
+This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the councils](research/ui-and-accessibility-councils.md) ([ADR 0056](adr/0056-the-stock-theme-and-a-lighter-accessibility-bar.md)), with the dark sidebar kept neutral and five tokens corrected for contrast (`--muted-foreground`, `--input` in both themes, `--ring`, `--sidebar-ring`; [ADR 0067](adr/0067-accessibility-comes-back.md)), plus three brand tokens: the logo's orange and brown, and a warm tint behind selected text. Corners are rounded from `--radius`: `sm`, `md`, `lg` and `xl` are the radius less 4px, less 2px, itself and plus 4px.
 
 ```css
 :root {
@@ -472,13 +472,13 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.546 0 0); /* corrected from 0.556: 4.5:1 on --muted */
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --input: oklch(0.646 0 0); /* corrected from 0.922: control borders 3:1 */
+  --ring: oklch(0.646 0 0); /* corrected from 0.708: focus outline 3:1 */
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -492,7 +492,7 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-ring: oklch(0.646 0 0); /* corrected from 0.708 */
   --brand: oklch(0.737 0.126 47.7); /* the logo's orange: graphics only, never text */
   --brand-wordmark: oklch(0.375 0.051 42.9); /* the logo's brown */
   --selection: oklch(0.737 0.126 47.7 / 25%); /* warm tint behind selected text */
@@ -515,7 +515,7 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  --input: oklch(1 0 0 / 34%); /* corrected from 15%: control borders 3:1 */
   --ring: oklch(0.556 0 0);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -537,7 +537,8 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
 ```
 
 - **Form controls** (inputs, selects, checkboxes, switches) use `--input`. Cards and dividers use `--border`.
-- **Buttons** take shadcn's shapes: the destructive button is a red tint, and the link button is underlined on hover.
+- **Buttons** take shadcn's rounded shapes, with two adjustments for contrast (ADR 0067): the destructive button is outlined in red at rest and filled on hover, and the link button is underlined at rest.
+- **Windows contrast themes** (`forced-colors: active`) switch the tokens to system colors. Borders and focus outlines stay visible, and a selected item is underlined, since fills are not available.
 
 ### 7.2 Typography
 
@@ -562,7 +563,7 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
   - Nothing else moves: not the sidebar or the inspector, not pages or tabs, not a new turn, not controls.
   - All motion stops when Windows "Animation effects" is off or Reduce motion is on, except a spinner, which keeps turning while something is waited on.
 - **Cursor:** every enabled button, link and control shows the pointer, except the window buttons (Minimize, Maximize or Restore, Close), which keep the arrow (ADR 0037).
-- **Density:** compact. Menus, lists and the command palette inset their rows, so a highlighted row shows its rounded corners.
+- **Density:** compact. Menus, lists and the command palette inset their rows, so a highlighted row shows its rounded corners. The minimum pointer target is 24×24 px.
 
 ### 7.5 Icons
 
@@ -646,16 +647,19 @@ The mark is a graphic, not text. It contrasts 2.4:1 against white and 8.2:1 agai
 
 ## 10. Accessibility
 
-Accessibility is not a release gate ([ADR 0056](adr/0056-the-stock-theme-and-a-lighter-accessibility-bar.md)). What stays is what the product promises or the maintainer uses:
+These are release gates: no release ships unless they all pass ([ADR 0067](adr/0067-accessibility-comes-back.md)).
+
+- **Standard:** WCAG 2.2 AA.
 
 - **Keyboard:** everything works by keyboard, in a logical focus order, and F6 moves between areas.
 - **Focus:** visible for the keyboard, quiet (§7.4).
-- **Windows settings honored:** "Animation effects: off" (only spinners keep turning) and the text-size setting.
+- **Windows settings honored:** contrast themes (forced colors), "Animation effects: off" (only spinners keep turning), and the text-size setting.
 - **Zoom:** 80% to 200% without breaking the layout.
-- **Names:** every control has the name, role and state Radix gives it, and every icon-only button has a name. The tests find controls by them.
-- **Screen readers:** a streaming reply is announced politely, in whole sentences ([ADR 0027](adr/0027-long-sessions-and-announcements.md)).
-
-There is no contrast target, no axe check, no rules for Windows contrast themes beyond the web engine's own, and no manual checklist.
+- **Names:** every control has a name, role and state, every icon-only button has a name, and a name holds the control's visible text. The tests find controls by them.
+- **Pointer targets:** at least 24×24 px.
+- **Contrast:** 4.5:1 for text, and 3:1 for control borders and focus outlines, verified for every token pair.
+- **Screen readers:** tested with NVDA and Narrator. A streaming reply is announced politely, in whole sentences ([ADR 0027](adr/0027-long-sessions-and-announcements.md)).
+- **Checks:** axe runs in the component tests, the jsx-a11y rules in the linter, and the contrast test over every token pair. A manual checklist ([accessibility-checklist.md](accessibility-checklist.md)) runs before each release.
 
 ## 11. Performance targets
 
@@ -729,7 +733,7 @@ Every row is measured by CI on the release build, and the ones that can fail the
 | UI flows with a mocked backend | The same Vitest browser mode, with the calls to Rust answered by `mockIPC` |
 | End to end (the real app, Linux) | WebDriver through `tauri-driver` and `WebKitWebDriver`, under a virtual X server, with Playwright as the runner (debug builds only, [ADR 0063](adr/0063-the-linux-end-to-end-test.md)) |
 | End to end (the real app) | Playwright attached to the app's WebView2 over CDP (debug builds only). Input that must take the real path goes through Windows instead: key presses for the web engine's own shortcuts, and clicks, with Playwright detached, where timing matters (clicks while CDP is attached hid a bug that real clicks hit) |
-| Visual regression | Playwright screenshots of the design system page in light, dark and 200% zoom |
+| Visual regression | Playwright screenshots of the design system page in light, dark, high contrast and 200% zoom |
 | Contracts | Bindings drift check; hard-coded-text lint; brand outputs up to date |
 
 Every change must pass formatting, linting, type-checking and tests. Test coverage is tracked but not enforced.
