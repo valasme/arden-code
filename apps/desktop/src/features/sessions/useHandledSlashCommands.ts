@@ -1,11 +1,27 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
-import type { Catalog, Effort, Model } from "@/ipc/bindings";
+import { useCommands } from "@/features/commands/CommandsProvider";
+import { writeClipboard } from "@/features/contextMenu/clipboard";
+import { commands as ipc } from "@/ipc/bindings";
+import type { AgentKind, Catalog, Effort, Model, SlashCommand, Turn } from "@/ipc/bindings";
+import { showErrorToast } from "@/lib/errorToasts";
+import { toAppError } from "@/lib/errors";
 
-import { parseHandledSlashCommand, resolveEffort, resolveModel } from "./slashCommands";
+import {
+  type ArdenSlashCommand,
+  parseHandledSlashCommand,
+  resolveEffort,
+  resolveModel,
+  withArdenSlashCommands,
+} from "./slashCommands";
 
-/** What the four slash commands that Arden Code runs itself act on (ADR 0042). */
+/** Claude Code's own release notes, and the page where a Claude plan is changed (#214). */
+const releaseNotesUrl = "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md";
+const upgradeUrl = "https://claude.ai/upgrade";
+
+/** What the slash commands that Arden Code runs itself act on (ADR 0042, #214). */
 export interface HandledActions {
   catalog: Catalog;
   chooseModel: (model: Model | null) => void;
@@ -14,20 +30,71 @@ export interface HandledActions {
   rename?: (name: string) => void;
   /** Starts a new session, as New session does. */
   clear: () => void;
+  /** Switches the session, or the one about to start, to Plan mode. */
+  plan: () => void;
+  /** The session's turns, for /copy and /export. None where there is no session yet. */
+  turns?: readonly Turn[];
+  /** The agent the session works with, named in /export. */
+  agent: AgentKind;
 }
 
 /**
- * Runs a message that is one of the four slash commands that change what Arden Code also holds,
- * instead of sending it to Claude Code (ADR 0042): `/model`, `/effort`, `/rename` and `/clear`.
- * Answers whether the message was one of them. What cannot be done, such as a model that Claude Code
- * does not list, is said in a notice.
+ * What a message was: not one of Arden Code's commands (`false`), one it ran (`true`), or one it ran
+ * that leaves a message to send as usual, such as the task after `/plan` (`{ send }`).
+ */
+export type Handled = boolean | { send: string };
+
+/** Opens a page in the browser; a failure is said in a notice. */
+function openLink(url: string) {
+  ipc.openLink(url, false).catch((error: unknown) => {
+    showErrorToast(toAppError(error));
+  });
+}
+
+/** Puts text on the clipboard and says `done`; a failure is said in a notice. */
+function copy(text: string, done: string) {
+  writeClipboard(text)
+    .then(() => toast.success(done))
+    .catch((error: unknown) => {
+      showErrorToast(toAppError(error));
+    });
+}
+
+/** The text of a turn's reply: its text items, in order. */
+function replyOf(turn: Turn): string {
+  return turn.items
+    .flatMap((item) => (item.type === "text" ? [item.text.trim()] : []))
+    .filter((text) => text !== "")
+    .join("\n\n");
+}
+
+/** The slash commands of the message box: Claude Code's, then Arden Code's own (#214). */
+export function useSlashCommands(catalog: Catalog): SlashCommand[] {
+  const { t } = useTranslation();
+  return withArdenSlashCommands(catalog.commands, (name: ArdenSlashCommand) =>
+    t(`sessions.slash.own.${name}`),
+  );
+}
+
+/**
+ * Runs a message that is a slash command Arden Code runs itself instead of sending it to Claude
+ * Code: the four that change what Arden Code also holds (ADR 0042), `/model`, `/effort`, `/rename`
+ * and `/clear`, and those Claude Code runs only in its own terminal, each with what Arden Code has
+ * for it (#214). What cannot be done, such as a model that Claude Code does not list, is said in a
+ * notice.
  */
 export function useHandledSlashCommands() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { run } = useCommands();
 
-  return (text: string, actions: HandledActions): boolean => {
+  const openSettings = (tab: "agents" | "keyboard" | "appearance") =>
+    void navigate({ to: "/settings/$tab", params: { tab } });
+
+  return (text: string, actions: HandledActions): Handled => {
     const command = parseHandledSlashCommand(text);
     if (!command) return false;
+    const replies = (actions.turns ?? []).filter((turn) => replyOf(turn) !== "");
     switch (command.kind) {
       case "model": {
         const model = resolveModel(actions.catalog, command.argument);
@@ -49,6 +116,64 @@ export function useHandledSlashCommands() {
       }
       case "clear": {
         actions.clear();
+        return true;
+      }
+      case "plan": {
+        actions.plan();
+        return command.argument === "" ? true : { send: command.argument };
+      }
+      case "plugin": {
+        run("plugins.open");
+        return true;
+      }
+      case "resume": {
+        run("palette.open");
+        return true;
+      }
+      case "help": {
+        run("shortcuts.show");
+        return true;
+      }
+      case "status": {
+        openSettings("agents");
+        return true;
+      }
+      case "keybindings": {
+        openSettings("keyboard");
+        return true;
+      }
+      case "theme": {
+        openSettings("appearance");
+        return true;
+      }
+      case "login":
+      case "logout": {
+        toast.info(t("sessions.slash.inTerminal", { command: `/${command.kind}` }));
+        return true;
+      }
+      case "copy": {
+        const back = Number.parseInt(command.argument || "1", 10);
+        const turn = replies.at(-(Number.isNaN(back) || back < 1 ? 1 : back));
+        if (turn) copy(replyOf(turn), t("sessions.slash.copied"));
+        else toast.info(t("sessions.slash.nothingToCopy"));
+        return true;
+      }
+      case "export": {
+        const agent = t(`agents.${actions.agent}.name`);
+        const you = t("sessions.slash.you");
+        const transcript = (actions.turns ?? [])
+          .map((turn) => `${you}: ${turn.prompt}\n\n${agent}: ${replyOf(turn)}\n`)
+          .join("\n");
+        if (transcript === "") toast.info(t("sessions.slash.nothingToCopy"));
+        else copy(transcript, t("sessions.slash.exported"));
+        return true;
+      }
+      case "release-notes": {
+        openLink(releaseNotesUrl);
+        return true;
+      }
+      case "upgrade": {
+        openLink(upgradeUrl);
         return true;
       }
       default: {

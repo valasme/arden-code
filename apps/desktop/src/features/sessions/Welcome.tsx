@@ -29,7 +29,7 @@ import { useOpenFolder } from "./useOpenFolder";
 import { useSendMessage } from "./useSendMessage";
 import { effortsFor } from "./claudeCatalog";
 import { useClaudeCatalog } from "./useClaudeCatalog";
-import { useHandledSlashCommands } from "./useHandledSlashCommands";
+import { useHandledSlashCommands, useSlashCommands } from "./useHandledSlashCommands";
 import { useStartSession } from "./useStartSession";
 import { useTrustGate } from "./useTrustGate";
 import { useUltrathink } from "./ultrathink";
@@ -108,13 +108,17 @@ export function Welcome() {
   const mode = chosenMode ?? inherited.permissionMode;
   const catalog = useClaudeCatalog(agent === "claude");
   const runHandled = useHandledSlashCommands();
+  const slashCommands = useSlashCommands(catalog);
 
   const start = async (text: string) => {
     // One call, so a session is made as the menus show it or not at all. Only Claude shows the
     // model, effort and permission mode; another agent starts as it inherits.
+    // Read when sending, not from this render: /plan may have just chosen Plan mode (#214).
+    const permissionMode =
+      useDraftsStore.getState().welcomeChoices.permissionMode ?? inherited.permissionMode;
     const id = await startSession(
       projectId,
-      agent === "claude" ? { agent, model, effort, permissionMode: mode } : { ...inherited, agent },
+      agent === "claude" ? { agent, model, effort, permissionMode } : { ...inherited, agent },
     );
     if (id === undefined) return false;
     await send(id, text);
@@ -172,7 +176,7 @@ export function Welcome() {
         figures={agent === "claude" ? <Figures /> : null}
         {...(agent === "claude"
           ? {
-              slash: { commands: catalog.commands, terminalCommands: catalog.terminalCommands },
+              slash: { commands: slashCommands, terminalCommands: catalog.terminalCommands },
               ultrathink: {
                 on: ultrathink,
                 onTurnOff: () => {
@@ -182,16 +186,23 @@ export function Welcome() {
             }
           : {})}
         onSend={carrying((text) => {
-          // There is no session yet to rename or clear (ADR 0042).
-          const ran =
+          // There is no session yet to rename, clear, copy from or export (ADR 0042, #214).
+          const handled =
             agent === "claude" &&
             runHandled(text, {
               catalog,
               chooseModel: setChosenModel,
               chooseEffort: setChosenEffort,
               clear: () => undefined,
+              plan: () => {
+                setChosenMode("plan");
+              },
+              agent,
             });
-          return ran || gate(agent, project, () => start(text));
+          if (handled === true) return true;
+          // /plan leaves its task to send, which starts the session (#214).
+          const message = handled === false ? text : handled.send;
+          return gate(agent, project, () => start(message));
         })}
         onStop={() => {}}
       />

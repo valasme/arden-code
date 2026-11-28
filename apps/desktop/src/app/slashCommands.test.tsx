@@ -108,8 +108,8 @@ describe("Slash commands in the message box (ADR 0042)", () => {
     await user.type(box, "/");
 
     const list = await screen.findByRole("listbox", { name: "Slash commands" });
-    expect(within(list).getAllByRole("option")).toHaveLength(6);
-    expect(optionNames()).toEqual([
+    // Claude Code's own, then those Arden Code runs itself (#214).
+    expect(optionNames().slice(0, 6)).toEqual([
       "/compact",
       "/context",
       "/model",
@@ -117,6 +117,7 @@ describe("Slash commands in the message box (ADR 0042)", () => {
       "/docx",
       "/github:create_issue (MCP)",
     ]);
+    expect(optionNames()).not.toContain("/doctor");
     expect(within(list).getByRole("option", { name: /\/compact/ })).toHaveTextContent(
       "Free up context by summarizing the conversation so far",
     );
@@ -151,7 +152,8 @@ describe("Slash commands in the message box (ADR 0042)", () => {
     const { user, box } = await open();
 
     await user.type(box, "/c");
-    expect(optionNames()).toEqual(["/compact", "/context", "/github:create_issue (MCP)"]);
+    // Arden Code's /copy matches by its name too, before a match by a later word (#214).
+    expect(optionNames()).toEqual(["/compact", "/context", "/copy", "/github:create_issue (MCP)"]);
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("option", { name: /\/context/ })).toHaveAttribute(
       "aria-selected",
@@ -264,7 +266,7 @@ describe("Slash commands past the first word (ADR 0052)", () => {
 
     await user.type(box, "/co /docx now");
     await user.keyboard("{Home}{ArrowRight}{ArrowRight}{ArrowRight}");
-    expect(optionNames()).toEqual(["/compact", "/context"]);
+    expect(optionNames()).toEqual(["/compact", "/context", "/copy"]);
     await user.keyboard("{ArrowDown}{Tab}");
 
     expect(box).toHaveValue("/context /docx now");
@@ -366,6 +368,144 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
     const dialog = await screen.findByRole("dialog", { name: /Rename/ });
     await animationsDone(dialog);
     expect(dialog).toBeVisible();
+    expect(rust.sent()).toHaveLength(0);
+  });
+
+  it("lists the commands Arden Code runs itself, which Claude Code does not report (#214)", async () => {
+    const { user, box } = await open();
+
+    await user.type(box, "/");
+
+    await screen.findByRole("listbox", { name: "Slash commands" });
+    expect(optionNames().slice(6)).toEqual([
+      "/plan",
+      "/plugin",
+      "/resume",
+      "/status",
+      "/keybindings",
+      "/theme",
+      "/help",
+      "/login",
+      "/logout",
+      "/copy",
+      "/export",
+      "/release-notes",
+      "/upgrade",
+    ]);
+    expect(screen.getByRole("option", { name: /^\/plan/ })).toHaveTextContent("Plan mode");
+  });
+
+  it("/plan switches to Plan mode, then sends what follows as the message (#214)", async () => {
+    const { rust, user, box } = await open();
+
+    await user.type(box, "/plan fix the auth bug{Enter}");
+
+    await waitFor(() => {
+      expect(rust.callsTo("set_session_permission_mode")).toEqual([
+        { id: "session-1", mode: "plan" },
+      ]);
+    });
+    await waitFor(() => {
+      expect(rust.sent().map((call) => call.payload)).toEqual([
+        expect.objectContaining({ text: "fix the auth bug" }),
+      ]);
+    });
+  });
+
+  it("/plan with nothing after it only switches to Plan mode (#214)", async () => {
+    const { rust, user, box } = await open();
+
+    await user.type(box, "/plan{Enter}");
+
+    await waitFor(() => {
+      expect(rust.callsTo("set_session_permission_mode")).toHaveLength(1);
+    });
+    expect(rust.sent()).toHaveLength(0);
+  });
+
+  it.each([
+    ["/plugin", "Plugins"],
+    ["/status", "Agents"],
+    ["/keybindings", "Keyboard"],
+    ["/theme", "Appearance"],
+  ])(
+    "%s opens the page of Arden Code that does it, and sends nothing (#214)",
+    async (typed, heading) => {
+      const { rust, user, box } = await open();
+
+      await user.type(box, `${typed}{Enter}`);
+
+      expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeVisible();
+      expect(rust.sent()).toHaveLength(0);
+    },
+  );
+
+  it("/resume opens the command palette, which lists the sessions (#214)", async () => {
+    const { rust, user, box } = await open();
+
+    await user.type(box, "/resume{Enter}");
+
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    await animationsDone(palette);
+    expect(within(palette).getByRole("group", { name: "Sessions" })).toBeVisible();
+    expect(rust.sent()).toHaveLength(0);
+  });
+
+  it("/help shows the keyboard shortcuts (#214)", async () => {
+    const { rust, user, box } = await open();
+
+    await user.type(box, "/help{Enter}");
+
+    const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    // It fades in from transparent; seen before that, it would not count as visible.
+    await animationsDone(sheet);
+    expect(sheet).toBeVisible();
+    expect(rust.sent()).toHaveLength(0);
+  });
+
+  it.each(["/login", "/logout"])(
+    "%s says to run it in a terminal, and sends nothing (#214)",
+    async (typed) => {
+      const { rust, user, box } = await open();
+
+      await user.type(box, `${typed}{Enter}`);
+
+      expect(
+        await screen.findByText(new RegExp(`in a terminal, then ${typed} there`)),
+      ).toBeInTheDocument();
+      expect(rust.sent()).toHaveLength(0);
+    },
+  );
+
+  it("/copy copies Claude's last reply, and /export the whole conversation (#214)", async () => {
+    const { rust, user, box } = await open();
+
+    await user.type(box, "/copy{Enter}");
+    await waitFor(() => {
+      expect(rust.callsTo("plugin:clipboard-manager|write_text")).toEqual([
+        expect.objectContaining({ text: "Fixed." }),
+      ]);
+    });
+    await user.type(box, "/export{Enter}");
+    await waitFor(() => {
+      expect(rust.callsTo("plugin:clipboard-manager|write_text")[1]).toEqual(
+        expect.objectContaining({ text: "You: Fix the build\n\nClaude: Fixed.\n" }),
+      );
+    });
+    expect(rust.sent()).toHaveLength(0);
+  });
+
+  it.each([
+    ["/release-notes", "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"],
+    ["/upgrade", "https://claude.ai/upgrade"],
+  ])("%s opens its page in the browser (#214)", async (typed, url) => {
+    const { rust, user, box } = await open();
+
+    await user.type(box, `${typed}{Enter}`);
+
+    await waitFor(() => {
+      expect(rust.callsTo("open_link")).toEqual([{ url, confirmed: false }]);
+    });
     expect(rust.sent()).toHaveLength(0);
   });
 

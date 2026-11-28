@@ -37,7 +37,7 @@ import { projectsByUse } from "./sessionList";
 import { useTrustGate } from "./useTrustGate";
 import { effortsFor } from "./claudeCatalog";
 import { useClaudeCatalog } from "./useClaudeCatalog";
-import { useHandledSlashCommands } from "./useHandledSlashCommands";
+import { useHandledSlashCommands, useSlashCommands } from "./useHandledSlashCommands";
 import { TranscriptViewContext, useTranscriptView } from "./transcriptView";
 import { useUltrathink } from "./ultrathink";
 import { useUnavailableAgents } from "./useUnavailableAgents";
@@ -88,6 +88,7 @@ export function SessionView({ id }: { id: string }) {
   const agent = session?.agent ?? "demo";
   const catalog = useClaudeCatalog(agent === "claude");
   const runHandled = useHandledSlashCommands();
+  const slashCommands = useSlashCommands(catalog);
   const waiting = waitingRequest(lastTurn) !== undefined;
 
   // The virtualizer's functions cannot be memoized, so the compiler leaves this component alone.
@@ -433,7 +434,7 @@ export function SessionView({ id }: { id: string }) {
           }}
           {...(agent === "claude"
             ? {
-                slash: { commands: catalog.commands, terminalCommands: catalog.terminalCommands },
+                slash: { commands: slashCommands, terminalCommands: catalog.terminalCommands },
                 ultrathink: {
                   on: ultrathink,
                   onTurnOff: () => {
@@ -443,7 +444,7 @@ export function SessionView({ id }: { id: string }) {
               }
             : {})}
           onSend={carrying((text) => {
-            if (
+            const handled =
               agent === "claude" &&
               runHandled(text, {
                 catalog,
@@ -453,14 +454,19 @@ export function SessionView({ id }: { id: string }) {
                 clear: () => {
                   run("session.new");
                 },
-              })
-            ) {
-              return true;
-            }
+                plan: () => {
+                  chooseMode("plan");
+                },
+                turns,
+                agent,
+              });
+            if (handled === true) return true;
+            // /plan leaves its task to send, as any message is (#214).
+            const message = handled === false ? text : handled.send;
             stuck.current = true;
             setAtEnd(true);
             return gate(agent, project, () => {
-              void send(id, text);
+              void send(id, message);
               return true;
             });
           })}

@@ -74,3 +74,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0064](0064-vendor-logos-for-agent-identification.md) | Vendor logos for agent identification | Accepted |
 | [0067](0067-accessibility-comes-back.md) | Accessibility comes back | Accepted |
 | [0068](0068-the-app-icon-on-a-dark-tile.md) | The app icon on a dark tile | Accepted |
+| [0069](0069-slash-commands-claude-code-keeps-to-its-terminal.md) | Slash commands Claude Code keeps to its terminal | Accepted |

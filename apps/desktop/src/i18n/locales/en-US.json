@@ -694,19 +694,39 @@
       "tooLong": "A name can have at most {{limit}} characters."
     },
     "slash": {
+      "copied": "Copied Claude's reply.",
       "count_one": "{{count}} slash command",
       "count_other": "{{count}} slash commands",
       "effortUsage": "Type /effort and low, medium, high, xhigh, max or auto.",
+      "exported": "Copied the conversation as text.",
+      "inTerminal": "Claude Code signs in and out in a terminal: run claude in a terminal, then {{command}} there. Arden Code uses the sign-in Claude Code keeps.",
       "label": "Slash commands",
       "modelUsage": "Type /model and the name of a model, such as /model opus.",
       "noModel": "Claude Code does not list a model called “{{name}}”. Choose one in the model menu.",
       "none": "No slash command matches",
+      "nothingToCopy": "There is no reply to copy yet.",
+      "own": {
+        "copy": "Copy Claude's last reply, or the Nth latest with a number",
+        "export": "Copy the whole conversation as text",
+        "help": "Show the keyboard shortcuts",
+        "keybindings": "Change the keyboard shortcuts",
+        "login": "Sign in to Claude Code, in a terminal",
+        "logout": "Sign out of Claude Code, in a terminal",
+        "plan": "Switch to Plan mode, and plan what follows",
+        "plugin": "Open Plugins",
+        "release-notes": "Open Claude Code's release notes",
+        "resume": "Go back to a session",
+        "status": "Show Claude Code's version, sign-in and usage limits",
+        "theme": "Change the theme",
+        "upgrade": "Open the page to change your Claude plan"
+      },
       "renameLater": "A session can be renamed once it has a message.",
       "source": {
         "builtin": "Built in",
         "mcp": "MCP",
         "skill": "Skill"
-      }
+      },
+      "you": "You"
     },
     "stopped": "The reply stopped.",
     "transcript": "Session",
