@@ -196,6 +196,11 @@
       "what": "Arden Code did not run this.",
       "why": "The plugin, marketplace or scope it names is not one Arden Code passes on to Claude Code, so nothing was run."
     },
+    "ARD-AGT-025": {
+      "action": "Choose Refresh. If it keeps happening, check the project with git status in a terminal.",
+      "what": "Git could not read this project's changes.",
+      "why": "Git ended with an error or took too long, for example because the repository is locked or damaged."
+    },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
       "what": "Something unexpected went wrong inside Arden Code.",

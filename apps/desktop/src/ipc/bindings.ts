@@ -596,6 +596,16 @@ export const commands = {
 	 */
 	findFiles: (projectId: string, query: string) => __TAURI_INVOKE<FileMatch[]>("find_files", { projectId, query }),
 	/**
+	 *  The uncommitted changes in a project's folder, as Git sees them (ADR 0070). An untrusted
+	 *  project is not read: a repository's own config can make Git run programs. Git runs on a
+	 *  background thread.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such project, programs cannot be supervised, or Git failed.
+	 */
+	projectChanges: (projectId: string) => __TAURI_INVOKE<Changes>("project_changes", { projectId }),
+	/**
 	 *  What was found about the Claude Code and Codex programs: where they are, which version, and
 	 *  whether Claude Code is signed in. It changes nothing. What was found is kept; `fresh` looks
 	 *  again, as Look again does.
@@ -887,6 +897,48 @@ export type Catalog = {
 	terminalCommands: string[],
 };
 
+/**  What a changed file shows when it is opened. */
+export type ChangeBody = 
+/**  Its changed lines, in hunks. */
+{ body: "lines"; hunks: Hunk[] } | 
+/**  A binary file, whose lines are not shown. */
+{ body: "binary" } | 
+/**  More than [`LINE_LIMIT`] changed lines, which are not shown. */
+{ body: "tooLarge" };
+
+/**  How a file changed. */
+export type ChangeKind = "created" | "modified" | "deleted" | "renamed";
+
+/**  One line of a hunk. */
+export type ChangeLine = {
+	kind: LineKind,
+	/**  The line, without its `+`, `-` or space. */
+	text: string,
+};
+
+/**  One changed file. */
+export type ChangedFile = {
+	/**  The path relative to the project's folder, with `/` between its parts. */
+	path: string,
+	/**  Where a renamed file was, relative to the project's folder. */
+	oldPath: string | null,
+	kind: ChangeKind,
+	added: number,
+	removed: number,
+	body: ChangeBody,
+};
+
+/**  What Changes shows for a project. */
+export type Changes = 
+/**  The files changed since the last commit, or not tracked yet, by path. None: nothing changed. */
+{ state: "files"; files: ChangedFile[] } | 
+/**  The project's folder is not inside a Git repository. */
+{ state: "notARepository" } | 
+/**  No `git` was found. */
+{ state: "gitMissing" } | 
+/**  The person has not trusted the project, so Git is not run in it. */
+{ state: "untrusted" };
+
 /**  What a check found, for the person who asked for it. */
 export type CheckResult = 
 /**  This is the newest version. */
@@ -1052,6 +1104,8 @@ export type ErrorCode =
 "ARD-AGT-023" | 
 /**  Arden Code did not run a plugin command: what it names is not one it passes on. */
 "ARD-AGT-024" | 
+/**  Git could not read the changes in a project (ADR 0070). */
+"ARD-AGT-025" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */
@@ -1082,6 +1136,13 @@ export type General = {
 	checkForUpdates: boolean,
 	/**  How dates and numbers are written. */
 	regionalFormat: RegionalFormat,
+};
+
+/**  One run of changed lines with the lines around them. */
+export type Hunk = {
+	/**  Git's line for the hunk, such as `@@ -1,3 +1,4 @@ fn main()`. */
+	header: string,
+	lines: ChangeLine[],
 };
 
 /**  An installed plugin, with only what the page shows. */
@@ -1174,6 +1235,9 @@ export type Layout = {
 	/**  The inspector's width in pixels. */
 	inspectorWidth: number,
 };
+
+/**  Whether a line was added, removed, or is there for context. */
+export type LineKind = "added" | "removed" | "context";
 
 /**  How much the log files record. */
 export type LogLevel = 

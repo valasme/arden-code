@@ -122,6 +122,9 @@ pub enum ErrorCode {
     /// Arden Code did not run a plugin command: what it names is not one it passes on.
     #[serde(rename = "ARD-AGT-024")]
     PluginCommandRefused,
+    /// Git could not read the changes in a project (ADR 0070).
+    #[serde(rename = "ARD-AGT-025")]
+    ChangesUnreadable,
     /// Programs cannot be started and supervised on this computer.
     #[serde(rename = "ARD-PROC-001")]
     ProcessSupervisor,
@@ -178,6 +181,7 @@ impl ErrorCode {
             Self::PluginAnswerNotUnderstood => "ARD-AGT-022",
             Self::PluginCommandTooLong => "ARD-AGT-023",
             Self::PluginCommandRefused => "ARD-AGT-024",
+            Self::ChangesUnreadable => "ARD-AGT-025",
             Self::ProcessSupervisor => "ARD-PROC-001",
             Self::UpdateInstall => "ARD-UPD-001",
             Self::WindowsSystemMenu => "ARD-WIN-001",

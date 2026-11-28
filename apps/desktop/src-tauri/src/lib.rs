@@ -1,6 +1,7 @@
 //! The Arden Code desktop app.
 
 mod agents;
+mod changes;
 mod commands;
 mod diagnostics;
 mod launch;
@@ -108,6 +109,7 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
         sessions::new_session,
         sessions::claude_catalog,
         sessions::find_files,
+        changes::project_changes,
         agents::detect_agents,
         agents::usage_limits,
         agents::refresh_usage_limits,
@@ -189,6 +191,7 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
         sessions::new_session,
         sessions::claude_catalog,
         sessions::find_files,
+        changes::project_changes,
         agents::detect_agents,
         agents::usage_limits,
         agents::refresh_usage_limits,
@@ -402,6 +405,13 @@ fn manage_programs(app: &tauri::App, supervisor: Option<Arc<Supervisor>>, claude
     app.manage(plugins::Plugins(supervisor.as_ref().zip(playground).map(
         |(supervisor, playground)| {
             Arc::new(ClaudePlugins::new(Arc::clone(supervisor), &playground))
+        },
+    )));
+    app.manage(changes::ProjectChanges(supervisor.as_ref().map(
+        |supervisor| {
+            Arc::new(arden_agents::changes::GitChanges::new(Arc::clone(
+                supervisor,
+            )))
         },
     )));
     app.manage(agents::Programs(supervisor));
