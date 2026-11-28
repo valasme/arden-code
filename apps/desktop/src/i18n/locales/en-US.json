@@ -698,7 +698,7 @@
       "count_one": "{{count}} slash command",
       "count_other": "{{count}} slash commands",
       "effortUsage": "Type /effort and low, medium, high, xhigh, max or auto.",
-      "exported": "Copied the conversation as text.",
+      "exported": "Copied the session as text.",
       "inTerminal": "Claude Code signs in and out in a terminal: run claude in a terminal, then {{command}} there. Arden Code uses the sign-in Claude Code keeps.",
       "label": "Slash commands",
       "modelUsage": "Type /model and the name of a model, such as /model opus.",
@@ -707,7 +707,7 @@
       "nothingToCopy": "There is no reply to copy yet.",
       "own": {
         "copy": "Copy Claude's last reply, or the Nth latest with a number",
-        "export": "Copy the whole conversation as text",
+        "export": "Copy the whole session as text",
         "help": "Show the keyboard shortcuts",
         "keybindings": "Change the keyboard shortcuts",
         "login": "Sign in to Claude Code, in a terminal",
