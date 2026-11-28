@@ -59,10 +59,7 @@ export function ChangesPane({ shown }: { shown: boolean }) {
               >
                 <RefreshCwIcon
                   aria-hidden
-                  className={cn(
-                    "size-3.5 motion-reduce:animate-none",
-                    changes.isFetching && "animate-spin",
-                  )}
+                  className={cn("size-3.5", changes.isFetching && "animate-spin")}
                   strokeWidth={1.5}
                 />
               </Button>

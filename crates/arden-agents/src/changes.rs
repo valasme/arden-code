@@ -719,6 +719,43 @@ mod tests {
     }
 
     #[test]
+    fn a_file_in_a_merge_conflict_shows_as_changed() {
+        let project = repository(&[("a.txt", "base\n"), ("b.txt", "b\n")]);
+        git(project.path(), &["checkout", "-q", "-b", "other"]);
+        write(project.path(), "a.txt", "theirs\n");
+        git(project.path(), &["commit", "-q", "-am", "theirs"]);
+        git(project.path(), &["checkout", "-q", "main"]);
+        write(project.path(), "a.txt", "ours\n");
+        git(project.path(), &["commit", "-q", "-am", "ours"]);
+        let merged = Command::new("git")
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+            .args(["merge", "-q", "other"])
+            .current_dir(project.path())
+            .output()
+            .expect("git runs");
+        assert!(!merged.status.success(), "the merge conflicts");
+        write(project.path(), "b.txt", "bb\n");
+
+        let changed = files(reader().changes.read(project.path()).expect("changes"));
+
+        let paths: Vec<(ChangeKind, &str)> = changed
+            .iter()
+            .map(|file| (file.kind, file.path.as_str()))
+            .collect();
+        assert_eq!(
+            paths,
+            vec![
+                (ChangeKind::Modified, "a.txt"),
+                (ChangeKind::Modified, "b.txt")
+            ]
+        );
+        assert!(
+            matches!(&changed[0].body, ChangeBody::Lines { hunks } if !hunks.is_empty()),
+            "the conflict's lines show"
+        );
+    }
+
+    #[test]
     fn nothing_changed_is_no_files() {
         let project = repository(&[("a.txt", "a\n")]);
 

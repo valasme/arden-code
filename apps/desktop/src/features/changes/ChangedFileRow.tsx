@@ -59,10 +59,7 @@ export function ChangedFileRow({
       >
         <ChevronRightIcon
           aria-hidden
-          className={cn(
-            "size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none",
-            open && "rotate-90",
-          )}
+          className={cn("size-3 shrink-0 text-muted-foreground", open && "rotate-90")}
           strokeWidth={1.5}
         />
         <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} />
