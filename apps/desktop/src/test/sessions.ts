@@ -7,6 +7,7 @@ import type {
   AppError,
   AvailablePlugin,
   Catalog,
+  Changes,
   ErrorCode,
   FileMatch,
   InstalledPlugin,
@@ -124,6 +125,11 @@ interface Options {
   ) => PluginChange | AppError | Promise<PluginChange>;
   /** The files Rust matches in a project for what was typed after `@` (ADR 0052). None by default. */
   files?: (projectId: string, query: string) => FileMatch[] | Promise<FileMatch[]>;
+  /**
+   * What Git says changed in a trusted project (ADR 0070): not a repository by default. An
+   * untrusted project is not read, as in Rust.
+   */
+  changes?: (projectId: string) => Changes | Promise<Changes>;
 }
 
 /**
@@ -150,6 +156,7 @@ export function startSessionsRust({
   marketplaces = [],
   pluginChange = () => ({ message: "Done.", sessionsWaiting: false, shownCommand: null }),
   files = () => [],
+  changes = () => ({ state: "notARepository" }),
 }: Options = {}) {
   const folders: Project[] = structuredClone(opened);
   const newSession: NewSession = {
@@ -497,6 +504,13 @@ export function startSessionsRust({
             .object({ projectId: z.string(), query: z.string() })
             .parse(payload);
           return files(projectId, query);
+        }
+        case "project_changes": {
+          const { projectId } = z.object({ projectId: z.string() }).parse(payload);
+          const project = [playground, ...folders].find((candidate) => candidate.id === projectId);
+          if (!project) throw failure("ARD-AGT-001");
+          if (!project.trusted) return { state: "untrusted" } satisfies Changes;
+          return changes(projectId);
         }
         case "send_message": {
           const { sessionId, text, onEvent } = z

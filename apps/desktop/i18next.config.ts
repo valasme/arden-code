@@ -33,6 +33,7 @@ export default defineConfig({
       "sessions.actions.*",
       "settings.agents.names.*",
       "sessions.figures.*",
+      "changes.kind.*",
     ],
   },
   lint: { ignore },

@@ -18,6 +18,29 @@
   "brand": {
     "name": "Arden Code"
   },
+  "changes": {
+    "binary": "A binary file: its lines aren't shown.",
+    "empty": {
+      "gitMissing": "Git isn't installed.",
+      "none": "No uncommitted changes.",
+      "noSession": "Open a session to see its project's changes.",
+      "notARepository": "This project isn't in a Git repository.",
+      "untrusted": "Trust this project to see its changes."
+    },
+    "from": "from {{path}}",
+    "getGit": "Get Git",
+    "kind": {
+      "created": "Created",
+      "deleted": "Deleted",
+      "modified": "Changed",
+      "renamed": "Renamed"
+    },
+    "list": "Changed files",
+    "refresh": "Refresh",
+    "title": "Changes",
+    "tooLarge": "Too many changed lines to show.",
+    "trust": "Trust…"
+  },
   "cheatSheet": {
     "command": "Command",
     "description": "Every shortcut, and the command it runs.",
@@ -297,10 +320,6 @@
     "whatHappened": "What happened",
     "whatToDo": "What to do",
     "why": "Why"
-  },
-  "inspector": {
-    "empty": "Details of the open session will appear here.",
-    "title": "Inspector"
   },
   "items": {
     "approval": {

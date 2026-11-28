@@ -55,6 +55,8 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-brand: var(--brand);
   --color-brand-wordmark: var(--brand-wordmark);
+  --color-line-added: var(--line-added);
+  --color-line-removed: var(--line-removed);
 
   /* The corner radii, from the theme's one radius as in shadcn (ADR 0056). */
   --radius-sm: calc(var(--radius) - 4px);
