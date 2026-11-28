@@ -18,6 +18,29 @@
   "brand": {
     "name": "Arden Code"
   },
+  "changes": {
+    "binary": "A binary file: its lines aren't shown.",
+    "empty": {
+      "gitMissing": "Git isn't installed.",
+      "none": "No uncommitted changes.",
+      "noSession": "Open a session to see its project's changes.",
+      "notARepository": "This project isn't in a Git repository.",
+      "untrusted": "Trust this project to see its changes."
+    },
+    "from": "from {{path}}",
+    "getGit": "Get Git",
+    "kind": {
+      "created": "Created",
+      "deleted": "Deleted",
+      "modified": "Changed",
+      "renamed": "Renamed"
+    },
+    "list": "Changed files",
+    "refresh": "Refresh",
+    "title": "Changes",
+    "tooLarge": "Too many changed lines to show.",
+    "trust": "Trust…"
+  },
   "cheatSheet": {
     "command": "Command",
     "description": "Every shortcut, and the command it runs.",
@@ -32,6 +55,7 @@
   },
   "commands": {
     "archivedOpen": "Archived sessions",
+    "changesShow": "Show changes",
     "focusNext": "Move to the next area",
     "focusPrevious": "Move to the previous area",
     "folderOpen": "Open folder…",
@@ -196,6 +220,11 @@
       "what": "Arden Code did not run this.",
       "why": "The plugin, marketplace or scope it names is not one Arden Code passes on to Claude Code, so nothing was run."
     },
+    "ARD-AGT-025": {
+      "action": "Choose Refresh. If it keeps happening, check the project with git status in a terminal.",
+      "what": "Git could not read this project's changes.",
+      "why": "Git ended with an error or took too long, for example because the repository is locked or damaged."
+    },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
       "what": "Something unexpected went wrong inside Arden Code.",
@@ -292,10 +321,6 @@
     "whatHappened": "What happened",
     "whatToDo": "What to do",
     "why": "Why"
-  },
-  "inspector": {
-    "empty": "Details of the open session will appear here.",
-    "title": "Inspector"
   },
   "items": {
     "approval": {
@@ -707,6 +732,7 @@
       "nothingToCopy": "There is no reply to copy yet.",
       "own": {
         "copy": "Copy Claude's last reply, or the Nth latest with a number",
+        "diff": "Show the project's uncommitted changes",
         "export": "Copy the whole session as text",
         "help": "Show the keyboard shortcuts",
         "keybindings": "Change the keyboard shortcuts",

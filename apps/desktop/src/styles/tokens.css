@@ -39,6 +39,9 @@
   --brand: oklch(0.737 0.126 47.7); /* the logo's orange: graphics only, never text */
   --brand-wordmark: oklch(0.375 0.051 42.9); /* the logo's brown */
   --selection: oklch(0.737 0.126 47.7 / 25%); /* warm tint behind selected text */
+  /* Changes (ADR 0070): tints behind added and removed lines, which also carry + and -. */
+  --line-added: oklch(0.72 0.17 150 / 16%);
+  --line-removed: oklch(0.63 0.22 27 / 13%);
   /*
    * Motion (ADR 0054): an overlay opens in 160ms and closes, out of the way sooner, in 120ms, on
    * Fluent 2's curves: decelerate-mid to open, accelerate-min to close.
@@ -84,6 +87,8 @@
   --brand: oklch(0.737 0.126 47.7);
   --brand-wordmark: oklch(0.937 0.014 57.6); /* warm off-white, #F2E8E1 */
   --selection: oklch(0.737 0.126 47.7 / 35%);
+  --line-added: oklch(0.72 0.17 150 / 16%);
+  --line-removed: oklch(0.7 0.19 22 / 16%);
 }
 
 /*
@@ -127,5 +132,7 @@
     --brand: CanvasText;
     --brand-wordmark: CanvasText;
     --selection: Highlight;
+    --line-added: Canvas;
+    --line-removed: Canvas;
   }
 }

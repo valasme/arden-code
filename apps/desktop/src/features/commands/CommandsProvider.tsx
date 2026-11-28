@@ -104,6 +104,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
   const history = useNavigationHistory();
   const toggleSidebar = useLayoutStore((state) => state.toggleSidebar);
   const toggleInspector = useLayoutStore((state) => state.toggleInspector);
+  const setInspectorOpen = useLayoutStore((state) => state.setInspectorOpen);
   const setPaletteOpen = useOverlayStore((state) => state.setPaletteOpen);
   const setCheatSheetOpen = useOverlayStore((state) => state.setCheatSheetOpen);
   const { appearance, keyboard } = useSettings();
@@ -214,6 +215,13 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       },
       "sidebar.toggle": { run: toggleSidebar },
       "inspector.toggle": { run: toggleInspector },
+      // Changes is read whenever it is asked for (ADR 0070).
+      "changes.show": {
+        run: () => {
+          setInspectorOpen(true);
+          void queryClient.invalidateQueries({ queryKey: ["project-changes"] });
+        },
+      },
       "statusBar.toggle": {
         run: () => changeSetting({ appearanceShowStatusBar: !showStatusBar }),
       },
@@ -263,6 +271,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
     history,
     toggleSidebar,
     toggleInspector,
+    setInspectorOpen,
     setPaletteOpen,
     setCheatSheetOpen,
     zoom,

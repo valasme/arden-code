@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { applyTheme, type ThemeMode } from "@/lib/theme";
 
 import { MessageBoxChoicesSample } from "./MessageBoxChoicesSample";
+import { ChangesSample } from "./ChangesSample";
 import { SessionItemsSample } from "./SessionItemsSample";
 import { colorTokens, textSamples, typeScale } from "./tokens";
 
@@ -307,6 +308,13 @@ export function DesignSystemPage({
           Message box choices
         </h2>
         <MessageBoxChoicesSample />
+      </section>
+
+      <section aria-labelledby="ds-changes" className="flex flex-col gap-4">
+        <h2 id="ds-changes" className="text-lg font-semibold">
+          Changes
+        </h2>
+        <ChangesSample />
       </section>
 
       <section aria-labelledby="ds-brand" className="flex flex-col gap-4">

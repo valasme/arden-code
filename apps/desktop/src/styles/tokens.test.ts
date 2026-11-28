@@ -63,6 +63,15 @@ describe.each(["light", "dark"] as const)("the %s theme", (theme) => {
     expect(ratio, `${foreground} on ${background}`).toBeGreaterThanOrEqual(4.5);
   });
 
+  // Changes tints its added and removed lines over the inspector's sidebar color, and writes them,
+  // markers too, in the sidebar's text color (ADR 0070).
+  it.each(["line-added", "line-removed"])("keeps text readable on %s (4.5:1)", (tint) => {
+    const sidebar = opaque(theme, "sidebar");
+    const surface = color(theme, tint, sidebar);
+    const ratio = contrastRatio(color(theme, "sidebar-foreground", surface), surface);
+    expect(ratio, `sidebar-foreground on ${tint}`).toBeGreaterThanOrEqual(4.5);
+  });
+
   it.each(controlPairs)("keeps %s visible on %s (3:1)", (control, surface) => {
     const background = opaque(theme, surface);
     const ratio = contrastRatio(color(theme, control, background), background);

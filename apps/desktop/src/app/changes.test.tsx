@@ -1,0 +1,296 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { page } from "vitest/browser";
+
+import type { ChangedFile, Changes } from "@/ipc/bindings";
+import { useLayoutStore } from "@/state/layout";
+import { useOverlayStore } from "@/state/overlays";
+import { expectNoAccessibilityViolations } from "@/test/axe";
+import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
+
+import { App } from "./App";
+
+import "@/styles/global.css";
+
+const project = folderProject("arden", "arden", true);
+
+const modified: ChangedFile = {
+  path: "src/main.rs",
+  oldPath: null,
+  kind: "modified",
+  added: 2,
+  removed: 1,
+  body: {
+    body: "lines",
+    hunks: [
+      {
+        header: "@@ -1,3 +1,4 @@ fn main()",
+        lines: [
+          { kind: "context", text: "fn main() {" },
+          { kind: "removed", text: '    println!("hi");' },
+          { kind: "added", text: '    println!("hello");' },
+          { kind: "added", text: "    run();" },
+          { kind: "context", text: "}" },
+        ],
+      },
+    ],
+  },
+};
+
+const files = (...changed: ChangedFile[]): Changes => ({ state: "files", files: changed });
+
+type Options = Parameters<typeof startSessionsRust>[0];
+
+/** A session of the trusted `arden` folder open, with the inspector shown. */
+async function inSession(options: Options = {}, initial = "/session/session-1") {
+  useLayoutStore.setState({ inspectorOpen: true });
+  const rust = startSessionsRust({
+    folders: [project],
+    sessions: [sessionNamed("session-1", "Fix the build", project.id)],
+    changes: () => files(modified),
+    ...options,
+  });
+  const user = userEvent.setup();
+  render(<App history={createMemoryHistory({ initialEntries: [initial] })} />);
+  const inspector = await screen.findByRole("complementary", { name: "Inspector" });
+  return { rust, user, inspector };
+}
+
+const reads = (rust: ReturnType<typeof startSessionsRust>) =>
+  rust.calls.filter(({ command }) => command === "project_changes").length;
+
+beforeEach(async () => {
+  await page.viewport(1280, 800);
+  useLayoutStore.setState(useLayoutStore.getInitialState());
+  useOverlayStore.setState(useOverlayStore.getInitialState());
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(globalThis, "isTauri");
+});
+
+describe("Changes in the inspector (ADR 0070)", () => {
+  it("lists each changed file with how it changed and the lines added and removed", async () => {
+    const { rust, inspector } = await inSession({
+      changes: () =>
+        files({ ...modified, path: "README.md", added: 4, removed: 0, kind: "created" }, modified, {
+          ...modified,
+          path: "docs/new.md",
+          oldPath: "docs/old.md",
+          kind: "renamed",
+          added: 0,
+          removed: 0,
+        }),
+    });
+
+    expect(within(inspector).getByRole("heading", { name: "Changes" })).toBeVisible();
+    const list = await within(inspector).findByRole("list", { name: "Changed files" });
+    const rows = within(list).getAllByRole("button");
+    expect(rows.map((row) => row.getAttribute("aria-expanded"))).toEqual([
+      "false",
+      "false",
+      "false",
+    ]);
+    expect(rows[0]).toHaveAccessibleName("Created README.md");
+    expect(rows[0]).toHaveAccessibleDescription("4 lines added, 0 lines removed");
+    expect(rows[1]).toHaveAccessibleName("Changed src/main.rs");
+    expect(rows[1]).toHaveAccessibleDescription("2 lines added, 1 lines removed");
+    expect(rows[1]).toHaveTextContent("Changedsrc/main.rs+2 −1");
+    expect(rows[2]).toHaveAccessibleName("Renamed docs/new.md");
+    expect(rows[2]).toHaveAccessibleDescription("from docs/old.md, 0 lines added, 0 lines removed");
+    expect(rust.calls).toContainEqual({
+      command: "project_changes",
+      payload: { projectId: "arden" },
+    });
+  });
+
+  it("opens a file to show its changed lines, each marked + or −, and closes it again", async () => {
+    const { user, inspector } = await inSession();
+    const row = await within(inspector).findByRole("button", { name: /src\/main\.rs/ });
+
+    await user.click(row);
+
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    const lines = within(inspector).getByRole("region", { name: "src/main.rs" });
+    expect(within(lines).getByText("@@ -1,3 +1,4 @@ fn main()")).toBeVisible();
+    const shown = [...lines.querySelectorAll("[data-line]")].map((line) => [
+      line.getAttribute("data-line"),
+      line.textContent,
+    ]);
+    expect(shown).toEqual([
+      ["context", " fn main() {"],
+      ["removed", '−    println!("hi");'],
+      ["added", '+    println!("hello");'],
+      ["added", "+    run();"],
+      ["context", " }"],
+    ]);
+    await expectNoAccessibilityViolations(inspector);
+
+    await user.click(row);
+
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    expect(within(inspector).queryByRole("region", { name: "src/main.rs" })).toBeNull();
+  });
+
+  it("says so instead of showing the lines of a binary file or one with too many", async () => {
+    const { user, inspector } = await inSession({
+      changes: () =>
+        files(
+          { ...modified, path: "logo.png", added: 0, removed: 0, body: { body: "binary" } },
+          { ...modified, path: "big.json", added: 4000, removed: 0, body: { body: "tooLarge" } },
+        ),
+    });
+
+    await user.click(await within(inspector).findByRole("button", { name: /logo\.png/ }));
+    await user.click(within(inspector).getByRole("button", { name: /big\.json/ }));
+
+    expect(within(inspector).getByRole("region", { name: "logo.png" })).toHaveTextContent(
+      "A binary file: its lines aren't shown.",
+    );
+    expect(within(inspector).getByRole("region", { name: "big.json" })).toHaveTextContent(
+      "Too many changed lines to show.",
+    );
+  });
+
+  it.each([
+    [{ state: "files", files: [] } satisfies Changes, "No uncommitted changes."],
+    [{ state: "notARepository" } satisfies Changes, "This project isn't in a Git repository."],
+    [{ state: "gitMissing" } satisfies Changes, "Git isn't installed."],
+  ])("says when there is nothing to show: %o", async (changes, line) => {
+    const { inspector } = await inSession({ changes: () => changes });
+
+    expect(await within(inspector).findByText(line)).toBeVisible();
+    expect(within(inspector).queryByRole("list", { name: "Changed files" })).toBeNull();
+  });
+
+  it("asks for a session when none is open", async () => {
+    const { rust, inspector } = await inSession({}, "/");
+
+    expect(
+      await within(inspector).findByText("Open a session to see its project's changes."),
+    ).toBeVisible();
+    expect(reads(rust)).toBe(0);
+  });
+
+  it("offers to trust an untrusted project, with the dialog Claude uses, then reads it", async () => {
+    const untrusted = folderProject("arden", "arden", false);
+    const { rust, user, inspector } = await inSession({ folders: [untrusted] });
+
+    expect(
+      await within(inspector).findByText("Trust this project to see its changes."),
+    ).toBeVisible();
+    await user.click(within(inspector).getByRole("button", { name: "Trust…" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Trust folder" }));
+
+    expect(await within(inspector).findByRole("button", { name: /src\/main\.rs/ })).toBeVisible();
+    expect(rust.calls).toContainEqual({
+      command: "trust_project",
+      payload: { projectId: "arden" },
+    });
+  });
+
+  it("reads the project again on Refresh", async () => {
+    let changes = files(modified);
+    const { rust, user, inspector } = await inSession({ changes: () => changes });
+    await within(inspector).findByRole("button", { name: /src\/main\.rs/ });
+    const before = reads(rust);
+    changes = files();
+
+    await user.click(within(inspector).getByRole("button", { name: "Refresh" }));
+
+    expect(await within(inspector).findByText("No uncommitted changes.")).toBeVisible();
+    expect(reads(rust)).toBe(before + 1);
+  });
+
+  it("says what went wrong when Git fails, and Refresh tries again", async () => {
+    const { user, inspector } = await inSession({ failing: { project_changes: "ARD-AGT-025" } });
+
+    expect(
+      await within(inspector).findByText("Git could not read this project's changes."),
+    ).toBeVisible();
+    expect(within(inspector).getByRole("button", { name: "Refresh" })).toBeEnabled();
+    await waitFor(() => {
+      expect(within(inspector).getByText(/ARD-AGT-025/)).toBeVisible();
+    });
+    await user.click(within(inspector).getByRole("button", { name: "Refresh" }));
+  });
+});
+
+/** A session of the trusted `arden` folder open, with the inspector hidden. */
+async function inspectorHidden(agent: "claude" | "demo") {
+  const rust = startSessionsRust({
+    folders: [project],
+    sessions: [sessionNamed("session-1", "Fix the build", project.id, agent)],
+    changes: () => files(modified),
+  });
+  const user = userEvent.setup();
+  render(<App history={createMemoryHistory({ initialEntries: ["/session/session-1"] })} />);
+  const box = await screen.findByRole("textbox", { name: "Message" });
+  if (agent === "claude") await screen.findByRole("button", { name: /^Model:/ });
+  expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull();
+  return { rust, user, box };
+}
+
+describe("Opening Changes, and when it is read again (ADR 0070)", () => {
+  it("/diff opens the inspector on Changes, and sends nothing", async () => {
+    const { rust, user, box } = await inspectorHidden("claude");
+
+    await user.type(box, "/diff");
+    expect(await screen.findByRole("option", { name: /\/diff/ })).toHaveTextContent(
+      "Show the project's uncommitted changes",
+    );
+    await user.keyboard("{Enter}");
+
+    const inspector = await screen.findByRole("complementary", { name: "Inspector" });
+    expect(await within(inspector).findByRole("button", { name: /src\/main\.rs/ })).toBeVisible();
+    expect(rust.sent()).toHaveLength(0);
+    expect(box).toHaveValue("");
+  });
+
+  it("Show changes in the command palette opens it, for any agent's session", async () => {
+    const { user } = await inspectorHidden("demo");
+
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    await user.click(within(palette).getByRole("option", { name: /Show changes/ }));
+
+    const inspector = await screen.findByRole("complementary", { name: "Inspector" });
+    expect(await within(inspector).findByRole("button", { name: /src\/main\.rs/ })).toBeVisible();
+  });
+
+  it("is read again when a reply ends", async () => {
+    const { rust, user, inspector } = await inSession();
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    await within(inspector).findByRole("button", { name: /src\/main\.rs/ });
+    await user.type(box, "Fix it{Enter}");
+    await screen.findByText("The Demo agent is replying…");
+    const before = reads(rust);
+
+    rust.emit({ type: "finished", turnId: "turn-1" });
+
+    await waitFor(() => {
+      expect(reads(rust)).toBe(before + 1);
+    });
+  });
+
+  it("is read again when the window gets the focus back, but not while hidden", async () => {
+    const { rust } = await inSession();
+    await waitFor(() => {
+      expect(reads(rust)).toBe(1);
+    });
+
+    globalThis.dispatchEvent(new FocusEvent("focus"));
+    await waitFor(() => {
+      expect(reads(rust)).toBe(2);
+    });
+
+    useLayoutStore.setState({ inspectorOpen: false });
+    await waitFor(() => {
+      expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull();
+    });
+    globalThis.dispatchEvent(new FocusEvent("focus"));
+    expect(reads(rust)).toBe(2);
+  });
+});
