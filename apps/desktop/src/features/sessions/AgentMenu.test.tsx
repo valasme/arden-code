@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { BotIcon, FlaskConicalIcon } from "lucide-react";
+import { FlaskConicalIcon } from "lucide-react";
 
 import type { AgentKind } from "@/ipc/bindings";
 import { animationsDone } from "@/test/animations";
@@ -8,6 +8,7 @@ import { expectNoAccessibilityViolations } from "@/test/axe";
 import { drawingIn, drawingOf, drawingsIn } from "@/test/icons";
 
 import { AgentMenu } from "./AgentMenu";
+import { ClaudeLogo } from "./ClaudeLogo";
 
 import "@/styles/global.css";
 
@@ -40,11 +41,13 @@ describe("AgentMenu", () => {
     expect(button.querySelectorAll("svg")).toHaveLength(2);
   });
 
-  it("draws Claude as a bot of Arden Code's own, not a vendor's logo, and the Demo agent as a flask", () => {
+  it("draws Claude with its own symbol, as supplied, and the Demo agent as a flask (#212)", () => {
     const claude = renderMenu("claude");
-    expect(drawingIn(screen.getByRole("button", { name: "Agent: Claude" }))).toBe(
-      drawingOf(BotIcon),
-    );
+    const button = screen.getByRole("button", { name: "Agent: Claude" });
+    expect(drawingIn(button)).toBe(drawingOf(ClaudeLogo));
+    // The artwork as supplied, in its own color: not recolored to the label's.
+    const image = button.querySelector("svg image")?.getAttribute("href") ?? "";
+    expect(decodeURIComponent(image)).toContain("hsl(14.8, 63.1%, 59.6%)");
     claude.unmount();
 
     renderMenu("demo");
@@ -61,7 +64,7 @@ describe("AgentMenu", () => {
 
     // The chosen item's check mark is an icon too.
     expect(drawingsIn(await screen.findByRole("menuitemradio", { name: "Claude" }))).toContain(
-      drawingOf(BotIcon),
+      drawingOf(ClaudeLogo),
     );
     expect(drawingsIn(screen.getByRole("menuitemradio", { name: "Demo agent" }))).toContain(
       drawingOf(FlaskConicalIcon),

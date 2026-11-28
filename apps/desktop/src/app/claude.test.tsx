@@ -2,7 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { emit } from "@tauri-apps/api/event";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { BotIcon, FolderIcon } from "lucide-react";
+import { FolderIcon } from "lucide-react";
 import { page } from "vitest/browser";
 
 import type { ContextWindow, Item, Session, UsageLimits } from "@/ipc/bindings";
@@ -12,6 +12,8 @@ import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { drawingOf, drawingsIn } from "@/test/icons";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
+
+import { ClaudeLogo } from "@/features/sessions/ClaudeLogo";
 
 import { App } from "./App";
 
@@ -86,7 +88,7 @@ describe("Choosing the agent of a session (ADR 0039)", () => {
     expect(within(header).getByText("Claude")).toBeVisible();
     expect(within(header).getByText("Playground")).toBeVisible();
     expect(drawingsIn(header)).toEqual(
-      expect.arrayContaining([drawingOf(BotIcon), drawingOf(FolderIcon)]),
+      expect.arrayContaining([drawingOf(ClaudeLogo), drawingOf(FolderIcon)]),
     );
     expect(screen.queryByRole("button", { name: /^Agent:/u })).toBeNull();
     // The message box's lower line holds only what the next message can change.

@@ -567,7 +567,7 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
 
 ### 7.5 Icons
 
-Lucide icons are 16 px with a 1.5 stroke in the UI, and 20 px in the title bar, at the color of the text beside them. Every icon-only button has a name, which its tooltip shows. The message box's menus use a bot for Claude (a flask for the Demo agent), a folder, a brain, rising bars and a shield for the permission mode; Ultrathink is a lightbulb. No vendor's logo is shown without its written permission ([ADR 0044](adr/0044-permission-modes-the-context-window-and-the-agents-icon.md)).
+Lucide icons are 16 px with a 1.5 stroke in the UI, and 20 px in the title bar, at the color of the text beside them. Every icon-only button has a name, which its tooltip shows. The message box's menus use Claude's own symbol for Claude, as supplied and never recolored (a flask for the Demo agent), a folder, a brain, rising bars and a shield for the permission mode; Ultrathink is a lightbulb. Vendor artwork identifies an agent only, beside its name ([ADR 0064](adr/0064-vendor-logos-for-agent-identification.md)).
 
 ## 8. Brand
 

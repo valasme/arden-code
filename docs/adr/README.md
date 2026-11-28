@@ -71,4 +71,5 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0061](0061-the-desktop-settings-linux-reads.md) | The desktop settings Linux reads | Accepted |
 | [0062](0062-linux-packages-and-updates.md) | Linux packages and updates | Accepted |
 | [0063](0063-the-linux-end-to-end-test.md) | The Linux end-to-end test | Accepted |
+| [0064](0064-vendor-logos-for-agent-identification.md) | Vendor logos for agent identification | Accepted |
 | [0067](0067-accessibility-comes-back.md) | Accessibility comes back | Accepted |
