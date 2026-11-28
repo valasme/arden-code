@@ -593,7 +593,7 @@ row 4   · ■ ·
 
 **The wordmark** is "Arden Code" in **Lora Regular**. Both words use the same ink, letter-spacing is −1%, and the text is converted to outlines.
 
-**Lockups:** horizontal (mark + wordmark), stacked, and mark only. The app icon is the mark alone.
+**Lockups:** horizontal (mark + wordmark), stacked, and mark only. The app icon is the mark on a dark rounded tile, `#1C1C1C`; the tray icons and the favicon are the mark alone ([ADR 0068](adr/0068-the-app-icon-on-a-dark-tile.md)).
 
 ### 8.2 Colors
 
@@ -612,13 +612,13 @@ The mark is a graphic, not text. It contrasts 2.4:1 against white and 8.2:1 agai
 2. **The wordmark:** "Arden Code" set in Lora Regular (OFL) and converted to outlines with opentype.js.
 3. **Lockups** are composed in every color variant and saved as SVG masters.
 4. **PNGs** are rendered with resvg. At 32 px and below, the grid snaps to whole pixels so small icons stay sharp.
-5. **App icons:** `pnpm tauri icon` builds Tauri's icon set from the 1024 px master. The script then replaces `icon.ico` with a hand-tuned multi-size version.
+5. **App icons:** the master is the mark on its tile, snapped to whole pixels at 32 px and below. `pnpm tauri icon` builds Tauri's icon set from the 1024 px master. The script then replaces `icon.ico` with a hand-tuned multi-size version.
 6. **Everything else** comes from the same script: installer images, README headers, the social preview, and the React components.
 
 ### 8.4 Asset checklist
 
 - **SVG masters:** mark, horizontal logo, stacked logo and wordmark. Each comes in color-on-light, color-on-dark, black and white.
-- **App icons:** Tauri's icon set, plus a hand-tuned `icon.ico` with 16, 20, 24, 32, 40, 48, 64 and 256 px images.
+- **App icons:** Tauri's icon set, plus a hand-tuned `icon.ico` with 16, 20, 24, 32, 40, 48, 64 and 256 px images, each the mark on its dark tile.
 - **Installer images:** NSIS header (150 × 57) and sidebar (164 × 314) bitmaps.
 - **Tray icons:** 16–32 px, made now and used later.
 - **App components:** `<Logo />`, `<Mark />` and `<Wordmark />`, which follow the theme, plus `favicon.svg`.

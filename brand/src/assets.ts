@@ -3,7 +3,7 @@
 import { encodeBmp } from "./bmp.ts";
 import { variants } from "./colors.ts";
 import { buildIco } from "./ico.ts";
-import { markIconSvg } from "./icons.ts";
+import { appIconSvg, markIconSvg } from "./icons.ts";
 import { buildLogoFiles } from "./logo-files.ts";
 import { buildShapes, type ShapeName } from "./lockups.ts";
 import { renderImage, renderPng } from "./render.ts";
@@ -84,7 +84,8 @@ export function rasterSources(): Record<string, string> {
       placeLogo("logo-horizontal", variant, { x: 40, y: 40, width: 1200, height: 240 }),
     );
   return {
-    "app-icon-1024": markIconSvg(1024),
+    // The app icon is the mark on its tile (#213); the tray icons and the favicon are the mark alone.
+    "app-icon-1024": appIconSvg(1024),
     "installer-header": canvas(
       150,
       57,
@@ -113,7 +114,7 @@ export function buildRasterAssets(): Record<string, Uint8Array> {
   assets["brand/assets/png/app-icon-1024.png"] = renderPng(source("app-icon-1024"));
 
   assets["apps/desktop/src-tauri/icons/icon.ico"] = buildIco(
-    iconSizes.map((size) => ({ size, png: renderPng(markIconSvg(size)) })),
+    iconSizes.map((size) => ({ size, png: renderPng(appIconSvg(size)) })),
   );
 
   for (const size of traySizes) {

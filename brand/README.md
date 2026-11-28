@@ -17,7 +17,8 @@ This writes the SVG masters to `assets/svg/` and the outlines the app's `<Logo /
   cell height. The top-right join is left open on purpose. The mark is one merged vector shape.
 - **Wordmark:** "Arden Code" in Lora Regular, converted to outlines, with letter-spacing of −1%. Both words
   use the same ink.
-- **Lockups:** horizontal (mark, then words), stacked (mark above words), and the mark alone. The mark alone is the app icon.
+- **Lockups:** horizontal (mark, then words), stacked (mark above words), and the mark alone.
+- **App icon:** the orange mark on a dark rounded tile, `#1C1C1C` ([ADR 0068](../docs/adr/0068-the-app-icon-on-a-dark-tile.md)). The tray icons and the favicon are the mark alone.
 
 ## Files
 
