@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createContext, type ReactNode, useContext, useEffect, useMemo } from "react";
@@ -100,6 +100,7 @@ async function toggleFullScreen() {
  */
 export function CommandsProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const router = useRouter();
   const history = useNavigationHistory();
   const toggleSidebar = useLayoutStore((state) => state.toggleSidebar);
   const toggleInspector = useLayoutStore((state) => state.toggleInspector);
@@ -139,9 +140,22 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
     });
     const actions: Record<CommandId, { run: () => void; enabled?: () => boolean }> = {
       "palette.open": { run: () => setPaletteOpen(true) },
-      // A new session works where the open one does, or in the Playground (ADR 0039).
+      // A new session works where the open one does, or in the Playground (ADR 0039). The welcome
+      // state, and an open session with no turns yet, already are one: the command goes to its
+      // message box instead of starting another (#210).
       "session.new": {
         run: () => {
+          const open =
+            openSession === undefined
+              ? undefined
+              : queryClient.getQueryData(sessionQuery(openSession).queryKey);
+          const onWelcome = openSession === undefined && router.state.location.pathname === "/";
+          const openIsNew =
+            open !== undefined && open.turns.length === 0 && open.archivedAt === null;
+          if (onWelcome || openIsNew) {
+            findMessageBox()?.focus();
+            return;
+          }
           const project =
             openSession === undefined ? undefined : findSession(sessionList, openSession);
           void startSession(project?.projectId);
@@ -243,6 +257,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
     };
   }, [
     navigate,
+    router,
     startSession,
     openFolder,
     history,

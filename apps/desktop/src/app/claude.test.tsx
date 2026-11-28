@@ -491,7 +491,11 @@ describe("Choosing where a session works (ADR 0039)", () => {
     const user = userEvent.setup();
     const rust = startSessionsRust({
       folders: [folderProject("folder-1", "demo", true)],
-      sessions: [answeredClaudeSession(), sessionNamed("session-2", "In demo", "folder-1")],
+      sessions: [
+        answeredClaudeSession(),
+        // With a turn: an open session with none is a new session already (#210).
+        { ...answeredClaudeSession(), id: "session-2", title: "In demo", projectId: "folder-1" },
+      ],
     });
     renderApp("/session/session-2");
     await screen.findByRole("heading", { level: 1, name: "In demo" });

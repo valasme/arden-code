@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { page } from "vitest/browser";
 
-import type { Item, TurnEvent } from "@/ipc/bindings";
+import type { Item, Session, TurnEvent } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone } from "@/test/animations";
@@ -13,6 +13,22 @@ import { sessionNamed, startSessionsRust } from "@/test/sessions";
 import { App } from "./App";
 
 import "@/styles/global.css";
+
+/** A session with one finished turn, so it is no new session any more. */
+function withTurn(session: Session): Session {
+  return {
+    ...session,
+    turns: [
+      {
+        id: `${session.id}-turn-1`,
+        prompt: session.title ?? "Hello",
+        startedAt: "2026-10-03T09:00:00Z",
+        status: "done",
+        items: [],
+      },
+    ],
+  };
+}
 
 function renderApp(entry = "/") {
   render(<App history={createMemoryHistory({ initialEntries: [entry] })} />);
@@ -145,39 +161,74 @@ describe("Starting a session", () => {
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Keep this");
   });
 
-  it("starts a Demo agent session with Ctrl+N, lists it and lets you write in it at once", async () => {
-    const rust = startSessionsRust();
+  it("starts a Demo agent session with Ctrl+N from a session that has turns, lists it and lets you write in it at once", async () => {
+    const rust = startSessionsRust({
+      sessions: [withTurn(sessionNamed("session-1", "Fix the build"))],
+    });
     const user = userEvent.setup();
-    renderApp();
-    await screen.findByRole("main");
+    renderApp("/session/session-1");
+    await screen.findByRole("heading", { level: 1, name: "Fix the build" });
 
     await user.keyboard("{Control>}n{/Control}");
 
+    await screen.findByRole("heading", { level: 1, name: "New session" });
     const box = await messageBox();
     expect(box).toHaveFocus();
     expect(rust.calls.filter((call) => call.command === "create_session")).toHaveLength(1);
-    expect(screen.getByRole("heading", { level: 1, name: "New session" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Agent: Demo agent" })).toBeVisible();
     const link = await within(sidebar()).findByRole("link", { name: "New session" });
     expect(link).toHaveAttribute("aria-current", "page");
   });
 
-  it("starts one from the button in the sidebar too", async () => {
-    startSessionsRust();
+  it("starts nothing from the welcome state, which is already a new session, and goes to its message box (#210)", async () => {
+    const rust = startSessionsRust();
     const user = userEvent.setup();
     renderApp();
-    await screen.findByRole("main");
+    const box = await messageBox();
+    await user.click(screen.getByRole("heading", { level: 1 }));
+    expect(box).not.toHaveFocus();
 
+    await user.keyboard("{Control>}n{/Control}");
+    expect(box).toHaveFocus();
+    await user.click(screen.getByRole("heading", { level: 1 }));
     await user.click(within(sidebar()).getByRole("button", { name: "New session" }));
 
-    expect(await messageBox()).toHaveFocus();
+    expect(box).toHaveFocus();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "What should the Demo agent work on?" }),
+    ).toBeVisible();
+    expect(rust.calls.filter((call) => call.command === "create_session")).toHaveLength(0);
+  });
+
+  it("starts no second session while the open one has no turns yet, and goes to its message box (#210)", async () => {
+    const rust = startSessionsRust({
+      sessions: [
+        withTurn(sessionNamed("session-1", "Fix the build")),
+        sessionNamed("session-2", null),
+      ],
+    });
+    const user = userEvent.setup();
+    renderApp("/session/session-2");
+    await screen.findByRole("heading", { level: 1, name: "New session" });
+    const box = await messageBox();
+    await user.click(screen.getByRole("heading", { level: 1 }));
+
+    await user.keyboard("{Control>}n{/Control}");
+    await user.click(within(sidebar()).getByRole("button", { name: "New session" }));
+
+    expect(box).toHaveFocus();
+    expect(rust.calls.filter((call) => call.command === "create_session")).toHaveLength(0);
+    expect(within(sidebar()).getAllByRole("link", { name: "New session" })).toHaveLength(1);
   });
 
   it("shows the error code when a session cannot be started", async () => {
-    startSessionsRust({ failCreate: true });
+    startSessionsRust({
+      failCreate: true,
+      sessions: [withTurn(sessionNamed("session-1", "Fix the build"))],
+    });
     const user = userEvent.setup();
-    renderApp();
-    await screen.findByRole("main");
+    renderApp("/session/session-1");
+    await screen.findByRole("heading", { level: 1, name: "Fix the build" });
 
     await user.keyboard("{Control>}n{/Control}");
 
@@ -185,27 +236,27 @@ describe("Starting a session", () => {
     await waitFor(() => {
       expect(screen.getByText("Something went wrong (ARD-AGT-001)")).toBeVisible();
     });
-    // Still on the welcome state: no session was opened.
-    expect(
-      screen.getByRole("heading", { level: 1, name: "What should the Demo agent work on?" }),
-    ).toBeVisible();
+    // Still in the session that was open: no session was opened.
+    expect(screen.getByRole("heading", { level: 1, name: "Fix the build" })).toBeVisible();
   });
 
   it("tells Rust which session is open, so that it opens again at the next start", async () => {
-    const rust = startSessionsRust();
+    const rust = startSessionsRust({
+      sessions: [withTurn(sessionNamed("session-1", "Fix the build"))],
+    });
     const user = userEvent.setup();
-    renderApp();
-    await screen.findByRole("main");
+    renderApp("/session/session-1");
+    await screen.findByRole("heading", { level: 1, name: "Fix the build" });
 
     await user.keyboard("{Control>}n{/Control}");
-    await messageBox();
+    await screen.findByRole("heading", { level: 1, name: "New session" });
 
     await waitFor(() => {
       expect(
         rust.calls
           .filter((call) => call.command === "remember_open_session")
           .map((call) => call.payload),
-      ).toEqual([{ id: "session-1" }]);
+      ).toEqual([{ id: "session-1" }, { id: "session-2" }]);
     });
   });
 

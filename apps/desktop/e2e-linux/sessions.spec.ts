@@ -20,7 +20,6 @@ function shows(session: Session, text: string): Promise<boolean> {
 }
 
 /** The session view's transcript, which the welcome state does not have. */
-const TRANSCRIPT = 'main[aria-label="Session"]';
 /** The message box. */
 const MESSAGE_BOX = 'textarea[aria-label="Message"]';
 
@@ -35,7 +34,10 @@ async function element(session: Session, selector: string, what: string): Promis
   return found;
 }
 
-/** Starts a new session with the sidebar's button. */
+/**
+ * Goes to a new session with the sidebar's button: on the welcome state, its message box, which
+ * starts the session when a message is sent (#210).
+ */
 async function newSession(session: Session) {
   await element(session, '[data-area="titlebar"]', "the page");
   const button = await session.pick(
@@ -44,7 +46,7 @@ async function newSession(session: Session) {
   );
   expect(button, "a New session button").toBeDefined();
   await button?.click();
-  await element(session, TRANSCRIPT, "the session view");
+  await element(session, MESSAGE_BOX, "the new session's message box");
 }
 
 /** Writes a message in the open session's message box and sends it. */
