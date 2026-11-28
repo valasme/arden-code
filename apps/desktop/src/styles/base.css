@@ -105,13 +105,29 @@
 
 /*
  * Focus is shown for the keyboard only: a 1px outline with a 1px offset, no glow and no animation.
- * This rule is outside any layer on purpose, so it wins over component utilities such as
+ * These rules are outside any layer on purpose, so they win over component utilities such as
  * outline-none and ring-1.
+ *
+ * What moved the focus decides (lib/focusSource.ts sets data-focus-by), not the engine's guess
+ * alone: the engine counts a text field focused by a click, or by the app at launch, as keyboard
+ * focus, and carries that into the menu a script focuses next (#209).
  */
 *:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+:root[data-focus-by="keyboard"] *:focus-visible {
   outline: 1px solid var(--ring);
   outline-offset: 1px;
-  box-shadow: none;
+}
+
+/*
+ * A menu and its rows never draw the outline: a row's highlight already says where the focus is,
+ * and Radix focuses each row the pointer passes over.
+ */
+:root[data-focus-by] :is([role="menu"], [role^="menuitem"], [role="option"]):focus-visible {
+  outline: none;
 }
 
 /*
@@ -141,7 +157,7 @@
   animation-timing-function: var(--motion-close-curve) !important;
 }
 
-:root [data-sonner-toast]:focus-visible {
+:root[data-focus-by="keyboard"] [data-sonner-toast]:focus-visible {
   outline: 1px solid var(--ring);
   outline-offset: 1px;
   box-shadow: none;
@@ -204,16 +220,16 @@ details[data-disclosure="still"]::details-content {
  * The message box shows its focus on the block around it, which holds the text and its buttons,
  * rather than as a second outline inside that block.
  */
-[data-message-box]:focus-visible {
+:root [data-message-box]:focus-visible {
   outline: none;
 }
 
-[data-message-frame]:has([data-message-box]:focus-visible) {
+:root[data-focus-by="keyboard"] [data-message-frame]:has([data-message-box]:focus-visible) {
   outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
 
 /* The command palette's search line is the panel's whole purpose; its caret shows where the focus is. */
-[data-slot="command-input"]:focus-visible {
+:root[data-focus-by] [data-slot="command-input"]:focus-visible {
   outline: none;
 }

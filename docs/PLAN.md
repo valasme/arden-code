@@ -555,7 +555,7 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
 
 ### 7.4 Focus, motion and density
 
-- **Focus:** shown for keyboard focus only (`:focus-visible`), as a 1px `--ring` outline with a 1px offset that follows the corners. No glow, no animation. Mouse clicks never show a ring.
+- **Focus:** shown for keyboard focus only, as a 1px `--ring` outline with a 1px offset that follows the corners. No glow, no animation. What moved the focus decides, not the web engine's `:focus-visible` guess alone: a click, or the app focusing the message box at launch, never shows a ring, and typing does not bring one in. A menu's rows never show it; their highlight marks them (#209).
 - **Motion** ([ADR 0054](adr/0054-what-moves-and-how.md), [the councils](research/motion-councils.md)):
   - An overlay opens in 160 ms (Fluent 2's decelerate-mid curve) and closes in 120 ms (accelerate-min), from tokens. Menus, popovers and tooltips fade and slide 0.25rem from their anchor; dialogs fade and scale from 98%; closing is a fade. Nothing behind an overlay is blurred; its scrim is a flat tint.
   - A disclosure opens and closes at the same pace when the person opens or closes it. A sidebar row moves to its new place when its session is pinned, unpinned or moved up by use; comes in when it is created or unarchived; and fades out when it is archived or deleted, or its project removed.

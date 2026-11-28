@@ -9,9 +9,13 @@ import {
   systemReducesMotion,
 } from "./lib/appearance";
 import { readFirstFrame } from "./lib/firstFrame";
+import { trackFocusSource } from "./lib/focusSource";
 import { applyTheme } from "./lib/theme";
 import { showWindowWhenPainted } from "./lib/window";
 import "./styles/global.css";
+
+// The focus outline shows for the keyboard only, so what moves the focus is followed from the start.
+trackFocusSource(document);
 
 const container = document.getElementById("root");
 if (!container) {
