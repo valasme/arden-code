@@ -2,15 +2,18 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { emit } from "@tauri-apps/api/event";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { BotIcon, FolderIcon } from "lucide-react";
+import { FolderIcon } from "lucide-react";
 import { page } from "vitest/browser";
 
 import type { ContextWindow, Item, Session, UsageLimits } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone } from "@/test/animations";
+import { expectNoAccessibilityViolations } from "@/test/axe";
 import { drawingOf, drawingsIn } from "@/test/icons";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
+
+import { ClaudeLogo } from "@/features/sessions/ClaudeLogo";
 
 import { App } from "./App";
 
@@ -85,7 +88,7 @@ describe("Choosing the agent of a session (ADR 0039)", () => {
     expect(within(header).getByText("Claude")).toBeVisible();
     expect(within(header).getByText("Playground")).toBeVisible();
     expect(drawingsIn(header)).toEqual(
-      expect.arrayContaining([drawingOf(BotIcon), drawingOf(FolderIcon)]),
+      expect.arrayContaining([drawingOf(ClaudeLogo), drawingOf(FolderIcon)]),
     );
     expect(screen.queryByRole("button", { name: /^Agent:/u })).toBeNull();
     // The message box's lower line holds only what the next message can change.
@@ -122,6 +125,14 @@ describe("Choosing the agent of a session (ADR 0039)", () => {
     expect(await screen.findByText("Claude is replying…")).toBeVisible();
     const statusBar = screen.getByRole("contentinfo");
     expect(within(statusBar).getByText("Claude: replying")).toBeVisible();
+  });
+
+  it("has no accessibility violations with the agent menu in the message box", async () => {
+    startSessionsRust({ sessions: [sessionNamed("session-1", null)] });
+    renderApp("/session/session-1");
+
+    await screen.findByRole("button", { name: "Agent: Demo agent" });
+    await expectNoAccessibilityViolations(document.body);
   });
 });
 
@@ -223,6 +234,23 @@ describe("Approval requests (ADR 0039)", () => {
     expect(rust.callsTo("answer_approval")).toEqual([
       { sessionId: "session-1", itemId: "turn-1-approval-1", answer: "allow" },
     ]);
+  });
+
+  it("has no accessibility violations with a request waiting", async () => {
+    const user = userEvent.setup();
+    const rust = startSessionsRust({
+      sessions: [sessionNamed("session-1", null, "playground", "claude")],
+    });
+    renderApp("/session/session-1");
+    await user.type(
+      await screen.findByRole("textbox", { name: "Message" }),
+      "Run the tests{Enter}",
+    );
+    await screen.findByText("Claude is replying…");
+    rust.emit({ type: "itemAdded", turnId: "turn-1", item: request });
+    await screen.findByRole("group", { name: "Claude wants to run a command" });
+
+    await expectNoAccessibilityViolations(document.body);
   });
 });
 
@@ -413,6 +441,19 @@ describe("Trusting a folder (ADR 0039)", () => {
     });
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
+
+  it("has no accessibility violations while it asks", async () => {
+    const user = userEvent.setup();
+    claudeInAFolder();
+    renderApp("/session/session-1");
+    await user.type(
+      await screen.findByRole("textbox", { name: "Message" }),
+      "Fix the build{Enter}",
+    );
+    await animationsDone(await screen.findByRole("alertdialog"));
+
+    await expectNoAccessibilityViolations(document.body);
+  });
 });
 
 describe("Choosing where a session works (ADR 0039)", () => {
@@ -433,6 +474,7 @@ describe("Choosing where a session works (ADR 0039)", () => {
         .map((item) => item.querySelector("[data-name]")?.textContent),
     ).toEqual(["Playground", "demo"]);
     expect(within(menu).getByRole("menuitem", { name: /^Open folder…/ })).toBeVisible();
+    await expectNoAccessibilityViolations(menu);
     await user.click(within(menu).getByRole("menuitemradio", { name: /^demo/ }));
 
     expect(rust.callsTo("set_session_project")).toEqual([
@@ -491,7 +533,11 @@ describe("Choosing where a session works (ADR 0039)", () => {
     const user = userEvent.setup();
     const rust = startSessionsRust({
       folders: [folderProject("folder-1", "demo", true)],
-      sessions: [answeredClaudeSession(), sessionNamed("session-2", "In demo", "folder-1")],
+      sessions: [
+        answeredClaudeSession(),
+        // With a turn: an open session with none is a new session already (#210).
+        { ...answeredClaudeSession(), id: "session-2", title: "In demo", projectId: "folder-1" },
+      ],
     });
     renderApp("/session/session-2");
     await screen.findByRole("heading", { level: 1, name: "In demo" });

@@ -71,8 +71,8 @@ All of it is production-grade, so real features plug into it later.
 
 1. **Private by default.** No telemetry. The only automatic network request is the update check to GitHub.
 2. **Hands off credentials.** Vendor CLIs handle sign-in. Arden Code never reads, stores or forwards tokens.
-3. **Native to its platform.** On Windows 11, Snap Layouts, Windows keyboard conventions, regional formats and text scaling; on Linux, the desktop's frame, locale and text size ([ADR 0057](adr/0057-linux-x64-as-a-second-platform.md)).
-4. **Keyboard-first.** Everything works by keyboard. Keyboard focus is visible, never loud.
+3. **Native to its platform.** On Windows 11, Snap Layouts, Windows keyboard conventions, regional formats, contrast themes and text scaling; on Linux, the desktop's frame, locale and text size ([ADR 0057](adr/0057-linux-x64-as-a-second-platform.md)).
+4. **Keyboard-first and accessible.** WCAG 2.2 AA ([ADR 0067](adr/0067-accessibility-comes-back.md)). Everything works by keyboard. Keyboard focus is visible, never loud.
 5. **Calm.** A neutral palette, softly rounded corners, no flashy effects. The brand color appears only in brand moments.
 6. **Fail safe.** Broken state falls back to defaults and keeps a backup. Every error has a code that also appears in the logs.
 7. **Typed end to end.** Rust types generate the TypeScript contract.
@@ -422,14 +422,14 @@ The decisions and the options turned down are in [ADR 0036](adr/0036-managing-se
 
 The decisions and the options turned down are in [ADR 0039](adr/0039-working-with-claude.md).
 
-- **Starting a session:** while a session is empty, the message box's lower line holds an agent menu and a project menu; the project menu ends with Open folder. New session (Ctrl+N) starts in the open session's project, or the Playground, with the agent of that project's latest session, else of the latest session anywhere, else Claude when Claude Code is installed, else the Demo agent. Open folder (Ctrl+O) adds a folder as a project and starts a session in it. Claude may work in the Playground.
+- **Starting a session:** while a session is empty, the message box's lower line holds an agent menu and a project menu; the project menu ends with Open folder. New session (Ctrl+N) starts nothing while the welcome state or an open session with no turns is on screen, which already is a new session: it goes to that message box (#210). Otherwise it starts in the open session's project, or the Playground, with the agent of that project's latest session, else of the latest session anywhere, else Claude when Claude Code is installed, else the Demo agent. Open folder (Ctrl+O) adds a folder as a project and starts a session in it. Claude may work in the Playground.
 - **Choosing ([ADR 0041](adr/0041-choosing-how-a-session-starts.md), [ADR 0042](adr/0042-slash-commands-and-exact-models.md), [ADR 0044](adr/0044-permission-modes-the-context-window-and-the-agents-icon.md), [ADR 0045](adr/0045-the-message-box-on-one-row.md), [ADR 0046](adr/0046-the-message-box-keeps-its-draft.md)):** the agent, project, model, effort and permission mode are quiet menus with no border in the message box, on the welcome screen too, where the project starts as the latest session's and the box is as wide as a session's. Each has an icon that says what it chooses, at 16 px and the label's color. Model, effort and permission mode are for Claude only, can change between messages, and are inherited by new and linked sessions. The lower line holds only what the next message can change, then Send, and wraps when narrow; once a session has its first message, its agent (with the agent's icon) and its project show in the header, by its title.
   - **Model:** Default (Claude Code's own setting), or any model Claude Code lists: the families first (Opus, Sonnet, Fable, Haiku), then the older versions under "Older models", by full id. A saved model Claude Code no longer lists is kept, shown as it is and marked. Until Claude Code has listed its models, the four families.
   - **Effort:** Default, or the efforts the chosen model takes, Low to Max; a model with none shows only Default and the Ultrathink switch.
   - **Ultrathink:** a switch at the end of the effort menu. The next message gets the word `ultrathink` at its end, once; Claude Code reasons more deeply on that turn only. While the next message will carry the word, switched on or typed, an Ultrathink chip shows in the lower line; with the switch on, it can turn it off.
   - **Permission mode:** Manual, Accept edits, Plan, Auto or Bypass permissions, each with a line saying what it does. It can change at any time, during a reply too, and the session follows what Claude Code reports. A new session never inherits Bypass permissions, which can be chosen only while Allow Bypass permissions (Settings → Agents) is on; then the menu's button takes the destructive color. Next permission mode (Ctrl+Shift+M) moves to the next one, and the digits choose in the open menu.
   - **Plan mode's end:** when Claude asks to leave Plan mode, a plan card shows the plan as Markdown, with Start, accepting edits; Start, asking first; and Keep planning, which sends the person's words back.
-- **Slash commands (ADR 0042):** a message of a Claude session that starts with `/` lists the slash commands Claude Code reports (its own, plugins', skills' and MCP prompts'), filtered as Claude Code's menu filters, with arrow keys, Tab (fill in), Enter (send a command with no arguments, else fill in) and Esc (close). The list comes from Claude Code's answer to `initialize` and its `commands_changed` frames; one Claude Code started in the Playground per start of Arden Code, with no message, hears them before a session has one. `/model`, `/effort`, `/rename` and `/clear` (also `/reset`, `/new`) are run by Arden Code, since they change what it holds; everything else is sent as typed.
+- **Slash commands (ADR 0042):** a message of a Claude session that starts with `/` lists the slash commands Claude Code reports (its own, plugins', skills' and MCP prompts'), filtered as Claude Code's menu filters, with arrow keys, Tab (fill in), Enter (send a command with no arguments, else fill in) and Esc (close). The list comes from Claude Code's answer to `initialize` and its `commands_changed` frames; one Claude Code started in the Playground per start of Arden Code, with no message, hears them before a session has one. `/model`, `/effort`, `/rename` and `/clear` (also `/reset`, `/new`) are run by Arden Code, since they change what it holds. So are thirteen that Claude Code keeps to its own terminal and does not report, each with what Arden Code has for it, listed after Claude Code's: `/plan`, `/plugin`, `/resume`, `/status`, `/keybindings`, `/theme`, `/help`, `/login`, `/logout`, `/copy`, `/export`, `/release-notes` and `/upgrade` ([ADR 0069](adr/0069-slash-commands-claude-code-keeps-to-its-terminal.md)). Everything else is sent as typed.
 - **Several slash commands and file mentions ([ADR 0052](adr/0052-several-slash-commands-and-file-mentions.md)):** the list opens at the word under the cursor, wherever a word starts with `/` or `@`, and never sends while open, except a command with no arguments as the first word. A later `/` word lists only skills: Claude Code runs up to six skills stacked at the start of a message, and a skill named after text is permission to use it. `@` lists the files and folders of the project, which Arden Code lists itself in Rust (respecting `.gitignore`, at most 15 matches), and fills in `@path`, or `@"path"` with a space; Claude Code reads the file with the message. Plain text: no chips. Attachments come later.
 - **Trust:** before Claude first runs in a project, the person is asked once whether they trust it, because Claude Code then runs the project's own hooks, MCP servers and environment. Cancel keeps the message in the box. The Playground needs no trust.
 - **What a reply shows:** text and thinking as they stream, tool calls with their results, and file changes with the lines added and removed. A subagent's inner steps are not shown; its tool call is.
@@ -457,7 +457,7 @@ The decisions and the options turned down are in [ADR 0053](adr/0053-plugins-thr
 
 ### 7.1 Theme tokens
 
-This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the councils](research/ui-and-accessibility-councils.md) ([ADR 0056](adr/0056-the-stock-theme-and-a-lighter-accessibility-bar.md)), with the dark sidebar kept neutral, plus three brand tokens: the logo's orange and brown, and a warm tint behind selected text. Corners are rounded from `--radius`: `sm`, `md`, `lg` and `xl` are the radius less 4px, less 2px, itself and plus 4px.
+This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the councils](research/ui-and-accessibility-councils.md) ([ADR 0056](adr/0056-the-stock-theme-and-a-lighter-accessibility-bar.md)), with the dark sidebar kept neutral and five tokens corrected for contrast (`--muted-foreground`, `--input` in both themes, `--ring`, `--sidebar-ring`; [ADR 0067](adr/0067-accessibility-comes-back.md)), plus three brand tokens: the logo's orange and brown, and a warm tint behind selected text. Corners are rounded from `--radius`: `sm`, `md`, `lg` and `xl` are the radius less 4px, less 2px, itself and plus 4px.
 
 ```css
 :root {
@@ -472,13 +472,13 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.546 0 0); /* corrected from 0.556: 4.5:1 on --muted */
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --input: oklch(0.646 0 0); /* corrected from 0.922: control borders 3:1 */
+  --ring: oklch(0.646 0 0); /* corrected from 0.708: focus outline 3:1 */
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -492,7 +492,7 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-ring: oklch(0.646 0 0); /* corrected from 0.708 */
   --brand: oklch(0.737 0.126 47.7); /* the logo's orange: graphics only, never text */
   --brand-wordmark: oklch(0.375 0.051 42.9); /* the logo's brown */
   --selection: oklch(0.737 0.126 47.7 / 25%); /* warm tint behind selected text */
@@ -515,7 +515,7 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  --input: oklch(1 0 0 / 34%); /* corrected from 15%: control borders 3:1 */
   --ring: oklch(0.556 0 0);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -537,7 +537,8 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
 ```
 
 - **Form controls** (inputs, selects, checkboxes, switches) use `--input`. Cards and dividers use `--border`.
-- **Buttons** take shadcn's shapes: the destructive button is a red tint, and the link button is underlined on hover.
+- **Buttons** take shadcn's rounded shapes, with two adjustments for contrast (ADR 0067): the destructive button is outlined in red at rest and filled on hover, and the link button is underlined at rest.
+- **Windows contrast themes** (`forced-colors: active`) switch the tokens to system colors. Borders and focus outlines stay visible, and a selected item is underlined, since fills are not available.
 
 ### 7.2 Typography
 
@@ -555,18 +556,18 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
 
 ### 7.4 Focus, motion and density
 
-- **Focus:** shown for keyboard focus only (`:focus-visible`), as a 1px `--ring` outline with a 1px offset that follows the corners. No glow, no animation. Mouse clicks never show a ring.
+- **Focus:** shown for keyboard focus only, as a 1px `--ring` outline with a 1px offset that follows the corners. No glow, no animation. What moved the focus decides, not the web engine's `:focus-visible` guess alone: a click, or the app focusing the message box at launch, never shows a ring, and typing does not bring one in. A menu's rows never show it; their highlight marks them (#209).
 - **Motion** ([ADR 0054](adr/0054-what-moves-and-how.md), [the councils](research/motion-councils.md)):
   - An overlay opens in 160 ms (Fluent 2's decelerate-mid curve) and closes in 120 ms (accelerate-min), from tokens. Menus, popovers and tooltips fade and slide 0.25rem from their anchor; dialogs fade and scale from 98%; closing is a fade. Nothing behind an overlay is blurred; its scrim is a flat tint.
   - A disclosure opens and closes at the same pace when the person opens or closes it. A sidebar row moves to its new place when its session is pinned, unpinned or moved up by use; comes in when it is created or unarchived; and fades out when it is archived or deleted, or its project removed.
   - Nothing else moves: not the sidebar or the inspector, not pages or tabs, not a new turn, not controls.
   - All motion stops when Windows "Animation effects" is off or Reduce motion is on, except a spinner, which keeps turning while something is waited on.
 - **Cursor:** every enabled button, link and control shows the pointer, except the window buttons (Minimize, Maximize or Restore, Close), which keep the arrow (ADR 0037).
-- **Density:** compact. Menus, lists and the command palette inset their rows, so a highlighted row shows its rounded corners.
+- **Density:** compact. Menus, lists and the command palette inset their rows, so a highlighted row shows its rounded corners. The minimum pointer target is 24×24 px.
 
 ### 7.5 Icons
 
-Lucide icons are 16 px with a 1.5 stroke in the UI, and 20 px in the title bar, at the color of the text beside them. Every icon-only button has a name, which its tooltip shows. The message box's menus use a bot for Claude (a flask for the Demo agent), a folder, a brain, rising bars and a shield for the permission mode; Ultrathink is a lightbulb. No vendor's logo is shown without its written permission ([ADR 0044](adr/0044-permission-modes-the-context-window-and-the-agents-icon.md)).
+Lucide icons are 16 px with a 1.5 stroke in the UI, and 20 px in the title bar, at the color of the text beside them. Every icon-only button has a name, which its tooltip shows. The message box's menus use Claude's own symbol for Claude, as supplied and never recolored (a flask for the Demo agent), a folder, a brain, rising bars and a shield for the permission mode; Ultrathink is a lightbulb. Vendor artwork identifies an agent only, beside its name ([ADR 0064](adr/0064-vendor-logos-for-agent-identification.md)).
 
 ## 8. Brand
 
@@ -592,7 +593,7 @@ row 4   · ■ ·
 
 **The wordmark** is "Arden Code" in **Lora Regular**. Both words use the same ink, letter-spacing is −1%, and the text is converted to outlines.
 
-**Lockups:** horizontal (mark + wordmark), stacked, and mark only. The app icon is the mark alone.
+**Lockups:** horizontal (mark + wordmark), stacked, and mark only. The app icon is the mark on a dark rounded tile, `#1C1C1C`; the tray icons and the favicon are the mark alone ([ADR 0068](adr/0068-the-app-icon-on-a-dark-tile.md)).
 
 ### 8.2 Colors
 
@@ -611,13 +612,13 @@ The mark is a graphic, not text. It contrasts 2.4:1 against white and 8.2:1 agai
 2. **The wordmark:** "Arden Code" set in Lora Regular (OFL) and converted to outlines with opentype.js.
 3. **Lockups** are composed in every color variant and saved as SVG masters.
 4. **PNGs** are rendered with resvg. At 32 px and below, the grid snaps to whole pixels so small icons stay sharp.
-5. **App icons:** `pnpm tauri icon` builds Tauri's icon set from the 1024 px master. The script then replaces `icon.ico` with a hand-tuned multi-size version.
+5. **App icons:** the master is the mark on its tile, snapped to whole pixels at 32 px and below. `pnpm tauri icon` builds Tauri's icon set from the 1024 px master. The script then replaces `icon.ico` with a hand-tuned multi-size version.
 6. **Everything else** comes from the same script: installer images, README headers, the social preview, and the React components.
 
 ### 8.4 Asset checklist
 
 - **SVG masters:** mark, horizontal logo, stacked logo and wordmark. Each comes in color-on-light, color-on-dark, black and white.
-- **App icons:** Tauri's icon set, plus a hand-tuned `icon.ico` with 16, 20, 24, 32, 40, 48, 64 and 256 px images.
+- **App icons:** Tauri's icon set, plus a hand-tuned `icon.ico` with 16, 20, 24, 32, 40, 48, 64 and 256 px images, each the mark on its dark tile.
 - **Installer images:** NSIS header (150 × 57) and sidebar (164 × 314) bitmaps.
 - **Tray icons:** 16–32 px, made now and used later.
 - **App components:** `<Logo />`, `<Mark />` and `<Wordmark />`, which follow the theme, plus `favicon.svg`.
@@ -646,16 +647,19 @@ The mark is a graphic, not text. It contrasts 2.4:1 against white and 8.2:1 agai
 
 ## 10. Accessibility
 
-Accessibility is not a release gate ([ADR 0056](adr/0056-the-stock-theme-and-a-lighter-accessibility-bar.md)). What stays is what the product promises or the maintainer uses:
+These are release gates: no release ships unless they all pass ([ADR 0067](adr/0067-accessibility-comes-back.md)).
+
+- **Standard:** WCAG 2.2 AA.
 
 - **Keyboard:** everything works by keyboard, in a logical focus order, and F6 moves between areas.
 - **Focus:** visible for the keyboard, quiet (§7.4).
-- **Windows settings honored:** "Animation effects: off" (only spinners keep turning) and the text-size setting.
+- **Windows settings honored:** contrast themes (forced colors), "Animation effects: off" (only spinners keep turning), and the text-size setting.
 - **Zoom:** 80% to 200% without breaking the layout.
-- **Names:** every control has the name, role and state Radix gives it, and every icon-only button has a name. The tests find controls by them.
-- **Screen readers:** a streaming reply is announced politely, in whole sentences ([ADR 0027](adr/0027-long-sessions-and-announcements.md)).
-
-There is no contrast target, no axe check, no rules for Windows contrast themes beyond the web engine's own, and no manual checklist.
+- **Names:** every control has a name, role and state, every icon-only button has a name, and a name holds the control's visible text. The tests find controls by them.
+- **Pointer targets:** at least 24×24 px.
+- **Contrast:** 4.5:1 for text, and 3:1 for control borders and focus outlines, verified for every token pair.
+- **Screen readers:** tested with NVDA and Narrator. A streaming reply is announced politely, in whole sentences ([ADR 0027](adr/0027-long-sessions-and-announcements.md)).
+- **Checks:** axe runs in the component tests, the jsx-a11y rules in the linter, and the contrast test over every token pair. A manual checklist ([accessibility-checklist.md](accessibility-checklist.md)) runs before each release.
 
 ## 11. Performance targets
 
@@ -729,7 +733,7 @@ Every row is measured by CI on the release build, and the ones that can fail the
 | UI flows with a mocked backend | The same Vitest browser mode, with the calls to Rust answered by `mockIPC` |
 | End to end (the real app, Linux) | WebDriver through `tauri-driver` and `WebKitWebDriver`, under a virtual X server, with Playwright as the runner (debug builds only, [ADR 0063](adr/0063-the-linux-end-to-end-test.md)) |
 | End to end (the real app) | Playwright attached to the app's WebView2 over CDP (debug builds only). Input that must take the real path goes through Windows instead: key presses for the web engine's own shortcuts, and clicks, with Playwright detached, where timing matters (clicks while CDP is attached hid a bug that real clicks hit) |
-| Visual regression | Playwright screenshots of the design system page in light, dark and 200% zoom |
+| Visual regression | Playwright screenshots of the design system page in light, dark, high contrast and 200% zoom |
 | Contracts | Bindings drift check; hard-coded-text lint; brand outputs up to date |
 
 Every change must pass formatting, linting, type-checking and tests. Test coverage is tracked but not enforced.

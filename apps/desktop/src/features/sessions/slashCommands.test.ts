@@ -6,6 +6,7 @@ import {
   resolveEffort,
   resolveModel,
   sourceOf,
+  withArdenSlashCommands,
 } from "./slashCommands";
 
 function command(name: string, extra: Partial<SlashCommand> = {}): SlashCommand {
@@ -187,5 +188,40 @@ describe("resolveEffort", () => {
   it("does not take another word", () => {
     expect(resolveEffort("extreme")).toBeNull();
     expect(resolveEffort("")).toBeNull();
+  });
+});
+
+/** A command Claude Code reports itself. */
+const listed = (name: string, aliases: string[] = []): SlashCommand => ({
+  name,
+  description: "Claude Code's own",
+  argumentHint: "",
+  aliases,
+  builtin: true,
+});
+
+describe("withArdenSlashCommands (#214)", () => {
+  it("adds Arden Code's own commands after Claude Code's, as built-in commands", () => {
+    const all = withArdenSlashCommands([listed("compact")], (name) => `About ${name}`);
+
+    expect(all[0]?.name).toBe("compact");
+    expect(all.find((entry) => entry.name === "plan")).toEqual({
+      name: "plan",
+      description: "About plan",
+      argumentHint: "",
+      aliases: [],
+      builtin: true,
+    });
+  });
+
+  it("never lists a command twice once Claude Code reports it, by name or by alias", () => {
+    const all = withArdenSlashCommands(
+      [listed("plan"), listed("settings", ["theme"])],
+      (name) => name,
+    );
+
+    expect(all.filter((entry) => entry.name === "plan")).toHaveLength(1);
+    expect(all.find((entry) => entry.name === "plan")?.description).toBe("Claude Code's own");
+    expect(all.some((entry) => entry.name === "theme")).toBe(false);
   });
 });

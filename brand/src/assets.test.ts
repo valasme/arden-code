@@ -33,6 +33,16 @@ function hasColor(image: PNG, [r, g, b]: [number, number, number], tolerance = 1
 }
 
 describe("the raster assets", () => {
+  it("draws the app icon on its dark tile, and the tray icons without one (#213)", () => {
+    const master = png("brand/assets/png/app-icon-1024.png");
+    const edge = (512 + 8 * 1024) * 4;
+    expect(Array.from(master.data.subarray(edge, edge + 4))).toEqual([0x1c, 0x1c, 0x1c, 255]);
+    expect(master.data[3], "a rounded corner").toBe(0);
+
+    const tray = png("apps/desktop/src-tauri/icons/tray/tray-32.png");
+    expect(hasColor(tray, [0x1c, 0x1c, 0x1c])).toBe(false);
+  });
+
   it("has a 1024 px master of the mark for Tauri's icon generator", () => {
     const master = png("brand/assets/png/app-icon-1024.png");
 

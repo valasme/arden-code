@@ -7,12 +7,15 @@ import { z } from "zod";
 
 import { claudeOnPath, expect, launchApp, test } from "./fixtures";
 
-/** Starts a session, makes Claude its agent, and returns the session view. */
+/**
+ * Goes to a new session, makes Claude its agent, and returns the session view, which shows once the
+ * first message is sent: on the welcome state, New session goes to its message box (#210).
+ */
 async function claudeSession(page: Page) {
   await expect(page.getByRole("main")).toBeVisible();
   await page.keyboard.press("Control+N");
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
   const session = page.getByRole("main", { name: "Session" });
-  await expect(session).toBeVisible();
   // Claude may be the agent already, once the app has found the stand-in (ADR 0039).
   await page.getByRole("button", { name: /^Agent: / }).click();
   await page.getByRole("menuitemradio", { name: "Claude" }).click();

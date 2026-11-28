@@ -38,11 +38,11 @@ function Slider({
     >
       <SliderPrimitive.Track
         data-slot="slider-track"
-        className="relative grow overflow-hidden rounded-full bg-muted data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1"
+        className="relative grow overflow-hidden rounded-full bg-muted data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1 forced-colors:bg-[CanvasText]"
       >
         <SliderPrimitive.Range
           data-slot="slider-range"
-          className="absolute bg-primary select-none data-horizontal:h-full data-vertical:w-full"
+          className="absolute bg-primary select-none data-horizontal:h-full data-vertical:w-full forced-colors:bg-[Highlight]"
         />
       </SliderPrimitive.Track>
       {Array.from({ length: _values.length }, (_, index) => (
@@ -54,7 +54,7 @@ function Slider({
           aria-valuetext={
             getValueText && _values[index] !== undefined ? getValueText(_values[index]) : undefined
           }
-          className="relative block size-4 shrink-0 rounded-full border border-primary bg-background shadow-sm select-none after:absolute after:-inset-2 disabled:pointer-events-none disabled:opacity-50"
+          className="relative block size-4 shrink-0 rounded-full border border-primary bg-background shadow-sm select-none after:absolute after:-inset-2 disabled:pointer-events-none disabled:opacity-50 forced-colors:border-[CanvasText]"
         />
       ))}
     </SliderPrimitive.Root>

@@ -12,7 +12,7 @@ pre-commit:
       stage_fixed: true
     lint:
       glob: "*.{js,mjs,cjs,ts,tsx}"
-      run: pnpm exec oxlint --type-aware --deny-warnings {staged_files}
+      run: pnpm exec oxlint --type-aware --deny-warnings --no-error-on-unmatched-pattern {staged_files}
     rustfmt:
       glob: "*.rs"
       run: cargo fmt --all

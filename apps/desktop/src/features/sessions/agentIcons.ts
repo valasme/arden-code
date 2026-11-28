@@ -1,9 +1,11 @@
-import { BotIcon, FlaskConicalIcon, type LucideIcon } from "lucide-react";
+import { FlaskConicalIcon, type LucideIcon } from "lucide-react";
 
 import type { AgentKind } from "@/ipc/bindings";
 
-/** Each agent's icon: one of Arden Code's own, never a vendor's logo (ADR 0044). */
+import { ClaudeLogo } from "./ClaudeLogo";
+
+/** Each agent's icon: Claude's own symbol (ADR 0064), and a flask for the Demo agent. */
 export const agentIcons: Record<AgentKind, LucideIcon> = {
-  claude: BotIcon,
+  claude: ClaudeLogo,
   demo: FlaskConicalIcon,
 };

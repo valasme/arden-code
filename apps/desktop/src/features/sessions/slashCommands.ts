@@ -72,9 +72,32 @@ export function skillsOf(commands: readonly SlashCommand[]): SlashCommand[] {
   });
 }
 
-/** What Arden Code runs itself instead of sending it to Claude Code (ADR 0042). */
+/**
+ * The slash commands Arden Code runs itself and lists after Claude Code's: Claude Code runs them
+ * only in its own terminal and does not report them, so typed here they would do nothing (#214).
+ * Each does what Arden Code already has for it, in its own way.
+ */
+export const ardenSlashCommands = [
+  "plan",
+  "plugin",
+  "resume",
+  "status",
+  "keybindings",
+  "theme",
+  "help",
+  "login",
+  "logout",
+  "copy",
+  "export",
+  "release-notes",
+  "upgrade",
+] as const;
+
+export type ArdenSlashCommand = (typeof ardenSlashCommands)[number];
+
+/** What Arden Code runs itself instead of sending it to Claude Code (ADR 0042, #214). */
 export interface HandledSlashCommand {
-  kind: "model" | "effort" | "rename" | "clear";
+  kind: "model" | "effort" | "rename" | "clear" | ArdenSlashCommand;
   argument: string;
 }
 
@@ -85,7 +108,30 @@ const local: Record<string, HandledSlashCommand["kind"]> = {
   clear: "clear",
   reset: "clear",
   new: "clear",
+  ...Object.fromEntries(ardenSlashCommands.map((name) => [name, name])),
 };
+
+/**
+ * Claude Code's commands, then the ones Arden Code runs itself that it does not list already, with
+ * the descriptions `describe` gives them.
+ */
+export function withArdenSlashCommands(
+  commands: readonly SlashCommand[],
+  describe: (name: ArdenSlashCommand) => string,
+): SlashCommand[] {
+  const listed = new Set(commands.flatMap((command) => [command.name, ...command.aliases]));
+  const own = ardenSlashCommands
+    .filter((name) => !listed.has(name))
+    .map((name) => ({
+      name,
+      description: describe(name),
+      // What follows /plan and /copy is optional, so the command alone is sent with Enter.
+      argumentHint: "",
+      aliases: [],
+      builtin: true,
+    }));
+  return [...commands, ...own];
+}
 
 /** The command a message is, when Arden Code runs it itself. */
 export function parseHandledSlashCommand(text: string): HandledSlashCommand | null {

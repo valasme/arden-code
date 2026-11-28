@@ -4,6 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { BotIcon, BrainIcon, ChartNoAxesColumnIcon, FolderIcon, ShieldIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { trackFocusSource } from "@/lib/focusSource";
+import { expectNoAccessibilityViolations } from "@/test/axe";
+
 import { ChoiceButton } from "./ChoiceButton";
 import { MessageBox } from "./MessageBox";
 import { useUltrathink } from "./ultrathink";
@@ -95,6 +98,17 @@ describe("The Ultrathink chip (ADR 0044)", () => {
     await user.type(screen.getByRole("textbox", { name: "Message" }), "Why?{Enter}");
 
     expect(screen.queryByText("Ultrathink")).toBeNull();
+  });
+
+  it("has no accessibility violations while it shows", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Harness />, { wrapper: Queries });
+    await user.click(screen.getByRole("button", { name: "Switch on" }));
+    // The message box alone: the harness's own button is not part of it.
+    const box = container.querySelector("[data-area=messagebox]");
+    if (!box) throw new Error("no message box");
+
+    await expectNoAccessibilityViolations(box);
   });
 });
 
@@ -189,5 +203,60 @@ describe("The message box's lower line (ADR 0045)", () => {
     await user.type(screen.getByRole("textbox", { name: "Message" }), "Hi");
 
     expect(getComputedStyle(send).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  });
+});
+
+const frame = () => {
+  const found = document.querySelector("[data-message-frame]");
+  if (!found) throw new Error("no message frame");
+  return found;
+};
+const focusBox = () => (
+  <>
+    <button type="button">Before</button>
+    <MessageBox
+      draft="session-1"
+      agent="claude"
+      busy={false}
+      choices={null}
+      onSend={() => true}
+      onStop={() => {}}
+    />
+  </>
+);
+
+describe("The message box's focus (#209)", () => {
+  let stop: () => void;
+  beforeEach(() => {
+    stop = trackFocusSource(document);
+  });
+  afterEach(() => {
+    stop();
+    delete document.documentElement.dataset["focusBy"];
+  });
+
+  it("draws no outline around the box when it opens focused or is clicked", async () => {
+    const user = userEvent.setup();
+    render(focusBox(), { wrapper: Queries });
+    const text = screen.getByRole("textbox", { name: "Message" });
+    expect(text).toHaveFocus();
+    expect(getComputedStyle(frame()).outlineStyle).toBe("none");
+
+    await user.click(screen.getByRole("button", { name: "Before" }));
+    await user.click(text);
+
+    expect(text).toHaveFocus();
+    expect(getComputedStyle(frame()).outlineStyle).toBe("none");
+  });
+
+  it("outlines the box when the keyboard brings the focus to it", async () => {
+    const user = userEvent.setup();
+    render(focusBox(), { wrapper: Queries });
+
+    await user.click(screen.getByRole("button", { name: "Before" }));
+    await user.tab();
+
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+    expect(getComputedStyle(frame()).outlineStyle).toBe("solid");
   });
 });

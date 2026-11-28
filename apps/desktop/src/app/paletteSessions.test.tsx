@@ -6,6 +6,7 @@ import { page } from "vitest/browser";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone } from "@/test/animations";
+import { expectNoAccessibilityViolations } from "@/test/axe";
 import { archivedAt, folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
 import { App } from "./App";
@@ -68,11 +69,11 @@ describe("Sessions in the command palette", () => {
     const sessionsGroup = within(palette).getByRole("group", { name: "Sessions" });
     expect(groups.at(-1)).toBe(sessionsGroup);
     expect(optionNames(sessionsGroup)).toEqual([
-      "Fix login, in arden-code",
-      "Plan the release, in arden-code",
-      "Try a prompt, in Playground",
-      "New session, in Playground",
-      "Write the docs, in arden-code",
+      "Fix login, arden-code",
+      "Plan the release, arden-code",
+      "Try a prompt, Playground",
+      "New session, Playground",
+      "Write the docs, arden-code",
     ]);
     expect(within(palette).queryByRole("group", { name: "Archived" })).toBeNull();
   });
@@ -84,20 +85,18 @@ describe("Sessions in the command palette", () => {
 
     await waitFor(() => {
       expect(optionNames(within(palette).getByRole("group", { name: "Sessions" }))).toEqual([
-        "Fix login, in arden-code",
+        "Fix login, arden-code",
       ]);
     });
     expect(optionNames(within(palette).getByRole("group", { name: "Archived" }))).toEqual([
-      "Archived login fix, in arden-code",
+      "Archived login fix, arden-code",
     ]);
   });
 
   it("opens the chosen session and closes", async () => {
     const { palette, user } = await openPalette();
 
-    await user.click(
-      within(palette).getByRole("option", { name: "Plan the release, in arden-code" }),
-    );
+    await user.click(within(palette).getByRole("option", { name: "Plan the release, arden-code" }));
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Plan the release" }),
@@ -112,7 +111,7 @@ describe("Sessions in the command palette", () => {
     await user.keyboard("archived");
 
     await user.click(
-      await within(palette).findByRole("option", { name: "Archived login fix, in arden-code" }),
+      await within(palette).findByRole("option", { name: "Archived login fix, arden-code" }),
     );
 
     expect(await screen.findByText("This session is archived.")).toBeVisible();
@@ -125,5 +124,13 @@ describe("Sessions in the command palette", () => {
 
     const [first] = within(palette).getAllByRole("option");
     expect(first).toHaveTextContent("Settings");
+  });
+
+  it("has no accessibility violations", async () => {
+    const { palette, user } = await openPalette();
+    await user.keyboard("login");
+    await within(palette).findByRole("group", { name: "Archived" });
+
+    await expectNoAccessibilityViolations(document.body);
   });
 });

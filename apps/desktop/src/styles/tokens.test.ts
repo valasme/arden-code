@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 
+import { compositeOver, contrastRatio, parseColor, type Rgb } from "@/lib/contrast";
+
 /** Custom properties declared in the first rule that starts with `selector`. */
 function readTokens(css: string, selector: string): Record<string, string> {
   const start = css.indexOf(`${selector} {`);
@@ -16,19 +18,60 @@ function readTokens(css: string, selector: string): Record<string, string> {
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 const themes = { light: readTokens(css, ":root"), dark: readTokens(css, ".dark") } as const;
 
-describe("the maintainer's theme, as supplied (ADR 0056)", () => {
-  it("takes the supplied values that the old accessibility bar had changed", () => {
-    expect(themes.light).toMatchObject({
-      "--muted-foreground": "oklch(0.556 0 0)",
-      "--input": "oklch(0.922 0 0)",
-      "--ring": "oklch(0.708 0 0)",
-      "--sidebar-ring": "oklch(0.708 0 0)",
-    });
-    expect(themes.dark).toMatchObject({
-      "--input": "oklch(1 0 0 / 15%)",
-    });
+/** A token as an opaque color: translucent tokens are drawn over `background`. */
+function color(theme: keyof typeof themes, token: string, background: Rgb): Rgb {
+  const value = themes[theme][`--${token}`];
+  if (!value) throw new Error(`${theme} theme has no --${token}`);
+  return compositeOver(parseColor(value), background);
+}
+
+const opaque = (theme: keyof typeof themes, token: string): Rgb => color(theme, token, [0, 0, 0]);
+
+/** Text and its background. WCAG AA asks for 4.5:1. */
+const textPairs = [
+  ["foreground", "background"],
+  ["card-foreground", "card"],
+  ["popover-foreground", "popover"],
+  ["primary-foreground", "primary"],
+  ["secondary-foreground", "secondary"],
+  ["muted-foreground", "muted"],
+  ["muted-foreground", "background"],
+  ["accent-foreground", "accent"],
+  ["destructive", "background"],
+  // The destructive button fills with --destructive on hover and switches its text to --background.
+  ["background", "destructive"],
+  ["sidebar-foreground", "sidebar"],
+  ["sidebar-primary-foreground", "sidebar-primary"],
+  ["sidebar-accent-foreground", "sidebar-accent"],
+] as const;
+
+/** Control borders and focus outlines against the surface they sit on. WCAG AA asks for 3:1. */
+const controlPairs = [
+  ["input", "background"],
+  ["input", "card"],
+  ["ring", "background"],
+  ["ring", "card"],
+  ["ring", "popover"],
+  ["sidebar-ring", "sidebar"],
+] as const;
+
+describe.each(["light", "dark"] as const)("the %s theme", (theme) => {
+  it.each(textPairs)("keeps %s readable on %s (4.5:1)", (foreground, background) => {
+    const surface = opaque(theme, background);
+    const ratio = contrastRatio(color(theme, foreground, surface), surface);
+
+    expect(ratio, `${foreground} on ${background}`).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(controlPairs)("keeps %s visible on %s (3:1)", (control, surface) => {
+    const background = opaque(theme, surface);
+    const ratio = contrastRatio(color(theme, control, background), background);
+
+    expect(ratio, `${control} on ${surface}`).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("the maintainer's theme, with the accessibility corrections (ADR 0067)", () => {
   it("keeps the dark sidebar neutral instead of the supplied blue (the councils, Q2)", () => {
     expect(themes.dark).toMatchObject({
       "--sidebar-primary": "oklch(0.922 0 0)",
@@ -40,8 +83,9 @@ describe("the maintainer's theme, as supplied (ADR 0056)", () => {
     expect(themes.light["--radius"]).toBe("0.45rem");
   });
 
-  it("has no rules for Windows contrast themes", () => {
-    expect(css).not.toContain("forced-colors");
+  it("follows a Windows contrast theme's colors", () => {
+    expect(css).toContain("@media (forced-colors: active)");
+    expect(css).toMatch(/--ring: Highlight;/);
   });
 });
 

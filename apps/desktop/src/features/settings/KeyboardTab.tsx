@@ -46,7 +46,7 @@ function described(
 const idOf = (recording: Recording) => `shortcut-${recording.command}-${recording.slot}`;
 
 const chipClass =
-  "rounded-sm border border-border bg-muted px-1.5 py-0.5 font-sans text-xs hover:bg-border";
+  "rounded-sm border border-border bg-muted px-1.5 py-0.5 font-sans text-xs hover:bg-border forced-colors:hover:outline forced-colors:hover:outline-1";
 
 /**
  * Settings → Keyboard: every command with its shortcuts. Clicking a shortcut records a new one.
@@ -232,10 +232,17 @@ export function KeyboardTab() {
                                 type="button"
                                 id={idOf(here)}
                                 className={chipClass}
-                                aria-label={t("settings.keyboard.change", {
-                                  shortcut: formatShortcut(shortcut),
-                                  command: command.label,
-                                })}
+                                // The name holds what the chip shows (WCAG 2.5.3).
+                                aria-label={
+                                  active
+                                    ? t("settings.keyboard.pressKeysFor", {
+                                        command: command.label,
+                                      })
+                                    : t("settings.keyboard.change", {
+                                        shortcut: formatShortcut(shortcut),
+                                        command: command.label,
+                                      })
+                                }
                                 aria-pressed={active}
                                 onClick={() => {
                                   setNotice(undefined);
@@ -296,7 +303,7 @@ export function KeyboardTab() {
                               resetShortcuts.mutate(command.id);
                             }}
                           >
-                            {t("settings.reset")}
+                            {t("settings.resetButton")}
                           </Button>
                         ) : null}
                       </div>

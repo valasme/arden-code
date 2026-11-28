@@ -11,9 +11,9 @@ import { expect, launchApp, openDevPage, test } from "./fixtures";
 /** Starts a session, sends a message, and returns the session view. */
 async function ask(page: Page, message: string) {
   await expect(page.getByRole("main")).toBeVisible();
+  // On the welcome state, New session goes to its message box, and sending starts the session
+  // (#210); in a session that has turns, it starts a new one.
   await page.keyboard.press("Control+N");
-  // The welcome state has a message box too: wait for the new session's own.
-  await expect(page.getByRole("main", { name: "Session" })).toBeVisible();
   const box = page.getByRole("textbox", { name: "Message" });
   await expect(box).toBeFocused();
   await box.fill(message);
@@ -77,7 +77,6 @@ test.describe("sessions in the real app", () => {
     try {
       await expect(app.page.getByRole("main")).toBeVisible();
       await app.page.getByRole("button", { name: "New session" }).click();
-      await expect(app.page.getByRole("main", { name: "Session" })).toBeVisible();
       const box = app.page.getByRole("textbox", { name: "Message" });
       await expect(box).toBeFocused();
 
