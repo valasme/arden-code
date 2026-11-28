@@ -76,3 +76,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0068](0068-the-app-icon-on-a-dark-tile.md) | The app icon on a dark tile | Accepted |
 | [0069](0069-slash-commands-claude-code-keeps-to-its-terminal.md) | Slash commands Claude Code keeps to its terminal | Accepted |
 | [0070](0070-changes-in-the-inspector.md) | Changes in the inspector | Accepted |
+| [0071](0071-rewinding-a-claude-session.md) | Rewinding a Claude session | Accepted |
