@@ -121,6 +121,16 @@ for (const { name, colorScheme, forcedColors } of themes) {
   });
 }
 
+for (const { name, colorScheme, forcedColors } of themes) {
+  test(`Changes looks right in ${name}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme, forcedColors });
+    await openDesignSystem(page);
+
+    // Each kind of file, one opened to its tinted, marked lines (ADR 0070).
+    await expect(page.locator("[data-changes-sample]")).toHaveScreenshot(`changes-${name}.png`);
+  });
+}
+
 test("the design system page looks right at 200% zoom", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await showWholePage(page, "?zoom=2");

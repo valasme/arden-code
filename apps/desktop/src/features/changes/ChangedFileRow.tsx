@@ -31,9 +31,16 @@ const tints = {
  * One changed file in Changes: how it changed, its path and the lines added and removed, as a
  * button that opens its changed lines beneath it.
  */
-export function ChangedFileRow({ file }: { file: ChangedFile }) {
+export function ChangedFileRow({
+  file,
+  defaultOpen = false,
+}: {
+  file: ChangedFile;
+  /** Opened from the start, as the design system page shows one. */
+  defaultOpen?: boolean;
+}) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const regionId = useId();
   const detailsId = useId();
   const Icon = icons[file.kind];
@@ -105,7 +112,7 @@ function FileBody({ file }: { file: ChangedFile }) {
     return <p className="px-3 py-2 text-muted-foreground">{t("changes.tooLarge")}</p>;
   }
   return (
-    <div className="overflow-x-auto py-1 font-mono">
+    <div className="overflow-x-auto py-1 font-mono [font-variant-ligatures:none]">
       {file.body.hunks.map((hunk, index) => (
         // A file's hunks never move, so where each sits is who it is.
         // oxlint-disable-next-line react/no-array-index-key
