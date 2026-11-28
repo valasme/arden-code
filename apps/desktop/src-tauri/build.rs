@@ -11,5 +11,8 @@ fn main() {
             );
         }
     }
+    // tauri-build embeds icons/icon.ico in the executable but only reruns when tauri.conf.json or
+    // capabilities/ change, so a local build kept the old icon after `pnpm brand:build` (#224).
+    println!("cargo:rerun-if-changed=icons");
     tauri_build::build();
 }
