@@ -145,6 +145,10 @@ _Avoid_: display mode, detail level
 The right-hand pane showing details of the open session. Hidden by default.
 _Avoid_: right panel, details pane
 
+**Changes**:
+The uncommitted changes in the open session's project folder, as Git sees them, shown in the inspector. Not the same as a file change, which is one edit in a reply.
+_Avoid_: diff, working tree, source control
+
 **Welcome state**:
 What the session view shows when no session is open.
 _Avoid_: splash screen, empty page
