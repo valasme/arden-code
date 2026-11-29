@@ -11,7 +11,7 @@ import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 import { useDraftsStore } from "@/state/drafts";
 
-import { RewindDialog } from "./RewindDialog";
+import { RewindDialog, withFiles, withTurns } from "./RewindDialog";
 import { RewindList } from "./RewindList";
 
 const noTurns: Session["turns"] = [];
@@ -73,11 +73,11 @@ export function useRewind(session: Session | undefined) {
   const rewind = (turnId: string, scope: RewindScope) => {
     if (!session) return;
     const { id, projectId } = session;
-    rewoundTurns.current = scope !== "filesOnly";
+    rewoundTurns.current = withTurns(scope);
     commands
       .rewindSession(id, turnId, scope)
       .then(async ({ prompt }) => {
-        if (scope === "filesOnly") {
+        if (!withTurns(scope)) {
           toast.success(t("sessions.rewind.filesRewound"));
         } else {
           // What was written in the box and not sent stays, after the message that comes back.
@@ -87,7 +87,7 @@ export function useRewind(session: Session | undefined) {
         }
         await queryClient.invalidateQueries({ queryKey: sessionQuery(id).queryKey });
         await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
-        if (scope !== "turnsOnly") {
+        if (withFiles(scope)) {
           await queryClient.invalidateQueries({ queryKey: changesQuery(projectId).queryKey });
         }
       })

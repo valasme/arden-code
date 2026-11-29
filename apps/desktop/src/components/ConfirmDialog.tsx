@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { AlertDialog } from "radix-ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -59,7 +60,10 @@ export function ConfirmDialog({
         <AlertDialog.Content
           data-slot="confirm-dialog-content"
           {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
-          className={`fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-xs/relaxed text-popover-foreground ring-1 ring-foreground/10 outline-none ${wide ? "sm:max-w-md" : "sm:max-w-sm"} data-[state=closed]:animation-duration-close data-[state=closed]:ease-close data-[state=open]:animation-duration-open data-[state=open]:ease-open data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-98 data-[state=closed]:animate-out data-[state=closed]:fade-out-0`}
+          className={cn(
+            "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-xs/relaxed text-popover-foreground ring-1 ring-foreground/10 outline-none data-[state=closed]:animation-duration-close data-[state=closed]:ease-close data-[state=open]:animation-duration-open data-[state=open]:ease-open data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-98 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
+            wide ? "sm:max-w-md" : "sm:max-w-sm",
+          )}
         >
           <div className="flex flex-col gap-1 text-left">
             <AlertDialog.Title className="text-sm font-medium">{title}</AlertDialog.Title>

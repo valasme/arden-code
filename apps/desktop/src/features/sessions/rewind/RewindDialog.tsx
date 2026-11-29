@@ -14,8 +14,10 @@ export const rewindScopes = [
   "filesOnly",
 ] as const satisfies readonly RewindScope[];
 
-const withTurns = (scope: RewindScope) => scope !== "filesOnly";
-const withFiles = (scope: RewindScope) => scope !== "turnsOnly";
+/** Whether a rewind takes back the turns. */
+export const withTurns = (scope: RewindScope) => scope !== "filesOnly";
+/** Whether a rewind puts back the files. */
+export const withFiles = (scope: RewindScope) => scope !== "turnsOnly";
 
 /** Why a choice cannot be made, from the dry run: the turns' reason first, then the files'. */
 function refusalOf(

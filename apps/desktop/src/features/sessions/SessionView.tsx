@@ -92,7 +92,7 @@ export function SessionView({ id }: { id: string }) {
   const runHandled = useHandledSlashCommands();
   const slashCommands = useSlashCommands(catalog);
   const waiting = waitingRequest(lastTurn) !== undefined;
-  // Only a Claude session can be rewound (ADR 0071).
+  // Rewinding (ADR 0071): only a Claude session's messages offer it, below.
   const rewind = useRewind(session);
   const rewindBlocked = session ? sessionBlock(session) : null;
 

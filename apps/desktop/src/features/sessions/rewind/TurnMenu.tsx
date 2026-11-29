@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { EllipsisIcon, HistoryIcon } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { firstLine, type RewindBlock } from "./rewindBlock";
 
@@ -27,18 +29,27 @@ export function TurnMenu({
 }) {
   const { t } = useTranslation();
   const chosen = useRef(false);
+  const label = t("sessions.turnMenu.label", { message: firstLine(prompt) });
 
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={t("sessions.turnMenu.label", { message: firstLine(prompt) })}
-          className="grid size-6 place-items-center rounded-sm text-muted-foreground opacity-0 group-focus-within/turn:opacity-100 group-hover/turn:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 forced-colors:opacity-100"
-        >
-          <EllipsisIcon aria-hidden className="size-4" strokeWidth={1.5} />
-        </button>
-      </DropdownMenuTrigger>
+      {/* An icon-only button shows its name in a tooltip (plan §6). */}
+      <TooltipProvider delayDuration={500}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={label}
+                className="grid size-6 place-items-center rounded-sm text-muted-foreground opacity-0 group-focus-within/turn:opacity-100 group-hover/turn:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 forced-colors:opacity-100"
+              >
+                <EllipsisIcon aria-hidden className="size-4" strokeWidth={1.5} />
+              </button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
       <DropdownMenuContent
         align="end"
         className="w-auto max-w-72 min-w-48"
@@ -59,7 +70,7 @@ export function TurnMenu({
             chosen.current = true;
           }}
         >
-          <span className={`flex items-center gap-2 ${blocked ? "text-muted-foreground" : ""}`}>
+          <span className={cn("flex items-center gap-2", blocked && "text-muted-foreground")}>
             <HistoryIcon aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.5} />
             {t("sessions.rewind.menuItem")}
           </span>
