@@ -44,6 +44,8 @@ import { useUnavailableAgents } from "./useUnavailableAgents";
 import { ReplyAnnouncer } from "./ReplyAnnouncer";
 import { SessionLinks } from "./SessionLinks";
 import { SessionMenu } from "./SessionMenu";
+import { sessionBlock } from "./rewind/rewindBlock";
+import { useRewind } from "./rewind/useRewind";
 import { TurnView } from "./TurnView";
 import { useOpenFolder } from "./useOpenFolder";
 import { useSendMessage } from "./useSendMessage";
@@ -90,6 +92,9 @@ export function SessionView({ id }: { id: string }) {
   const runHandled = useHandledSlashCommands();
   const slashCommands = useSlashCommands(catalog);
   const waiting = waitingRequest(lastTurn) !== undefined;
+  // Rewinding (ADR 0071): only a Claude session's messages offer it, below.
+  const rewind = useRewind(session);
+  const rewindBlocked = session ? sessionBlock(session) : null;
 
   // The virtualizer's functions cannot be memoized, so the compiler leaves this component alone.
   // oxlint-disable-next-line react/incompatible-library
@@ -399,6 +404,9 @@ export function SessionView({ id }: { id: string }) {
                         onAnswer={answer}
                         onAnswerQuestions={answerQuestions}
                         onAnswerPlan={answerPlan}
+                        {...(agent === "claude"
+                          ? { rewindBlocked, onRewind: rewind.rewindTo }
+                          : {})}
                       />
                     </article>
                   );
@@ -457,6 +465,7 @@ export function SessionView({ id }: { id: string }) {
                 plan: () => {
                   chooseMode("plan");
                 },
+                rewind: rewind.openList,
                 turns,
                 agent,
               });
@@ -475,6 +484,7 @@ export function SessionView({ id }: { id: string }) {
         <ArchivedBar sessionId={id} />
       )}
       {trustDialog}
+      {rewind.dialogs}
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { applyTheme, type ThemeMode } from "@/lib/theme";
 
 import { MessageBoxChoicesSample } from "./MessageBoxChoicesSample";
 import { ChangesSample } from "./ChangesSample";
+import { RewindSample } from "./RewindSample";
 import { SessionItemsSample } from "./SessionItemsSample";
 import { colorTokens, textSamples, typeScale } from "./tokens";
 
@@ -315,6 +316,13 @@ export function DesignSystemPage({
           Changes
         </h2>
         <ChangesSample />
+      </section>
+
+      <section aria-labelledby="ds-rewind" className="flex flex-col gap-4">
+        <h2 id="ds-rewind" className="text-lg font-semibold">
+          Rewind
+        </h2>
+        <RewindSample />
       </section>
 
       <section aria-labelledby="ds-brand" className="flex flex-col gap-4">

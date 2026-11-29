@@ -34,6 +34,7 @@ export default defineConfig({
       "settings.agents.names.*",
       "sessions.figures.*",
       "changes.kind.*",
+      "sessions.rewind.*",
     ],
   },
   lint: { ignore },
