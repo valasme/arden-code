@@ -11,6 +11,7 @@ function turnWith(text: string, status: Turn["status"] = "running"): Turn {
     prompt: "hi",
     startedAt: "2026-09-30T14:05:10Z",
     status,
+    canRewind: false,
     items: [
       { type: "thinking", id: "thought", text: "Secret reasoning that is never read aloud." },
       { type: "text", id: "text", text },

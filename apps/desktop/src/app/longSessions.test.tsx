@@ -34,6 +34,7 @@ function longSession(count: number): Session {
       prompt: `Message number ${index + 1}`,
       startedAt: "2026-09-30T14:05:10Z",
       status: "done",
+      canRewind: false,
       items: [
         {
           type: "text",
@@ -65,6 +66,7 @@ function startRust(session: Session) {
           prompt: text,
           startedAt: "2026-09-30T14:05:10Z",
           status: "running",
+          canRewind: false,
           items: [],
         });
         return structuredClone(session);

@@ -151,7 +151,7 @@ _Avoid_: diff, working tree, source control
 
 **Rewind**:
 Taking a session back to just before one of the user's messages: its turns since, with its agent conversation, the files Claude edited since, or both.
-_Avoid_: undo, revert, checkpoint, restore
+_Avoid_: undo, revert, checkpoint, restore. ("File checkpointing" names only Claude Code's own setting, which a rewind of the files needs.)
 
 **Welcome state**:
 What the session view shows when no session is open.

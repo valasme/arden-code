@@ -41,6 +41,7 @@ function answeredClaudeSession(): Session {
         prompt: "Fix the build",
         startedAt: "2026-10-03T09:00:00Z",
         status: "done",
+        canRewind: false,
         items: [{ type: "text", id: "turn-1-text", text: "Fixed." }],
       },
     ],

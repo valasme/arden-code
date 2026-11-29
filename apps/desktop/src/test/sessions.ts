@@ -563,6 +563,7 @@ export function startSessionsRust({
             prompt: text,
             startedAt: "2026-09-30T14:05:10Z",
             status: "running",
+            canRewind: false,
             items: [],
           });
           const answer = structuredClone(session);

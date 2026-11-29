@@ -238,7 +238,12 @@
     "ARD-AGT-028": {
       "action": "Read Claude Code's reason under this message, or rewind the turns only.",
       "what": "Claude Code did not rewind the files, so nothing was rewound.",
-      "why": "Claude Code kept no checkpoint of the files for that message, its file checkpoints are turned off, or it refused for the reason under this message."
+      "why": "Claude Code kept no copy of the files from before that message, its file checkpointing setting is off, or it refused for the reason under this message."
+    },
+    "ARD-AGT-029": {
+      "action": "Rewind again with Turns only: the files are already back.",
+      "what": "The files went back, but the turns could not be taken back.",
+      "why": "Arden Code could not save the session after Claude Code had restored the files, for example because the disk is full."
     },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
@@ -753,7 +758,7 @@
       "filesGo_one": "{{count}} file goes back",
       "filesGo_other": "{{count}} files go back",
       "filesRefusal": {
-        "checkpointsOff": "Not possible: file checkpoints are turned off in Claude Code’s settings.",
+        "checkpointsOff": "Not possible: Claude Code's file checkpointing setting is off.",
         "noCheckpoint": "Not possible: Claude Code kept no copy of the files for this message.",
         "refused": "Not possible: Claude Code says “{{reason}}”",
         "unreachable": "Not possible: {{what}}"

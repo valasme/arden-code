@@ -55,10 +55,25 @@ pub enum StoreError {
     NotRewindable(String),
     /// Claude Code did not rewind the files, so nothing was rewound (ADR 0071).
     FilesNotRewound(FilesRefusal),
+    /// Claude Code rewound the files, but the turns could not be cut back, as the change could not
+    /// be written: the session keeps its turns (ADR 0071). Says why, for the logs.
+    TurnsNotRewound(String),
     /// The change could not be written to the file, so it was not made. Says why, for the logs.
     NotSaved(String),
     /// What the file holds could not be read. Says why, for the logs.
     NotRead(String),
+}
+
+/// Marks a session as being rewound for as long as it lives, so it takes no message meanwhile.
+struct RewindMark<'a> {
+    store: &'a SessionStore,
+    session_id: &'a str,
+}
+
+impl Drop for RewindMark<'_> {
+    fn drop(&mut self) {
+        self.store.lock().rewinding.remove(self.session_id);
+    }
 }
 
 fn not_saved(error: DatabaseError) -> StoreError {
@@ -1945,9 +1960,13 @@ impl SessionStore {
             inner.rewinding.insert(session_id.to_owned());
             target
         };
-        let rewound = self.rewind_marked(session_id, turn_id, scope, &target);
-        self.lock().rewinding.remove(session_id);
-        rewound
+        // The mark goes however the rewind ends, a panic included, or the session would refuse
+        // every message after.
+        let _marked = RewindMark {
+            store: self,
+            session_id,
+        };
+        self.rewind_marked(session_id, turn_id, scope, &target)
     }
 
     /// Rewinds a session marked as being rewound.
@@ -1968,7 +1987,16 @@ impl SessionStore {
         if scope.turns()
             && let Ok(landing) = &target.landing
         {
-            self.lock().cut_turns(session_id, turn_id, landing)?;
+            self.lock()
+                .cut_turns(session_id, turn_id, landing)
+                .map_err(|error| match error {
+                    // The files went back already: say so, rather than that nothing changed.
+                    StoreError::NotSaved(reason) if scope.files() => {
+                        tracing::warn!(session = %session_id, %reason, "the files were rewound, the turns were not");
+                        StoreError::TurnsNotRewound(reason)
+                    }
+                    other => other,
+                })?;
             // Its agent conversation goes on from elsewhere, in the next one started.
             self.agents.of(AgentKind::Claude).end(session_id);
         }

@@ -25,6 +25,7 @@ function withTurn(session: Session): Session {
         prompt: session.title ?? "Hello",
         startedAt: "2026-10-03T09:00:00Z",
         status: "done",
+        canRewind: false,
         items: [],
       },
     ],

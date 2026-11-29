@@ -1,6 +1,6 @@
-import { CircleAlertIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { ErrorNote } from "@/components/ErrorNote";
 import type { AppError } from "@/ipc/bindings";
 
 /**
@@ -19,21 +19,11 @@ export function PluginsProblem({ error }: { error: AppError }) {
   };
 
   return (
-    <div
-      role="alert"
-      className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-sm"
-    >
-      <CircleAlertIcon
-        aria-hidden
-        className="mt-0.5 size-4 shrink-0 text-destructive"
-        strokeWidth={1.5}
-      />
-      <div className="flex min-w-0 flex-col gap-1 break-words">
-        <p className="font-medium">{t(`errors.${error.code}.what`)}</p>
-        <p>{actionHere[error.code] ?? t(`errors.${error.code}.action`)}</p>
-        {ownWords ? <p className="font-mono text-muted-foreground">{ownWords}</p> : null}
-        <p className="text-2xs text-muted-foreground">{error.code}</p>
-      </div>
-    </div>
+    <ErrorNote
+      error={error}
+      action={actionHere[error.code]}
+      ownWords={ownWords}
+      className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-sm"
+    />
   );
 }

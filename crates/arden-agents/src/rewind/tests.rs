@@ -316,6 +316,36 @@ fn when_claude_code_cannot_rewind_the_files_the_turns_stay() {
 }
 
 #[test]
+fn when_the_files_went_back_but_the_turns_cannot_be_saved_it_says_so_and_the_session_is_free() {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let file = folder.path().join("sessions.db");
+    let claude = claude();
+    let store = store_in(&file, &claude);
+    let (session, [_, second, _]) = three_turns(&store);
+    // Stands in for a file that cannot be written: the cut is refused.
+    rusqlite::Connection::open(&file)
+        .expect("the file")
+        .execute_batch(
+            "CREATE TRIGGER refuse_the_cut BEFORE DELETE ON turns
+             BEGIN SELECT RAISE(ABORT, 'the disk is full'); END;",
+        )
+        .expect("the trigger");
+
+    let refused = store.rewind(&session, &second, RewindScope::TurnsAndFiles);
+
+    assert!(
+        matches!(&refused, Err(StoreError::TurnsNotRewound(reason)) if reason.contains("the disk is full")),
+        "{refused:?}"
+    );
+    assert_eq!(claude.asked().len(), 1, "the files were rewound");
+    assert_eq!(turn_ids(&store, &session).len(), 3);
+    assert!(
+        store.preview_rewind(&session, &second).is_ok(),
+        "the session is not left marked as rewinding"
+    );
+}
+
+#[test]
 fn rewinding_only_the_files_keeps_the_turns_and_claude_code_running() {
     let claude = claude();
     let store = store(&claude);

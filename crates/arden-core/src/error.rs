@@ -135,6 +135,9 @@ pub enum ErrorCode {
     /// Claude Code did not rewind the files, so nothing was rewound (ADR 0071).
     #[serde(rename = "ARD-AGT-028")]
     FilesNotRewound,
+    /// Claude Code rewound the files, but the turns could not be saved as cut back (ADR 0071).
+    #[serde(rename = "ARD-AGT-029")]
+    TurnsNotRewound,
     /// Programs cannot be started and supervised on this computer.
     #[serde(rename = "ARD-PROC-001")]
     ProcessSupervisor,
@@ -195,6 +198,7 @@ impl ErrorCode {
             Self::RewindWhileReplying => "ARD-AGT-026",
             Self::RewindUnavailable => "ARD-AGT-027",
             Self::FilesNotRewound => "ARD-AGT-028",
+            Self::TurnsNotRewound => "ARD-AGT-029",
             Self::ProcessSupervisor => "ARD-PROC-001",
             Self::UpdateInstall => "ARD-UPD-001",
             Self::WindowsSystemMenu => "ARD-WIN-001",

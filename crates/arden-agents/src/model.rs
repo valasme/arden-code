@@ -464,13 +464,8 @@ fn can_rewind<S: serde::Serializer>(ids: &RewindIds, serializer: S) -> Result<S:
     serializer.serialize_bool(ids.message.is_some())
 }
 
-/// Reads `canRewind` back as no ids: the page never had them to give.
-fn no_rewind_ids<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<RewindIds, D::Error> {
-    bool::deserialize(deserializer).map(|_| RewindIds::default())
-}
-
 /// The person's message and the agent's reply to it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Turn {
     pub id: String,
@@ -482,12 +477,9 @@ pub struct Turn {
     pub items: Vec<Item>,
     /// What a rewind needs of the turn (ADR 0071). The page gets only whether it can be rewound
     /// to, as `canRewind`.
-    #[serde(
-        rename = "canRewind",
-        serialize_with = "can_rewind",
-        deserialize_with = "no_rewind_ids",
-        default
-    )]
+    // Turns and sessions are only ever written out, to the page: what Rust keeps is in the
+    // sessions file's columns, so nothing reads a turn back from JSON and loses its ids.
+    #[serde(rename = "canRewind", serialize_with = "can_rewind")]
     #[specta(type = bool)]
     pub rewind: RewindIds,
 }
@@ -586,7 +578,7 @@ impl Turn {
 }
 
 /// A session: the turns with one agent, in one project.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     pub id: String,

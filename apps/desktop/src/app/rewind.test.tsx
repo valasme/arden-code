@@ -244,10 +244,7 @@ describe("Rewind (ADR 0071)", () => {
 
   it.each([
     [{ kind: "noCheckpoint" as const }, "Claude Code kept no copy of the files for this message."],
-    [
-      { kind: "checkpointsOff" as const },
-      "file checkpoints are turned off in Claude Code’s settings.",
-    ],
+    [{ kind: "checkpointsOff" as const }, "Claude Code's file checkpointing setting is off."],
     [
       { kind: "refused" as const, reason: "No file checkpoint found for this message." },
       "Claude Code says “No file checkpoint found for this message.”",
@@ -364,7 +361,10 @@ describe("Rewind (ADR 0071)", () => {
       await screen.findByText(/Claude Code did not rewind the files, so nothing was rewound/),
     ).toBeInTheDocument();
     expect(screen.getByText("Write notes.txt with two")).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
+    const box = screen.getByRole("textbox", { name: "Message" });
+    expect(box).toHaveValue("");
+    // Nothing came back into the box, so the focus has no reason to go there.
+    expect(box).not.toHaveFocus();
   });
 
   it("says why when the dry run fails, and closes the dialog", async () => {

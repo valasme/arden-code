@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlertIcon, RefreshCwIcon } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { RefreshCwIcon } from "lucide-react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { TrustDialog } from "@/features/sessions/TrustDialog";
-import { type AppError, commands, type Project } from "@/ipc/bindings";
+import { useTrustGate } from "@/features/sessions/useTrustGate";
+import { commands, type Project } from "@/ipc/bindings";
 import { sessionListQuery, sessionQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
@@ -72,7 +73,7 @@ export function ChangesPane({ shown }: { shown: boolean }) {
         {project === undefined ? (
           <Quiet>{t("changes.empty.noSession")}</Quiet>
         ) : changes.error ? (
-          <Problem error={toAppError(changes.error)} />
+          <ErrorNote error={toAppError(changes.error)} className="p-4 text-xs" />
         ) : changes.data === undefined ? null : changes.data.state === "files" ? (
           changes.data.files.length === 0 ? (
             <Quiet>{t("changes.empty.none")}</Quiet>
@@ -146,7 +147,7 @@ function GitMissing() {
 function Untrusted({ project }: { project: Project }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [asking, setAsking] = useState(false);
+  const { ask, dialog } = useTrustGate();
 
   return (
     <div className="flex flex-col items-start gap-2 p-4">
@@ -155,51 +156,16 @@ function Untrusted({ project }: { project: Project }) {
         variant="outline"
         size="sm"
         onClick={() => {
-          setAsking(true);
+          void ask(project).then(async (trusted) => {
+            if (trusted) {
+              await queryClient.invalidateQueries({ queryKey: changesQuery(project.id).queryKey });
+            }
+          });
         }}
       >
         {t("changes.trust")}
       </Button>
-      {asking ? (
-        <TrustDialog
-          name={project.name}
-          path={project.path}
-          onAnswer={(trusted) => {
-            setAsking(false);
-            if (!trusted) return;
-            commands
-              .trustProject(project.id)
-              .then(async () => {
-                await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
-                await queryClient.invalidateQueries({
-                  queryKey: changesQuery(project.id).queryKey,
-                });
-              })
-              .catch((failure: unknown) => {
-                showErrorToast(toAppError(failure));
-              });
-          }}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-/** Why Git could not read the project: what happened, what to do, and the code. */
-function Problem({ error }: { error: AppError }) {
-  const { t } = useTranslation();
-  return (
-    <div role="alert" className="flex items-start gap-2 p-4 text-xs">
-      <CircleAlertIcon
-        aria-hidden
-        className="mt-0.5 size-3.5 shrink-0 text-destructive"
-        strokeWidth={1.5}
-      />
-      <div className="flex min-w-0 flex-col gap-1 break-words">
-        <p className="font-medium">{t(`errors.${error.code}.what`)}</p>
-        <p className="text-muted-foreground">{t(`errors.${error.code}.action`)}</p>
-        <p className="text-2xs text-muted-foreground">{error.code}</p>
-      </div>
+      {dialog}
     </div>
   );
 }
