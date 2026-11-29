@@ -149,6 +149,10 @@ _Avoid_: right panel, details pane
 The uncommitted changes in the open session's project folder, as Git sees them, shown in the inspector. Not the same as a file change, which is one edit in a reply.
 _Avoid_: diff, working tree, source control
 
+**Rewind**:
+Taking a session back to just before one of the user's messages: its turns since, with its agent conversation, the files Claude edited since, or both.
+_Avoid_: undo, revert, checkpoint, restore
+
 **Welcome state**:
 What the session view shows when no session is open.
 _Avoid_: splash screen, empty page
