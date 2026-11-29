@@ -17,6 +17,7 @@ import type {
   PluginChange,
   Project,
   ReduceMotion,
+  RowDetail,
   RewindPreview,
   Session,
   SessionList,
@@ -45,8 +46,23 @@ function failure(code: ErrorCode, details: string | null = null): string {
   return JSON.stringify(error);
 }
 
-function summaryOf({ turns: _turns, ...summary }: Session): SessionSummary {
-  return summary;
+/** The session as the sidebar lists it, as Rust does: its model, and how many turns it has. */
+function summaryOf(session: Session): SessionSummary {
+  const { id, projectId, agent, title, createdAt, updatedAt, pinned, archivedAt, linkedFrom } =
+    session;
+  return {
+    id,
+    projectId,
+    agent,
+    title,
+    createdAt,
+    updatedAt,
+    pinned,
+    archivedAt,
+    linkedFrom,
+    model: session.model ?? null,
+    turns: session.turns.length,
+  };
 }
 
 /**
@@ -113,6 +129,8 @@ interface Options {
   transcriptView?: TranscriptView;
   /** The Reduce motion setting (ADR 0023). Same as the system by default. */
   reduceMotion?: ReduceMotion;
+  /** How much a session's row in the sidebar shows (#239). Title only by default. */
+  rowDetail?: RowDetail;
   /** The plugins Claude Code has installed (ADR 0053). None by default. */
   installedPlugins?: InstalledPlugin[];
   /** The plugins the person's marketplaces offer (ADR 0053). None by default. */
@@ -157,6 +175,7 @@ export function startSessionsRust({
   usageLimits = { report: "unknown", windows: [] },
   transcriptView = "normal",
   reduceMotion = "system",
+  rowDetail = "title",
   installedPlugins = [],
   pluginCatalog = [],
   marketplaces = [],
@@ -227,7 +246,7 @@ export function startSessionsRust({
         case "get_settings": {
           return settingsWith({
             general: { regionalFormat },
-            appearance: { transcriptView, reduceMotion },
+            appearance: { transcriptView, reduceMotion, rowDetail },
             agents: { allowBypassPermissions },
           });
         }

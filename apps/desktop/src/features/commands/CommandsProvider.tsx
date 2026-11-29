@@ -17,6 +17,7 @@ import {
   type SessionAction,
   useSessionActions,
 } from "@/features/sessions/useSessionActions";
+import { nextRowDetail } from "@/features/sessions/rowDetail";
 import { nextPermissionMode } from "@/features/sessions/PermissionModeMenu";
 import { useOpenFolder } from "@/features/sessions/useOpenFolder";
 import { useStartSession } from "@/features/sessions/useStartSession";
@@ -108,7 +109,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
   const setPaletteOpen = useOverlayStore((state) => state.setPaletteOpen);
   const setCheatSheetOpen = useOverlayStore((state) => state.setCheatSheetOpen);
   const { appearance, keyboard } = useSettings();
-  const { zoom, showStatusBar } = appearance;
+  const { zoom, showStatusBar, rowDetail } = appearance;
   const changed = keyboard.shortcuts;
   const { mutate: changeSetting } = useChangeSetting();
   // Stopping a reply is offered while one is running; the list of commands follows it.
@@ -225,6 +226,9 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       "statusBar.toggle": {
         run: () => changeSetting({ appearanceShowStatusBar: !showStatusBar }),
       },
+      "rowDetail.next": {
+        run: () => changeSetting({ appearanceRowDetail: nextRowDetail(rowDetail) }),
+      },
       // Only a session has a message box; the command waits for one.
       "messageBox.focus": {
         run: () => findMessageBox()?.focus(),
@@ -276,6 +280,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
     setCheatSheetOpen,
     zoom,
     showStatusBar,
+    rowDetail,
     changeSetting,
     changed,
     replying,

@@ -35,6 +35,7 @@ const places = {
   appearanceSmoothScrolling: ["appearance", "smoothScrolling"],
   appearanceShowStatusBar: ["appearance", "showStatusBar"],
   appearanceTranscriptView: ["appearance", "transcriptView"],
+  appearanceRowDetail: ["appearance", "rowDetail"],
   layoutSidebarWidth: ["layout", "sidebarWidth"],
   layoutInspectorWidth: ["layout", "inspectorWidth"],
   notificationsDesktop: ["notifications", "desktop"],
@@ -383,6 +384,28 @@ describe("Appearance → Default transcript view (ADR 0051)", () => {
       ).toEqual([
         { change: { appearanceTranscriptView: "verbose" } },
         { change: { appearanceTranscriptView: "thinking" } },
+      ]);
+    });
+  });
+});
+
+describe("Appearance → Row detail (#239)", () => {
+  it("is Title only by default, and saves Status or Details", async () => {
+    const calls = startApp();
+    const user = userEvent.setup();
+    renderTab("appearance");
+    const group = await screen.findByRole("radiogroup", { name: "Row detail" });
+    expect(within(group).getByRole("radio", { name: "Title only" })).toBeChecked();
+
+    await user.click(within(group).getByRole("radio", { name: "Details" }));
+    await user.click(within(group).getByRole("radio", { name: "Status" }));
+
+    await waitFor(() => {
+      expect(
+        calls.filter((call) => call.command === "change_setting").map((call) => call.payload),
+      ).toEqual([
+        { change: { appearanceRowDetail: "details" } },
+        { change: { appearanceRowDetail: "status" } },
       ]);
     });
   });

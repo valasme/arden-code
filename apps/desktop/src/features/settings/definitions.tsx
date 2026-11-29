@@ -12,6 +12,7 @@ import type {
   Settings,
   Theme,
 } from "@/ipc/bindings";
+import { rowDetails } from "@/features/sessions/rowDetail";
 import { defaultSettings } from "@/ipc/defaults.gen";
 
 import { ChoiceControl, RangeControl, ToggleControl } from "./controls";
@@ -328,6 +329,27 @@ export const settingDefinitions: readonly SettingDefinition[] = [
           }))}
           onChange={(value) => {
             change.mutate({ appearanceTranscriptView: value });
+          }}
+        />
+      );
+    },
+  },
+  {
+    id: "row-detail",
+    tab: "appearance",
+    key: "appearanceRowDetail",
+    labelKey: "settings.appearance.rowDetail.label",
+    descriptionKey: "settings.appearance.rowDetail.description",
+    isDefault: (settings) => settings.appearance.rowDetail === same.appearance.rowDetail,
+    Control: function RowDetailControl({ id, settings, change }) {
+      const { t } = useTranslation();
+      return (
+        <ChoiceControl
+          id={id}
+          value={settings.appearance.rowDetail}
+          options={rowDetails.map((value) => ({ value, label: t(`rowDetail.${value}`) }))}
+          onChange={(value) => {
+            change.mutate({ appearanceRowDetail: value });
           }}
         />
       );

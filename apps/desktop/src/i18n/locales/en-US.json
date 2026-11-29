@@ -67,6 +67,7 @@
     "permissionModeNext": "Next permission mode",
     "pluginsOpen": "Plugins",
     "replyStop": "Stop the reply",
+    "rowDetailNext": "Next row detail",
     "sessionArchive": "Archive session",
     "sessionDelete": "Delete session",
     "sessionNew": "New session",
@@ -604,6 +605,11 @@
     "inspector": "Inspector",
     "sidebar": "Sidebar"
   },
+  "rowDetail": {
+    "details": "Details",
+    "status": "Status",
+    "title": "Title only"
+  },
   "sessions": {
     "actions": {
       "archive": "Archive",
@@ -1024,6 +1030,10 @@
         "on": "Reduce",
         "system": "Same as the system"
       },
+      "rowDetail": {
+        "description": "How much a session's row in the sidebar shows. Status adds its agent and whether a reply is running or waits for your answer; Details also adds its model, when it was last used and how many turns it has.",
+        "label": "Row detail"
+      },
       "showStatusBar": {
         "description": "The bar along the bottom of the window.",
         "label": "Show status bar"
@@ -1166,7 +1176,13 @@
     "pinned": "Pinned",
     "plugins": "Plugins",
     "projects": "Projects",
-    "settings": "Settings"
+    "reply": {
+      "replying": "Replying",
+      "waiting": "Waiting for your answer"
+    },
+    "settings": "Settings",
+    "turns_one": "{{formatted}} turn",
+    "turns_other": "{{formatted}} turns"
   },
   "statusBar": {
     "replying": "{{agent}}: replying",

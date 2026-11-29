@@ -63,6 +63,12 @@ function applyChange(settings: Settings, change: SettingChange): Settings {
       appearance: { ...appearance, transcriptView: change.appearanceTranscriptView },
     };
   }
+  if (change.appearanceRowDetail !== undefined) {
+    return {
+      ...settings,
+      appearance: { ...appearance, rowDetail: change.appearanceRowDetail },
+    };
+  }
   if (change.appearanceSmoothScrolling !== undefined) {
     return {
       ...settings,

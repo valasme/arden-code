@@ -630,6 +630,10 @@ pub struct SessionSummary {
     pub pinned: bool,
     pub archived_at: Option<String>,
     pub linked_from: Option<String>,
+    /// The model the agent works with, or none for the agent's own setting (ADR 0041).
+    pub model: Option<Model>,
+    /// How many turns it has, whether each finished, was stopped or failed.
+    pub turns: u32,
 }
 
 /// A project and its sessions, the most recently used first.
