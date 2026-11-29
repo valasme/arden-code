@@ -74,6 +74,7 @@ const isInsideMenu = (target: EventTarget | null) =>
  * The app's own context menus, opened with a right click, Shift+F10 or the Menu key: cut, copy,
  * paste and select all in text fields, copy for selected text, a session's own menu on its row
  * in the sidebar (ADR 0036), and a folder project's own menu on its name (#72). Draws the menu; put it once in the window.
+ * An element given its own menu with `useOwnMenu`, such as a message, opens that one instead (#237).
  *
  * In a release build the browser's own menu never shows: where this has nothing to offer, the
  * right click does nothing.
@@ -110,6 +111,10 @@ export function ContextMenuHost() {
       if (!target && (!import.meta.env.PROD || developing.current)) return;
       event.preventDefault();
       if (!target) return;
+      if (target.kind === "own") {
+        target.open();
+        return;
+      }
       returnFocusTo.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setMenu(openMenu(target, event.clientX, event.clientY, false));
@@ -122,6 +127,10 @@ export function ContextMenuHost() {
       const focused = document.activeElement;
       const target = menuTargetOf(focused);
       if (!target || !(focused instanceof HTMLElement)) return;
+      if (target.kind === "own") {
+        target.open();
+        return;
+      }
       returnFocusTo.current = focused;
       const box = focused.getBoundingClientRect();
       setMenu(openMenu(target, box.left + 8, box.bottom, true));

@@ -9,6 +9,7 @@ import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 
 import { ContextMenuHost } from "./ContextMenuHost";
+import { useOwnMenu } from "./ownMenus";
 
 import "@/styles/global.css";
 
@@ -304,6 +305,53 @@ describe("the context menu elsewhere", () => {
     window.getSelection()?.removeAllRanges();
 
     rightClick(screen.getByRole("button", { name: "A button" }));
+
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+/** A card with its own menu, opened by `onOpen`; with no `onOpen`, it has none. */
+function Card({ onOpen }: { onOpen?: () => void }) {
+  const ownMenu = useOwnMenu(onOpen);
+  return (
+    <QueryClientProvider client={new QueryClient()}>
+      <div ref={ownMenu}>
+        <p>A card</p>
+        <button type="button">More</button>
+      </div>
+      <ContextMenuHost />
+    </QueryClientProvider>
+  );
+}
+
+describe("an element with its own menu (#237)", () => {
+  it("opens its own menu on a right click, Shift+F10 or the Menu key, and the app's none", async () => {
+    startApp();
+    const user = userEvent.setup();
+    let opened = 0;
+    render(
+      <Card
+        onOpen={() => {
+          opened += 1;
+        }}
+      />,
+    );
+
+    rightClick(screen.getByText("A card"));
+    screen.getByRole("button", { name: "More" }).focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await user.keyboard("{ContextMenu}");
+
+    expect(opened).toBe(3);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("has no menu of its own when it is given no way to open one", () => {
+    startApp();
+    render(<Card />);
+    window.getSelection()?.removeAllRanges();
+
+    rightClick(screen.getByText("A card"));
 
     expect(screen.queryByRole("menu")).toBeNull();
   });

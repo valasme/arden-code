@@ -1,6 +1,7 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useOwnMenu } from "@/features/contextMenu/ownMenus";
 import { useFormatters } from "@/features/settings/useFormatters";
 import type { AgentKind, Turn } from "@/ipc/bindings";
 
@@ -38,10 +39,19 @@ export const TurnView = memo(function TurnView({
   const { t } = useTranslation();
   const formatters = useFormatters();
   const time = new Date(turn.startedAt);
+  const [menuOpen, setMenuOpen] = useState(false);
+  // A right click on the message, or Shift+F10 while the focus is in it, opens its menu (#237).
+  const ownMenu = useOwnMenu(
+    onRewind
+      ? () => {
+          setMenuOpen(true);
+        }
+      : undefined,
+  );
 
   return (
     <div className="flex flex-col gap-3 py-5">
-      <div className="group/turn flex flex-col items-end gap-1">
+      <div ref={ownMenu} className="group/turn flex flex-col items-end gap-1">
         <h3 className="sr-only">{t("sessions.you")}</h3>
         <p className="max-w-[85%] rounded-xl bg-muted px-3 py-2 text-base break-words whitespace-pre-wrap">
           {turn.prompt}
@@ -51,6 +61,8 @@ export const TurnView = memo(function TurnView({
             <TurnMenu
               prompt={turn.prompt}
               blocked={rewindBlock(rewindBlocked, turn)}
+              open={menuOpen}
+              onOpenChange={setMenuOpen}
               onRewind={() => {
                 onRewind(turn.id);
               }}

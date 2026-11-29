@@ -22,17 +22,22 @@ export function TurnMenu({
   prompt,
   blocked,
   onRewind,
+  open,
+  onOpenChange,
 }: {
   prompt: string;
   blocked: RewindBlock | null;
   onRewind: () => void;
+  /** Whether the menu is open: it also opens from a right click on the message (#237). */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const chosen = useRef(false);
   const label = t("sessions.turnMenu.label", { message: firstLine(prompt) });
 
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       {/* An icon-only button shows its name in a tooltip (plan §6). */}
       <TooltipProvider delayDuration={500}>
         <Tooltip>
