@@ -800,16 +800,18 @@
       "none": "No slash command matches",
       "nothingToCopy": "There is no reply to copy yet.",
       "own": {
+        "artifacts": "Open your artifacts on claude.ai",
         "copy": "Copy Claude's last reply, or the Nth latest with a number",
         "diff": "Show the project's uncommitted changes",
         "export": "Copy the whole session as text",
         "help": "Show the keyboard shortcuts",
         "keybindings": "Change the keyboard shortcuts",
-        "login": "Sign in to Claude Code, in a terminal",
-        "logout": "Sign out of Claude Code, in a terminal",
         "plan": "Switch to Plan mode, and plan what follows",
         "plugin": "Open Plugins",
+        "privacy-settings": "Open your privacy settings on claude.ai",
+        "rate-limit-options": "Open claude.ai's usage page, to add usage credits or change plan",
         "release-notes": "Open Claude Code's release notes",
+        "restart": "Restart Claude Code for this session",
         "resume": "Go back to a session",
         "rewind": "Rewind the session to one of your messages",
         "status": "Show Claude Code's version, sign-in and usage limits",
@@ -817,11 +819,15 @@
         "upgrade": "Open the page to change your Claude plan"
       },
       "renameLater": "A session can be renamed once it has a message.",
+      "restarted": "Claude Code starts again, with any update, at your next message.",
       "source": {
         "builtin": "Built in",
         "mcp": "MCP",
         "skill": "Skill"
       },
+      "terminalOnly": "Claude Code runs {{command}} only in its own terminal: run claude in a terminal, then {{command}} there.",
+      "terminalReport": "It reports that terminal's session, not this one.",
+      "terminalSettings": "Arden Code's sessions use what it saves when their Claude Code next starts, or after /restart.",
       "you": "You"
     },
     "stopped": "The reply stopped.",
