@@ -2066,10 +2066,11 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+    use crate::changes::{ChangeBody, ChangeLine, Hunk, LineKind};
     use crate::context_window::{ContextPart, ContextPartKind, ContextWindow};
     use crate::demo::DemoDriver;
     use crate::driver::{AgentDriver, SessionChange, SessionListener};
-    use crate::model::Item;
+    use crate::model::{FileChangeKind, Item};
     use crate::playground;
 
     fn store() -> SessionStore {
@@ -3638,6 +3639,74 @@ mod tests {
                 .iter()
                 .all(|turn| turn.status == TurnStatus::Done)
         );
+    }
+
+    /// A finished turn with one file change, which opens to `body`.
+    fn a_turn_changing_a_file(file: &Path, body: Option<ChangeBody>) -> String {
+        let store = store_in(file);
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+            .expect("a session");
+        let change = Item::FileChange {
+            id: "change".to_owned(),
+            path: "src/main.ts".to_owned(),
+            change: FileChangeKind::Modified,
+            added: 1,
+            removed: 1,
+            body,
+        };
+        store
+            .add_finished_turns(&session.id, vec![("Fix it".to_owned(), vec![change])])
+            .expect("the turn is written");
+        session.id
+    }
+
+    fn body_of_the_change(file: &Path, session: &str) -> Option<ChangeBody> {
+        let session = store_in(file).session(session).expect("the session");
+        match &session.turns[0].items[0] {
+            Item::FileChange { body, .. } => body.clone(),
+            other => panic!("not a file change: {other:#?}"),
+        }
+    }
+
+    #[test]
+    fn a_file_changes_lines_are_there_after_a_restart() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let lines = ChangeBody::Lines {
+            hunks: vec![Hunk {
+                header: "@@ -1 +1 @@".to_owned(),
+                lines: vec![
+                    ChangeLine {
+                        kind: LineKind::Removed,
+                        text: "let a = 1;".to_owned(),
+                    },
+                    ChangeLine {
+                        kind: LineKind::Added,
+                        text: "let a = 2;".to_owned(),
+                    },
+                ],
+            }],
+        };
+        let session = a_turn_changing_a_file(&file, Some(lines.clone()));
+
+        assert_eq!(body_of_the_change(&file, &session), Some(lines));
+    }
+
+    #[test]
+    fn a_file_change_saved_before_lines_were_kept_has_none() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let session = a_turn_changing_a_file(&file, None);
+        rusqlite::Connection::open(&file)
+            .expect("the file")
+            .execute(
+                r#"UPDATE turns SET items = '[{"type":"fileChange","id":"change","path":"src/main.ts","change":"modified","added":1,"removed":1}]'"#,
+                [],
+            )
+            .expect("the turn as an older Arden Code wrote it");
+
+        assert_eq!(body_of_the_change(&file, &session), None);
     }
 
     #[test]

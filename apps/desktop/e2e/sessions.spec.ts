@@ -280,6 +280,13 @@ test.describe("rich replies in the real app", () => {
           expect(session.getByText(file, { exact: true })).toBeVisible(),
         ]),
       );
+      // Each file change opens to the lines of its own edit, folded in the Normal view (ADR 0073).
+      const edit = session.locator("details[data-item=fileChange]", { hasText: "src/main.ts" });
+      const added = edit.locator("[data-line=added]", { hasText: "greet(name);" });
+      await expect(added).toBeHidden();
+      await edit.getByText("src/main.ts", { exact: true }).click();
+      await expect(added).toBeVisible();
+      await expect(edit.locator("[data-line=removed]")).toHaveText('−greet("world");');
     } finally {
       app.kill();
     }

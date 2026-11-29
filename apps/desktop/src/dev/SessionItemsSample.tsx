@@ -1,5 +1,6 @@
 import type { Item } from "@/ipc/bindings";
 import { ItemView } from "@/features/sessions/items/ItemView";
+import { TranscriptViewContext } from "@/features/sessions/transcriptView";
 
 const markdown = `## Markdown in a reply
 
@@ -21,6 +22,9 @@ function greet(name: string): string {
 
 > A quotation, such as the message the Demo agent repeats.
 `;
+
+/** The file change shown open, so the page shows its lines (ADR 0073). */
+const OPENED = "file-modified";
 
 /** One of every kind of item, as a reply can hold them. */
 const items: readonly Item[] = [
@@ -60,16 +64,44 @@ const items: readonly Item[] = [
     id: "file-created",
     path: "notes/demo.md",
     change: "created",
-    added: 12,
+    added: 2,
     removed: 0,
+    body: {
+      body: "lines",
+      hunks: [
+        {
+          header: "@@ -0,0 +1,2 @@",
+          lines: [
+            { kind: "added", text: "# Demo notes" },
+            { kind: "added", text: "The Demo agent wrote this file." },
+          ],
+        },
+      ],
+    },
   },
   {
     type: "fileChange",
-    id: "file-modified",
+    id: OPENED,
     path: "src/main.ts",
     change: "modified",
     added: 3,
     removed: 1,
+    body: {
+      body: "lines",
+      hunks: [
+        {
+          header: "@@ -1,3 +1,5 @@",
+          lines: [
+            { kind: "context", text: 'import { greet } from "./greet";' },
+            { kind: "context", text: "" },
+            { kind: "removed", text: 'greet("world");' },
+            { kind: "added", text: 'const name = process.argv[2] ?? "world";' },
+            { kind: "added", text: "greet(name);" },
+            { kind: "added", text: 'console.log("Done.");' },
+          ],
+        },
+      ],
+    },
   },
   {
     type: "fileChange",
@@ -91,15 +123,17 @@ export function SessionItemsSample() {
   return (
     <div className="max-w-2xl rounded-lg border border-border p-4">
       {items.map((item) => (
-        <ItemView
-          key={item.id}
-          item={item}
-          streaming={false}
-          agent="claude"
-          onAnswer={() => undefined}
-          onAnswerQuestions={() => undefined}
-          onAnswerPlan={() => undefined}
-        />
+        // The Verbose view opens a file change, as the person's click would.
+        <TranscriptViewContext key={item.id} value={item.id === OPENED ? "verbose" : "normal"}>
+          <ItemView
+            item={item}
+            streaming={false}
+            agent="claude"
+            onAnswer={() => undefined}
+            onAnswerQuestions={() => undefined}
+            onAnswerPlan={() => undefined}
+          />
+        </TranscriptViewContext>
       ))}
     </div>
   );

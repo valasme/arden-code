@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use super::protocol::{Block, Frame, StreamEvent, ToolResult};
 use super::{plan, question};
+use crate::changes::{self, ChangeBody, Hunk, LINE_LIMIT, LineKind};
 use crate::model::{FileChangeKind, Item, RewindIds, ToolStatus, TurnEvent};
 
 /// The most characters of a tool's input shown on its line.
@@ -98,24 +99,40 @@ fn output_of(result: &ToolResult) -> String {
     shortened(result.text.trim_end(), OUTPUT_LINES, OUTPUT_LENGTH)
 }
 
-/// How many lines a patch adds and removes, from Claude Code's `structuredPatch`.
-fn counted(patch: &Value) -> (u32, u32) {
-    let lines = patch
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|hunk| hunk["lines"].as_array())
-        .flatten()
-        .filter_map(Value::as_str);
+/// The lines of Claude Code's `structuredPatch`, as Changes shows them, with how many it adds and
+/// removes. More than [`LINE_LIMIT`] changed lines are too many to keep (ADR 0073).
+fn patched(patch: &Value) -> (ChangeBody, u32, u32) {
     let (mut added, mut removed) = (0_u32, 0_u32);
-    for line in lines {
-        if line.starts_with('+') {
-            added = added.saturating_add(1);
-        } else if line.starts_with('-') {
-            removed = removed.saturating_add(1);
+    let mut hunks = Vec::new();
+    for hunk in patch.as_array().into_iter().flatten() {
+        let mut lines = Vec::new();
+        for line in hunk["lines"].as_array().into_iter().flatten() {
+            // Anything unmarked, such as "\ No newline at end of file", is not a line of the file.
+            let Some(line) = line.as_str().and_then(changes::marked_line) else {
+                continue;
+            };
+            match line.kind {
+                LineKind::Added => added = added.saturating_add(1),
+                LineKind::Removed => removed = removed.saturating_add(1),
+                LineKind::Context => {}
+            }
+            lines.push(line);
         }
+        let number = |field: &str| hunk[field].as_u64().unwrap_or_default();
+        hunks.push(Hunk {
+            header: changes::hunk_header(
+                (number("oldStart"), number("oldLines")),
+                (number("newStart"), number("newLines")),
+            ),
+            lines,
+        });
     }
-    (added, removed)
+    let body = if u64::from(added) + u64::from(removed) > u64::from(LINE_LIMIT) {
+        ChangeBody::TooLarge
+    } else {
+        ChangeBody::Lines { hunks }
+    };
+    (body, added, removed)
 }
 
 /// The number of lines in a file's text.
@@ -123,18 +140,49 @@ fn line_count(text: &str) -> u32 {
     u32::try_from(text.lines().count()).unwrap_or(u32::MAX)
 }
 
-/// The file a tool created or changed, from Claude Code's own account of what it did: the path as
-/// it was given, created or modified, and the lines added and removed.
-fn file_change(tool: &str, outcome: &Value) -> Option<(String, FileChangeKind, u32, u32)> {
+/// What a file change opens to, if anything: an edit that changed no line, such as an empty file
+/// created, has nothing to show, and stays closed (ADR 0073).
+fn opened(body: ChangeBody) -> Option<ChangeBody> {
+    match &body {
+        ChangeBody::Lines { hunks } if hunks.iter().all(|hunk| hunk.lines.is_empty()) => None,
+        _ => Some(body),
+    }
+}
+
+/// A file a tool created or changed: the path as it was given, how it changed, the lines added
+/// and removed, and what it opens to.
+struct Changed {
+    path: String,
+    change: FileChangeKind,
+    added: u32,
+    removed: u32,
+    body: Option<ChangeBody>,
+}
+
+/// The file a tool created or changed, from Claude Code's own account of what it did. A notebook
+/// edit has no lines to open to: Claude Code does not send what it replaced (ADR 0073).
+fn file_change(tool: &str, outcome: &Value) -> Option<Changed> {
     let path = |field: &str| outcome[field].as_str().map(str::to_owned);
     match tool {
         "Write" if outcome["type"] == "create" => {
-            let added = line_count(outcome["content"].as_str().unwrap_or_default());
-            Some((path("filePath")?, FileChangeKind::Created, added, 0))
+            let content = outcome["content"].as_str().unwrap_or_default();
+            Some(Changed {
+                path: path("filePath")?,
+                change: FileChangeKind::Created,
+                added: line_count(content),
+                removed: 0,
+                body: opened(changes::new_text(content)),
+            })
         }
         "Write" | "Edit" | "MultiEdit" => {
-            let (added, removed) = counted(&outcome["structuredPatch"]);
-            Some((path("filePath")?, FileChangeKind::Modified, added, removed))
+            let (body, added, removed) = patched(&outcome["structuredPatch"]);
+            Some(Changed {
+                path: path("filePath")?,
+                change: FileChangeKind::Modified,
+                added,
+                removed,
+                body: opened(body),
+            })
         }
         "NotebookEdit" if outcome["error"].is_null() => {
             let added = if outcome["edit_mode"] == "delete" {
@@ -142,7 +190,13 @@ fn file_change(tool: &str, outcome: &Value) -> Option<(String, FileChangeKind, u
             } else {
                 line_count(outcome["new_source"].as_str().unwrap_or_default())
             };
-            Some((path("notebook_path")?, FileChangeKind::Modified, added, 0))
+            Some(Changed {
+                path: path("notebook_path")?,
+                change: FileChangeKind::Modified,
+                added,
+                removed: 0,
+                body: None,
+            })
         }
         _ => None,
     }
@@ -250,13 +304,14 @@ impl Reply {
                 }
                 _ => None,
             };
-            if let Some((path, change, added, removed)) = changed {
+            if let Some(changed) = changed {
                 events.push(self.added(Item::FileChange {
                     id: format!("{item_id}-file"),
-                    path: relative(&path, &self.folder),
-                    change,
-                    added,
-                    removed,
+                    path: relative(&changed.path, &self.folder),
+                    change: changed.change,
+                    added: changed.added,
+                    removed: changed.removed,
+                    body: changed.body,
                 }));
             }
         }

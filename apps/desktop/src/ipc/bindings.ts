@@ -1248,7 +1248,12 @@ output: string | null } |
 /**  A file the agent created, changed or deleted. */
 { type: "fileChange"; id: string; 
 /**  The file's path, relative to the project. */
-path: string; change: FileChangeKind; added: number; removed: number } | 
+path: string; change: FileChangeKind; added: number; removed: number; 
+/**
+ *  What the change opens to: the lines of this edit alone, or that they are too many
+ *  (ADR 0073). None for a notebook edit, or a file change saved before lines were kept.
+ */
+body?: ChangeBody | null } | 
 /**
  *  Something that went wrong: reported by the agent, or found by Arden Code, which then gives
  *  the error's code so the person is told what to do.

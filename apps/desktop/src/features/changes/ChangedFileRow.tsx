@@ -8,23 +8,16 @@ import {
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ChangedFile, ChangeLine } from "@/ipc/bindings";
+import type { ChangedFile } from "@/ipc/bindings";
 import { cn } from "@/lib/utils";
+
+import { ChangedLines } from "./ChangedLines";
 
 const icons = {
   created: FilePlusIcon,
   modified: FilePenIcon,
   deleted: FileMinusIcon,
   renamed: FileSymlinkIcon,
-} as const;
-
-/** Each line starts with what it is, so color is never the only sign (ADR 0070). */
-const markers = { added: "+", removed: "−", context: " " } as const;
-
-const tints = {
-  added: "bg-line-added",
-  removed: "bg-line-removed",
-  context: "",
 } as const;
 
 /**
@@ -93,43 +86,9 @@ export function ChangedFileRow({
           aria-label={file.path}
           className="border-y border-sidebar-border text-xs"
         >
-          <FileBody file={file} />
+          <ChangedLines body={file.body} />
         </div>
       ) : null}
     </li>
-  );
-}
-
-function FileBody({ file }: { file: ChangedFile }) {
-  const { t } = useTranslation();
-  if (file.body.body === "binary") {
-    return <p className="px-3 py-2 text-muted-foreground">{t("changes.binary")}</p>;
-  }
-  if (file.body.body === "tooLarge") {
-    return <p className="px-3 py-2 text-muted-foreground">{t("changes.tooLarge")}</p>;
-  }
-  return (
-    <div className="overflow-x-auto py-1 font-mono [font-variant-ligatures:none]">
-      {file.body.hunks.map((hunk, index) => (
-        // A file's hunks never move, so where each sits is who it is.
-        // oxlint-disable-next-line react/no-array-index-key
-        <div key={index} className="min-w-max">
-          <p className="px-3 py-1 text-muted-foreground">{hunk.header}</p>
-          {hunk.lines.map((line, lineIndex) => (
-            // oxlint-disable-next-line react/no-array-index-key
-            <Line key={lineIndex} line={line} />
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Line({ line }: { line: ChangeLine }) {
-  return (
-    <div data-line={line.kind} className={cn("whitespace-pre px-3", tints[line.kind])}>
-      <span className="inline-block w-3 select-none">{markers[line.kind]}</span>
-      {line.text}
-    </div>
   );
 }

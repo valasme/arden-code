@@ -6,6 +6,7 @@
 
 use std::time::Duration;
 
+use crate::changes::{self, ChangeBody, ChangeLine, Hunk, LineKind};
 use crate::driver::{AgentDriver, Flow, ReplyRequest};
 use crate::model::{FileChangeKind, Item, StatusKind, ToolStatus, TurnEvent};
 
@@ -127,16 +128,81 @@ impl Run<'_> {
         self.send(event)
     }
 
-    fn file(&mut self, path: &str, change: FileChangeKind, added: u32, removed: u32) -> Flow {
+    /// A file change of one made-up hunk, its counts taken from its lines.
+    fn file(&mut self, path: &str, change: FileChangeKind, hunk: Hunk) -> Flow {
+        let count = |kind| {
+            let lines = hunk.lines.iter().filter(|line| line.kind == kind).count();
+            u32::try_from(lines).unwrap_or(u32::MAX)
+        };
+        let (added, removed) = (count(LineKind::Added), count(LineKind::Removed));
         self.add(Item::FileChange {
             id: format!("{}-file-{path}", self.turn_id),
             path: path.to_owned(),
             change,
             added,
             removed,
+            body: Some(ChangeBody::Lines { hunks: vec![hunk] }),
         })
     }
 }
+
+/// A made-up hunk starting at `old_start` in the old file and `new_start` in the new, from lines
+/// marked as a patch marks them: `+` added, `-` removed, a space for context.
+fn hunk(old_start: u64, new_start: u64, written: &[&str]) -> Hunk {
+    let lines: Vec<ChangeLine> = written
+        .iter()
+        .filter_map(|line| changes::marked_line(line))
+        .collect();
+    let spans = |side| {
+        let count = lines.iter().filter(|line| line.kind != side).count();
+        u64::try_from(count).unwrap_or(u64::MAX)
+    };
+    Hunk {
+        header: changes::hunk_header(
+            (old_start, spans(LineKind::Added)),
+            (new_start, spans(LineKind::Removed)),
+        ),
+        lines,
+    }
+}
+
+/// The note the Demo agent pretends to create.
+const CREATED: &[&str] = &[
+    "+# Demo notes",
+    "+",
+    "+The Demo agent wrote this file. It changes nothing on disk.",
+    "+",
+    "+## What a reply shows",
+    "+",
+    "+- Thinking, folded under its line",
+    "+- Tool calls and what they answered",
+    "+- Text with code and a table",
+    "+- File changes, each opening to its lines",
+    "+",
+    "+That is all.",
+];
+
+/// The edit the Demo agent pretends to make.
+const MODIFIED: &[&str] = &[
+    " import { greet } from \"./greet\";",
+    " ",
+    "-greet(\"world\");",
+    "+const name = process.argv[2] ?? \"world\";",
+    "+greet(name);",
+    "+console.log(\"Done.\");",
+];
+
+/// The file the Demo agent pretends to delete.
+const DELETED: &[&str] = &[
+    "-Old notes",
+    "-",
+    "-These notes were kept before the project had a README.",
+    "-They are out of date.",
+    "-",
+    "-- Move the build steps to the README",
+    "-- Delete this file",
+    "-",
+];
 
 /// Runs the script, stopping as soon as a step says nobody is listening.
 fn run(run: &mut Run<'_>, prompt: &str) -> Flow {
@@ -170,9 +236,21 @@ fn run(run: &mut Run<'_>, prompt: &str) -> Flow {
     ));
     let text = id("text");
     step!(run.stream(&text, &reply_text(prompt)));
-    step!(run.file("notes/demo.md", FileChangeKind::Created, 12, 0));
-    step!(run.file("src/main.ts", FileChangeKind::Modified, 3, 1));
-    step!(run.file("old/notes.txt", FileChangeKind::Deleted, 0, 8));
+    step!(run.file(
+        "notes/demo.md",
+        FileChangeKind::Created,
+        hunk(0, 1, CREATED)
+    ));
+    step!(run.file(
+        "src/main.ts",
+        FileChangeKind::Modified,
+        hunk(1, 1, MODIFIED)
+    ));
+    step!(run.file(
+        "old/notes.txt",
+        FileChangeKind::Deleted,
+        hunk(1, 0, DELETED)
+    ));
     Flow::Continue
 }
 
@@ -281,6 +359,47 @@ mod tests {
             kinds(&turn),
             vec![
                 "status", "thinking", "tool", "tool", "text", "file", "file", "file"
+            ]
+        );
+    }
+
+    #[test]
+    fn each_file_change_opens_to_made_up_lines_that_match_its_counts() {
+        let turn = turn_after(&events_of("hello"));
+
+        let shown: Vec<(&str, u32, u32, usize, usize)> = turn
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::FileChange {
+                    path,
+                    added,
+                    removed,
+                    body,
+                    ..
+                } => {
+                    let Some(ChangeBody::Lines { hunks }) = body else {
+                        panic!("{path} has no lines: {body:?}");
+                    };
+                    let lines = || hunks.iter().flat_map(|hunk| &hunk.lines);
+                    let count = |kind| lines().filter(|line| line.kind == kind).count();
+                    Some((
+                        path.as_str(),
+                        *added,
+                        *removed,
+                        count(LineKind::Added),
+                        count(LineKind::Removed),
+                    ))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            vec![
+                ("notes/demo.md", 12, 0, 12, 0),
+                ("src/main.ts", 3, 1, 3, 1),
+                ("old/notes.txt", 0, 8, 0, 8),
             ]
         );
     }
