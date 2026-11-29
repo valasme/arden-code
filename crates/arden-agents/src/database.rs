@@ -12,7 +12,7 @@ use crate::model::{Item, Project, RewindIds, Session, Turn, TurnStatus};
 
 /// The version of the tables, kept in SQLite's `user_version`. Each later version comes with the
 /// migration that brings the file up to it from the one before.
-const VERSION: i64 = 8;
+const VERSION: i64 = 9;
 
 /// The tables of version 1, which every file starts from.
 pub(crate) const TABLES: &str = "
@@ -76,6 +76,9 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // entry's, none for a turn sent before (ADR 0071).
     "ALTER TABLE turns ADD COLUMN message_id TEXT;
      ALTER TABLE turns ADD COLUMN last_entry_id TEXT;",
+    // Version 9: the entry of each session's agent conversation to resume at after a rewind of its
+    // turns, until the agent has answered there (ADR 0071).
+    "ALTER TABLE sessions ADD COLUMN resume_at TEXT;",
 ];
 
 /// What went wrong with the file, in words for the logs.
@@ -124,6 +127,8 @@ pub struct SavedSession {
     pub order: Order,
     /// The agent's own conversation, once the agent has answered in it.
     pub conversation: Option<String>,
+    /// The entry of that conversation to resume at, after a rewind (ADR 0071).
+    pub resume_at: Option<String>,
 }
 
 /// Everything the file holds but the turns.
@@ -358,7 +363,7 @@ impl Database {
         let mut statement = self.connection.prepare(
             "SELECT id, project_id, agent, title, created_at, updated_at, used, pinned, archived,
                 archived_at, linked_from, conversation, model, effort, context_window,
-                permission_mode
+                permission_mode, resume_at
              FROM sessions ORDER BY rowid",
         )?;
         let sessions = statement
@@ -401,6 +406,7 @@ impl Database {
                     },
                     order,
                     conversation: row.get(11)?,
+                    resume_at: row.get(16)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -561,7 +567,8 @@ impl Database {
         Ok(())
     }
 
-    /// Remembers the agent's own conversation for a session, to carry on in it after a restart.
+    /// Remembers the agent's own conversation for a session, to carry on in it after a restart. The
+    /// agent has answered in it as it is now, so the entry it was to resume at is forgotten.
     ///
     /// # Errors
     ///
@@ -574,8 +581,38 @@ impl Database {
     ) -> Result<(), DatabaseError> {
         self.write(last_id, |transaction| {
             transaction.execute(
-                "UPDATE sessions SET conversation = ?2 WHERE id = ?1",
+                "UPDATE sessions SET conversation = ?2, resume_at = NULL WHERE id = ?1",
                 [session_id, conversation],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Drops a session's turns from the one at `from` on, after a rewind, and writes the session
+    /// with the agent conversation to carry on and the entry to resume it at (ADR 0071).
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written.
+    pub fn cut_turns(
+        &mut self,
+        session: &Session,
+        order: Order,
+        from: usize,
+        conversation: Option<&str>,
+        resume_at: Option<&str>,
+        last_id: u64,
+    ) -> Result<(), DatabaseError> {
+        let from = i64::try_from(from).unwrap_or(i64::MAX);
+        self.write(last_id, |transaction| {
+            put_session(transaction, session, order)?;
+            transaction.execute(
+                "DELETE FROM turns WHERE session_id = ?1 AND position >= ?2",
+                params![session.id, from],
+            )?;
+            transaction.execute(
+                "UPDATE sessions SET conversation = ?2, resume_at = ?3 WHERE id = ?1",
+                params![session.id, conversation, resume_at],
             )?;
             Ok(())
         })

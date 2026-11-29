@@ -15,5 +15,6 @@ pub mod driver;
 pub mod files;
 pub mod model;
 pub mod playground;
+pub mod rewind;
 pub mod store;
 pub mod usage;

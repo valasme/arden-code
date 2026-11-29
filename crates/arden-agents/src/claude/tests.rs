@@ -3089,3 +3089,108 @@ fn a_turn_whose_message_claude_code_did_not_send_back_cannot_be_rewound_to() {
             .any(|event| matches!(event, TurnEvent::Rewindable { .. }))
     );
 }
+
+#[test]
+fn a_dry_run_asks_the_running_claude_code_by_the_message_s_id_and_one_that_ends_cannot_rewind() {
+    let mut script = handshake();
+    script.extend([
+        message("Hello"),
+        replayed("Hello", "user-a"),
+        entry(
+            "msg_1",
+            &json!([{ "type": "text", "text": "Hi." }]),
+            "entry-a1",
+        ),
+        success("Hi."),
+        asks_for_context(),
+        Step::Expect(json!({
+            "type": "control_request",
+            "request": { "subtype": "rewind_files", "user_message_id": "user-a", "dry_run": true }
+        })),
+        Step::End,
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Hello");
+    let turn_id = turn(&store, &session, 0).id;
+
+    let preview = store.preview_rewind(&session, &turn_id).expect("a preview");
+
+    scripted.assert_followed();
+    assert!(
+        matches!(
+            preview.files,
+            crate::rewind::FilesRewind::NotRewindable {
+                refusal: crate::rewind::FilesRefusal::Unreachable {
+                    code: ErrorCode::ClaudeStopped,
+                    ..
+                }
+            }
+        ),
+        "{preview:#?}"
+    );
+    assert_eq!(scripted.starts.lock().expect("starts").len(), 1);
+}
+
+#[test]
+fn after_a_rewind_the_next_claude_code_resumes_the_conversation_at_the_kept_turn_s_last_entry() {
+    let mut script = handshake();
+    script.extend([
+        message("Hello"),
+        replayed("Hello", "user-a"),
+        entry(
+            "msg_1",
+            &json!([{ "type": "text", "text": "Hi." }]),
+            "entry-a1",
+        ),
+        success("Hi."),
+        asks_for_context(),
+        message("Again"),
+        replayed("Again", "user-b"),
+        entry(
+            "msg_2",
+            &json!([{ "type": "text", "text": "Hi again." }]),
+            "entry-b1",
+        ),
+        success("Hi again."),
+        asks_for_context(),
+    ]);
+    let mut resumed = handshake();
+    resumed.extend([
+        message("Once more"),
+        replayed("Once more", "user-c"),
+        entry(
+            "msg_3",
+            &json!([{ "type": "text", "text": "Once more." }]),
+            "entry-c1",
+        ),
+        success("Once more."),
+        asks_for_context(),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script), Ok(resumed)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Hello");
+    send(&store, &session, "Again");
+    let second = turn(&store, &session, 1).id;
+
+    store
+        .rewind(&session, &second, crate::rewind::RewindScope::TurnsOnly)
+        .expect("rewound");
+    send(&store, &session, "Once more");
+
+    scripted.assert_followed();
+    let starts = scripted.starts.lock().expect("starts");
+    let Conversation::New(id) = &starts[0].conversation else {
+        panic!("a new conversation first: {:?}", starts[0].conversation);
+    };
+    assert_eq!(
+        starts[1].conversation,
+        Conversation::ResumeAt {
+            id: id.clone(),
+            entry: "entry-a1".into()
+        }
+    );
+    assert_eq!(turn(&store, &session, 1).prompt, "Once more");
+}

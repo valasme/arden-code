@@ -16,6 +16,7 @@ use arden_agents::model::{
     SessionSummary, TurnEvent,
 };
 use arden_agents::playground::PLAYGROUND_ID;
+use arden_agents::rewind::{FilesRefusal, RewindPreview, RewindScope, Rewound};
 use arden_agents::store::{OpenProblem, SessionEvent, SessionStore, StoreError};
 use arden_core::error::{AppError, ErrorCode};
 use arden_settings::service::SettingsService;
@@ -46,6 +47,35 @@ fn app_error(error: StoreError) -> AppError {
         StoreError::NotRead(reason) => {
             AppError::new(ErrorCode::SessionsUnreadable).with_details(reason)
         }
+        StoreError::NotRewindable(reason) => {
+            AppError::new(ErrorCode::RewindUnavailable).with_details(reason)
+        }
+        StoreError::FilesNotRewound(refusal) => files_not_rewound(refusal),
+    }
+}
+
+/// What the person is told when Claude Code did not rewind the files (ADR 0071): why it could
+/// not be asked, when it could not.
+fn files_not_rewound(refusal: FilesRefusal) -> AppError {
+    let not_rewound = AppError::new(ErrorCode::FilesNotRewound);
+    match refusal {
+        FilesRefusal::Unreachable { code, details } => AppError::new(code).with_details(details),
+        FilesRefusal::NoCheckpoint => {
+            not_rewound.with_details("Claude Code kept no checkpoint of the files for this message")
+        }
+        FilesRefusal::CheckpointsOff => {
+            not_rewound.with_details("Claude Code's file checkpoints are turned off")
+        }
+        FilesRefusal::Refused { reason } => not_rewound.with_details(reason),
+    }
+}
+
+/// What the person is told when a session is not rewound: as [`app_error`], but a reply that runs
+/// or waits for an answer stops a rewind, not a message (ADR 0071).
+fn rewind_error(error: StoreError) -> AppError {
+    match error {
+        StoreError::TurnRunning => AppError::new(ErrorCode::RewindWhileReplying),
+        other => app_error(other),
     }
 }
 
@@ -607,6 +637,52 @@ pub fn answer_plan(
     Ok(())
 }
 
+/// What rewinding a Claude session to one of the person's messages would do (ADR 0071): the turns
+/// that would go and whether they can, and the files with the lines added and removed, or why the
+/// files cannot be rewound, from a dry run of the session's Claude Code. Nothing changes.
+///
+/// # Errors
+///
+/// Returns an error when there is no such session, it is archived, a reply runs or waits for an
+/// answer, or the message cannot be rewound to: it is not a Claude session's, the session does not
+/// hold it, or it was sent before Arden Code kept what a rewind needs.
+#[tauri::command]
+#[specta::specta]
+pub async fn preview_rewind(
+    session_id: String,
+    turn_id: String,
+    sessions: State<'_, Sessions>,
+) -> Result<RewindPreview, AppError> {
+    let sessions = Arc::clone(&sessions);
+    tauri::async_runtime::spawn_blocking(move || sessions.preview_rewind(&session_id, &turn_id))
+        .await
+        .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))?
+        .map_err(rewind_error)
+}
+
+/// Rewinds a Claude session to just before one of the person's messages (ADR 0071): its turns
+/// since, the files Claude edited since, or both, as `scope` says. Answers the message's text, for
+/// the message box.
+///
+/// # Errors
+///
+/// As [`preview_rewind`], and also when the turns are to be rewound and cannot be, when Claude
+/// Code did not rewind the files (then nothing was rewound), and when the change cannot be saved.
+#[tauri::command]
+#[specta::specta]
+pub async fn rewind_session(
+    session_id: String,
+    turn_id: String,
+    scope: RewindScope,
+    sessions: State<'_, Sessions>,
+) -> Result<Rewound, AppError> {
+    let sessions = Arc::clone(&sessions);
+    tauri::async_runtime::spawn_blocking(move || sessions.rewind(&session_id, &turn_id, scope))
+        .await
+        .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))?
+        .map_err(rewind_error)
+}
+
 /// What a notification says when an agent waits for the person's answer, if the event is a
 /// request, questions or a plan that start waiting.
 fn waiting_notice(agent: AgentKind, event: &TurnEvent) -> Option<String> {
@@ -844,6 +920,41 @@ mod tests {
             .expect("a session");
         store.remember_open(&session.id).expect("remembered");
         (store, session.id)
+    }
+
+    #[test]
+    fn a_rewind_that_cannot_be_done_says_why_with_its_own_codes() {
+        let code = |error: StoreError| rewind_error(error).code;
+
+        assert_eq!(
+            code(StoreError::TurnRunning),
+            ErrorCode::RewindWhileReplying
+        );
+        assert_eq!(code(StoreError::Archived), ErrorCode::SessionArchived);
+        assert_eq!(
+            code(StoreError::NotRewindable("no such turn".into())),
+            ErrorCode::RewindUnavailable
+        );
+        assert_eq!(
+            code(StoreError::FilesNotRewound(FilesRefusal::NoCheckpoint)),
+            ErrorCode::FilesNotRewound
+        );
+        let refused = rewind_error(StoreError::FilesNotRewound(FilesRefusal::Refused {
+            reason: "rewindFiles: no turn received yet".into(),
+        }));
+        assert_eq!(refused.code, ErrorCode::FilesNotRewound);
+        assert_eq!(
+            refused.details.as_deref(),
+            Some("rewindFiles: no turn received yet")
+        );
+        assert_eq!(
+            code(StoreError::FilesNotRewound(FilesRefusal::Unreachable {
+                code: ErrorCode::ClaudeNotInstalled,
+                details: "claude was not found on PATH".into(),
+            })),
+            ErrorCode::ClaudeNotInstalled,
+            "why Claude Code could not be asked"
+        );
     }
 
     #[test]

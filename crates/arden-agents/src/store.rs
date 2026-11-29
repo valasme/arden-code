@@ -10,11 +10,16 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::database::{Database, DatabaseError, Order};
-use crate::driver::{Agents, Answer, Control, Flow, PlanAnswer, ReplyRequest, SessionChange};
+use crate::driver::{
+    Agents, Answer, Control, FilesRewindRequest, Flow, PlanAnswer, ReplyRequest, SessionChange,
+};
 use crate::model::{
     AgentKind, ApprovalState, Choices, Effort, Item, Model, NewSession, PermissionMode, PlanState,
     Project, ProjectKind, ProjectListing, QuestionAnswer, QuestionState, RewindIds, Session,
     SessionList, SessionSummary, Turn, TurnEvent, TurnStatus,
+};
+use crate::rewind::{
+    self, FilesRefusal, FilesRewind, Landing, RewindPreview, RewindScope, Rewound, TurnsRefusal,
 };
 
 /// How many characters of the first message become the session's title.
@@ -44,6 +49,12 @@ pub enum StoreError {
     BypassNotAllowed,
     /// The Playground was to be removed. It always stays, since a new session starts there.
     Playground,
+    /// A session was to be rewound to a turn in a way it cannot be (ADR 0071): it is not a Claude
+    /// session, it does not hold the turn, the turn did not keep what a rewind needs, or its turns
+    /// cannot be rewound. Says why, for the logs.
+    NotRewindable(String),
+    /// Claude Code did not rewind the files, so nothing was rewound (ADR 0071).
+    FilesNotRewound(FilesRefusal),
     /// The change could not be written to the file, so it was not made. Says why, for the logs.
     NotSaved(String),
     /// What the file holds could not be read. Says why, for the logs.
@@ -100,6 +111,9 @@ struct Entry {
     order: Order,
     /// The agent's own conversation, once the agent has answered in it (ADR 0039).
     conversation: Option<String>,
+    /// The entry of that conversation to resume at, after a rewind of the turns, until the agent
+    /// has answered there (ADR 0071).
+    resume_at: Option<String>,
 }
 
 impl Entry {
@@ -217,7 +231,27 @@ struct Inner {
     last_open: Option<String>,
     /// Whether the person allows Bypass permissions, in Settings (ADR 0044). Off until they do.
     bypass_allowed: bool,
+    /// The sessions being rewound, which take no message until the rewind is done (ADR 0071).
+    rewinding: HashSet<String>,
     database: Database,
+}
+
+/// What a rewind to one of a session's turns works with, read as it begins (ADR 0071).
+struct RewindTarget {
+    /// The turn's message.
+    prompt: String,
+    /// The agent's id for it.
+    message_id: String,
+    /// The turn and every later one.
+    turn_ids: Vec<String>,
+    /// Where a rewind of the turns takes the agent conversation, or why it cannot.
+    landing: Result<Landing, TurnsRefusal>,
+    /// What starting the session's agent needs, as for a reply.
+    folder: PathBuf,
+    conversation: Option<String>,
+    resume_at: Option<String>,
+    choices: Choices,
+    permission_mode: PermissionMode,
 }
 
 impl Inner {
@@ -374,6 +408,7 @@ impl Inner {
                 archived: None,
             },
             conversation: None,
+            resume_at: None,
         };
         self.database
             .save_session(&entry.session, entry.order, self.last_id)
@@ -381,6 +416,116 @@ impl Inner {
         let summary = entry.summary();
         self.sessions.push(entry);
         Ok(summary)
+    }
+
+    /// What a rewind of a session to one of its turns works with (ADR 0071), once it is sure the
+    /// session can be rewound to that turn now.
+    fn rewind_target(
+        &mut self,
+        session_id: &str,
+        turn_id: &str,
+    ) -> Result<RewindTarget, StoreError> {
+        let Self {
+            sessions,
+            database,
+            projects,
+            rewinding,
+            ..
+        } = self;
+        let entry = find(sessions, session_id)?;
+        entry.load(database)?;
+        let session = &entry.session;
+        if session.archived_at.is_some() {
+            return Err(StoreError::Archived);
+        }
+        // A turn waiting for the person's answer is running too.
+        if rewinding.contains(session_id)
+            || session
+                .turns
+                .iter()
+                .any(|turn| turn.status == TurnStatus::Running)
+        {
+            return Err(StoreError::TurnRunning);
+        }
+        if session.agent != AgentKind::Claude {
+            return Err(StoreError::NotRewindable(
+                "only a Claude session can be rewound".into(),
+            ));
+        }
+        // A turn a rewind dropped is not held any more, though Claude Code keeps its checkpoint.
+        let Some(position) = session.turns.iter().position(|turn| turn.id == turn_id) else {
+            return Err(StoreError::NotRewindable(
+                "the session holds no such turn".into(),
+            ));
+        };
+        let turn = &session.turns[position];
+        let Some(message_id) = turn.rewind.message.clone() else {
+            return Err(StoreError::NotRewindable(
+                "the turn was sent before Arden Code kept what a rewind needs".into(),
+            ));
+        };
+        let folder = projects
+            .iter()
+            .find(|project| project.id == session.project_id)
+            .map(|project| PathBuf::from(&project.path))
+            .unwrap_or_default();
+        Ok(RewindTarget {
+            prompt: turn.prompt.clone(),
+            message_id,
+            turn_ids: session.turns[position..]
+                .iter()
+                .map(|turn| turn.id.clone())
+                .collect(),
+            landing: rewind::landing(&session.turns, position, entry.conversation.as_deref()),
+            folder,
+            conversation: entry.conversation.clone(),
+            resume_at: entry.resume_at.clone(),
+            choices: entry.choices(),
+            permission_mode: session.permission_mode,
+        })
+    }
+
+    /// Drops a turn of a session and every later one (ADR 0071), and keeps where the agent
+    /// conversation goes on from: a new one, or the one it has, from an entry.
+    fn cut_turns(
+        &mut self,
+        session_id: &str,
+        turn_id: &str,
+        landing: &Landing,
+    ) -> Result<(), StoreError> {
+        let last_id = self.last_id;
+        let Self {
+            sessions, database, ..
+        } = self;
+        let entry = find(sessions, session_id)?;
+        let position = entry
+            .session
+            .turns
+            .iter()
+            .position(|turn| turn.id == turn_id)
+            .ok_or_else(|| StoreError::NotRewindable("the turn is gone".into()))?;
+        let (conversation, resume_at) = match landing {
+            Landing::Fresh => (None, None),
+            Landing::At(at) => (entry.conversation.clone(), Some(at.clone())),
+        };
+        let mut header = entry.header();
+        // How full the context window was is from before the rewind; the next reply reports it.
+        header.context_window = None;
+        database
+            .cut_turns(
+                &header,
+                entry.order,
+                position,
+                conversation.as_deref(),
+                resume_at.as_deref(),
+                last_id,
+            )
+            .map_err(not_saved)?;
+        entry.session.turns.truncate(position);
+        entry.session.context_window = None;
+        entry.conversation = conversation;
+        entry.resume_at = resume_at;
+        Ok(())
     }
 }
 
@@ -550,6 +695,7 @@ impl SessionStore {
                 controls: HashMap::new(),
                 last_open,
                 bypass_allowed: false,
+                rewinding: HashSet::new(),
                 database,
             }),
             listener: Mutex::new(None),
@@ -639,6 +785,7 @@ impl SessionStore {
                 loaded: false,
                 order: saved.order,
                 conversation: saved.conversation,
+                resume_at: saved.resume_at,
             })
             .collect();
         Ok(Self::with(
@@ -1280,8 +1427,8 @@ impl SessionStore {
     ///
     /// Returns [`StoreError::UnknownSession`] when there is no such session,
     /// [`StoreError::Archived`] when it is archived, [`StoreError::TurnRunning`] while the agent is
-    /// still answering the last message, and [`StoreError::NotSaved`] when the message cannot be
-    /// written.
+    /// still answering the last message or the session is being rewound, and
+    /// [`StoreError::NotSaved`] when the message cannot be written.
     pub fn start_turn(&self, session_id: &str, prompt: &str) -> Result<Turn, StoreError> {
         let mut inner = self.lock();
         let turn_id = inner.next_id("turn");
@@ -1291,6 +1438,7 @@ impl SessionStore {
             sessions,
             database,
             projects,
+            rewinding,
             ..
         } = &mut *inner;
         let entry = find(sessions, session_id)?;
@@ -1305,11 +1453,12 @@ impl SessionStore {
         if entry.session.agent == AgentKind::Claude && !trusted {
             return Err(StoreError::NotTrusted);
         }
-        if entry
-            .session
-            .turns
-            .iter()
-            .any(|turn| turn.status == TurnStatus::Running)
+        if rewinding.contains(session_id)
+            || entry
+                .session
+                .turns
+                .iter()
+                .any(|turn| turn.status == TurnStatus::Running)
         {
             return Err(StoreError::TurnRunning);
         }
@@ -1601,11 +1750,14 @@ impl SessionStore {
     }
 
     /// Remembers the agent's own conversation for a session, so it carries on there after a
-    /// restart (ADR 0039).
+    /// restart (ADR 0039). The agent has answered in it as it is now, so an entry it was to resume
+    /// at after a rewind is done with (ADR 0071).
     fn remember_conversation(&self, session_id: &str, id: &str) -> Result<(), StoreError> {
         let mut inner = self.lock();
         let last_id = inner.last_id;
-        find(&mut inner.sessions, session_id)?.conversation = Some(id.to_owned());
+        let entry = find(&mut inner.sessions, session_id)?;
+        entry.conversation = Some(id.to_owned());
+        entry.resume_at = None;
         inner
             .database
             .save_conversation(session_id, id, last_id)
@@ -1635,7 +1787,7 @@ impl SessionStore {
         let mut ended = false;
         let mut saved = Ok(());
         let (sender, controls) = mpsc::channel();
-        let (agent, folder, conversation, choices, permission_mode, names) = {
+        let (agent, folder, conversation, resume_at, choices, permission_mode, names) = {
             let mut inner = self.lock();
             let entry = inner
                 .sessions
@@ -1659,6 +1811,7 @@ impl SessionStore {
                 agent,
                 folder,
                 entry.and_then(|entry| entry.conversation.clone()),
+                entry.and_then(|entry| entry.resume_at.clone()),
                 entry.map(Entry::choices).unwrap_or_default(),
                 entry
                     .map(|entry| entry.session.permission_mode)
@@ -1683,6 +1836,7 @@ impl SessionStore {
             prompt: &turn.prompt,
             folder: &folder,
             conversation: conversation.as_deref(),
+            resume_at: resume_at.as_deref(),
             choices,
             permission_mode,
             names,
@@ -1732,6 +1886,113 @@ impl SessionStore {
         inner.stopping.remove(&turn.id);
         inner.controls.remove(&turn.id);
         saved
+    }
+
+    /// What rewinding a Claude session to one of its turns would do (ADR 0071): the turns that go,
+    /// whether they can, and what rewinding the files would change, from a dry run of the session's
+    /// Claude Code, which is started for it when none is running. Nothing changes. Blocks while
+    /// Claude Code answers, so the app calls it on a thread of its own.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::UnknownSession`] when there is no such session,
+    /// [`StoreError::Archived`] when it is archived, [`StoreError::TurnRunning`] while a reply runs
+    /// or waits for the person's answer, or the session is being rewound,
+    /// [`StoreError::NotRewindable`] when it is not a Claude session, does not hold the turn, or
+    /// the turn did not keep its message's id, and [`StoreError::NotRead`] when its turns cannot be
+    /// read.
+    pub fn preview_rewind(
+        &self,
+        session_id: &str,
+        turn_id: &str,
+    ) -> Result<RewindPreview, StoreError> {
+        let target = self.lock().rewind_target(session_id, turn_id)?;
+        let files = self.rewind_files(session_id, &target, true);
+        Ok(RewindPreview {
+            turn_ids: target.turn_ids,
+            turns_refusal: target.landing.err(),
+            files,
+        })
+    }
+
+    /// Rewinds a Claude session to just before one of its turns (ADR 0071): the files Claude
+    /// edited since, first, then the turn and every later one, as `scope` says. Dropping the turns
+    /// ends the session's Claude Code; the next one carries on the agent conversation from the
+    /// kept turn's last entry, or starts a new one when no turn is kept. Answers the turn's message,
+    /// for the message box. Blocks while Claude Code rewinds the files, during which the session
+    /// takes no message.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::preview_rewind`], and also [`StoreError::NotRewindable`] when the turns are to
+    /// be rewound and cannot be, [`StoreError::FilesNotRewound`] when Claude Code did not rewind
+    /// the files, in which case the turns stay, and [`StoreError::NotSaved`] when dropping the
+    /// turns cannot be written.
+    pub fn rewind(
+        &self,
+        session_id: &str,
+        turn_id: &str,
+        scope: RewindScope,
+    ) -> Result<Rewound, StoreError> {
+        let target = {
+            let mut inner = self.lock();
+            let target = inner.rewind_target(session_id, turn_id)?;
+            if let (true, Err(refusal)) = (scope.turns(), &target.landing) {
+                return Err(StoreError::NotRewindable(format!(
+                    "the turns cannot be rewound: {refusal:?}"
+                )));
+            }
+            inner.rewinding.insert(session_id.to_owned());
+            target
+        };
+        let rewound = self.rewind_marked(session_id, turn_id, scope, &target);
+        self.lock().rewinding.remove(session_id);
+        rewound
+    }
+
+    /// Rewinds a session marked as being rewound.
+    fn rewind_marked(
+        &self,
+        session_id: &str,
+        turn_id: &str,
+        scope: RewindScope,
+        target: &RewindTarget,
+    ) -> Result<Rewound, StoreError> {
+        if scope.files()
+            && let FilesRewind::NotRewindable { refusal } =
+                self.rewind_files(session_id, target, false)
+        {
+            tracing::warn!(session = %session_id, ?refusal, "Claude Code did not rewind the files");
+            return Err(StoreError::FilesNotRewound(refusal));
+        }
+        if scope.turns()
+            && let Ok(landing) = &target.landing
+        {
+            self.lock().cut_turns(session_id, turn_id, landing)?;
+            // Its agent conversation goes on from elsewhere, in the next one started.
+            self.agents.of(AgentKind::Claude).end(session_id);
+        }
+        tracing::info!(session = %session_id, turn = %turn_id, ?scope, "the session was rewound");
+        Ok(Rewound {
+            prompt: target.prompt.clone(),
+        })
+    }
+
+    /// Has the session's Claude rewind the files it edited since the target's message, or say what
+    /// that would change.
+    fn rewind_files(&self, session_id: &str, target: &RewindTarget, dry_run: bool) -> FilesRewind {
+        self.agents
+            .of(AgentKind::Claude)
+            .rewind_files(FilesRewindRequest {
+                session_id,
+                folder: &target.folder,
+                conversation: target.conversation.as_deref(),
+                resume_at: target.resume_at.as_deref(),
+                choices: target.choices.clone(),
+                permission_mode: target.permission_mode,
+                message_id: &target.message_id,
+                dry_run,
+            })
     }
 }
 
@@ -2805,7 +3066,7 @@ mod tests {
         let version: i64 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("the version");
-        assert_eq!(version, 8);
+        assert_eq!(version, 9);
     }
 
     /// An agent that gives the ids a rewind needs as it replies, as Claude does (ADR 0071).
