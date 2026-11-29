@@ -276,6 +276,27 @@ describe("File changes", () => {
     await expectNoAccessibilityViolations(container);
   });
 
+  it("let the keyboard reach a line too long to fit, to scroll it", async () => {
+    const long = "x".repeat(400);
+    const wide: Item = {
+      ...edit,
+      body: {
+        body: "lines",
+        hunks: [{ header: "@@ -1 +1 @@", lines: [{ kind: "added", text: long }] }],
+      },
+    };
+    const { container } = render(
+      <div style={{ width: "20rem" }}>
+        {itemTree(wide, false, vi.fn<AnswerHandler>(), "verbose")}
+      </div>,
+    );
+
+    const lines = screen.getByRole("region", { name: "src/main.ts" });
+    lines.focus();
+    expect(lines).toHaveFocus();
+    await expectNoAccessibilityViolations(container);
+  });
+
   it("with too many changed lines say so once opened", async () => {
     const user = userEvent.setup();
     renderItem({ ...edit, added: 3000, body: { body: "tooLarge" } });

@@ -15,8 +15,12 @@ const tints = {
 /**
  * What a changed file opens to: its lines in hunks, each line marked + or − as well as tinted, or
  * why they aren't shown. A Changes row and a reply's file change both open to it (ADR 0073).
+ *
+ * A line too long to fit scrolls sideways, so the lines are a stop on the Tab key for a person who
+ * scrolls with the keyboard. With a `label`, they are a region of that name; a Changes row is one
+ * already.
  */
-export function ChangedLines({ body }: { body: ChangeBody }) {
+export function ChangedLines({ body, label }: { body: ChangeBody; label?: string }) {
   const { t } = useTranslation();
   if (body.body === "binary") {
     return <p className="px-3 py-2 text-muted-foreground">{t("changes.binary")}</p>;
@@ -26,7 +30,12 @@ export function ChangedLines({ body }: { body: ChangeBody }) {
   }
   return (
     // A whole pixel per line, so what follows never sits at a fraction of one.
-    <div className="overflow-x-auto py-1 font-mono leading-4 [font-variant-ligatures:none]">
+    <div
+      tabIndex={0}
+      role={label === undefined ? undefined : "region"}
+      aria-label={label}
+      className="overflow-x-auto py-1 font-mono leading-4 [font-variant-ligatures:none]"
+    >
       {body.hunks.map((hunk, index) => (
         // A file's hunks never move, so where each sits is who it is.
         // oxlint-disable-next-line react/no-array-index-key

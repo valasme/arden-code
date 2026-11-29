@@ -59,7 +59,7 @@ export function FileChangeItem({ path, change, added, removed, body }: FileChang
         {line}
       </summary>
       <div className="mt-1 mb-0.5 rounded-sm border border-border">
-        <ChangedLines body={body} />
+        <ChangedLines body={body} label={path} />
       </div>
     </details>
   );
