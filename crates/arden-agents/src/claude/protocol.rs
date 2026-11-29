@@ -358,6 +358,17 @@ pub fn set_permission_mode(id: &str, mode: &str) -> String {
     )
 }
 
+/// Asks Claude Code to rewind the files its file tools changed since one of the person's messages,
+/// by the message's id, or in a dry run only to say what would change (ADR 0071).
+#[must_use]
+pub fn rewind_files(id: &str, user_message_id: &str, dry_run: bool) -> String {
+    let mut request = json!({ "subtype": "rewind_files", "user_message_id": user_message_id });
+    if dry_run {
+        request["dry_run"] = json!(true);
+    }
+    control_request(id, &request)
+}
+
 /// Stops the turn that is running.
 #[must_use]
 pub fn interrupt(id: &str) -> String {

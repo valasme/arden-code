@@ -48,6 +48,9 @@ pub enum Conversation {
     New(String),
     /// The conversation with this id, carried on.
     Resume(String),
+    /// The conversation with this id, carried on from one of its entries, leaving the later ones
+    /// behind: after a rewind of the turns (ADR 0071).
+    ResumeAt { id: String, entry: String },
     /// None: a Claude Code started only to hear what it can do, which keeps nothing (ADR 0042).
     Listing,
 }
@@ -186,6 +189,12 @@ fn arguments(start: &Start) -> Vec<Arg> {
             arguments.push(Arg::Literal("--resume"));
             arguments.push(Arg::Untrusted(id.clone()));
         }
+        Conversation::ResumeAt { id, entry } => {
+            arguments.push(Arg::Literal("--resume"));
+            arguments.push(Arg::Untrusted(id.clone()));
+            arguments.push(Arg::Literal("--resume-session-at"));
+            arguments.push(Arg::Untrusted(entry.clone()));
+        }
         Conversation::Listing => arguments.push(Arg::Literal("--no-session-persistence")),
     }
     arguments
@@ -320,6 +329,27 @@ mod tests {
 
             assert!(arguments.contains(&"--replay-user-messages".to_owned()));
         }
+    }
+
+    #[test]
+    fn after_a_rewind_claude_code_resumes_the_conversation_at_the_kept_turn_s_last_entry() {
+        let arguments = texts(&Start {
+            conversation: Conversation::ResumeAt {
+                id: "c1".into(),
+                entry: "e7".into(),
+            },
+            ..start(None)
+        });
+
+        let at = arguments
+            .iter()
+            .position(|text| text == "--resume")
+            .expect("--resume");
+        assert_eq!(
+            arguments[at..at + 4],
+            ["--resume", "c1", "--resume-session-at", "e7"]
+        );
+        assert!(!arguments.contains(&"--session-id".to_owned()));
     }
 
     #[test]

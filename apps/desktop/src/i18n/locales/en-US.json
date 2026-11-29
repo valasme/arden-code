@@ -123,7 +123,7 @@
     "ARD-AGT-005": {
       "action": "Unarchive the session to carry on with it, or start a linked session from it.",
       "what": "This session is archived.",
-      "why": "An archived session is put away and kept as it was: it takes no new messages, names or pins."
+      "why": "An archived session is put away and kept as it was: it takes no new messages, names, pins or rewinds."
     },
     "ARD-AGT-006": {
       "action": "Write a name of 1 to 100 characters, then save it again.",
@@ -224,6 +224,21 @@
       "action": "Choose Refresh. If it keeps happening, check the project with git status in a terminal.",
       "what": "Git could not read this project's changes.",
       "why": "Git ended with an error or took too long, for example because the repository is locked or damaged."
+    },
+    "ARD-AGT-026": {
+      "action": "Wait for the reply to finish, or stop it with Esc, then rewind again.",
+      "what": "The session was not rewound.",
+      "why": "Claude is still answering, or waits for your answer."
+    },
+    "ARD-AGT-027": {
+      "action": "Choose another way to rewind, or another message.",
+      "what": "The session cannot be rewound to that message this way.",
+      "why": "The message is no longer in the session, was sent before Arden Code kept what a rewind needs, or Claude cannot carry on from just before it."
+    },
+    "ARD-AGT-028": {
+      "action": "Read Claude Code's reason under this message, or rewind the turns only.",
+      "what": "Claude Code did not rewind the files, so nothing was rewound.",
+      "why": "Claude Code kept no checkpoint of the files for that message, its file checkpoints are turned off, or it refused for the reason under this message."
     },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",

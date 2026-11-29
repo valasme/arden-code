@@ -12,6 +12,7 @@ pub mod plugins;
 pub mod protocol;
 mod question;
 mod reply;
+mod rewind;
 pub mod usage;
 
 #[cfg(test)]

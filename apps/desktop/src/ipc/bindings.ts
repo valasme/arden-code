@@ -596,6 +596,29 @@ export const commands = {
 	 */
 	findFiles: (projectId: string, query: string) => __TAURI_INVOKE<FileMatch[]>("find_files", { projectId, query }),
 	/**
+	 *  What rewinding a Claude session to one of the person's messages would do (ADR 0071): the turns
+	 *  that would go and whether they can, and the files with the lines added and removed, or why the
+	 *  files cannot be rewound, from a dry run of the session's Claude Code. Nothing changes.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such session, it is archived, a reply runs or waits for an
+	 *  answer, or the message cannot be rewound to: it is not a Claude session's, the session does not
+	 *  hold it, or it was sent before Arden Code kept what a rewind needs.
+	 */
+	previewRewind: (sessionId: string, turnId: string) => __TAURI_INVOKE<RewindPreview>("preview_rewind", { sessionId, turnId }),
+	/**
+	 *  Rewinds a Claude session to just before one of the person's messages (ADR 0071): its turns
+	 *  since, the files Claude edited since, or both, as `scope` says. Answers the message's text, for
+	 *  the message box.
+	 * 
+	 *  # Errors
+	 * 
+	 *  As [`preview_rewind`], and also when the turns are to be rewound and cannot be, when Claude
+	 *  Code did not rewind the files (then nothing was rewound), and when the change cannot be saved.
+	 */
+	rewindSession: (sessionId: string, turnId: string, scope: RewindScope) => __TAURI_INVOKE<Rewound>("rewind_session", { sessionId, turnId, scope }),
+	/**
 	 *  The uncommitted changes in a project's folder, as Git sees them (ADR 0070). An untrusted
 	 *  project is not read: a repository's own config can make Git run programs. Git runs on a
 	 *  background thread.
@@ -1106,6 +1129,15 @@ export type ErrorCode =
 "ARD-AGT-024" | 
 /**  Git could not read the changes in a project (ADR 0070). */
 "ARD-AGT-025" | 
+/**
+ *  A session was to be rewound while its agent was answering or waited for an answer
+ *  (ADR 0071).
+ */
+"ARD-AGT-026" | 
+/**  A session could not be rewound to a message in the way chosen (ADR 0071). */
+"ARD-AGT-027" | 
+/**  Claude Code did not rewind the files, so nothing was rewound (ADR 0071). */
+"ARD-AGT-028" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */
@@ -1127,6 +1159,31 @@ export type FileMatch = {
 	path: string,
 	folder: boolean,
 };
+
+/**  Why the files Claude edited since a message cannot be rewound. */
+export type FilesRefusal = 
+/**
+ *  Claude Code kept no checkpoint of the files for the message: it was sent before Claude Code
+ *  kept them.
+ */
+{ kind: "noCheckpoint" } | 
+/**  Claude Code's file checkpoints are turned off, in its own settings. */
+{ kind: "checkpointsOff" } | 
+/**
+ *  Claude Code could not be started, or did not answer: the code says why, the details are for
+ *  the logs.
+ */
+{ kind: "unreachable"; code: ErrorCode; details: string } | 
+/**  Claude Code refused, for a reason it gave in its own words. */
+{ kind: "refused"; reason: string };
+
+/**  What rewinding the files does, or would do in a dry run, as Claude Code says. */
+export type FilesRewind = 
+/**
+ *  They can be rewound. A dry run lists the files that change, relative to the project when
+ *  they are inside it, and the lines the rewind adds and removes; a rewind lists none.
+ */
+{ kind: "rewindable"; files: string[]; insertions: number; deletions: number } | { kind: "notRewindable"; refusal: FilesRefusal };
 
 /**  How the app behaves in general. */
 export type General = {
@@ -1516,6 +1573,34 @@ export type ReplyNotSaved = {
 	notice: AppError,
 };
 
+/**  What rewinding a session to one of the person's messages would do, for them to choose. */
+export type RewindPreview = {
+	/**
+	 *  The turns that go with a rewind of the turns: the message's own and every later one, by id,
+	 *  in order.
+	 */
+	turnIds: string[],
+	/**  Why the turns cannot be rewound, when they cannot. */
+	turnsRefusal: TurnsRefusal | null,
+	/**  What rewinding the files would change, from Claude Code's dry run. */
+	files: FilesRewind,
+};
+
+/**  What a rewind takes back, chosen each time. */
+export type RewindScope = 
+/**  The turns since the message, with the agent conversation, and the files Claude edited since. */
+"turnsAndFiles" | 
+/**  The turns since the message, with the agent conversation; the files stay as they are. */
+"turnsOnly" | 
+/**  The files Claude edited since the message; the turns stay. */
+"filesOnly";
+
+/**  What a rewind came to. */
+export type Rewound = {
+	/**  The text of the message rewound to, which comes back into the message box. */
+	prompt: string,
+};
+
 /**  A session: the turns with one agent, in one project. */
 export type Session = {
 	id: string,
@@ -1763,6 +1848,19 @@ export type TurnStatus =
 "failed" | 
 /**  The person stopped the reply. */
 "stopped";
+
+/**  Why the turns since a message cannot be rewound, though its files may be. */
+export type TurnsRefusal = 
+/**
+ *  The turn before it kept no entry for the agent conversation to go back to: it was sent
+ *  before Arden Code kept what a rewind needs, or stopped before Claude answered.
+ */
+"noResumePoint" | 
+/**
+ *  Claude moved to another agent conversation after the turn before it, so the conversation
+ *  cannot go back there.
+ */
+"conversationChanged";
 
 /**  How serious a message from the UI is. */
 export type UiLogLevel = "error" | "warn" | "info" | "debug";

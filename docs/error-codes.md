@@ -30,7 +30,7 @@ do), and add a row here. Never reuse or renumber a code.
 | `ARD-AGT-002` | A message was sent while the agent was still answering the last one | Sending a message |
 | `ARD-AGT-003` | The sessions could not be saved, so they last only until Arden Code closes | Starting the app; anything that changes a session |
 | `ARD-AGT-004` | The saved sessions could not be read, so Arden Code started without them | Starting the app; opening a session |
-| `ARD-AGT-005` | The session is archived, so it takes no message, name or pin until it is unarchived | Sending a message, renaming or pinning an archived session |
+| `ARD-AGT-005` | The session is archived, so it takes no message, name, pin or rewind until it is unarchived | Sending a message, renaming, pinning or rewinding an archived session |
 | `ARD-AGT-006` | A name given to a session is empty or too long | Renaming a session |
 | `ARD-AGT-007` | Claude Code is not installed, so Claude cannot start | Sending a message to Claude |
 | `ARD-AGT-008` | Claude Code is older than Arden Code needs | Sending a message to Claude |
@@ -51,6 +51,9 @@ do), and add a row here. Never reuse or renumber a code.
 | `ARD-AGT-023` | A plugin command took too long, and was ended | The Plugins page |
 | `ARD-AGT-024` | Arden Code did not run a plugin command: what it names is not one it passes on | The Plugins page |
 | `ARD-AGT-025` | Git could not read the changes in a project | Changes, in the inspector |
+| `ARD-AGT-026` | A session was to be rewound while its agent was answering or waited for an answer | Rewinding a Claude session |
+| `ARD-AGT-027` | A session could not be rewound to a message in the way chosen | Rewinding a Claude session |
+| `ARD-AGT-028` | Claude Code did not rewind the files, so nothing was rewound | Rewinding a Claude session with its files |
 | `ARD-PROC-001` | Programs cannot be started and supervised on this computer | Settings → Agents; starting an agent |
 | `ARD-UPD-001` | The update could not be installed | Choosing "Update ready: restart" |
 | `ARD-WIN-001` | Windows' window menu could not be opened | The title bar's Window menu button and Alt+Space |

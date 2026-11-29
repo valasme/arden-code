@@ -22,14 +22,17 @@ use super::plan;
 use super::protocol::{self, Frame, Request};
 use super::question;
 use super::reply::Reply;
+use super::rewind;
 use super::usage::{self, USAGE_REQUEST, Usage};
 use crate::driver::{
-    AgentDriver, Answer, Control, Flow, PlanAnswer, ReplyRequest, SessionChange, SessionListener,
+    AgentDriver, Answer, Control, FilesRewindRequest, Flow, PlanAnswer, ReplyRequest,
+    SessionChange, SessionListener,
 };
 use crate::model::{
     ApprovalState, Choices, Item, PermissionMode, PlanState, QuestionAnswer, QuestionState,
     StatusKind, TurnEvent,
 };
+use crate::rewind::{FilesRefusal, FilesRewind};
 use crate::usage::UsageLimits;
 
 /// How long a Claude Code started only to list its commands and models goes unheard before its
@@ -63,6 +66,11 @@ const TITLE_REQUEST: &str = "arden-title-";
 const RELOAD_REQUEST: &str = "arden-reload-";
 /// How long the running Claude Codes have to answer a reload of their plugins.
 const RELOAD_PATIENCE: Duration = Duration::from_secs(30);
+/// The start of the ids of requests to rewind files (ADR 0071).
+const REWIND_REQUEST: &str = "arden-rewind-";
+/// How long a Claude Code has to rewind files, or say what that would change: it reads and writes
+/// them (ADR 0071).
+const REWIND_PATIENCE: Duration = Duration::from_secs(60);
 /// What Claude is told when its questions cannot be read, so they cannot be shown.
 const UNREADABLE_QUESTIONS: &str =
     "Arden Code could not read these questions, so the person did not see them.";
@@ -381,9 +389,13 @@ impl Live {
             process: Mutex::new(connection.process),
             owed: AtomicUsize::new(0),
             conversation: Mutex::new(match conversation {
-                Conversation::New(id) | Conversation::Resume(id) => id.clone(),
+                Conversation::New(id)
+                | Conversation::Resume(id)
+                | Conversation::ResumeAt { id, .. } => id.clone(),
                 Conversation::Listing => String::new(),
             }),
+            // One resumed at an entry is remembered as it is once Claude has answered there: until
+            // then the session resumes at that entry (ADR 0071).
             remembered: AtomicBool::new(matches!(conversation, Conversation::Resume(_))),
             choices: Choices {
                 model: start.model.clone(),
@@ -816,13 +828,14 @@ impl ClaudeDriver {
     }
 
     /// The Claude Code of a session, marked busy, started and greeted when it is not running. It
-    /// carries on the session's conversation when it has one; when Claude Code cannot find it, a
-    /// new conversation starts, and the answer says so.
+    /// carries on the session's conversation when it has one, from the entry `resume_at` after a
+    /// rewind (ADR 0071); when Claude Code cannot find it, a new conversation starts, and the
+    /// answer says so.
     fn live(
         &self,
         session_id: &str,
         folder: &Path,
-        saved: Option<&str>,
+        (saved, resume_at): (Option<&str>, Option<&str>),
         choices: Choices,
         mode: PermissionMode,
     ) -> Result<(Arc<Live>, bool), Problem> {
@@ -845,13 +858,14 @@ impl ClaudeDriver {
                 .start(session_id, folder, fresh(), choices, mode)
                 .map(|live| (live, false));
         };
-        match self.start(
-            session_id,
-            folder,
-            Conversation::Resume(saved.to_owned()),
-            choices.clone(),
-            mode,
-        ) {
+        let conversation = match resume_at {
+            Some(entry) => Conversation::ResumeAt {
+                id: saved.to_owned(),
+                entry: entry.to_owned(),
+            },
+            None => Conversation::Resume(saved.to_owned()),
+        };
+        match self.start(session_id, folder, conversation, choices.clone(), mode) {
             Ok(live) => Ok((live, false)),
             // Claude Code ends at once when it has no such conversation.
             Err(Problem::Stopped(why)) => {
@@ -955,11 +969,11 @@ impl ClaudeDriver {
         &self,
         session_id: &str,
         folder: &Path,
-        saved: Option<&str>,
+        carried: (Option<&str>, Option<&str>),
         choices: Choices,
         mode: PermissionMode,
     ) -> Result<(Arc<Live>, bool), Problem> {
-        let (live, lost) = self.live(session_id, folder, saved, choices.clone(), mode)?;
+        let (live, lost) = self.live(session_id, folder, carried, choices.clone(), mode)?;
         let deadline = Instant::now() + DRAIN_PATIENCE;
         {
             let events = lock(&live.events);
@@ -985,12 +999,18 @@ impl ClaudeDriver {
                         drop(events);
                         tracing::warn!(session = %session_id, "a stopped reply never ended, so Claude Code is started again");
                         self.forget(session_id);
-                        let saved = live
+                        // One not yet remembered carries on as the session says: a new
+                        // conversation, or the one it resumed at an entry (ADR 0071).
+                        let remembered = live
                             .remembered
                             .load(Ordering::Acquire)
                             .then(|| lock(&live.conversation).clone());
                         drop(live);
-                        return self.live(session_id, folder, saved.as_deref(), choices, mode);
+                        let carried = match &remembered {
+                            Some(id) => (Some(id.as_str()), None),
+                            None => carried,
+                        };
+                        return self.live(session_id, folder, carried, choices, mode);
                     }
                 }
             }
@@ -1314,7 +1334,7 @@ impl AgentDriver for ClaudeDriver {
         let settled = self.settled(
             session_id,
             request.folder,
-            request.conversation,
+            (request.conversation, request.resume_at),
             request.choices,
             request.permission_mode,
         );
@@ -1442,5 +1462,76 @@ impl AgentDriver for ClaudeDriver {
     /// (ADR 0050).
     fn on_session_changes(&self, listener: SessionListener) {
         *lock(&self.listening) = Some(listener);
+    }
+
+    /// Has the session's Claude Code, running or started for it as for a reply, rewind the files
+    /// since a message, or say what that would change (ADR 0071). One that cannot carry on the
+    /// session's conversation is let go, so the next reply starts a new one and says so.
+    fn rewind_files(&self, request: FilesRewindRequest<'_>) -> FilesRewind {
+        let session_id = request.session_id;
+        let unreachable = |problem: &Problem| {
+            tracing::warn!(session = %session_id, details = %problem.details(), "Claude Code could not be asked to rewind files");
+            FilesRewind::NotRewindable {
+                refusal: FilesRefusal::Unreachable {
+                    code: problem.code(),
+                    details: problem.details(),
+                },
+            }
+        };
+        let settled = self.settled(
+            session_id,
+            request.folder,
+            (request.conversation, request.resume_at),
+            request.choices,
+            request.permission_mode,
+        );
+        let live = match settled {
+            Ok((live, false)) => live,
+            Ok((_, true)) => {
+                self.forget(session_id);
+                return unreachable(&Problem::Stopped(
+                    "Claude Code could not carry on the session's conversation".into(),
+                ));
+            }
+            Err(problem) => return unreachable(&problem),
+        };
+        let _busy = Busy(&live);
+        let id = format!(
+            "{REWIND_REQUEST}{}",
+            self.requests.fetch_add(1, Ordering::Relaxed) + 1
+        );
+        let asked = protocol::rewind_files(&id, request.message_id, request.dry_run);
+        if let Err(error) = live.write(&asked) {
+            self.forget(session_id);
+            return unreachable(&Problem::Stopped(format!(
+                "Claude Code could not be written to: {error}"
+            )));
+        }
+        let deadline = Instant::now() + REWIND_PATIENCE;
+        let events = lock(&live.events);
+        loop {
+            match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(Event::Frame(Frame::Response {
+                    id: answered,
+                    error,
+                    answer,
+                })) if answered == id => {
+                    return rewind::files_rewind(error.as_deref(), &answer, request.folder);
+                }
+                Ok(Event::Ended) | Err(RecvTimeoutError::Disconnected) => {
+                    drop(events);
+                    self.forget(session_id);
+                    return unreachable(&Problem::Stopped(
+                        "Claude Code ended before it answered the rewind".into(),
+                    ));
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    return unreachable(&Problem::NotUnderstood(
+                        "Claude Code did not answer the rewind".into(),
+                    ));
+                }
+                Ok(_) => {}
+            }
+        }
     }
 }

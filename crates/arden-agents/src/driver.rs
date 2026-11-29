@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::model::{AgentKind, Choices, PermissionMode, QuestionAnswer, TurnEvent};
+use crate::rewind::{FilesRefusal, FilesRewind};
 
 /// Whether the driver should carry on after an event, or stop because nobody is listening.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +72,9 @@ pub struct ReplyRequest<'a> {
     pub folder: &'a Path,
     /// The agent's own conversation for the session, once it has answered in it, to carry on in.
     pub conversation: Option<&'a str>,
+    /// The entry of that conversation to carry on from, leaving the later ones behind: after a
+    /// rewind of the turns, until the agent has answered there (ADR 0071).
+    pub resume_at: Option<&'a str>,
     /// The model and effort the session works with (ADR 0041).
     pub choices: Choices,
     /// How freely the agent may act before it asks (ADR 0044).
@@ -82,6 +86,25 @@ pub struct ReplyRequest<'a> {
     pub remember: &'a dyn Fn(&str),
     /// What the person does while the reply runs. It closes when the reply has ended.
     pub controls: Receiver<Control>,
+}
+
+/// A request to rewind the files the agent edited since one of the person's messages, or to say
+/// what that would change (ADR 0071). It holds what starting the session's agent needs, as a reply
+/// does, for when none is running.
+pub struct FilesRewindRequest<'a> {
+    pub session_id: &'a str,
+    /// The project's folder, where the agent works.
+    pub folder: &'a Path,
+    /// As in [`ReplyRequest`].
+    pub conversation: Option<&'a str>,
+    /// As in [`ReplyRequest`].
+    pub resume_at: Option<&'a str>,
+    pub choices: Choices,
+    pub permission_mode: PermissionMode,
+    /// The agent's own id for the person's message.
+    pub message_id: &'a str,
+    /// Whether only to say what would change, changing nothing.
+    pub dry_run: bool,
 }
 
 /// What an agent says about a session outside the items of its replies (ADR 0044).
@@ -125,6 +148,14 @@ pub trait AgentDriver: Send + Sync {
     /// Has `listener` hear what the agent says about its sessions outside the items of its
     /// replies, in place of whoever heard it before.
     fn on_session_changes(&self, _listener: SessionListener) {}
+
+    /// Rewinds the files the agent edited since one of the person's messages, or says what that
+    /// would change (ADR 0071). Only Claude can: another agent keeps no checkpoint of them.
+    fn rewind_files(&self, _request: FilesRewindRequest<'_>) -> FilesRewind {
+        FilesRewind::NotRewindable {
+            refusal: FilesRefusal::NoCheckpoint,
+        }
+    }
 }
 
 /// The driver of each agent. The session store hands each session's work to its agent's driver.

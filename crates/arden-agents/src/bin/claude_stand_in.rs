@@ -32,8 +32,16 @@
 //! `user-2`, …), as Claude Code does. Its assistant entries have ids (`entry-1`, …), and so do the
 //! tool results and results of its usual replies (`tool-1`, `result-1`, …). Its log says the value
 //! of the variable that turns file checkpoints on, as `checkpointing` (ADR 0071).
+//!
+//! It keeps each conversation in `conversations-state.json` beside it: its entries, the ids it has
+//! given, and, for each message sent while that variable was set, a checkpoint of the files its
+//! own file tool wrote since. Asked to "write NAME with TEXT", it writes TEXT to NAME in its folder
+//! with `Write`; asked to "list my messages", it lists those its conversation holds. It answers
+//! `rewind_files` (with `dry_run`) as Claude Code does, and `--resume-session-at` drops the entries
+//! after the one named, as Claude Code does (ADR 0071). With `fileCheckpointing` false in
+//! `stand-in.json`, its file checkpoints are off, as Claude Code's own setting turns them off.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -56,6 +64,9 @@ struct Settings {
     log: Option<PathBuf>,
     /// What it answers `plugin` commands with (ADR 0053).
     plugins: Value,
+    /// Whether its file checkpoints are on in its own settings, as `fileCheckpointing` (ADR 0071):
+    /// by default they are, so they follow the variable.
+    checkpoints: bool,
 }
 
 fn settings() -> Settings {
@@ -94,6 +105,7 @@ fn settings() -> Settings {
         },
         log: written["log"].as_str().map(PathBuf::from),
         plugins: written["plugins"].clone(),
+        checkpoints: written["fileCheckpointing"].as_bool().unwrap_or(true),
     }
 }
 
@@ -158,7 +170,20 @@ fn main() {
     let bypass_launched = args
         .iter()
         .any(|arg| arg == "--allow-dangerously-skip-permissions");
-    Conversation::new(settings, session, mode, bypass_launched).run();
+    let resume_at = args
+        .iter()
+        .position(|arg| arg == "--resume-session-at")
+        .and_then(|at| args.get(at + 1))
+        .cloned();
+    let mut conversation = Conversation::new(settings, session, mode, bypass_launched);
+    // Claude Code ends at once when the conversation has no such entry.
+    if let Some(entry) = resume_at
+        && !conversation.resume_at(&entry)
+    {
+        eprintln!("No message found with message.uuid of: {entry}");
+        std::process::exit(1);
+    }
+    conversation.run();
 }
 
 /// Answers a `claude plugin` command as Claude Code does with `--json` (ADR 0053).
@@ -577,8 +602,40 @@ struct Conversation {
     bypass_launched: bool,
     /// Whether it sends each message back with its id (`--replay-user-messages`, ADR 0071).
     replays: bool,
-    /// How many ids it has given each kind of entry, by kind.
-    ids: HashMap<&'static str, u32>,
+    /// What it keeps of the conversation between starts: its `entries`, how many `ids` it has given
+    /// each kind of entry, and its file `checkpoints` (ADR 0071).
+    kept: Value,
+}
+
+/// Where the stand-in keeps its conversations between starts.
+fn conversations_state() -> Option<PathBuf> {
+    std::env::current_exe().ok().and_then(|exe| {
+        exe.parent()
+            .map(|folder| folder.join("conversations-state.json"))
+    })
+}
+
+/// Every conversation the stand-in keeps, by its id.
+fn kept_conversations() -> Value {
+    conversations_state()
+        .and_then(|file| std::fs::read_to_string(file).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_else(|| json!({}))
+}
+
+/// The lines a rewind of a file from `now` back to `was` adds and removes.
+fn lines_changed(was: &str, now: &str) -> (usize, usize) {
+    let mut left: Vec<&str> = was.lines().collect();
+    let mut removed = 0;
+    for line in now.lines() {
+        match left.iter().position(|kept| *kept == line) {
+            Some(at) => {
+                left.remove(at);
+            }
+            None => removed += 1,
+        }
+    }
+    (left.len(), removed)
 }
 
 impl Conversation {
@@ -592,6 +649,10 @@ impl Conversation {
                 }
             }
         });
+        let kept = match &kept_conversations()[&session] {
+            Value::Null => json!({ "entries": [], "ids": {}, "checkpoints": [] }),
+            kept => kept.clone(),
+        };
         Self {
             settings,
             session,
@@ -600,15 +661,162 @@ impl Conversation {
             mode,
             bypass_launched,
             replays: std::env::args().any(|argument| argument == "--replay-user-messages"),
-            ids: HashMap::new(),
+            kept,
         }
     }
 
-    /// A new id for an entry of this kind: `entry-1`, then `entry-2`, and so on.
+    /// Keeps the conversation as it is now, for the next start.
+    fn keep(&self) {
+        let Some(file) = conversations_state() else {
+            return;
+        };
+        let mut all = kept_conversations();
+        all[&self.session] = self.kept.clone();
+        // Written beside it and moved over it, so another stand-in never reads half of it.
+        let written = file.with_extension(format!("{}.json", std::process::id()));
+        if std::fs::write(&written, all.to_string()).is_ok() {
+            let _ = std::fs::rename(&written, &file);
+        }
+    }
+
+    /// Drops the entries after the one with this id, as `--resume-session-at` does. Answers
+    /// whether the conversation has it.
+    fn resume_at(&mut self, entry: &str) -> bool {
+        let Some(entries) = self.kept["entries"].as_array_mut() else {
+            return false;
+        };
+        let Some(at) = entries.iter().position(|kept| kept["id"] == entry) else {
+            return false;
+        };
+        entries.truncate(at + 1);
+        self.keep();
+        true
+    }
+
+    /// A new id for an entry of this kind, `entry-1`, then `entry-2`, and so on, never the same
+    /// twice in the conversation. The entry is kept.
     fn next_id(&mut self, kind: &'static str) -> String {
-        let count = self.ids.entry(kind).or_default();
-        *count += 1;
-        format!("{kind}-{count}")
+        let count = self.kept["ids"][kind].as_u64().unwrap_or_default() + 1;
+        self.kept["ids"][kind] = json!(count);
+        let id = format!("{kind}-{count}");
+        if let Some(entries) = self.kept["entries"].as_array_mut() {
+            entries.push(json!({ "id": id, "kind": kind }));
+        }
+        id
+    }
+
+    /// Whether it keeps file checkpoints: started with the variable, and not turned off in its
+    /// settings, as Claude Code (ADR 0071).
+    fn checkpointing(&self) -> bool {
+        std::env::var(CHECKPOINTING).is_ok() && self.settings.checkpoints
+    }
+
+    /// The person's message: a new entry, with a checkpoint of the files when checkpoints are on.
+    fn message(&mut self, text: &str) -> String {
+        let id = self.next_id("user");
+        if let Some(last) = self.kept["entries"]
+            .as_array_mut()
+            .and_then(|entries| entries.last_mut())
+        {
+            last["text"] = json!(text);
+        }
+        if self.checkpointing()
+            && let Some(checkpoints) = self.kept["checkpoints"].as_array_mut()
+        {
+            checkpoints.push(json!({ "message": id, "files": {} }));
+        }
+        id
+    }
+
+    /// Writes a file with its file tool, keeping what it held before in the message's checkpoint.
+    fn write_file(&mut self, message: &str, name: &str, text: &str) {
+        let path = std::env::current_dir()
+            .unwrap_or_default()
+            .join(name)
+            .display()
+            .to_string();
+        if let Some(checkpoint) = self.kept["checkpoints"]
+            .as_array_mut()
+            .and_then(|checkpoints| checkpoints.last_mut())
+            .filter(|checkpoint| checkpoint["message"] == message)
+            && checkpoint["files"].get(&path).is_none()
+        {
+            checkpoint["files"][&path] = json!(std::fs::read_to_string(&path).ok());
+        }
+        let _ = std::fs::write(&path, text);
+        self.tool(
+            "toolu_write",
+            "Write",
+            &json!({ "file_path": path, "content": text }),
+            &format!("File created successfully at: {path}"),
+            None,
+        );
+        let said = format!("Wrote {name}.");
+        self.say(&said);
+        self.result(&said, false);
+    }
+
+    /// Rewinds the files its file tool wrote since a message, or says what that would change, as
+    /// Claude Code does (ADR 0071): each file goes back to what it held before the first message
+    /// at or after that one that wrote it.
+    fn rewind_files(&self, request: &Value) {
+        let refused =
+            |error: &str| respond(request, &json!({ "canRewind": false, "error": error }));
+        if !self.checkpointing() {
+            refused("File rewinding is not enabled.");
+            return;
+        }
+        let message = &request["request"]["user_message_id"];
+        let checkpoints = self.kept["checkpoints"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let Some(from) = checkpoints
+            .iter()
+            .position(|checkpoint| checkpoint["message"] == *message)
+        else {
+            refused("No file checkpoint found for this message.");
+            return;
+        };
+        let mut before: BTreeMap<String, Option<String>> = BTreeMap::new();
+        for checkpoint in &checkpoints[from..] {
+            for (path, held) in checkpoint["files"].as_object().into_iter().flatten() {
+                before
+                    .entry(path.clone())
+                    .or_insert_with(|| held.as_str().map(str::to_owned));
+            }
+        }
+        let changed: Vec<(String, Option<String>, Option<String>)> = before
+            .into_iter()
+            .filter_map(|(path, was)| {
+                let now = std::fs::read_to_string(&path).ok();
+                (now != was).then_some((path, was, now))
+            })
+            .collect();
+        if request["request"]["dry_run"] == true {
+            let (mut insertions, mut deletions) = (0, 0);
+            for (_, was, now) in &changed {
+                let (added, removed) = lines_changed(
+                    was.as_deref().unwrap_or_default(),
+                    now.as_deref().unwrap_or_default(),
+                );
+                insertions += added;
+                deletions += removed;
+            }
+            let files: Vec<&String> = changed.iter().map(|(path, _, _)| path).collect();
+            respond(
+                request,
+                &json!({ "canRewind": true, "filesChanged": files, "insertions": insertions, "deletions": deletions }),
+            );
+            return;
+        }
+        for (path, was, _) in &changed {
+            let _ = match was {
+                Some(text) => std::fs::write(path, text),
+                None => std::fs::remove_file(path),
+            };
+        }
+        respond(request, &json!({ "canRewind": true, "skippedLinks": 0 }));
     }
 
     /// Changes the permission mode as Claude Code does: Bypass permissions only when it was started
@@ -656,6 +864,9 @@ impl Conversation {
                 }
                 Some("control_request") if frame["request"]["subtype"] == "set_permission_mode" => {
                     self.set_permission_mode(&frame);
+                }
+                Some("control_request") if frame["request"]["subtype"] == "rewind_files" => {
+                    self.rewind_files(&frame);
                 }
                 // A name for the session (ADR 0050): "Named:" and the first four words asked.
                 Some("control_request")
@@ -767,17 +978,24 @@ impl Conversation {
         }
     }
 
+    /// Answers a message, and keeps the conversation as it is after it.
     fn answer(&mut self, text: &str) {
+        self.reply(text);
+        self.keep();
+    }
+
+    fn reply(&mut self, text: &str) {
         send(
             &json!({ "type": "system", "subtype": "init", "session_id": self.session, "claude_code_version": self.settings.version }),
         );
+        let message = self.message(text);
         if self.replays {
             send(&json!({
                 "type": "user",
                 "message": { "role": "user", "content": text },
                 "parent_tool_use_id": null,
                 "session_id": self.session,
-                "uuid": self.next_id("user"),
+                "uuid": message,
                 "isReplay": true
             }));
         }
@@ -795,7 +1013,24 @@ impl Conversation {
             return;
         }
         let asked = text.to_lowercase();
-        if asked.contains("crash") {
+        if let Some((name, written)) = text
+            .strip_prefix("Write ")
+            .or_else(|| text.strip_prefix("write "))
+            .and_then(|rest| rest.split_once(" with "))
+        {
+            self.write_file(&message, name, written);
+        } else if asked.contains("list my messages") {
+            let messages: Vec<&str> = self.kept["entries"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|entry| entry["kind"] == "user")
+                .filter_map(|entry| entry["text"].as_str())
+                .collect();
+            let said = format!("Your messages: {}", messages.join(" | "));
+            self.say(&said);
+            self.result(&said, false);
+        } else if asked.contains("crash") {
             self.say("Starting");
             std::process::exit(3);
         } else if asked.contains("slow") {

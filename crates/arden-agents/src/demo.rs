@@ -221,6 +221,7 @@ mod tests {
             prompt,
             folder: std::path::Path::new(r"C:Playground"),
             conversation: None,
+            resume_at: None,
             choices: crate::model::Choices::default(),
             permission_mode: crate::model::PermissionMode::default(),
             names: false,

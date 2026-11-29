@@ -125,6 +125,16 @@ pub enum ErrorCode {
     /// Git could not read the changes in a project (ADR 0070).
     #[serde(rename = "ARD-AGT-025")]
     ChangesUnreadable,
+    /// A session was to be rewound while its agent was answering or waited for an answer
+    /// (ADR 0071).
+    #[serde(rename = "ARD-AGT-026")]
+    RewindWhileReplying,
+    /// A session could not be rewound to a message in the way chosen (ADR 0071).
+    #[serde(rename = "ARD-AGT-027")]
+    RewindUnavailable,
+    /// Claude Code did not rewind the files, so nothing was rewound (ADR 0071).
+    #[serde(rename = "ARD-AGT-028")]
+    FilesNotRewound,
     /// Programs cannot be started and supervised on this computer.
     #[serde(rename = "ARD-PROC-001")]
     ProcessSupervisor,
@@ -182,6 +192,9 @@ impl ErrorCode {
             Self::PluginCommandTooLong => "ARD-AGT-023",
             Self::PluginCommandRefused => "ARD-AGT-024",
             Self::ChangesUnreadable => "ARD-AGT-025",
+            Self::RewindWhileReplying => "ARD-AGT-026",
+            Self::RewindUnavailable => "ARD-AGT-027",
+            Self::FilesNotRewound => "ARD-AGT-028",
             Self::ProcessSupervisor => "ARD-PROC-001",
             Self::UpdateInstall => "ARD-UPD-001",
             Self::WindowsSystemMenu => "ARD-WIN-001",
