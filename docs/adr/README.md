@@ -78,3 +78,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0070](0070-changes-in-the-inspector.md) | Changes in the inspector | Accepted |
 | [0071](0071-rewinding-a-claude-session.md) | Rewinding a Claude session | Accepted |
 | [0072](0072-the-rest-of-claude-codes-terminal-only-commands.md) | The rest of Claude Code's terminal-only commands | Accepted |
+| [0073](0073-each-file-change-keeps-its-lines.md) | Each file change keeps its lines | Accepted |
