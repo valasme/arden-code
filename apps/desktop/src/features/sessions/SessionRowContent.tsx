@@ -33,7 +33,6 @@ function ReplyMark({ state }: { state: ReplyState }) {
     return (
       <Loader2Icon
         aria-hidden
-        data-reply-mark="replying"
         className={`size-3.5 shrink-0 animate-spin text-muted-foreground ${behindMenu}`}
         strokeWidth={1.5}
       />
@@ -43,7 +42,6 @@ function ReplyMark({ state }: { state: ReplyState }) {
     return (
       <span
         aria-hidden
-        data-reply-mark="waiting"
         className={`me-1 size-2 shrink-0 rounded-full bg-sidebar-foreground forced-colors:bg-[CanvasText] ${behindMenu}`}
       />
     );
@@ -116,8 +114,22 @@ export function SessionRowContent({
           <span className="self-start pt-0.5">{icon}</span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="flex min-w-0 items-center gap-2">{titleLine}</span>
-            <span aria-hidden className="truncate text-xs text-muted-foreground">
-              {facts.join(" · ")}
+            {/* One line high: a fact that does not fit wraps out of sight, so the line drops whole
+                facts from its end, and only the first is cut off with "…" when even it is too long. */}
+            <span
+              aria-hidden
+              data-facts
+              className="flex h-4 flex-wrap overflow-hidden text-xs text-muted-foreground"
+            >
+              {facts.map((fact, index) =>
+                index === 0 ? (
+                  <span key={fact} className="max-w-full truncate">
+                    {fact}
+                  </span>
+                ) : (
+                  <span key={fact} className="whitespace-pre">{` · ${fact}`}</span>
+                ),
+              )}
             </span>
           </span>
         </>

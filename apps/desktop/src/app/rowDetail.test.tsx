@@ -118,12 +118,31 @@ describe("Row detail (#239)", () => {
     renderApp();
 
     const row = await within(await findSidebar()).findByRole("link", { name: "Fix the build" });
-    expect(within(row).getByText("Opus · 5 min. ago · 1 turn")).toBeVisible();
+    expect(row.querySelector("[data-facts]")?.textContent).toBe("Opus · 5 min. ago · 1 turn");
     expect(row).toHaveAccessibleDescription("Claude · Opus · 5 min. ago · 1 turn");
     // No model is chosen and no message was sent: only when it was made is left.
     const fresh = within(sidebar()).getByRole("link", { name: "Try it" });
     expect(fresh).toHaveAccessibleDescription(/^Demo agent · [^·]+$/);
     await expectNoAccessibilityViolations(sidebar());
+  });
+
+  it("at Details, drops whole facts from the end of the line when the sidebar is narrow", async () => {
+    await page.viewport(500, 560);
+    startSessionsRust({
+      rowDetail: "details",
+      sessions: [{ ...usedSession("s1", "Fix the build"), model: "claude-opus-4-5-20251101" }],
+    });
+    renderApp();
+    const row = await within(await findSidebar()).findByRole("link", { name: "Fix the build" });
+    const line = row.querySelector("[data-facts]");
+    if (!(line instanceof HTMLElement)) throw new Error("no line of facts");
+
+    const bottom = line.getBoundingClientRect().bottom;
+    const shown = [...line.children].filter((fact) => fact.getBoundingClientRect().top < bottom);
+    expect(shown.map((fact) => fact.textContent)).toEqual(["claude-opus-4-5-20251101"]);
+    expect(row).toHaveAccessibleDescription(
+      "Claude · claude-opus-4-5-20251101 · 5 min. ago · 1 turn",
+    );
   });
 
   it("at Details, follows the model the person picks", async () => {
