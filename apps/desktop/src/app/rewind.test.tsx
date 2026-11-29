@@ -380,6 +380,77 @@ describe("Rewind (ADR 0071)", () => {
   });
 });
 
+describe("a message's menu, from a right click or the keyboard (#237)", () => {
+  it("opens on a right click on the message", async () => {
+    const { user } = await open();
+
+    await user.pointer({
+      keys: "[MouseRight]",
+      target: screen.getByText("Write notes.txt with two"),
+    });
+
+    const menu = await screen.findByRole("menu");
+    await animationsDone(menu);
+    expect(within(menu).getByRole("menuitem", { name: "Rewind to here…" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Actions for “Write notes.txt with two”" }),
+    ).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it.each([
+    ["Shift+F10", "{Shift>}{F10}{/Shift}"],
+    ["the Menu key", "{ContextMenu}"],
+  ])("opens with %s while the message has the focus, on its first item", async (_key, keys) => {
+    const { user } = await open();
+    const button = screen.getByRole("button", { name: "Actions for “Write notes.txt with two”" });
+    button.focus();
+
+    await user.keyboard(keys);
+
+    const menu = await screen.findByRole("menu");
+    await waitFor(() => {
+      expect(within(menu).getByRole("menuitem", { name: "Rewind to here…" })).toHaveFocus();
+    });
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+    expect(button).toHaveFocus();
+  });
+
+  it("leaves Copy to a right click on text selected in the message", async () => {
+    await open();
+    const message = screen.getByText("Write notes.txt with two");
+    window.getSelection()?.selectAllChildren(message);
+
+    // Sent as the browser sends it: a mouse press first would clear the selection.
+    message.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }),
+    );
+
+    const menu = await screen.findByRole("menu");
+    await animationsDone(menu);
+    expect(within(menu).getByRole("menuitem", { name: "Copy" })).toBeVisible();
+    expect(within(menu).queryByRole("menuitem", { name: "Rewind to here…" })).toBeNull();
+    window.getSelection()?.removeAllRanges();
+  });
+
+  it("opens on a right click on the message when the selected text is elsewhere", async () => {
+    const { user } = await open();
+    window.getSelection()?.selectAllChildren(screen.getByText("Reply 1."));
+
+    screen
+      .getByText("Write notes.txt with two")
+      .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+
+    const menu = await screen.findByRole("menu");
+    await animationsDone(menu);
+    expect(within(menu).getByRole("menuitem", { name: "Rewind to here…" })).toBeVisible();
+    window.getSelection()?.removeAllRanges();
+    await user.keyboard("{Escape}");
+  });
+});
+
 describe("/rewind (ADR 0071)", () => {
   it("lists your messages, the newest first, each by its first line and time", async () => {
     const { rust, user } = await open();

@@ -1,3 +1,5 @@
+import { ownMenuOf, type OpenOwnMenu } from "./ownMenus";
+
 /** What a context menu is about. */
 export type MenuTarget =
   | { kind: "field"; element: HTMLInputElement | HTMLTextAreaElement }
@@ -6,7 +8,9 @@ export type MenuTarget =
   /** A session's row in the sidebar, whose menu is the session's own (ADR 0036). */
   | { kind: "session"; element: HTMLElement; sessionId: string }
   /** A folder project's name in the sidebar, whose menu is the project's own (#72). */
-  | { kind: "project"; element: HTMLElement; projectId: string };
+  | { kind: "project"; element: HTMLElement; projectId: string }
+  /** An element that draws its own menu, such as a message's (#237). */
+  | { kind: "own"; element: HTMLElement; open: OpenOwnMenu };
 
 /** Input types that hold text a person can select and edit. */
 const textInputTypes = new Set(["text", "search", "url", "tel", "email", "password", "number", ""]);
@@ -32,6 +36,9 @@ export function menuTargetOf(node: EventTarget | null): MenuTarget | undefined {
   const header = element.closest<HTMLElement>("[data-project-id]");
   const projectId = header?.dataset["projectId"];
   if (header && projectId) return { kind: "project", element: header, projectId };
+  // Text selected in the element keeps its Copy: the element's own menu is for the rest of it.
+  const owner = ownMenuOf(element);
+  if (owner && !hasSelectionIn(owner.element)) return { kind: "own", ...owner };
   if (selectedText() !== "" && element instanceof HTMLElement) {
     return { kind: "selection", element };
   }
@@ -49,6 +56,13 @@ export function selectedTextIn(target: MenuTarget): string {
 
 function selectedText(): string {
   return window.getSelection()?.toString() ?? "";
+}
+
+/** Whether text is selected in `element`, at either end of the selection. */
+function hasSelectionIn(element: HTMLElement): boolean {
+  const selection = window.getSelection();
+  if (!selection || selection.toString() === "") return false;
+  return element.contains(selection.anchorNode) || element.contains(selection.focusNode);
 }
 
 /** What can be done with the target now. */
