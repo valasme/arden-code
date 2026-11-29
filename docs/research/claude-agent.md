@@ -5,6 +5,7 @@
 - Read at: T3 Code at `f391794` (2026-10-03), the Python Agent SDK at `68db221` (v0.2.163), the TypeScript Agent SDK's
   published types (`@anthropic-ai/claude-agent-sdk` 0.3.288), Claude Code 2.1.286's `--help`, and the Claude Code docs
   on the date above.
+- To run `claude` yourself and see what the driver sees, see [How to probe Claude Code](how-to-probe-claude-code.md).
 
 ## The answer in short
 

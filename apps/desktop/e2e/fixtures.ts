@@ -15,6 +15,8 @@ import { fileURLToPath } from "node:url";
 
 import { type Browser, type Page, chromium, test as base } from "@playwright/test";
 
+import { defaultStandIn } from "./standIn";
+
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
 /** The debug build from `pnpm build:debug`. Set ARDEN_E2E_EXE to test another build. */
@@ -85,6 +87,8 @@ export function appEnvironment(dataDir: string, debugPort: number): NodeJS.Proce
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${debugPort}`,
     // The engine ignores that variable on some machines, so the app is told the port as well.
     ARDEN_CODE_DEBUG_PORT: String(debugPort),
+    // The same regional format on every machine; a test that follows Windows names its own file.
+    ...defaultStandIn(path.join(dataDir, "test-system")),
     [pathKey]: pathWithoutAgents(),
   };
   // It would move the engine's files out of the app's folder.

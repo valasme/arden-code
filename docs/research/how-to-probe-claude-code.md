@@ -1,0 +1,29 @@
+# How to probe Claude Code
+
+Read this before a spike that runs `claude` to see what it does. A probe must see what the driver sees.
+Otherwise it answers for the wrong Claude Code.
+
+## Why
+
+The first rewind probe ([rewind.md](rewind.md)) said file checkpoints were on by default. They were not: the probe
+inherited `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING` from the Claude Code session it was run from. The rerun, with
+the driver's own environment, gave the true answer. A variable set in the session that runs the probe is invisible
+in the result, and it changes the result.
+
+## How
+
+- **Start `claude` with the driver's environment, not yours.** Take away every name in `HOST_VARIABLES`
+  (`crates/arden-agents/src/claude/launch.rs`), the variables that tie a process to a Claude Code session above
+  it. Then set only what the driver sets (`SET_VARIABLES` in the same file). To see what else your shell holds:
+
+  ```powershell
+  Get-ChildItem Env: | Where-Object { $_.Name -like "CLAUDE*" }
+  ```
+
+- **Use the driver's flags.** Copy them from `arguments()` in the same file: `-p --input-format stream-json
+  --output-format stream-json --verbose --include-partial-messages --replay-user-messages --permission-prompt-tool
+  stdio --permission-mode <mode>`, and `--session-id` or `--resume`. A probe with other flags tests another program.
+- **Run it in a scratch folder** you can throw away, with the cheapest model (`--model haiku`).
+- **When a result looks like a default, rerun it with one variable changed at a time.** Say in the write-up which
+  variables were set, and which flags were used.
+- **Mark where a fact came from**, as the other notes do: `[PROBE]` for a run, `[BIN]` for the program's strings.

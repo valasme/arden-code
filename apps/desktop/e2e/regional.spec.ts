@@ -5,9 +5,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 
 import { expect, launchApp, test } from "./fixtures";
-
-/** The debug build reads this file instead of Windows' own settings. */
-const standIn = "ARDEN_CODE_SYSTEM_PREFERENCES_FILE";
+import { standInVariable } from "./standIn";
 
 function withStandIn(
   preferences: { textScalePercent: number; locale: string },
@@ -18,7 +16,7 @@ function withStandIn(
     const file = path.join(folder, "system.json");
     writeFileSync(file, JSON.stringify(preferences));
     try {
-      await run(file, { [standIn]: file });
+      await run(file, { [standInVariable]: file });
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
