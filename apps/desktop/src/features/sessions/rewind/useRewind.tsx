@@ -28,8 +28,6 @@ export function useRewind(session: Session | undefined) {
   const queryClient = useQueryClient();
   const [target, setTarget] = useState<string | undefined>(undefined);
   const [listOpen, setListOpen] = useState(false);
-  // Read as the dialog goes away, which happens in the same moment as the click that confirms.
-  const rewoundTurns = useRef(false);
   const sessionId = session?.id ?? "";
   const turns = session?.turns ?? noTurns;
   const turn = turns.find((candidate) => candidate.id === target);
@@ -73,7 +71,6 @@ export function useRewind(session: Session | undefined) {
   const rewind = (turnId: string, scope: RewindScope) => {
     if (!session) return;
     const { id, projectId } = session;
-    rewoundTurns.current = withTurns(scope);
     commands
       .rewindSession(id, turnId, scope)
       .then(async ({ prompt }) => {
@@ -84,6 +81,9 @@ export function useRewind(session: Session | undefined) {
           const drafts = useDraftsStore.getState();
           const draft = drafts.texts[id] ?? "";
           drafts.setText(id, draft.trim() === "" ? prompt : `${prompt}\n\n${draft}`);
+          // The dialog closed as Rewind was clicked, before the answer: only now is it known that
+          // the message went from the transcript and its text waits in the message box.
+          run("messageBox.focus");
         }
         await queryClient.invalidateQueries({ queryKey: sessionQuery(id).queryKey });
         await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
@@ -120,13 +120,6 @@ export function useRewind(session: Session | undefined) {
             rewind(turn.id, scope);
           }}
           onClose={closeDialog}
-          onCloseAutoFocus={(event) => {
-            if (!rewoundTurns.current) return;
-            rewoundTurns.current = false;
-            // The message goes from the transcript, and its text waits in the message box.
-            event.preventDefault();
-            run("messageBox.focus");
-          }}
         />
       ) : null}
     </>

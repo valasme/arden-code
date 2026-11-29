@@ -24,7 +24,7 @@ export function sessionBlock(session: Pick<Session, "archivedAt" | "turns">): Se
  * before Arden Code kept what a rewind needs.
  */
 export function rewindBlock(blocked: SessionBlock | null, turn: Turn): RewindBlock | null {
-  return blocked ?? (turn.canRewind === true ? null : "noIds");
+  return blocked ?? (turn.canRewind ? null : "noIds");
 }
 
 /** The first line of a message, as a list or a dialog names it. */

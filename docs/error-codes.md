@@ -54,6 +54,7 @@ do), and add a row here. Never reuse or renumber a code.
 | `ARD-AGT-026` | A session was to be rewound while its agent was answering or waited for an answer | Rewinding a Claude session |
 | `ARD-AGT-027` | A session could not be rewound to a message in the way chosen | Rewinding a Claude session |
 | `ARD-AGT-028` | Claude Code did not rewind the files, so nothing was rewound | Rewinding a Claude session with its files |
+| `ARD-AGT-029` | Claude Code rewound the files, but the turns could not be saved as cut back | Rewinding a Claude session with its turns and files |
 | `ARD-PROC-001` | Programs cannot be started and supervised on this computer | Settings → Agents; starting an agent |
 | `ARD-UPD-001` | The update could not be installed | Choosing "Update ready: restart" |
 | `ARD-WIN-001` | Windows' window menu could not be opened | The title bar's Window menu button and Alt+Space |

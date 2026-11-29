@@ -1138,6 +1138,8 @@ export type ErrorCode =
 "ARD-AGT-027" | 
 /**  Claude Code did not rewind the files, so nothing was rewound (ADR 0071). */
 "ARD-AGT-028" | 
+/**  Claude Code rewound the files, but the turns could not be saved as cut back (ADR 0071). */
+"ARD-AGT-029" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */
@@ -1808,7 +1810,7 @@ export type Turn = {
 	 *  What a rewind needs of the turn (ADR 0071). The page gets only whether it can be rewound
 	 *  to, as `canRewind`.
 	 */
-	canRewind?: boolean,
+	canRewind: boolean,
 };
 
 /**

@@ -22,6 +22,7 @@ function thinkingSession(id: string, title: string): Session {
         prompt: title,
         startedAt: "2026-09-30T14:05:10Z",
         status: "done",
+        canRewind: false,
         items: [{ type: "thinking", id: `${id}-thinking`, text: `Reasoning in ${title}` }],
       },
     ],

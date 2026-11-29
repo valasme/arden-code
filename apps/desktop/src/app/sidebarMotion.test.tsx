@@ -242,6 +242,7 @@ describe("With reduced motion", () => {
               prompt: "Fix the build",
               startedAt: "2026-10-03T09:00:00Z",
               status: "done",
+              canRewind: false,
               items: [{ type: "thinking", id: "turn-1-thinking", text: "First I will read it." }],
             },
           ],

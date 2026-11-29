@@ -66,7 +66,7 @@ export function RewindList({
             {shown.map((turn) => {
               const line = firstLine(turn.prompt);
               const time = formatters.dateTime(new Date(turn.startedAt));
-              const usable = turn.canRewind === true;
+              const usable = turn.canRewind;
               return (
                 <CommandItem
                   key={turn.id}

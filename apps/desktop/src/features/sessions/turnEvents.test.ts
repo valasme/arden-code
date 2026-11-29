@@ -18,6 +18,7 @@ const session: Session = {
       prompt: "Hello",
       startedAt: "2026-09-30T14:05:10Z",
       status: "running",
+      canRewind: false,
       items: [],
     },
   ],
