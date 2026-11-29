@@ -98,6 +98,7 @@ fn kind_of(frame: &Frame) -> &'static str {
         Frame::CommandsChanged { .. } => "commands changed",
         Frame::Stream { .. } => "stream",
         Frame::Assistant { .. } => "assistant",
+        Frame::UserMessage { .. } => "user message",
         Frame::ToolResults { .. } => "tool results",
         Frame::Result { .. } => "result",
         Frame::Request { .. } => "request",

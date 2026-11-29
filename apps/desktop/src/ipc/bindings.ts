@@ -1719,6 +1719,11 @@ export type Turn = {
 	startedAt: string,
 	status: TurnStatus,
 	items: Item[],
+	/**
+	 *  What a rewind needs of the turn (ADR 0071). The page gets only whether it can be rewound
+	 *  to, as `canRewind`.
+	 */
+	canRewind?: boolean,
 };
 
 /**
@@ -1742,7 +1747,13 @@ export type TurnEvent =
  *  How full the session's context window is, as the agent reported it once the reply ended
  *  (ADR 0044).
  */
-{ type: "contextWindowChanged"; turnId: string; contextWindow: ContextWindow };
+{ type: "contextWindowChanged"; turnId: string; contextWindow: ContextWindow } | 
+/**
+ *  The ids a rewind needs, as far as the agent has given them, once it has given the message's:
+ *  the turn can be rewound to (ADR 0071). The ids are for the store: the page gets only the
+ *  turn.
+ */
+{ type: "rewindable"; turnId: string };
 
 /**  How far a turn has come. */
 export type TurnStatus = 

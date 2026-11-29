@@ -15,8 +15,8 @@ use crate::demo::DemoDriver;
 use crate::driver::{AgentDriver, Agents, Answer, PlanAnswer, SessionChange};
 use crate::model::{
     AgentKind, ApprovalAction, ApprovalState, Effort, FileChangeKind, Item, Model, PermissionMode,
-    PlanState, Question, QuestionAnswer, QuestionOption, QuestionState, StatusKind, ToolStatus,
-    Turn, TurnEvent, TurnStatus,
+    PlanState, Question, QuestionAnswer, QuestionOption, QuestionState, RewindIds, StatusKind,
+    ToolStatus, Turn, TurnEvent, TurnStatus,
 };
 use crate::playground;
 use crate::store::{SessionStore, StoreError};
@@ -2946,4 +2946,146 @@ fn with_no_claude_code_running_the_lists_are_heard_again_from_one_started_for_it
     assert_eq!(starts[0].conversation, Conversation::Listing);
     let written = scripted.written.lock().expect("written");
     assert!(written.iter().all(|frame| frame["type"] != "user"));
+}
+
+/// The person's message, as Claude Code sends it back with its id (ADR 0071).
+fn replayed(text: &str, id: &str) -> Step {
+    Step::Play(json!({
+        "type": "user",
+        "message": { "role": "user", "content": text },
+        "parent_tool_use_id": null,
+        "session_id": "c1",
+        "uuid": id,
+        "isReplay": true
+    }))
+}
+
+/// An assistant entry, with its id in the agent conversation.
+fn entry(message_id: &str, content: &Value, id: &str) -> Step {
+    Step::Play(json!({
+        "type": "assistant",
+        "message": { "id": message_id, "role": "assistant", "content": content },
+        "parent_tool_use_id": null,
+        "session_id": "c1",
+        "uuid": id
+    }))
+}
+
+fn rewind_ids(message: &str, last_entry: &str) -> RewindIds {
+    RewindIds {
+        message: Some(message.into()),
+        last_entry: Some(last_entry.into()),
+    }
+}
+
+#[test]
+fn each_turn_keeps_its_message_s_id_and_its_last_assistant_entry_s_not_a_subagent_s_or_the_result_s()
+ {
+    let mut script = handshake();
+    script.extend([
+        message("Look around"),
+        replayed("Look around", "user-a"),
+        entry("msg_1", &json!([{ "type": "tool_use", "id": "toolu_1", "name": "Task", "input": { "description": "Look" } }]), "entry-a1"),
+        Step::Play(json!({
+            "type": "assistant",
+            "message": { "id": "msg_s", "role": "assistant", "content": [{ "type": "text", "text": "Looking." }] },
+            "parent_tool_use_id": "toolu_1",
+            "session_id": "c1",
+            "uuid": "subagent-entry"
+        })),
+        tool_result("toolu_1", "Nothing there.", false),
+        entry("msg_2", &json!([{ "type": "text", "text": "Nothing there." }]), "entry-a2"),
+        Step::Play(json!({ "type": "result", "subtype": "success", "is_error": false, "result": "Nothing there.", "session_id": "c1", "uuid": "result-a" })),
+        asks_for_context(),
+        message("Again"),
+        replayed("Again", "user-b"),
+        entry("msg_3", &json!([{ "type": "text", "text": "Still nothing." }]), "entry-b1"),
+        success("Still nothing."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    let events = send(&store, &session, "Look around");
+    send(&store, &session, "Again");
+
+    scripted.assert_followed();
+    let first = turn(&store, &session, 0);
+    assert_eq!(first.rewind, rewind_ids("user-a", "entry-a2"));
+    assert!(first.can_rewind());
+    assert_eq!(
+        turn(&store, &session, 1).rewind,
+        rewind_ids("user-b", "entry-b1")
+    );
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, TurnEvent::Rewindable { .. })),
+        "the page hears that the turn can be rewound to: {events:#?}"
+    );
+    let sent = serde_json::to_string(&events).expect("JSON");
+    assert!(
+        !sent.contains("user-a") && !sent.contains("entry-a"),
+        "the ids stay in Rust: {sent}"
+    );
+}
+
+#[test]
+fn a_stopped_reply_keeps_the_last_assistant_entry_it_saw() {
+    let mut script = handshake();
+    script.extend([
+        message("Write a lot"),
+        replayed("Write a lot", "user-a"),
+        entry("msg_1", &json!([{ "type": "text", "text": "Once upon" }]), "entry-a1"),
+        Step::Expect(json!({ "type": "control_request", "request": { "subtype": "interrupt" } })),
+        Step::Answer(json!({ "type": "control_response", "response": { "subtype": "success", "response": { "still_queued": [] } } })),
+        entry("msg_2", &json!([{ "type": "text", "text": "a time" }]), "entry-a2"),
+        Step::Play(json!({ "type": "result", "subtype": "error_during_execution", "is_error": true, "result": "" })),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = Arc::new(store(&driver));
+    let session = claude_session(&store);
+    let replying = {
+        let (store, session) = (Arc::clone(&store), session.clone());
+        std::thread::spawn(move || send(&store, &session, "Write a lot"))
+    };
+    until_text(&store, &session);
+
+    store.stop_turn(&session).expect("stopped");
+    replying.join().expect("the reply ends");
+
+    let stopped = turn(&store, &session, 0);
+    assert_eq!(stopped.status, TurnStatus::Stopped);
+    assert_eq!(stopped.rewind, rewind_ids("user-a", "entry-a1"));
+    drop(store);
+    scripted.assert_followed();
+}
+
+#[test]
+fn a_turn_whose_message_claude_code_did_not_send_back_cannot_be_rewound_to() {
+    let mut script = handshake();
+    script.extend([
+        message("Hello"),
+        entry(
+            "msg_1",
+            &json!([{ "type": "text", "text": "Hi." }]),
+            "entry-a1",
+        ),
+        success("Hi."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    let events = send(&store, &session, "Hello");
+
+    scripted.assert_followed();
+    let turn = turn(&store, &session, 0);
+    assert_eq!(turn.status, TurnStatus::Done);
+    assert!(!turn.can_rewind());
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, TurnEvent::Rewindable { .. }))
+    );
 }

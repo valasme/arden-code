@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use super::protocol::{Block, Frame, StreamEvent, ToolResult};
 use super::{plan, question};
-use crate::model::{FileChangeKind, Item, ToolStatus, TurnEvent};
+use crate::model::{FileChangeKind, Item, RewindIds, ToolStatus, TurnEvent};
 
 /// The most characters of a tool's input shown on its line.
 const INPUT_LENGTH: usize = 200;
@@ -163,6 +163,8 @@ pub struct Reply {
     /// Whether an error is shown already, so the result does not show a second one.
     failed: bool,
     ended: bool,
+    /// The ids a rewind needs, as far as they have come (ADR 0071).
+    ids: RewindIds,
 }
 
 /// The code for an error Claude Code reports with a message.
@@ -185,12 +187,23 @@ impl Reply {
             tools: HashMap::new(),
             failed: false,
             ended: false,
+            ids: RewindIds::default(),
         }
     }
 
     /// Whether Claude Code said the reply is over.
     pub fn ended(&self) -> bool {
         self.ended
+    }
+
+    /// The ids a rewind needs, each time one comes, once the message's own is known: the turn
+    /// can be rewound to from then on (ADR 0071). Each assistant entry is the reply's last so far,
+    /// so a reply stopped at any point keeps the last one Arden Code saw.
+    fn rewindable(&self) -> Option<TurnEvent> {
+        self.ids.message.is_some().then(|| TurnEvent::Rewindable {
+            turn_id: self.turn_id.clone(),
+            ids: self.ids.clone(),
+        })
     }
 
     fn added(&self, item: Item) -> TurnEvent {
@@ -388,7 +401,22 @@ impl Reply {
                 blocks,
                 error,
                 subagent: false,
-            } => self.on_assistant(message_id, blocks, error.as_deref()),
+                entry_id,
+            } => {
+                // The id is kept before what the entry shows, so a reply stopped once it shows has
+                // kept it.
+                let mut events = Vec::new();
+                if entry_id.is_some() {
+                    self.ids.last_entry.clone_from(entry_id);
+                    events.extend(self.rewindable());
+                }
+                events.extend(self.on_assistant(message_id, blocks, error.as_deref()));
+                events
+            }
+            Frame::UserMessage { id } if !id.is_empty() => {
+                self.ids.message = Some(id.clone());
+                self.rewindable().into_iter().collect()
+            }
             Frame::ToolResults {
                 results,
                 outcome,

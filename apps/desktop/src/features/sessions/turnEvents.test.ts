@@ -128,6 +128,12 @@ describe("Applying how full the context window is (ADR 0044)", () => {
     expect(changed.contextWindow).toEqual(contextWindow);
     expect(changed.turns).toEqual(session.turns);
   });
+
+  it("marks the turn as one that can be rewound to, still running", () => {
+    const rewindable = applyTurnEvent(session, { type: "rewindable", turnId: "turn-2" });
+
+    expect(rewindable.turns[0]).toEqual({ ...session.turns[0], canRewind: true });
+  });
 });
 
 describe("Applying the stop of a reply", () => {

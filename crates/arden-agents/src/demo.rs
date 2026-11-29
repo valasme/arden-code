@@ -246,6 +246,7 @@ mod tests {
             started_at: String::new(),
             status: TurnStatus::Running,
             items: Vec::new(),
+            rewind: crate::model::RewindIds::default(),
         };
         for event in events {
             turn.apply(event);
