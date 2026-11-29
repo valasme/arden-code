@@ -18,6 +18,7 @@ import { useRowFocusStore } from "@/state/rowFocus";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
 
 import { ProjectActionsMenu } from "./ProjectActions";
+import { PrototypeRowContent, RowDetailSwitcher, stubList, useRowDetail } from "./RowDetailPrototype";
 import { SessionMenu } from "./SessionMenu";
 import { useSessionActions } from "./useSessionActions";
 
@@ -42,6 +43,7 @@ function SessionRow({ session }: { session: SessionSummary }) {
   const link = useRef<HTMLAnchorElement>(null);
   const runAction = useSessionActions();
   const leaving = useLeaving();
+  const detail = useRowDetail();
 
   // The row takes the focus that was asked for it, once it stands in the list it was asked for: the
   // row a pin moved away from is not this one.
@@ -65,7 +67,7 @@ function SessionRow({ session }: { session: SessionSummary }) {
         ref={link}
         to="/session/$id"
         params={{ id: session.id }}
-        className={cn(sidebarRow, "pe-8")}
+        className={cn(sidebarRow, "pe-8", detail === "details" && "h-auto py-1")}
         // Delete asks to delete the session, as it does for a file in File Explorer.
         onKeyDown={(event) => {
           const plain = !(event.ctrlKey || event.altKey || event.shiftKey || event.metaKey);
@@ -74,7 +76,11 @@ function SessionRow({ session }: { session: SessionSummary }) {
           runAction("delete", session.id, true);
         }}
       >
-        <span className="truncate">{title}</span>
+        {detail ? (
+          <PrototypeRowContent detail={detail} session={session} title={title} />
+        ) : (
+          <span className="truncate">{title}</span>
+        )}
       </Link>
       <SessionMenu sessionId={session.id} onRow>
         <button
@@ -132,12 +138,15 @@ const sectionLabel = "truncate px-2 pb-1 text-2xs font-medium text-muted-foregro
 export function SessionsNav() {
   const { t } = useTranslation();
   const { run } = useCommands();
-  const { data: list = noSessions } = useQuery(sessionListQuery);
+  const { data: realList = noSessions } = useQuery(sessionListQuery);
+  const detail = useRowDetail();
+  const list = detail ? stubList : realList;
   const askToRemove = useSessionDialogsStore((state) => state.askToRemove);
 
   return (
     // Rows and sections move together, so a row that slides into Pinned moves what is below it too.
     <LayoutGroup>
+      {detail ? <RowDetailSwitcher current={detail} /> : null}
       <CommandTooltip command="session.new">
         <button
           type="button"
