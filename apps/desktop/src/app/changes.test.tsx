@@ -156,12 +156,29 @@ describe("Changes in the inspector (ADR 0070)", () => {
   it.each([
     [{ state: "files", files: [] } satisfies Changes, "No uncommitted changes."],
     [{ state: "notARepository" } satisfies Changes, "This project isn't in a Git repository."],
-    [{ state: "gitMissing" } satisfies Changes, "Git isn't installed."],
+    [
+      { state: "gitMissing", installUrl: "https://git.example/get" } satisfies Changes,
+      "Git isn't installed.",
+    ],
   ])("says when there is nothing to show: %o", async (changes, line) => {
     const { inspector } = await inSession({ changes: () => changes });
 
     expect(await within(inspector).findByText(line)).toBeVisible();
     expect(within(inspector).queryByRole("list", { name: "Changed files" })).toBeNull();
+  });
+
+  it("opens the page Rust names for getting Git, the one Settings → Git links to", async () => {
+    const { rust, user, inspector } = await inSession({
+      changes: () => ({ state: "gitMissing", installUrl: "https://git.example/get" }),
+    });
+
+    await user.click(await within(inspector).findByRole("button", { name: "Get Git" }));
+
+    await waitFor(() => {
+      expect(rust.callsTo("open_link")).toEqual([
+        { url: "https://git.example/get", confirmed: false },
+      ]);
+    });
   });
 
   it("asks for a session when none is open", async () => {

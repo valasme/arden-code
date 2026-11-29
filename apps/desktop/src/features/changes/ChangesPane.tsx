@@ -17,9 +17,6 @@ import { useRepliesStore } from "@/state/replies";
 import { ChangedFileRow } from "./ChangedFileRow";
 import { changesQuery, useChanges } from "./useChanges";
 
-/** Where Git can be had, for a computer without it. */
-const gitDownloadUrl = "https://git-scm.com/downloads";
-
 /** The project of the open session, if a session is open. */
 function useOpenProject(): Project | undefined {
   const sessionId = useRepliesStore((state) => state.sessionId);
@@ -87,7 +84,7 @@ export function ChangesPane({ shown }: { shown: boolean }) {
         ) : changes.data.state === "notARepository" ? (
           <Quiet>{t("changes.empty.notARepository")}</Quiet>
         ) : changes.data.state === "gitMissing" ? (
-          <GitMissing />
+          <GitMissing installUrl={changes.data.installUrl} />
         ) : (
           <Untrusted project={project} />
         )}
@@ -123,7 +120,8 @@ function Quiet({ children }: { children: ReactNode }) {
   return <p className="p-4 text-xs text-muted-foreground">{children}</p>;
 }
 
-function GitMissing() {
+/** Says Git isn't installed, with a button to `installUrl`, the page Settings → Git links to. */
+function GitMissing({ installUrl }: { installUrl: string }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col items-start gap-2 p-4">
@@ -132,7 +130,7 @@ function GitMissing() {
         variant="outline"
         size="sm"
         onClick={() => {
-          commands.openLink(gitDownloadUrl, false).catch((error: unknown) => {
+          commands.openLink(installUrl, false).catch((error: unknown) => {
             showErrorToast(toAppError(error));
           });
         }}

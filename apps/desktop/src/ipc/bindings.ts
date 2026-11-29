@@ -650,6 +650,17 @@ export const commands = {
 	 */
 	detectAgents: (fresh: boolean) => __TAURI_INVOKE<Detection[]>("detect_agents", { fresh }),
 	/**
+	 *  What was found about Git, `gh` and `glab`: where they are, which version, and whether each host
+	 *  CLI is signed in. It changes nothing. What was found is kept; `fresh` looks again, as Look again
+	 *  does.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns `ARD-PROC-001` when programs cannot be supervised on this computer, and an unexpected
+	 *  error when the search itself could not run.
+	 */
+	detectGitClis: (fresh: boolean) => __TAURI_INVOKE<GitCliDetection[]>("detect_git_clis", { fresh }),
+	/**
 	 *  The person's usage limits, as Claude Code last reported them (ADR 0043): unknown until it has
 	 *  been asked.
 	 * 
@@ -967,8 +978,8 @@ export type Changes =
 { state: "files"; files: ChangedFile[] } | 
 /**  The project's folder is not inside a Git repository. */
 { state: "notARepository" } | 
-/**  No `git` was found. */
-{ state: "gitMissing" } | 
+/**  No `git` was found. Get Git opens the page Settings → Git links to. */
+{ state: "gitMissing"; installUrl: string } | 
 /**  The person has not trusted the project, so Git is not run in it. */
 { state: "untrusted" };
 
@@ -1205,6 +1216,32 @@ export type General = {
 	checkForUpdates: boolean,
 	/**  How dates and numbers are written. */
 	regionalFormat: RegionalFormat,
+};
+
+/**  Git, and the host CLIs Arden Code looks for. */
+export type GitCli = 
+/**  Git itself, `git`. */
+"git" | 
+/**  GitHub's CLI, `gh`. */
+"gh" | 
+/**  GitLab's CLI, `glab`. */
+"glab";
+
+/**  What was found about Git or a host CLI. */
+export type GitCliDetection = {
+	cli: GitCli,
+	installed: boolean,
+	/**  The file that would be started. */
+	path: string | null,
+	/**  Its version, when it could be read. */
+	version: string | null,
+	/**
+	 *  For a host CLI, whether it is signed in to at least one account, when it said so. Nothing
+	 *  else about the accounts is kept.
+	 */
+	signedIn: boolean | null,
+	/**  Where to install it. */
+	installUrl: string,
 };
 
 /**  One run of changed lines with the lines around them. */

@@ -18,7 +18,7 @@ use tauri_specta::Event;
 pub struct Programs(pub Option<Arc<Supervisor>>);
 
 impl Programs {
-    fn supervisor(&self) -> Result<Arc<Supervisor>, AppError> {
+    pub fn supervisor(&self) -> Result<Arc<Supervisor>, AppError> {
         self.0
             .clone()
             .ok_or_else(|| AppError::new(ErrorCode::ProcessSupervisor))
