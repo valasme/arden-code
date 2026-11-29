@@ -28,7 +28,8 @@ rewinds with Claude Code's `rewind_files` instead, so they are wanted only to be
   not saved, and the line opens to "too large to show", in Changes' words. This also keeps the sessions file small
   when Claude writes a large file.
 - **A created file** opens to all its text, as added lines under one hunk. **A notebook edit does not open:** Claude
-  Code does not send what it replaced, and + lines alone would hide that.
+  Code does not send what it replaced, and + lines alone would hide that. **Nor does an edit that changed no line,**
+  such as an empty file created, or a file written with the text it had: there is nothing to show.
 - **Transcript views** ([0051](0051-transcript-views.md)): the lines are folded in Normal and Thinking, as a tool's
   output is, and open in Verbose. A click opens or closes any one.
 - **The Demo agent's file changes** get made-up lines that match their counts, so the design system page and the

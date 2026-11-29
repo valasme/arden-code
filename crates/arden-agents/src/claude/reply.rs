@@ -140,6 +140,15 @@ fn line_count(text: &str) -> u32 {
     u32::try_from(text.lines().count()).unwrap_or(u32::MAX)
 }
 
+/// What a file change opens to, if anything: an edit that changed no line, such as an empty file
+/// created, has nothing to show, and stays closed (ADR 0073).
+fn opened(body: ChangeBody) -> Option<ChangeBody> {
+    match &body {
+        ChangeBody::Lines { hunks } if hunks.iter().all(|hunk| hunk.lines.is_empty()) => None,
+        _ => Some(body),
+    }
+}
+
 /// A file a tool created or changed: the path as it was given, how it changed, the lines added
 /// and removed, and what it opens to.
 struct Changed {
@@ -162,7 +171,7 @@ fn file_change(tool: &str, outcome: &Value) -> Option<Changed> {
                 change: FileChangeKind::Created,
                 added: line_count(content),
                 removed: 0,
-                body: Some(changes::new_text(content)),
+                body: opened(changes::new_text(content)),
             })
         }
         "Write" | "Edit" | "MultiEdit" => {
@@ -172,7 +181,7 @@ fn file_change(tool: &str, outcome: &Value) -> Option<Changed> {
                 change: FileChangeKind::Modified,
                 added,
                 removed,
-                body: Some(body),
+                body: opened(body),
             })
         }
         "NotebookEdit" if outcome["error"].is_null() => {

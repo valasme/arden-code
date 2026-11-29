@@ -407,6 +407,37 @@ fn a_notebook_edit_has_no_lines_to_open_to() {
     assert_eq!(bodies(&turn(&store, &session, 0)), vec![None]);
 }
 
+#[test]
+fn an_edit_that_changed_no_line_has_no_lines_to_open_to() {
+    let empty = r"C:\Projects\demo\.gitkeep";
+    let readme = r"C:\Projects\demo\README.md";
+    let mut script = handshake();
+    script.extend([
+        message("Keep the folder"),
+        assistant("msg_1", &json!([{ "type": "tool_use", "id": "toolu_c", "name": "Write", "input": { "file_path": empty, "content": "" } }])),
+        tool_result_with(
+            "toolu_c",
+            "File created.",
+            &json!({ "type": "create", "filePath": empty, "content": "", "structuredPatch": [] }),
+        ),
+        assistant("msg_2", &json!([{ "type": "tool_use", "id": "toolu_u", "name": "Write", "input": { "file_path": readme, "content": "# Demo\n" } }])),
+        tool_result_with(
+            "toolu_u",
+            "File updated.",
+            &json!({ "type": "update", "filePath": readme, "content": "# Demo\n", "structuredPatch": [] }),
+        ),
+        success("Kept."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Keep the folder");
+
+    scripted.assert_followed();
+    assert_eq!(bodies(&turn(&store, &session, 0)), vec![None, None]);
+}
+
 /// What each file change in a turn opens to.
 fn bodies(turn: &Turn) -> Vec<Option<ChangeBody>> {
     turn.items
