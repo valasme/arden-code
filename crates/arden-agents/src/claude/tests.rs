@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use super::driver::ClaudeDriver;
 use super::launch::{Conversation, LaunchError};
 use super::script::{Scripted, Step, handshake};
+use crate::changes::{ChangeBody, ChangeLine, Hunk, LineKind};
 use crate::demo::DemoDriver;
 use crate::driver::{AgentDriver, Agents, Answer, PlanAnswer, SessionChange};
 use crate::model::{
@@ -241,7 +242,7 @@ fn tool_result_with(tool_use_id: &str, content: &str, outcome: &Value) -> Step {
 }
 
 #[test]
-fn files_claude_edits_and_writes_show_as_file_changes_with_the_lines_added_and_removed() {
+fn files_claude_edits_and_writes_show_as_file_changes_with_their_lines() {
     let main = r"C:\Projects\demo\src\main.rs";
     let notes = r"C:\Projects\demo\NOTES.md";
     let readme = r"C:\Projects\demo\README.md";
@@ -321,6 +322,126 @@ fn files_claude_edits_and_writes_show_as_file_changes_with_the_lines_added_and_r
         "the change follows its tool call: {:#?}",
         turn.items
     );
+    assert_eq!(
+        bodies(&turn),
+        vec![
+            Some(lines(&[
+                (
+                    "@@ -1,3 +1,4 @@",
+                    &[" fn main() {", "-    a();", "+    b();", "+    c();", " }"]
+                ),
+                ("@@ -9 +10,0 @@", &["-// old"]),
+            ])),
+            Some(lines(&[("@@ -0,0 +1,3 @@", &["+one", "+two", "+three"])])),
+            Some(lines(&[("@@ -1,2 +1,2 @@", &[" # Demo", "-Old", "+New"])])),
+        ]
+    );
+}
+
+#[test]
+fn an_edit_of_more_than_2000_lines_keeps_its_counts_but_not_its_lines() {
+    let big = r"C:\Projects\demo\big.txt";
+    let removed: Vec<String> = (0..1_000).map(|n| format!("-old {n}")).collect();
+    let added: Vec<String> = (0..1_001).map(|n| format!("+new {n}")).collect();
+    let lines = [removed, added].concat();
+    let mut script = handshake();
+    script.extend([
+        message("Rewrite it"),
+        assistant("msg_1", &json!([{ "type": "tool_use", "id": "toolu_e", "name": "Edit", "input": { "file_path": big, "old_string": "old", "new_string": "new" } }])),
+        tool_result_with(
+            "toolu_e",
+            "The file was updated.",
+            &json!({
+                "filePath": big,
+                "structuredPatch": [
+                    { "oldStart": 1, "oldLines": 1_000, "newStart": 1, "newLines": 1_001, "lines": lines }
+                ]
+            }),
+        ),
+        success("Rewritten."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Rewrite it");
+
+    scripted.assert_followed();
+    let turn = turn(&store, &session, 0);
+    assert!(
+        turn.items.iter().any(|item| matches!(
+            item,
+            Item::FileChange {
+                added: 1_001,
+                removed: 1_000,
+                body: Some(ChangeBody::TooLarge),
+                ..
+            }
+        )),
+        "{:#?}",
+        turn.items
+    );
+}
+
+#[test]
+fn a_notebook_edit_has_no_lines_to_open_to() {
+    let notebook = r"C:\Projects\demo\analysis.ipynb";
+    let mut script = handshake();
+    script.extend([
+        message("Fix the cell"),
+        assistant("msg_1", &json!([{ "type": "tool_use", "id": "toolu_n", "name": "NotebookEdit", "input": { "notebook_path": notebook, "new_source": "print(2)" } }])),
+        tool_result_with(
+            "toolu_n",
+            "Updated cell 1.",
+            &json!({ "notebook_path": notebook, "new_source": "print(2)", "edit_mode": "replace", "cell_type": "code", "error": null }),
+        ),
+        success("Fixed."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Fix the cell");
+
+    scripted.assert_followed();
+    assert_eq!(bodies(&turn(&store, &session, 0)), vec![None]);
+}
+
+/// What each file change in a turn opens to.
+fn bodies(turn: &Turn) -> Vec<Option<ChangeBody>> {
+    turn.items
+        .iter()
+        .filter_map(|item| match item {
+            Item::FileChange { body, .. } => Some(body.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What a file change opens to, from hunks written as Claude Code writes them.
+fn lines(hunks: &[(&str, &[&str])]) -> ChangeBody {
+    ChangeBody::Lines {
+        hunks: hunks
+            .iter()
+            .map(|(header, lines)| Hunk {
+                header: (*header).to_owned(),
+                lines: lines
+                    .iter()
+                    .map(|line| {
+                        let (marker, text) = line.split_at(1);
+                        ChangeLine {
+                            kind: match marker {
+                                "+" => LineKind::Added,
+                                "-" => LineKind::Removed,
+                                _ => LineKind::Context,
+                            },
+                            text: text.to_owned(),
+                        }
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
 }
 
 #[test]

@@ -151,6 +151,30 @@ describe("Tool calls", () => {
 /** Whether a line of text is cut short with an ellipsis rather than shown whole. */
 const cutShort = (element: HTMLElement) => element.scrollWidth > element.clientWidth;
 
+/** An edit that opens to its own lines (ADR 0073). */
+const edit: Item = {
+  type: "fileChange",
+  id: "f",
+  path: "src/main.ts",
+  change: "modified",
+  added: 2,
+  removed: 1,
+  body: {
+    body: "lines",
+    hunks: [
+      {
+        header: "@@ -1,2 +1,3 @@",
+        lines: [
+          { kind: "context", text: 'import { greet } from "./greet";' },
+          { kind: "removed", text: 'greet("world");' },
+          { kind: "added", text: "greet(name);" },
+          { kind: "added", text: 'console.log("Done.");' },
+        ],
+      },
+    ],
+  },
+};
+
 describe("Transcript views (ADR 0051)", () => {
   const thinking: Item = { type: "thinking", id: "t", text: "First I will read the file." };
   const longInput = `{"command":"cargo test --workspace --all-features","description":"${"x".repeat(200)}"}`;
@@ -163,29 +187,35 @@ describe("Transcript views (ADR 0051)", () => {
     output: "test result: ok",
   };
 
-  it("Normal folds the thinking and each tool's output away", () => {
+  it("Normal folds the thinking, each tool's output and each file change's lines away", () => {
     renderItem(thinking);
     renderItem(toolCall);
+    renderItem(edit);
 
     expect(screen.getByText("First I will read the file.")).not.toBeVisible();
     expect(screen.getByText("test result: ok")).not.toBeVisible();
+    expect(screen.getByText("@@ -1,2 +1,3 @@")).not.toBeVisible();
     expect(cutShort(screen.getByText(longInput))).toBe(true);
   });
 
-  it("Thinking opens the thinking, and keeps each tool's output folded", () => {
+  it("Thinking opens the thinking, and keeps tools' output and file changes' lines folded", () => {
     renderItem(thinking, false, vi.fn<AnswerHandler>(), "thinking");
     renderItem(toolCall, false, vi.fn<AnswerHandler>(), "thinking");
+    renderItem(edit, false, vi.fn<AnswerHandler>(), "thinking");
 
     expect(screen.getByText("First I will read the file.")).toBeVisible();
     expect(screen.getByText("test result: ok")).not.toBeVisible();
+    expect(screen.getByText("@@ -1,2 +1,3 @@")).not.toBeVisible();
   });
 
   it("Verbose shows everything, each tool's input in full", () => {
     renderItem(thinking, false, vi.fn<AnswerHandler>(), "verbose");
     renderItem(toolCall, false, vi.fn<AnswerHandler>(), "verbose");
+    renderItem(edit, false, vi.fn<AnswerHandler>(), "verbose");
 
     expect(screen.getByText("First I will read the file.")).toBeVisible();
     expect(screen.getByText("test result: ok")).toBeVisible();
+    expect(screen.getByText("@@ -1,2 +1,3 @@")).toBeVisible();
     expect(cutShort(screen.getByText(longInput))).toBe(false);
   });
 
@@ -223,6 +253,43 @@ describe("File changes", () => {
 
     expect(screen.getByText("3 lines added, 1 lines removed")).toBeInTheDocument();
     expect(screen.getByText("+3 −1")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("open to the lines of their own edit, each marked + or − (ADR 0073)", async () => {
+    const user = userEvent.setup();
+    const { container } = renderItem(edit);
+    expect(screen.getByText("@@ -1,2 +1,3 @@")).not.toBeVisible();
+
+    await user.click(screen.getByText("src/main.ts"));
+
+    expect(screen.getByText("@@ -1,2 +1,3 @@")).toBeVisible();
+    const shown = [...container.querySelectorAll("[data-line]")].map((line) => [
+      line.getAttribute("data-line"),
+      line.textContent,
+    ]);
+    expect(shown).toEqual([
+      ["context", ' import { greet } from "./greet";'],
+      ["removed", '−greet("world");'],
+      ["added", "+greet(name);"],
+      ["added", '+console.log("Done.");'],
+    ]);
+    await expectNoAccessibilityViolations(container);
+  });
+
+  it("with too many changed lines say so once opened", async () => {
+    const user = userEvent.setup();
+    renderItem({ ...edit, added: 3000, body: { body: "tooLarge" } });
+
+    await user.click(screen.getByText("src/main.ts"));
+
+    expect(screen.getByText("Too many changed lines to show.")).toBeVisible();
+  });
+
+  it("without lines, as a notebook edit or one saved before lines were kept, do not open", () => {
+    renderItem({ ...edit, body: null });
+
+    expect(screen.getByText("src/main.ts")).toBeVisible();
+    expect(screen.queryByRole("group")).toBeNull();
   });
 });
 

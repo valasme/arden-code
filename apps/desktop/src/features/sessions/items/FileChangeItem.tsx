@@ -1,9 +1,13 @@
 import { FileMinusIcon, FilePenIcon, FilePlusIcon } from "lucide-react";
+import { use } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { FileChangeKind } from "@/ipc/bindings";
+import { ChangedLines } from "@/features/changes/ChangedLines";
+import type { ChangeBody, FileChangeKind } from "@/ipc/bindings";
+import { useDisclosure } from "@/lib/disclosure";
 import { cn } from "@/lib/utils";
 
+import { TranscriptViewContext } from "../transcriptView";
 import { itemLine } from "./itemLine";
 
 const icons = { created: FilePlusIcon, modified: FilePenIcon, deleted: FileMinusIcon } as const;
@@ -13,15 +17,23 @@ interface FileChangeItemProps {
   change: FileChangeKind;
   added: number;
   removed: number;
+  /** What the change opens to. None for a notebook edit, or one saved before lines were kept. */
+  body: ChangeBody | null;
 }
 
-/** A file the agent created, changed or deleted, with how many lines were added and removed. */
-export function FileChangeItem({ path, change, added, removed }: FileChangeItemProps) {
+/**
+ * A file the agent created, changed or deleted, with how many lines were added and removed. It
+ * opens to the lines of this edit alone, drawn as Changes draws them: folded until the person opens
+ * it, and open in the Verbose view, as a tool's output is (ADR 0073).
+ */
+export function FileChangeItem({ path, change, added, removed, body }: FileChangeItemProps) {
   const { t } = useTranslation();
+  const verbose = use(TranscriptViewContext) === "verbose";
+  const disclosure = useDisclosure(verbose);
   const Icon = icons[change];
 
-  return (
-    <div data-item="fileChange" className={cn(itemLine, "flex min-h-8 items-center gap-2")}>
+  const line = (
+    <>
       <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} />
       <span className="text-muted-foreground">{t(`items.file.${change}`)}</span>
       <code className="min-w-0 flex-1 truncate">{path}</code>
@@ -31,6 +43,24 @@ export function FileChangeItem({ path, change, added, removed }: FileChangeItemP
         </span>
         <span className="sr-only">{t("items.file.lines", { added, removed })}</span>
       </span>
-    </div>
+    </>
+  );
+
+  if (!body) {
+    return (
+      <div data-item="fileChange" className={cn(itemLine, "flex min-h-8 items-center gap-2")}>
+        {line}
+      </div>
+    );
+  }
+  return (
+    <details {...disclosure} data-item="fileChange" className={itemLine}>
+      <summary className="flex min-h-8 list-none items-center gap-2 select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+        {line}
+      </summary>
+      <div className="mt-1 mb-0.5 rounded-sm border border-border">
+        <ChangedLines body={body} />
+      </div>
+    </details>
   );
 }

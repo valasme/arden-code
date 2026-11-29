@@ -62,6 +62,7 @@ export function ItemView({
           change={item.change}
           added={item.added}
           removed={item.removed}
+          body={item.body ?? null}
         />
       );
     case "error":

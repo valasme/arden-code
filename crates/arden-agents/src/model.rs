@@ -4,6 +4,7 @@ use arden_core::error::ErrorCode;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use crate::changes::ChangeBody;
 use crate::context_window::ContextWindow;
 
 /// Which agent answers in a session. Codex arrives with its driver.
@@ -343,6 +344,10 @@ pub enum Item {
         change: FileChangeKind,
         added: u32,
         removed: u32,
+        /// What the change opens to: the lines of this edit alone, or that they are too many
+        /// (ADR 0073). None for a notebook edit, or a file change saved before lines were kept.
+        #[serde(default)]
+        body: Option<ChangeBody>,
     },
     /// Something that went wrong: reported by the agent, or found by Arden Code, which then gives
     /// the error's code so the person is told what to do.

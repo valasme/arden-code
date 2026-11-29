@@ -13,7 +13,7 @@ use std::time::Duration;
 use arden_process::command::Arg;
 use arden_process::resolve::{Lookup, Resolved};
 use arden_process::supervisor::Supervisor;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 
 /// How long one `git` may take before it is ended.
@@ -61,7 +61,7 @@ pub enum ChangeKind {
 }
 
 /// What a changed file shows when it is opened.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase", tag = "body")]
 pub enum ChangeBody {
     /// Its changed lines, in hunks.
@@ -73,7 +73,7 @@ pub enum ChangeBody {
 }
 
 /// One run of changed lines with the lines around them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Hunk {
     /// Git's line for the hunk, such as `@@ -1,3 +1,4 @@ fn main()`.
@@ -82,7 +82,7 @@ pub struct Hunk {
 }
 
 /// One line of a hunk.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeLine {
     pub kind: LineKind,
@@ -91,7 +91,7 @@ pub struct ChangeLine {
 }
 
 /// Whether a line was added, removed, or is there for context.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum LineKind {
     Added,
@@ -302,12 +302,31 @@ fn body_of_new(bytes: &[u8]) -> (ChangeBody, u32) {
         return (ChangeBody::Binary, 0);
     }
     let text = String::from_utf8_lossy(bytes);
+    let added = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
+    (new_text(&text), added)
+}
+
+/// The line Git writes above a hunk, from where it starts and how many lines it spans in the old
+/// file and the new: a span of one line is written as its start alone.
+pub(crate) fn hunk_header(old: (u64, u64), new: (u64, u64)) -> String {
+    let range = |(start, count): (u64, u64)| {
+        if count == 1 {
+            start.to_string()
+        } else {
+            format!("{start},{count}")
+        }
+    };
+    format!("@@ -{} +{} @@", range(old), range(new))
+}
+
+/// What a new file of `text` shows: all its lines, added, or that there are too many. A file
+/// Claude creates opens to the same (ADR 0073).
+pub(crate) fn new_text(text: &str) -> ChangeBody {
     let lines: Vec<String> = text.lines().map(str::to_owned).collect();
-    let added = u32::try_from(lines.len()).unwrap_or(u32::MAX);
-    if added > LINE_LIMIT {
-        return (ChangeBody::TooLarge, added);
+    if lines.len() > LINE_LIMIT as usize {
+        return ChangeBody::TooLarge;
     }
-    (added_lines(lines), added)
+    added_lines(lines)
 }
 
 /// One hunk adding `lines`, with the line Git writes for it; none for an empty file.
@@ -315,14 +334,10 @@ fn added_lines(lines: Vec<String>) -> ChangeBody {
     if lines.is_empty() {
         return ChangeBody::Lines { hunks: Vec::new() };
     }
-    let header = if lines.len() == 1 {
-        "@@ -0,0 +1 @@".to_owned()
-    } else {
-        format!("@@ -0,0 +1,{} @@", lines.len())
-    };
+    let count = u64::try_from(lines.len()).unwrap_or(u64::MAX);
     ChangeBody::Lines {
         hunks: vec![Hunk {
-            header,
+            header: hunk_header((0, 0), (1, count)),
             lines: lines
                 .into_iter()
                 .map(|text| ChangeLine {
@@ -441,6 +456,21 @@ fn sections_of(patch: &str) -> Vec<Vec<&str>> {
     sections
 }
 
+/// A line as a patch writes it, marked `+` added, `-` removed or a space for context, without its
+/// mark. None for anything else, such as "\ No newline at end of file".
+pub(crate) fn marked_line(line: &str) -> Option<ChangeLine> {
+    let kind = match line.as_bytes().first()? {
+        b'+' => LineKind::Added,
+        b'-' => LineKind::Removed,
+        b' ' => LineKind::Context,
+        _ => return None,
+    };
+    Some(ChangeLine {
+        kind,
+        text: line[1..].to_owned(),
+    })
+}
+
 /// What a file's section of the patch shows, with the lines it adds and removes.
 fn body_of(section: &[&str]) -> (ChangeBody, u32, u32) {
     if section
@@ -462,23 +492,19 @@ fn body_of(section: &[&str]) -> (ChangeBody, u32, u32) {
         let Some(hunk) = hunks.last_mut() else {
             continue;
         };
-        let (kind, text) = match line.as_bytes().first() {
-            Some(b'+') => {
-                added += 1;
-                (LineKind::Added, &line[1..])
-            }
-            Some(b'-') => {
-                removed += 1;
-                (LineKind::Removed, &line[1..])
-            }
-            Some(b' ') => (LineKind::Context, &line[1..]),
-            Some(b'\\') => continue,
-            _ => (LineKind::Context, *line),
-        };
-        hunk.lines.push(ChangeLine {
-            kind,
-            text: text.to_owned(),
+        if line.starts_with('\\') {
+            continue;
+        }
+        let line = marked_line(line).unwrap_or_else(|| ChangeLine {
+            kind: LineKind::Context,
+            text: (*line).to_owned(),
         });
+        match line.kind {
+            LineKind::Added => added += 1,
+            LineKind::Removed => removed += 1,
+            LineKind::Context => {}
+        }
+        hunk.lines.push(line);
     }
     let body = if added + removed > LINE_LIMIT {
         ChangeBody::TooLarge
