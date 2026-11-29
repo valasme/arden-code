@@ -92,7 +92,13 @@ export const ardenSlashCommands = [
   "release-notes",
   "upgrade",
   "diff",
+  "rewind",
 ] as const;
+
+/** The other names of Arden Code's own commands, as Claude Code gives them (ADR 0071). */
+const ardenAliases: Partial<Record<ArdenSlashCommand, string[]>> = {
+  rewind: ["checkpoint", "undo"],
+};
 
 export type ArdenSlashCommand = (typeof ardenSlashCommands)[number];
 
@@ -110,6 +116,11 @@ const local: Record<string, HandledSlashCommand["kind"]> = {
   reset: "clear",
   new: "clear",
   ...Object.fromEntries(ardenSlashCommands.map((name) => [name, name])),
+  ...Object.fromEntries(
+    Object.entries(ardenAliases).flatMap(([name, aliases]) =>
+      aliases.map((alias) => [alias, name]),
+    ),
+  ),
 };
 
 /**
@@ -128,7 +139,7 @@ export function withArdenSlashCommands(
       description: describe(name),
       // What follows /plan and /copy is optional, so the command alone is sent with Enter.
       argumentHint: "",
-      aliases: [],
+      aliases: ardenAliases[name] ?? [],
       builtin: true,
     }));
   return [...commands, ...own];

@@ -17,6 +17,7 @@ import type {
   PluginChange,
   Project,
   ReduceMotion,
+  RewindPreview,
   Session,
   SessionList,
   SessionSummary,
@@ -130,6 +131,11 @@ interface Options {
    * untrusted project is not read, as in Rust.
    */
   changes?: (projectId: string) => Changes | Promise<Changes>;
+  /**
+   * What a dry run of a rewind says (ADR 0071): by default the message's turn and every later one
+   * go, and Claude edited no file since.
+   */
+  rewindPreview?: (session: Session, turnId: string) => RewindPreview | Promise<RewindPreview>;
 }
 
 /**
@@ -157,6 +163,13 @@ export function startSessionsRust({
   pluginChange = () => ({ message: "Done.", sessionsWaiting: false, shownCommand: null }),
   files = () => [],
   changes = () => ({ state: "notARepository" }),
+  rewindPreview = (session, turnId) => ({
+    turnIds: session.turns
+      .slice(session.turns.findIndex((turn) => turn.id === turnId))
+      .map((turn) => turn.id),
+    turnsRefusal: null,
+    files: { kind: "rewindable", files: [], insertions: 0, deletions: 0 },
+  }),
 }: Options = {}) {
   const folders: Project[] = structuredClone(opened);
   const newSession: NewSession = {
@@ -511,6 +524,26 @@ export function startSessionsRust({
           if (!project) throw failure("ARD-AGT-001");
           if (!project.trusted) return { state: "untrusted" } satisfies Changes;
           return changes(projectId);
+        }
+        case "preview_rewind":
+        case "rewind_session": {
+          const { sessionId, turnId, scope } = z
+            .object({
+              sessionId: z.string(),
+              turnId: z.string(),
+              scope: z.enum(["turnsAndFiles", "turnsOnly", "filesOnly"]).optional(),
+            })
+            .parse(payload);
+          const session = find(sessionId);
+          if (session.archivedAt !== null) throw failure("ARD-AGT-005");
+          if (session.turns.some((turn) => turn.status === "running")) throw failure("ARD-AGT-026");
+          const at = session.turns.findIndex((turn) => turn.id === turnId);
+          const turn = session.turns[at];
+          if (session.agent !== "claude" || !turn?.canRewind) throw failure("ARD-AGT-027");
+          if (command === "preview_rewind") return rewindPreview(structuredClone(session), turnId);
+          // The turns go, as in Rust; the files are Claude Code's.
+          if (scope !== "filesOnly") session.turns.splice(at);
+          return { prompt: turn.prompt };
         }
         case "send_message": {
           const { sessionId, text, onEvent } = z

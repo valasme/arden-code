@@ -15,6 +15,10 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   /** Says the action cannot be undone: the button looks like the other destructive buttons. */
   destructive?: boolean;
+  /** The button that goes ahead cannot be pressed yet, such as while what it would do is read. */
+  confirmDisabled?: boolean;
+  /** Wider, for a question with a list to read, such as the files a rewind restores. */
+  wide?: boolean;
   onConfirm: () => void;
   /**
    * Called as the dialog closes, before the focus moves. The dialog has no trigger to give the focus
@@ -37,6 +41,8 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   destructive = false,
+  confirmDisabled = false,
+  wide = false,
   onConfirm,
   onCloseAutoFocus,
   children,
@@ -53,7 +59,7 @@ export function ConfirmDialog({
         <AlertDialog.Content
           data-slot="confirm-dialog-content"
           {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
-          className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-xs/relaxed text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-sm data-[state=closed]:animation-duration-close data-[state=closed]:ease-close data-[state=open]:animation-duration-open data-[state=open]:ease-open data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-98 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
+          className={`fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-xs/relaxed text-popover-foreground ring-1 ring-foreground/10 outline-none ${wide ? "sm:max-w-md" : "sm:max-w-sm"} data-[state=closed]:animation-duration-close data-[state=closed]:ease-close data-[state=open]:animation-duration-open data-[state=open]:ease-open data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-98 data-[state=closed]:animate-out data-[state=closed]:fade-out-0`}
         >
           <div className="flex flex-col gap-1 text-left">
             <AlertDialog.Title className="text-sm font-medium">{title}</AlertDialog.Title>
@@ -67,7 +73,11 @@ export function ConfirmDialog({
               <Button variant="outline">{cancelLabel ?? t("common.cancel")}</Button>
             </AlertDialog.Cancel>
             <AlertDialog.Action asChild>
-              <Button variant={destructive ? "destructive" : "default"} onClick={onConfirm}>
+              <Button
+                variant={destructive ? "destructive" : "default"}
+                disabled={confirmDisabled}
+                onClick={onConfirm}
+              >
                 {confirmLabel}
               </Button>
             </AlertDialog.Action>

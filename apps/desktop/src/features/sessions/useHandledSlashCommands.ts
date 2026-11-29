@@ -32,6 +32,8 @@ export interface HandledActions {
   clear: () => void;
   /** Switches the session, or the one about to start, to Plan mode. */
   plan: () => void;
+  /** Lists the person's messages to rewind to (ADR 0071). None where there is no session yet. */
+  rewind?: () => void;
   /** The session's turns, for /copy and /export. None where there is no session yet. */
   turns?: readonly Turn[];
   /** The agent the session works with, named in /export. */
@@ -128,6 +130,11 @@ export function useHandledSlashCommands() {
       }
       case "resume": {
         run("palette.open");
+        return true;
+      }
+      case "rewind": {
+        if (actions.rewind) actions.rewind();
+        else toast.info(t("sessions.rewind.nothing"));
         return true;
       }
       case "diff": {

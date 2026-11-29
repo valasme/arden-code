@@ -152,8 +152,15 @@ describe("Slash commands in the message box (ADR 0042)", () => {
     const { user, box } = await open();
 
     await user.type(box, "/c");
-    // Arden Code's /copy matches by its name too, before a match by a later word (#214).
-    expect(optionNames()).toEqual(["/compact", "/context", "/copy", "/github:create_issue (MCP)"]);
+    // Arden Code's /copy matches by its name too, and /rewind by its alias /checkpoint, before a
+    // match by a later word (#214, ADR 0071).
+    expect(optionNames()).toEqual([
+      "/compact",
+      "/context",
+      "/copy",
+      "/rewind",
+      "/github:create_issue (MCP)",
+    ]);
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("option", { name: /\/context/ })).toHaveAttribute(
       "aria-selected",
@@ -392,6 +399,7 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
       "/release-notes",
       "/upgrade",
       "/diff",
+      "/rewind",
     ]);
     expect(screen.getByRole("option", { name: /^\/plan/ })).toHaveTextContent("Plan mode");
   });

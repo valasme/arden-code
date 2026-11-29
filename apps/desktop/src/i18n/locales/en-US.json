@@ -733,6 +733,55 @@
       "title": "Rename session",
       "tooLong": "A name can have at most {{limit}} characters."
     },
+    "rewind": {
+      "blocked": {
+        "archived": "An archived session cannot be rewound.",
+        "noIds": "Sent before Arden Code kept what a rewind needs.",
+        "replying": "Not while Claude is replying.",
+        "waiting": "Not while Claude waits for your answer."
+      },
+      "choices": {
+        "filesOnly": "Files only",
+        "filesOnlyDetail": "The files go back to how they were. The turns stay.",
+        "turnsAndFiles": "Turns and files",
+        "turnsAndFilesDetail": "The turns below go, and the files go back to how they were.",
+        "turnsOnly": "Turns only",
+        "turnsOnlyDetail": "The turns below go. The files stay as they are now."
+      },
+      "confirm": "Rewind",
+      "description": "Takes the session back to just before “{{message}}”.",
+      "filesGo_one": "{{count}} file goes back: {{insertions}} lines added, {{deletions}} removed",
+      "filesGo_other": "{{count}} files go back: {{insertions}} lines added, {{deletions}} removed",
+      "filesRefusal": {
+        "checkpointsOff": "Not possible: file checkpoints are turned off in Claude Code’s settings.",
+        "noCheckpoint": "Not possible: Claude Code kept no copy of the files for this message.",
+        "refused": "Not possible: Claude Code says “{{reason}}”",
+        "unreachable": "Not possible: {{what}}"
+      },
+      "filesRewound": "The files went back to how they were. The turns stay.",
+      "final": "This can't be undone.",
+      "list": {
+        "description": "Choose one of your messages to take the session back to just before it.",
+        "empty": "No message matches",
+        "item": "{{message}}, {{time}}",
+        "label": "Your messages",
+        "placeholder": "Find a message…",
+        "title": "Rewind"
+      },
+      "menuItem": "Rewind to here…",
+      "noFiles": "Claude edited no files since this message.",
+      "nothing": "There is no message to rewind to yet.",
+      "onlyClaude": "Only Claude's file edits are restored, not changes from commands it ran or from you.",
+      "reading": "Asking Claude Code what a rewind would change…",
+      "title": "Rewind to here?",
+      "turnsGo_one": "{{count}} turn goes",
+      "turnsGo_other": "{{count}} turns go",
+      "turnsRefusal": {
+        "conversationChanged": "Not possible: Claude moved to a new agent conversation since the message before.",
+        "noResumePoint": "Not possible: Claude cannot carry on from the message before, which was sent before Arden Code kept what a rewind needs, or stopped before Claude answered."
+      },
+      "what": "What to rewind"
+    },
     "slash": {
       "copied": "Copied Claude's reply.",
       "count_one": "{{count}} slash command",
@@ -757,6 +806,7 @@
         "plugin": "Open Plugins",
         "release-notes": "Open Claude Code's release notes",
         "resume": "Go back to a session",
+        "rewind": "Rewind the session to one of your messages",
         "status": "Show Claude Code's version, sign-in and usage limits",
         "theme": "Change the theme",
         "upgrade": "Open the page to change your Claude plan"
@@ -775,6 +825,9 @@
       "confirm": "Trust folder",
       "description": "Claude Code runs a project's own hooks, MCP servers and environment settings without asking. Trust {{path}} only if you know what is in it. You are asked once for each folder.",
       "title": "Trust “{{name}}”?"
+    },
+    "turnMenu": {
+      "label": "Actions for “{{message}}”"
     },
     "untitled": "New session",
     "you": "You"
