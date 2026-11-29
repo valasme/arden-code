@@ -12,7 +12,7 @@ use arden_agents::claude::driver::ClaudeDriver;
 use arden_agents::claude::launch::ProgramLauncher;
 use arden_agents::demo::DemoDriver;
 use arden_agents::driver::Agents;
-use arden_agents::model::{AgentKind, Item, Turn, TurnStatus};
+use arden_agents::model::{AgentKind, Item, RewindIds, Turn, TurnStatus};
 use arden_agents::playground;
 use arden_agents::store::SessionStore;
 use arden_agents::usage::{UsageReport, UsageWindowKind};
@@ -118,6 +118,46 @@ fn claude_answers_through_a_real_process_started_in_the_projects_folder() {
         std::fs::canonicalize(folder).expect("a folder"),
         std::fs::canonicalize(project.path()).expect("a folder")
     );
+}
+
+#[test]
+fn claude_code_keeps_file_checkpoints_and_each_turn_keeps_the_ids_a_rewind_needs() {
+    let project = tempfile::tempdir().expect("a folder");
+    let log = project.path().join("stand-in.log");
+    let bin = claude_on_path(&json!({ "log": log }));
+
+    let turn = send(bin.path(), project.path(), "Read the README");
+
+    assert_eq!(turn.status, TurnStatus::Done, "{:#?}", turn.items);
+    assert_eq!(
+        turn.rewind,
+        RewindIds {
+            message: Some("user-1".into()),
+            last_entry: Some("entry-2".into()),
+        },
+        "the replayed message's id, and the last assistant entry's, not the result's"
+    );
+    assert!(turn.can_rewind());
+    let log = std::fs::read_to_string(log).expect("the stand-in's log");
+    let started: Value = log
+        .lines()
+        .filter_map(|line| line.strip_prefix("start "))
+        .filter_map(|start| serde_json::from_str(start).ok())
+        .find(|start: &Value| {
+            start["args"]
+                .as_array()
+                .is_some_and(|args| args.iter().any(|arg| arg == "-p"))
+        })
+        .expect("the conversation was started");
+    assert!(
+        started["args"]
+            .as_array()
+            .expect("arguments")
+            .iter()
+            .any(|arg| arg == "--replay-user-messages"),
+        "{started}"
+    );
+    assert_eq!(started["checkpointing"], "1", "{started}");
 }
 
 #[test]

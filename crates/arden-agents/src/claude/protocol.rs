@@ -26,7 +26,13 @@ pub enum Frame {
         blocks: Vec<Block>,
         error: Option<String>,
         subagent: bool,
+        /// The entry's id in the agent conversation (`uuid`), which a rewind resumes at
+        /// (ADR 0071).
+        entry_id: Option<String>,
     },
+    /// The person's message, sent back with its id (`user` with `isReplay`), because Claude Code
+    /// was started with `--replay-user-messages`. A rewind takes the id (ADR 0071).
+    UserMessage { id: String },
     /// What tools answered (`user`), with Claude Code's own account of the outcome when it gives
     /// one, such as the patch of an edit.
     ToolResults {
@@ -253,6 +259,10 @@ pub fn parse(line: &str) -> Option<Frame> {
                 .unwrap_or_default(),
             error: text_of(&frame["error"]),
             subagent: subagent(&frame),
+            entry_id: text_of(&frame["uuid"]),
+        },
+        Some("user") if frame["isReplay"] == true && !subagent(&frame) => Frame::UserMessage {
+            id: text_of(&frame["uuid"]).unwrap_or_default(),
         },
         Some("user") => tool_results(&frame),
         Some("result") => Frame::Result {
@@ -444,6 +454,7 @@ mod tests {
                 blocks: vec![Block::Text("Not logged in · Please run /login".into())],
                 error: Some("authentication_failed".into()),
                 subagent: false,
+                entry_id: Some("00000000-0000-4000-8000-000000000007".into()),
             }
         );
         assert_eq!(
@@ -559,7 +570,31 @@ mod tests {
                 ],
                 error: None,
                 subagent: false,
+                entry_id: Some("u".into()),
             })
+        );
+    }
+
+    #[test]
+    fn reads_the_id_of_a_message_claude_code_sends_back_and_of_each_assistant_entry() {
+        // As Claude Code 2.1.332 sent them with `--replay-user-messages` (ADR 0071).
+        let replayed = r#"{"type":"user","message":{"role":"user","content":"create a.txt"},"parent_tool_use_id":null,"session_id":"s","uuid":"5c1e0f7a-1111-4b2c-9d3e-000000000001","timestamp":"2026-11-29T10:00:00.000Z","isReplay":true}"#;
+        let entry = r#"{"type":"assistant","message":{"id":"msg_1","role":"assistant","content":[{"type":"text","text":"Done."}]},"parent_tool_use_id":null,"session_id":"s","uuid":"5c1e0f7a-1111-4b2c-9d3e-000000000002"}"#;
+        let a_subagent_s = r#"{"type":"user","message":{"role":"user","content":"look"},"parent_tool_use_id":"toolu_9","session_id":"s","uuid":"u","isReplay":true}"#;
+
+        assert_eq!(
+            parse(replayed),
+            Some(Frame::UserMessage {
+                id: "5c1e0f7a-1111-4b2c-9d3e-000000000001".into()
+            })
+        );
+        assert!(matches!(
+            parse(entry),
+            Some(Frame::Assistant { entry_id: Some(id), .. }) if id == "5c1e0f7a-1111-4b2c-9d3e-000000000002"
+        ));
+        assert!(
+            !matches!(parse(a_subagent_s), Some(Frame::UserMessage { .. })),
+            "a subagent's message is not the person's"
         );
     }
 

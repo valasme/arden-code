@@ -447,6 +447,28 @@ pub enum TurnStatus {
     Stopped,
 }
 
+/// What a rewind needs of a turn, by the agent's own ids (ADR 0071). Only Claude turns sent since
+/// Arden Code kept them have any. They stay in Rust: the page only learns whether a turn can be
+/// rewound to.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RewindIds {
+    /// The id of the person's message, which Claude Code rewinds files to.
+    pub message: Option<String>,
+    /// The id of the reply's last assistant entry, which Claude Code resumes the agent conversation
+    /// at when this is the last turn a rewind keeps.
+    pub last_entry: Option<String>,
+}
+
+/// Whether a turn can be rewound to, which is all the page is told of its ids.
+fn can_rewind<S: serde::Serializer>(ids: &RewindIds, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_bool(ids.message.is_some())
+}
+
+/// Reads `canRewind` back as no ids: the page never had them to give.
+fn no_rewind_ids<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<RewindIds, D::Error> {
+    bool::deserialize(deserializer).map(|_| RewindIds::default())
+}
+
 /// The person's message and the agent's reply to it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -458,9 +480,25 @@ pub struct Turn {
     pub started_at: String,
     pub status: TurnStatus,
     pub items: Vec<Item>,
+    /// What a rewind needs of the turn (ADR 0071). The page gets only whether it can be rewound
+    /// to, as `canRewind`.
+    #[serde(
+        rename = "canRewind",
+        serialize_with = "can_rewind",
+        deserialize_with = "no_rewind_ids",
+        default
+    )]
+    #[specta(type = bool)]
+    pub rewind: RewindIds,
 }
 
 impl Turn {
+    /// Whether the turn can be rewound to: it kept its message's id (ADR 0071).
+    #[must_use]
+    pub fn can_rewind(&self) -> bool {
+        self.rewind.message.is_some()
+    }
+
     /// Ends the turn as stopped by the person: what was still under way ends with it (see
     /// [`Turn::settle`]), and a marker records it.
     fn stop(&mut self) {
@@ -540,6 +578,7 @@ impl Turn {
             TurnEvent::Finished { .. } => self.status = TurnStatus::Done,
             TurnEvent::Failed { .. } => self.status = TurnStatus::Failed,
             TurnEvent::Stopped { .. } => self.stop(),
+            TurnEvent::Rewindable { ids, .. } => self.rewind.clone_from(ids),
             // About the session, not the turn.
             TurnEvent::ContextWindowChanged { .. } => {}
         }
@@ -656,6 +695,16 @@ pub enum TurnEvent {
         turn_id: String,
         context_window: ContextWindow,
     },
+    /// The ids a rewind needs, as far as the agent has given them, once it has given the message's:
+    /// the turn can be rewound to (ADR 0071). The ids are for the store: the page gets only the
+    /// turn.
+    #[serde(rename_all = "camelCase")]
+    Rewindable {
+        turn_id: String,
+        #[serde(skip)]
+        #[specta(skip)]
+        ids: RewindIds,
+    },
 }
 
 impl TurnEvent {
@@ -669,7 +718,8 @@ impl TurnEvent {
             | Self::Finished { turn_id }
             | Self::Failed { turn_id }
             | Self::Stopped { turn_id }
-            | Self::ContextWindowChanged { turn_id, .. } => turn_id,
+            | Self::ContextWindowChanged { turn_id, .. }
+            | Self::Rewindable { turn_id, .. } => turn_id,
         }
     }
 }
@@ -685,6 +735,7 @@ mod tests {
             started_at: String::new(),
             status: TurnStatus::Running,
             items: Vec::new(),
+            rewind: RewindIds::default(),
         }
     }
 
@@ -693,6 +744,33 @@ mod tests {
             id: "t".into(),
             text: String::new(),
         }
+    }
+
+    #[test]
+    fn the_page_learns_whether_a_turn_can_be_rewound_to_but_never_its_ids() {
+        let ids = RewindIds {
+            message: Some("message-uuid".into()),
+            last_entry: Some("entry-uuid".into()),
+        };
+        let event = TurnEvent::Rewindable {
+            turn_id: "turn-1".into(),
+            ids: ids.clone(),
+        };
+        let mut rewindable = turn();
+        rewindable.apply(&event);
+
+        assert_eq!(rewindable.rewind, ids);
+        assert_eq!(
+            serde_json::to_value(&event).expect("JSON"),
+            serde_json::json!({ "type": "rewindable", "turnId": "turn-1" })
+        );
+        let sent = serde_json::to_value(&rewindable).expect("JSON");
+        assert_eq!(sent["canRewind"], true);
+        assert!(!sent.to_string().contains("uuid"), "{sent}");
+        assert_eq!(
+            serde_json::to_value(turn()).expect("JSON")["canRewind"],
+            false
+        );
     }
 
     #[test]

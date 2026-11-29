@@ -8,11 +8,11 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::model::{Item, Project, Session, Turn, TurnStatus};
+use crate::model::{Item, Project, RewindIds, Session, Turn, TurnStatus};
 
 /// The version of the tables, kept in SQLite's `user_version`. Each later version comes with the
 /// migration that brings the file up to it from the one before.
-const VERSION: i64 = 7;
+const VERSION: i64 = 8;
 
 /// The tables of version 1, which every file starts from.
 pub(crate) const TABLES: &str = "
@@ -58,7 +58,7 @@ CREATE INDEX turns_of_a_session ON turns (session_id, position);
 
 /// The migrations, each bringing the file to the version after the one it starts from: the first
 /// brings version 1 to version 2.
-const MIGRATIONS: &[&str] = &[
+pub(crate) const MIGRATIONS: &[&str] = &[
     // Version 2: the agent's own conversation for each session, to carry on after a restart
     // (ADR 0039).
     "ALTER TABLE sessions ADD COLUMN conversation TEXT;",
@@ -72,6 +72,10 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE sessions ADD COLUMN context_window TEXT;",
     // Version 7: how freely each session's agent may act before it asks, none for Manual (ADR 0044).
     "ALTER TABLE sessions ADD COLUMN permission_mode TEXT;",
+    // Version 8: the ids a rewind needs of each Claude turn: its message's and its last assistant
+    // entry's, none for a turn sent before (ADR 0071).
+    "ALTER TABLE turns ADD COLUMN message_id TEXT;
+     ALTER TABLE turns ADD COLUMN last_entry_id TEXT;",
 ];
 
 /// What went wrong with the file, in words for the logs.
@@ -229,9 +233,11 @@ fn put_turn(
     let items = serde_json::to_string(&turn.items)
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
     transaction.execute(
-        "INSERT INTO turns (id, session_id, position, prompt, started_at, status, items)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-         ON CONFLICT (id) DO UPDATE SET status = excluded.status, items = excluded.items",
+        "INSERT INTO turns (id, session_id, position, prompt, started_at, status, items,
+             message_id, last_entry_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+         ON CONFLICT (id) DO UPDATE SET status = excluded.status, items = excluded.items,
+             message_id = excluded.message_id, last_entry_id = excluded.last_entry_id",
         params![
             turn.id,
             session_id,
@@ -240,6 +246,8 @@ fn put_turn(
             turn.started_at,
             name_of(turn.status)?,
             items,
+            turn.rewind.message,
+            turn.rewind.last_entry,
         ],
     )?;
     Ok(())
@@ -426,7 +434,8 @@ impl Database {
     /// When they cannot be read.
     pub fn turns(&self, session_id: &str) -> Result<Vec<Turn>, DatabaseError> {
         let mut statement = self.connection.prepare(
-            "SELECT id, prompt, started_at, status, items FROM turns WHERE session_id = ?1 ORDER BY position",
+            "SELECT id, prompt, started_at, status, items, message_id, last_entry_id
+             FROM turns WHERE session_id = ?1 ORDER BY position",
         )?;
         let rows = statement
             .query_map([session_id], |row| {
@@ -436,17 +445,22 @@ impl Database {
                     row.get::<_, String>(2)?,
                     from_name(row.get(3)?)?,
                     row.get::<_, String>(4)?,
+                    RewindIds {
+                        message: row.get(5)?,
+                        last_entry: row.get(6)?,
+                    },
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         rows.into_iter()
-            .map(|(id, prompt, started_at, status, items)| {
+            .map(|(id, prompt, started_at, status, items, rewind)| {
                 let mut turn = Turn {
                     id,
                     prompt,
                     started_at,
                     status,
                     items: serde_json::from_str::<Vec<Item>>(&items)?,
+                    rewind,
                 };
                 // A reply written while it waited for the person, and never finished, is over.
                 if turn.status != TurnStatus::Running {

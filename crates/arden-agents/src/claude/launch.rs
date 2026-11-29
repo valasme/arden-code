@@ -36,6 +36,11 @@ pub const HOST_VARIABLES: &[&str] = &[
     "CLAUDE_PID",
 ];
 
+/// The variables every Claude Code is started with. A headless Claude Code keeps a checkpoint of
+/// the files it edits for a message, which a rewind restores, only when this one was set as the
+/// message was sent (ADR 0071).
+const SET_VARIABLES: &[(&str, &str)] = &[("CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING", "1")];
+
 /// Which conversation a new `claude` holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Conversation {
@@ -147,6 +152,8 @@ fn arguments(start: &Start) -> Vec<Arg> {
         Arg::Literal("stream-json"),
         Arg::Literal("--verbose"),
         Arg::Literal("--include-partial-messages"),
+        // Each message comes back with its id, which a rewind takes (ADR 0071).
+        Arg::Literal("--replay-user-messages"),
         Arg::Literal("--permission-prompt-tool"),
         Arg::Literal("stdio"),
         Arg::Literal("--permission-mode"),
@@ -202,6 +209,7 @@ impl Launcher for ProgramLauncher {
                 &arguments(start),
                 &start.folder,
                 HOST_VARIABLES,
+                SET_VARIABLES,
             )
             .map_err(|error| LaunchError::Failed(error.to_string()))?;
         Ok(Connection {
@@ -297,6 +305,21 @@ mod tests {
             .position(|text| text == "--permission-mode")
             .expect("--permission-mode");
         assert_eq!(allowed[at + 1], "bypassPermissions");
+    }
+
+    #[test]
+    fn every_claude_code_sends_each_message_back_with_its_id_for_a_rewind() {
+        for conversation in [
+            Conversation::New("c1".into()),
+            Conversation::Resume("c1".into()),
+        ] {
+            let arguments = texts(&Start {
+                conversation,
+                ..start(None)
+            });
+
+            assert!(arguments.contains(&"--replay-user-messages".to_owned()));
+        }
     }
 
     #[test]

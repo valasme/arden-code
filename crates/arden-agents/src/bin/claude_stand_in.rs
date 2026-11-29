@@ -27,7 +27,13 @@
 //! refusing Bypass permissions unless started with `--allow-dangerously-skip-permissions`, as
 //! Claude Code does (ADR 0044). Asked "which mode", it says the mode it applies. Asked to "plan the
 //! fix" in Plan mode, it asks to start a plan with `ExitPlanMode`.
+//!
+//! Started with `--replay-user-messages`, it sends each message back with its id (`user-1`,
+//! `user-2`, …), as Claude Code does. Its assistant entries have ids (`entry-1`, …), and so do the
+//! tool results and results of its usual replies (`tool-1`, `result-1`, …). Its log says the value
+//! of the variable that turns file checkpoints on, as `checkpointing` (ADR 0071).
 
+use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -35,6 +41,9 @@ use std::thread;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+
+/// The variable that turns Claude Code's file checkpoints on for a headless run (ADR 0071).
+const CHECKPOINTING: &str = "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING";
 
 /// What the stand-in says and does, from `stand-in.json`.
 struct Settings {
@@ -105,9 +114,13 @@ fn main() {
     let folder = std::env::current_dir()
         .map(|folder| folder.display().to_string())
         .unwrap_or_default();
+    let checkpointing = std::env::var(CHECKPOINTING).ok();
     log(
         &settings,
-        &format!("start {}", json!({ "args": args, "folder": folder })),
+        &format!(
+            "start {}",
+            json!({ "args": args, "folder": folder, "checkpointing": checkpointing })
+        ),
     );
     if args.iter().any(|arg| arg == "--version") {
         println!("{} (Claude Code)", settings.version);
@@ -562,6 +575,10 @@ struct Conversation {
     mode: String,
     /// Whether it was started so that Bypass permissions can be turned on.
     bypass_launched: bool,
+    /// Whether it sends each message back with its id (`--replay-user-messages`, ADR 0071).
+    replays: bool,
+    /// How many ids it has given each kind of entry, by kind.
+    ids: HashMap<&'static str, u32>,
 }
 
 impl Conversation {
@@ -582,7 +599,16 @@ impl Conversation {
             messages: 0,
             mode,
             bypass_launched,
+            replays: std::env::args().any(|argument| argument == "--replay-user-messages"),
+            ids: HashMap::new(),
         }
+    }
+
+    /// A new id for an entry of this kind: `entry-1`, then `entry-2`, and so on.
+    fn next_id(&mut self, kind: &'static str) -> String {
+        let count = self.ids.entry(kind).or_default();
+        *count += 1;
+        format!("{kind}-{count}")
     }
 
     /// Changes the permission mode as Claude Code does: Bypass permissions only when it was started
@@ -669,18 +695,21 @@ impl Conversation {
         );
     }
 
-    fn assistant(&self, message: &str, content: &Value) {
+    fn assistant(&mut self, message: &str, content: &Value) {
+        let uuid = self.next_id("entry");
         send(&json!({
             "type": "assistant",
             "message": { "id": message, "role": "assistant", "content": content },
             "parent_tool_use_id": null,
-            "session_id": self.session
+            "session_id": self.session,
+            "uuid": uuid
         }));
     }
 
-    fn result(&self, text: &str, is_error: bool) {
+    fn result(&mut self, text: &str, is_error: bool) {
+        let uuid = self.next_id("result");
         send(
-            &json!({ "type": "result", "subtype": "success", "is_error": is_error, "result": text, "session_id": self.session }),
+            &json!({ "type": "result", "subtype": "success", "is_error": is_error, "result": text, "session_id": self.session, "uuid": uuid }),
         );
     }
 
@@ -708,7 +737,8 @@ impl Conversation {
             "type": "user",
             "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": id, "content": output }] },
             "parent_tool_use_id": null,
-            "session_id": self.session
+            "session_id": self.session,
+            "uuid": self.next_id("tool")
         });
         if let Some(outcome) = outcome {
             frame["tool_use_result"] = outcome.clone();
@@ -741,6 +771,16 @@ impl Conversation {
         send(
             &json!({ "type": "system", "subtype": "init", "session_id": self.session, "claude_code_version": self.settings.version }),
         );
+        if self.replays {
+            send(&json!({
+                "type": "user",
+                "message": { "role": "user", "content": text },
+                "parent_tool_use_id": null,
+                "session_id": self.session,
+                "uuid": self.next_id("user"),
+                "isReplay": true
+            }));
+        }
         if !self.settings.signed_in {
             self.messages += 1;
             send(&json!({
@@ -748,7 +788,8 @@ impl Conversation {
                 "message": { "id": format!("msg_{}", self.messages), "role": "assistant", "content": [{ "type": "text", "text": "Not logged in · Please run /login" }] },
                 "error": "authentication_failed",
                 "parent_tool_use_id": null,
-                "session_id": self.session
+                "session_id": self.session,
+                "uuid": self.next_id("entry")
             }));
             self.result("Not logged in · Please run /login", true);
             return;

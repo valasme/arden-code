@@ -13,8 +13,8 @@ use crate::database::{Database, DatabaseError, Order};
 use crate::driver::{Agents, Answer, Control, Flow, PlanAnswer, ReplyRequest, SessionChange};
 use crate::model::{
     AgentKind, ApprovalState, Choices, Effort, Item, Model, NewSession, PermissionMode, PlanState,
-    Project, ProjectKind, ProjectListing, QuestionAnswer, QuestionState, Session, SessionList,
-    SessionSummary, Turn, TurnEvent, TurnStatus,
+    Project, ProjectKind, ProjectListing, QuestionAnswer, QuestionState, RewindIds, Session,
+    SessionList, SessionSummary, Turn, TurnEvent, TurnStatus,
 };
 
 /// How many characters of the first message become the session's title.
@@ -1320,6 +1320,7 @@ impl SessionStore {
             started_at: now.clone(),
             status: TurnStatus::Running,
             items: Vec::new(),
+            rewind: RewindIds::default(),
         };
         let mut header = entry.header();
         if header.title.is_none() {
@@ -1411,6 +1412,7 @@ impl SessionStore {
                 started_at: now.clone(),
                 status: TurnStatus::Done,
                 items,
+                rewind: RewindIds::default(),
             });
         }
         let used = inner.next_number();
@@ -2803,7 +2805,81 @@ mod tests {
         let version: i64 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("the version");
-        assert_eq!(version, 7);
+        assert_eq!(version, 8);
+    }
+
+    /// An agent that gives the ids a rewind needs as it replies, as Claude does (ADR 0071).
+    struct Rewindable;
+
+    fn ids_of(turn_id: &str) -> RewindIds {
+        RewindIds {
+            message: Some(format!("{turn_id}-message")),
+            last_entry: Some(format!("{turn_id}-last-entry")),
+        }
+    }
+
+    impl AgentDriver for Rewindable {
+        fn reply(&self, request: ReplyRequest<'_>, emit: &mut dyn FnMut(TurnEvent) -> Flow) {
+            let turn_id = request.turn_id.to_owned();
+            emit(TurnEvent::Rewindable {
+                turn_id: turn_id.clone(),
+                ids: ids_of(&turn_id),
+            });
+            emit(TurnEvent::Finished { turn_id });
+        }
+    }
+
+    #[test]
+    fn a_turn_keeps_the_ids_a_rewind_needs_after_a_restart() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let (session, turn) = {
+            let store = store_in_with(&file, &with_claude(Arc::new(Rewindable)));
+            let session = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+                .expect("a session");
+            let turn = store.start_turn(&session.id, "hello").expect("a turn");
+            store
+                .stream_reply(&session.id, &turn, |_| true)
+                .expect("answered");
+            (session.id, turn.id)
+        };
+
+        let kept = store_in(&file).session(&session).expect("the session");
+
+        assert_eq!(kept.turns[0].rewind, ids_of(&turn));
+        assert!(kept.turns[0].can_rewind());
+    }
+
+    #[test]
+    fn turns_from_a_file_of_the_version_before_the_ids_were_kept_cannot_be_rewound_to() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        {
+            let connection = rusqlite::Connection::open(&file).expect("the file");
+            connection
+                .execute_batch(crate::database::TABLES)
+                .expect("the first version's tables");
+            for migration in &crate::database::MIGRATIONS[..6] {
+                connection.execute_batch(migration).expect("a migration");
+            }
+            connection
+                .execute_batch(
+                    "INSERT INTO projects VALUES ('playground', 'playground', 'Playground', 'C:\\Playground', 0, 1);
+                     INSERT INTO sessions (id, project_id, agent, title, created_at, updated_at, used)
+                     VALUES ('session-1', 'playground', 'claude', 'Older', '2026-11-01T09:00:00Z', '2026-11-01T09:00:00Z', 1);
+                     INSERT INTO turns VALUES ('turn-1', 'session-1', 0, 'Hello', '2026-11-01T09:00:00Z', 'done', '[]');
+                     PRAGMA user_version = 7;",
+                )
+                .expect("a turn of version 7");
+        }
+
+        let store = store_in(&file);
+
+        let older = store.session("session-1").expect("the session");
+        assert_eq!(older.turns[0].prompt, "Hello");
+        assert_eq!(older.turns[0].rewind, RewindIds::default());
+        assert!(!older.turns[0].can_rewind());
     }
 
     #[test]

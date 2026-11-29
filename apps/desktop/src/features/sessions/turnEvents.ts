@@ -65,6 +65,9 @@ function applyToTurn(turn: Turn, event: TurnEvent): Turn {
       };
     case "stopped":
       return stopped(turn);
+    // The agent gave what a rewind needs (ADR 0071).
+    case "rewindable":
+      return { ...turn, canRewind: true };
     // About the session, not the turn.
     case "contextWindowChanged":
       return turn;
