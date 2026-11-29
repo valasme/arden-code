@@ -176,9 +176,9 @@ impl Supervisor {
     }
 
     /// Starts a program whose input and output Arden Code holds, in `folder`, with the variables
-    /// named in `without` left out of its environment, and puts it in the job. What it writes as
-    /// errors goes to its log. What it writes on its output does not: for an agent, that is the
-    /// conversation itself (ADR 0038).
+    /// named in `without` left out of its environment and those in `with` set, and puts it in the
+    /// job. What it writes as errors goes to its log. What it writes on its output does not: for
+    /// an agent, that is the conversation itself (ADR 0038).
     ///
     /// # Errors
     ///
@@ -191,6 +191,7 @@ impl Supervisor {
         args: &[Arg],
         folder: &Path,
         without: &[&str],
+        with: &[(&str, &str)],
     ) -> Result<Piped, SpawnError> {
         let mut command = command::build(program, args)?;
         let (log, path) = self
@@ -203,6 +204,9 @@ impl Supervisor {
             .stderr(Stdio::from(log));
         for variable in without {
             command.env_remove(variable);
+        }
+        for (variable, value) in with {
+            command.env(variable, value);
         }
         let mut child = self
             .job
@@ -714,7 +718,7 @@ mod tests {
         let (supervisor, _logs) = supervisor();
         let folder = tempfile::tempdir().expect("a temporary folder");
         let mut piped = supervisor
-            .spawn_piped("sort", &system("sort"), &[], folder.path(), &[])
+            .spawn_piped("sort", &system("sort"), &[], folder.path(), &[], &[])
             .expect("the program starts");
 
         piped
@@ -736,6 +740,7 @@ mod tests {
                 &[Arg::Literal("/c"), Arg::Literal("cd & echo %OS%")],
                 folder.path(),
                 &["OS"],
+                &[],
             )
             .expect("the program starts");
 
@@ -750,6 +755,24 @@ mod tests {
     }
 
     #[test]
+    fn a_piped_program_has_the_variables_it_was_given() {
+        let (supervisor, _logs) = supervisor();
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let piped = supervisor
+            .spawn_piped(
+                "cmd",
+                &system("cmd"),
+                &[Arg::Literal("/c"), Arg::Literal("echo %ARDEN_GIVEN%")],
+                folder.path(),
+                &[],
+                &[("ARDEN_GIVEN", "1")],
+            )
+            .expect("the program starts");
+
+        assert_eq!(everything_written(piped).trim_end(), "1");
+    }
+
+    #[test]
     fn what_a_piped_program_writes_as_errors_goes_to_its_log() {
         let (supervisor, _logs) = supervisor();
         let folder = tempfile::tempdir().expect("a temporary folder");
@@ -759,6 +782,7 @@ mod tests {
                 &system("cmd"),
                 &[Arg::Literal("/c"), Arg::Literal("echo trouble 1>&2")],
                 folder.path(),
+                &[],
                 &[],
             )
             .expect("the program starts");
@@ -780,7 +804,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("a temporary folder");
         let (ping, args) = long_running();
         let mut piped = supervisor
-            .spawn_piped("ping", &ping, &args, folder.path(), &[])
+            .spawn_piped("ping", &ping, &args, folder.path(), &[], &[])
             .expect("the program starts");
 
         drop(supervisor);
@@ -810,6 +834,7 @@ mod tests {
             &script,
             &[Arg::Untrusted("& calc.exe".into())],
             bin.path(),
+            &[],
             &[],
         );
 
