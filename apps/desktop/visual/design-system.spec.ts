@@ -229,6 +229,32 @@ test("in a high contrast theme, borders and the focus outline stay visible", asy
   expect(look.outlineColor).not.toBe(canvas);
 });
 
+test("in a high contrast theme, a checked radio button keeps its ring and dot (#238)", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active", colorScheme: "dark" });
+  await openDesignSystem(page);
+
+  const look = (name: string) =>
+    page.getByRole("radio", { name, exact: true }).evaluate((element) => {
+      const dot = element.querySelector("[data-slot=radio-group-indicator] span");
+      return {
+        ring: getComputedStyle(element).borderTopColor,
+        dot: dot ? getComputedStyle(dot).backgroundColor : null,
+      };
+    });
+  const { canvas } = await systemColors(page);
+  const checked = await look("Checked");
+  const unchecked = await look("Not checked");
+
+  expect(checked.ring).not.toBe(canvas);
+  expect(checked.dot).not.toBeNull();
+  expect(checked.dot).not.toBe(canvas);
+  expect(checked.dot).not.toBe("rgba(0, 0, 0, 0)");
+  expect(unchecked.ring).not.toBe(canvas);
+  expect(unchecked.dot).toBeNull();
+});
+
 test("in a high contrast theme, a link in an agent's reply has the theme's link color", async ({
   page,
 }) => {
