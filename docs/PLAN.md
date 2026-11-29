@@ -236,7 +236,7 @@ The sidebar lists the pinned sessions, then each project's other sessions, the m
   - Never passes untrusted arguments through `.cmd` or `.bat` wrappers, a known class of Windows argument-injection bugs.
   - Runs child processes inside a Windows Job Object, so they close when the app closes. On Linux each starts in a process group of its own that the kernel and the app end with it ([ADR 0058](adr/0058-what-replaces-the-job-object-on-linux.md)).
   - Logs each child process's output to its own file.
-- **Detection:** Settings → Agents shows whether `claude` and `codex` are installed, where, and which version; for Claude Code also the minimum version and whether it is signed in. It runs once in the background after start, and again with Look again.
+- **Detection:** Settings → Agents shows whether `claude` and `codex` are installed, where, and which version; for Claude Code also the minimum version and whether it is signed in. It runs once in the background after start, and again with Look again. Settings → Git does the same for `git` and the host CLIs, `gh` and `glab` ([#227](https://github.com/valasme/arden-code/issues/227)): installed, where, which version and an install link, with no minimum version; for a host CLI also whether it is signed in to at least one account, asked privately like Claude Code, with only that yes or no kept. Bitbucket has no official CLI to check. Changes does not read this result: it looks for `git` on `PATH` at each read, so it sees Git as soon as it is installed.
 - **Vendor terms:** Anthropic's rules on using subscriptions from other tools changed several times in 2026. Arden Code only ever launches the person's own CLI, which handles the person's own sign-in. [vendors.md](vendors.md) summarizes the current terms, with the date they were checked.
 
 ## 6. User experience
@@ -293,6 +293,7 @@ On a settings page the sidebar shows Back, the settings search and the tabs inst
 | Keyboard | Every command with its shortcut · click to record a new shortcut · conflict warnings · reset one or all |
 | Notifications | Desktop notifications [on] · Send a test notification |
 | Agents | Install status, path and version for Claude Code and Codex, with an install link · for Claude Code, the minimum version, whether it is signed in, and its usage limits with their reset times · Show usage limits [on] · Allow Bypass permissions [off] · Look again |
+| Git | Install status, path and version for Git, with an install link (the same one as Changes' Get Git) · under Code hosts, the same for `gh` and `glab`, whether each is signed in, and how to sign in from a terminal when it is not · every row shown whatever the projects' remotes are · Look again |
 | Advanced | Log level [info] · View logs · Open logs folder · Export diagnostics · Developer mode [off], which enables F12 dev tools · Use native title bar [off] · Hardware acceleration [on]; turning it off works around GPU glitches and needs a restart · Open `settings.json` · Export or import settings · Reset settings · Reset Arden Code |
 | About | Logo, version, build (commit and date), Windows and WebView2 versions · Copy system info · Check for updates · Release notes · Report a bug · Privacy ("Arden Code collects nothing") · MIT license · Open-source licenses · "Not affiliated with Anthropic or OpenAI" |
 
