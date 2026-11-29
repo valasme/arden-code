@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Logo, Mark, Wordmark } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import { RadioGroup, RadioGroupButton } from "@/components/ui/radio-group";
+import { RadioGroup, RadioGroupButton, RadioGroupItem } from "@/components/ui/radio-group";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { applyTheme, type ThemeMode } from "@/lib/theme";
@@ -221,6 +221,20 @@ export function DesignSystemPage({
             <Switch id="ds-switch-disabled" disabled />
             <label htmlFor="ds-switch-disabled">Disabled</label>
           </span>
+          <RadioGroup
+            aria-label="Radio buttons"
+            defaultValue="checked"
+            className="flex w-auto gap-6"
+          >
+            <span className="flex items-center gap-2">
+              <RadioGroupItem id="ds-radio-checked" value="checked" />
+              <label htmlFor="ds-radio-checked">Checked</label>
+            </span>
+            <span className="flex items-center gap-2">
+              <RadioGroupItem id="ds-radio-unchecked" value="unchecked" />
+              <label htmlFor="ds-radio-unchecked">Not checked</label>
+            </span>
+          </RadioGroup>
         </div>
         <div className="flex flex-wrap items-center gap-6">
           <RadioGroup aria-label="A choice" defaultValue="system" className="flex w-auto gap-0">
