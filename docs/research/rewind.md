@@ -7,6 +7,7 @@
   --output-format stream-json --verbose --permission-prompt-tool stdio`, Haiku to keep it cheap) in scratch folders,
   with the driver's host variables removed as `launch.rs` removes them; and the strings of its program.
 - Marks: [PROBE] seen in a run; [BIN] read in the program's strings.
+- How the runs were made, and why the first one misled: [How to probe Claude Code](how-to-probe-claude-code.md).
 
 ## The answer in short
 

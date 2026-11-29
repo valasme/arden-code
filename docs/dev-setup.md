@@ -64,7 +64,10 @@ pnpm check        # every check CI runs: format, lint, types, tests, bindings
 pnpm bindings     # regenerate apps/desktop/src/ipc/bindings.ts after changing a Rust command
 ```
 
-The Tauri CLI rejects `CI=1`; if your shell sets it, run `$env:CI = "true"` first.
+The Tauri CLI rejects `CI=1`. If your shell sets it, you need do nothing: `pnpm dev`, `pnpm build` and
+`pnpm build:debug` pass the Tauri CLI `CI=true` instead (`scripts/ci-flag.ts`). Playwright reads `CI` too: `true`
+means to it what `1` did, so a shell with `CI` set runs the end-to-end tests with the retry and the early stop that CI
+has. Run `Remove-Item Env:CI` to run them as on a bare machine.
 
 In `pnpm dev`, the `arden-code.exe` that `tauri dev` runs is a restarter: it shows no window, runs the app as its
 child, and runs it again when the app restarts itself (a reset, or a setting that needs it). So the dev server
@@ -97,7 +100,13 @@ settings change takes, against the plan's targets: see [performance.md](performa
 
 `pnpm test:visual` runs screenshot and interaction tests of the design system page
 (`/dev/design-system`, development builds only). After an intended visual change, update the baselines with
-`pnpm test:visual:update` and look at the new images before committing them.
+`pnpm test:visual:update` and look at the new images before committing them. A shot passes within 1% of its
+pixels, so rewrite the baselines of the tests the change touches with `--update-snapshots=all`: see
+[visual/README.md](../apps/desktop/visual/README.md).
+
+Tests do not follow the regional format of the machine that runs them. Component tests run in a browser set to
+English (US) (`vite.config.ts`), and the end-to-end tests give the app a stand-in for Windows' settings
+(`e2e/standIn.ts`) unless a test names its own, so a Greek or German machine sees what CI sees.
 
 ## Linux
 

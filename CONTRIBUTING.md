@@ -39,6 +39,10 @@ Also worth knowing:
 
 Keep them focused, describe what changed and why, and link the issue. CI must be green.
 
+The description comes from a template with a `## Review` section. Run `/code-review` first, its Standards axis and
+then its Spec axis, paste what each found, and tick both lines. The `Review section` check fails the pull request
+until both are ticked.
+
 ## License
 
 By contributing you agree that your contribution is licensed under the [MIT license](LICENSE).

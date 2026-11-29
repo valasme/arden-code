@@ -1,0 +1,34 @@
+name: Review
+
+# A pull request merges only after /code-review: its Standards axis, then its Spec axis (CLAUDE.md).
+# The description says so in its Review section (.github/pull_request_template.md), and this fails
+# a pull request whose description has not. Make "Review section" a required check in the branch
+# protection of `main`, so that it blocks the merge.
+
+on:
+  pull_request:
+    # `edited` runs it again once the description is fixed.
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  review-section:
+    name: Review section
+    # Release Please and Renovate write their own descriptions, and are reviewed as they come.
+    if: github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Both reviews are ticked in the description
+        env:
+          # Through the environment, never into the script, as the description is the author's text.
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/pr-review.ts

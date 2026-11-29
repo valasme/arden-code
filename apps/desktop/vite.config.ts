@@ -88,7 +88,10 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright(),
+            // English (US) whatever the machine's own regional format is: with no Rust to ask, the
+            // app writes dates and numbers in the browser's language, and tests expect 26K, not
+            // 26 χιλ. on a Greek machine.
+            provider: playwright({ contextOptions: { locale: "en-US" } }),
             instances: [{ browser: "chromium" }],
           },
         },

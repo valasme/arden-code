@@ -25,6 +25,8 @@ A desktop cockpit for Claude Code and Codex on Windows 11 and Linux, built on Ta
 
 ## Agent skills
 
+All of Matt Pocock's skills are installed, whatever a session's partial skill list shows. Start with `/mattpocock-skills:ask-matt`.
+
 ### Issue tracker
 
 GitHub Issues on `valasme/arden-code`, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
