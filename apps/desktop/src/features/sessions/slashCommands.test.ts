@@ -124,6 +124,48 @@ describe("parseHandledSlashCommand", () => {
     expect(parseHandledSlashCommand("/model")).toEqual({ kind: "model", argument: "" });
   });
 
+  it.each([
+    ["/login", "login"],
+    ["/logout", "logout"],
+    ["/sandbox", "sandbox"],
+    ["/advisor opus", "advisor"],
+    ["/chrome", "chrome"],
+    ["/setup-bedrock", "setup-bedrock"],
+    ["/setup-vertex", "setup-vertex"],
+    ["/import codex", "import"],
+    ["/feedback", "feedback"],
+    ["/bug it crashed", "bug"],
+    ["/teleport", "teleport"],
+    ["/tp", "teleport"],
+    ["/autofix-pr", "autofix-pr"],
+    ["/web-setup", "web-setup"],
+    ["/install-github-app", "install-github-app"],
+    ["/install-slack-app", "install-slack-app"],
+    ["/remote-env", "remote-env"],
+    ["/restart", "restart"],
+    ["/update", "restart"],
+    ["/privacy-settings", "privacy-settings"],
+    ["/rate-limit-options", "rate-limit-options"],
+    ["/artifacts", "artifacts"],
+  ])("knows %s, which Claude Code keeps to its terminal, as %s (ADR 0072)", (text, kind) => {
+    expect(parseHandledSlashCommand(text)?.kind).toBe(kind);
+  });
+
+  it.each([
+    "/desktop",
+    "/app",
+    "/ide",
+    "/statusline",
+    "/powerup",
+    "/passes",
+    "/design-login",
+    "/voice",
+    "/remote-control",
+    "/rc",
+  ])("leaves %s, which Arden Code leaves out, to Claude Code (ADR 0072)", (text) => {
+    expect(parseHandledSlashCommand(text)).toBeNull();
+  });
+
   it("is nothing for another command or for text", () => {
     expect(parseHandledSlashCommand("/compact")).toBeNull();
     expect(parseHandledSlashCommand("/models")).toBeNull();

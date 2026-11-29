@@ -466,6 +466,7 @@ export function SessionView({ id }: { id: string }) {
                   chooseMode("plan");
                 },
                 rewind: rewind.openList,
+                restart: () => commands.restartAgent(id),
                 turns,
                 agent,
               });

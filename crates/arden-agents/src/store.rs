@@ -1138,6 +1138,41 @@ impl SessionStore {
         Ok(())
     }
 
+    /// Ends what the session's agent keeps running, so that its next message starts it again,
+    /// carrying on the conversation with an agent CLI updated since (`/restart`, ADR 0072).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::UnknownSession`] when there is no such session,
+    /// [`StoreError::Archived`] when it is archived, and [`StoreError::TurnRunning`] while a reply
+    /// runs or waits for an answer, or the session is being rewound.
+    pub fn restart_agent(&self, session_id: &str) -> Result<(), StoreError> {
+        let agent = {
+            let mut inner = self.lock();
+            let Inner {
+                sessions,
+                rewinding,
+                ..
+            } = &mut *inner;
+            let session = &find(sessions, session_id)?.session;
+            if session.archived_at.is_some() {
+                return Err(StoreError::Archived);
+            }
+            // A rewind uses the session's Claude Code until it is done (ADR 0071).
+            if rewinding.contains(session_id)
+                || session
+                    .turns
+                    .iter()
+                    .any(|turn| turn.status == TurnStatus::Running)
+            {
+                return Err(StoreError::TurnRunning);
+            }
+            session.agent
+        };
+        self.agents.of(agent).end(session_id);
+        Ok(())
+    }
+
     /// Deletes a session for good (ADR 0036): from the list, and from the file, where its text is
     /// overwritten. A reply that is still running stops at its driver's next event, and its agent
     /// ends; the agent keeps its own conversation.
@@ -2167,6 +2202,48 @@ mod tests {
         store.delete(&session.id).expect("deleted");
 
         assert_eq!(claude.heard(), vec![Heard::End(session.id)]);
+    }
+
+    #[test]
+    fn restarting_a_sessions_agent_ends_it_for_the_next_message_to_start_again() {
+        let (store, demo, claude) = recorded();
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session");
+
+        store.restart_agent(&session.id).expect("restarted");
+
+        assert_eq!(claude.heard(), vec![Heard::End(session.id)]);
+        assert_eq!(demo.heard(), Vec::new());
+    }
+
+    #[test]
+    fn restarting_is_refused_while_a_reply_runs_or_waits_and_for_a_missing_or_archived_session() {
+        let (store, _demo, claude) = recorded();
+        let replying = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session");
+        // A reply that waits for an answer is still running.
+        store.start_turn(&replying.id, "hello").expect("a turn");
+        let put_away = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session");
+        store.set_archived(&put_away.id, true).expect("archived");
+
+        assert_eq!(
+            store.restart_agent(&replying.id),
+            Err(StoreError::TurnRunning)
+        );
+        assert_eq!(store.restart_agent(&put_away.id), Err(StoreError::Archived));
+        assert_eq!(
+            store.restart_agent("no-such-session"),
+            Err(StoreError::UnknownSession)
+        );
+        assert_eq!(
+            claude.heard(),
+            vec![Heard::End(put_away.id)],
+            "only archiving ended one"
+        );
     }
 
     #[test]

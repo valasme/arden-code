@@ -393,16 +393,21 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
       "/keybindings",
       "/theme",
       "/help",
-      "/login",
-      "/logout",
       "/copy",
       "/export",
       "/release-notes",
       "/upgrade",
       "/diff",
       "/rewind",
+      "/restart",
+      "/privacy-settings",
+      "/rate-limit-options",
+      "/artifacts",
     ]);
     expect(screen.getByRole("option", { name: /^\/plan/ })).toHaveTextContent("Plan mode");
+    expect(screen.getByRole("option", { name: /^\/restart/ })).toHaveTextContent(
+      "Restart Claude Code for this session",
+    );
   });
 
   it("/plan switches to Plan mode, then sends what follows as the message (#214)", async () => {
@@ -487,6 +492,35 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
     },
   );
 
+  it.each([
+    [
+      "/sandbox",
+      "Claude Code runs /sandbox only in its own terminal: run claude in a terminal, then /sandbox there. Arden Code's sessions use what it saves when their Claude Code next starts, or after /restart.",
+    ],
+    [
+      "/bug",
+      "Claude Code runs /bug only in its own terminal: run claude in a terminal, then /bug there. It reports that terminal's session, not this one.",
+    ],
+    [
+      "/install-github-app",
+      "Claude Code runs /install-github-app only in its own terminal: run claude in a terminal, then /install-github-app there.",
+    ],
+    [
+      "/tp",
+      "Claude Code runs /teleport only in its own terminal: run claude in a terminal, then /teleport there.",
+    ],
+  ])(
+    "%s, typed in full, says to run it in claude in a terminal, and sends nothing (ADR 0072)",
+    async (typed, notice) => {
+      const { rust, user, box } = await open();
+
+      await user.type(box, `${typed}{Enter}`);
+
+      expect(await screen.findByText(notice)).toBeInTheDocument();
+      expect(rust.sent()).toHaveLength(0);
+    },
+  );
+
   it("/copy copies Claude's last reply, and /export the whole conversation (#214)", async () => {
     const { rust, user, box } = await open();
 
@@ -508,7 +542,10 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
   it.each([
     ["/release-notes", "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"],
     ["/upgrade", "https://claude.ai/upgrade"],
-  ])("%s opens its page in the browser (#214)", async (typed, url) => {
+    ["/privacy-settings", "https://claude.ai/settings/data-privacy-controls"],
+    ["/rate-limit-options", "https://claude.ai/settings/usage"],
+    ["/artifacts", "https://claude.ai/code/artifacts"],
+  ])("%s opens its page in the browser (#214, ADR 0072)", async (typed, url) => {
     const { rust, user, box } = await open();
 
     await user.type(box, `${typed}{Enter}`);
@@ -517,6 +554,40 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
       expect(rust.callsTo("open_link")).toEqual([{ url, confirmed: false }]);
     });
     expect(rust.sent()).toHaveLength(0);
+  });
+
+  it.each(["/restart", "/update"])(
+    "%s ends the session's Claude Code, which the next message starts again, and sends nothing (ADR 0072)",
+    async (typed) => {
+      const { rust, user, box } = await open();
+
+      await user.type(box, `${typed}{Enter}`);
+
+      expect(
+        await screen.findByText("Claude Code starts again, with any update, at your next message."),
+      ).toBeInTheDocument();
+      expect(rust.callsTo("restart_agent")).toEqual([{ sessionId: "session-1" }]);
+      expect(rust.sent()).toHaveLength(0);
+    },
+  );
+
+  it("/restart before there is a session says the same, with nothing to end (ADR 0072)", async () => {
+    const rust = startSessionsRust({
+      catalog,
+      newSession: { agent: "claude", model: null, effort: null, permissionMode: "manual" },
+    });
+    const user = userEvent.setup();
+    render(<App history={createMemoryHistory({ initialEntries: ["/"] })} />);
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    await screen.findByRole("button", { name: /^Model:/ });
+
+    await user.type(box, "/restart{Enter}");
+
+    expect(
+      await screen.findByText("Claude Code starts again, with any update, at your next message."),
+    ).toBeInTheDocument();
+    expect(rust.callsTo("restart_agent")).toEqual([]);
+    expect(rust.callsTo("create_session")).toEqual([]);
   });
 
   it("/clear starts a new session and sends nothing", async () => {

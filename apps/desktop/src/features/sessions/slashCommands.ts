@@ -75,7 +75,8 @@ export function skillsOf(commands: readonly SlashCommand[]): SlashCommand[] {
 /**
  * The slash commands Arden Code runs itself and lists after Claude Code's: Claude Code runs them
  * only in its own terminal and does not report them, so typed here they would do nothing (#214).
- * Each does what Arden Code already has for it, in its own way.
+ * Each does what Arden Code already has for it, in its own way. Only what does something here is
+ * listed (ADR 0072).
  */
 export const ardenSlashCommands = [
   "plan",
@@ -85,26 +86,69 @@ export const ardenSlashCommands = [
   "keybindings",
   "theme",
   "help",
-  "login",
-  "logout",
   "copy",
   "export",
   "release-notes",
   "upgrade",
   "diff",
   "rewind",
+  "restart",
+  "privacy-settings",
+  "rate-limit-options",
+  "artifacts",
 ] as const;
 
-/** The other names of Arden Code's own commands, as Claude Code gives them (ADR 0071). */
+/** The other names of Arden Code's own commands, as Claude Code gives them (ADR 0071, ADR 0072). */
 const ardenAliases: Partial<Record<ArdenSlashCommand, string[]>> = {
   rewind: ["checkpoint", "undo"],
+  restart: ["update"],
 };
 
 export type ArdenSlashCommand = (typeof ardenSlashCommands)[number];
 
-/** What Arden Code runs itself instead of sending it to Claude Code (ADR 0042, #214). */
+/**
+ * What a notice says after "run it in a terminal": nothing more, that Arden Code's sessions use
+ * the settings it saves, or that it reports the terminal's own session (ADR 0072). Signing in and
+ * out has a notice of its own (ADR 0039).
+ */
+export type TerminalEnding = "signIn" | "settings" | "report" | "none";
+
+/**
+ * The slash commands Claude Code runs only in its own terminal that Arden Code answers, when typed
+ * in full, with a notice to run them in `claude` in a terminal. They are not listed (ADR 0072).
+ */
+export const terminalSlashCommands = {
+  login: "signIn",
+  logout: "signIn",
+  sandbox: "settings",
+  advisor: "settings",
+  chrome: "settings",
+  "setup-bedrock": "settings",
+  "setup-vertex": "settings",
+  import: "settings",
+  feedback: "report",
+  bug: "report",
+  teleport: "none",
+  "autofix-pr": "none",
+  "web-setup": "none",
+  "install-github-app": "none",
+  "install-slack-app": "none",
+  "remote-env": "none",
+} as const satisfies Record<string, TerminalEnding>;
+
+export type TerminalSlashCommand = keyof typeof terminalSlashCommands;
+
+/** The other names of those commands, as Claude Code gives them. */
+const terminalAliases: Record<string, TerminalSlashCommand> = { tp: "teleport" };
+
+/** Whether a command is one that Arden Code answers by saying to run it in a terminal. */
+export function isTerminalSlashCommand(kind: string): kind is TerminalSlashCommand {
+  return Object.hasOwn(terminalSlashCommands, kind);
+}
+
+/** What Arden Code runs itself instead of sending it to Claude Code (ADR 0042, #214, ADR 0072). */
 export interface HandledSlashCommand {
-  kind: "model" | "effort" | "rename" | "clear" | ArdenSlashCommand;
+  kind: "model" | "effort" | "rename" | "clear" | ArdenSlashCommand | TerminalSlashCommand;
   argument: string;
 }
 
@@ -121,6 +165,8 @@ const local: Record<string, HandledSlashCommand["kind"]> = {
       aliases.map((alias) => [alias, name]),
     ),
   ),
+  ...Object.fromEntries(Object.keys(terminalSlashCommands).map((name) => [name, name])),
+  ...terminalAliases,
 };
 
 /**

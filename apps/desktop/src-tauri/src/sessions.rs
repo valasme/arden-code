@@ -581,6 +581,19 @@ pub fn stop_reply(session_id: String, sessions: State<'_, Sessions>) -> Result<(
     sessions.stop_turn(&session_id).map_err(app_error)
 }
 
+/// Ends what the session's agent keeps running, so that the next message starts it again with any
+/// update installed since (`/restart`, ADR 0072).
+///
+/// # Errors
+///
+/// Returns an error when there is no such session, it is archived, or a reply runs or waits for an
+/// answer.
+#[tauri::command]
+#[specta::specta]
+pub fn restart_agent(session_id: String, sessions: State<'_, Sessions>) -> Result<(), AppError> {
+    sessions.restart_agent(&session_id).map_err(app_error)
+}
+
 /// Answers an approval request that waits in a session's running turn (ADR 0039).
 ///
 /// # Errors

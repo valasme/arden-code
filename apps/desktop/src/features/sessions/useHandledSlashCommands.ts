@@ -11,15 +11,27 @@ import { toAppError } from "@/lib/errors";
 
 import {
   type ArdenSlashCommand,
+  isTerminalSlashCommand,
   parseHandledSlashCommand,
+  type TerminalSlashCommand,
+  terminalSlashCommands,
   resolveEffort,
   resolveModel,
   withArdenSlashCommands,
 } from "./slashCommands";
 
-/** Claude Code's own release notes, and the page where a Claude plan is changed (#214). */
-const releaseNotesUrl = "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md";
-const upgradeUrl = "https://claude.ai/upgrade";
+/**
+ * The pages the slash commands that Arden Code answers with a page open: Claude Code's own release
+ * notes and the page where a Claude plan is changed (#214), and claude.ai's privacy settings, its
+ * usage page and the gallery of artifacts (ADR 0072).
+ */
+const pages = {
+  "release-notes": "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md",
+  upgrade: "https://claude.ai/upgrade",
+  "privacy-settings": "https://claude.ai/settings/data-privacy-controls",
+  "rate-limit-options": "https://claude.ai/settings/usage",
+  artifacts: "https://claude.ai/code/artifacts",
+} as const satisfies Partial<Record<ArdenSlashCommand, string>>;
 
 /** What the slash commands that Arden Code runs itself act on (ADR 0042, #214). */
 export interface HandledActions {
@@ -34,6 +46,11 @@ export interface HandledActions {
   plan: () => void;
   /** Lists the person's messages to rewind to (ADR 0071). None where there is no session yet. */
   rewind?: () => void;
+  /**
+   * Ends the session's Claude Code, for its next message to start again (ADR 0072). None where
+   * there is no session yet.
+   */
+  restart?: () => Promise<unknown>;
   /** The session's turns, for /copy and /export. None where there is no session yet. */
   turns?: readonly Turn[];
   /** The agent the session works with, named in /export. */
@@ -93,9 +110,24 @@ export function useHandledSlashCommands() {
   const openSettings = (tab: "agents" | "keyboard" | "appearance") =>
     void navigate({ to: "/settings/$tab", params: { tab } });
 
+  /** What a command Claude Code runs only in its own terminal says, typed here (ADR 0072). */
+  const inTerminal = (name: TerminalSlashCommand): string => {
+    const command = `/${name}`;
+    const ending = terminalSlashCommands[name];
+    if (ending === "signIn") return t("sessions.slash.inTerminal", { command });
+    const notice = t("sessions.slash.terminalOnly", { command });
+    if (ending === "settings") return `${notice} ${t("sessions.slash.terminalSettings")}`;
+    if (ending === "report") return `${notice} ${t("sessions.slash.terminalReport")}`;
+    return notice;
+  };
+
   return (text: string, actions: HandledActions): Handled => {
     const command = parseHandledSlashCommand(text);
     if (!command) return false;
+    if (isTerminalSlashCommand(command.kind)) {
+      toast.info(inTerminal(command.kind));
+      return true;
+    }
     const replies = (actions.turns ?? []).filter((turn) => replyOf(turn) !== "");
     switch (command.kind) {
       case "model": {
@@ -141,6 +173,20 @@ export function useHandledSlashCommands() {
         run("changes.show");
         return true;
       }
+      case "restart": {
+        const restarted = () => toast.info(t("sessions.slash.restarted"));
+        if (actions.restart) {
+          actions
+            .restart()
+            .then(restarted)
+            .catch((error: unknown) => {
+              showErrorToast(toAppError(error));
+            });
+        } else {
+          restarted();
+        }
+        return true;
+      }
       case "help": {
         run("shortcuts.show");
         return true;
@@ -155,11 +201,6 @@ export function useHandledSlashCommands() {
       }
       case "theme": {
         openSettings("appearance");
-        return true;
-      }
-      case "login":
-      case "logout": {
-        toast.info(t("sessions.slash.inTerminal", { command: `/${command.kind}` }));
         return true;
       }
       case "copy": {
@@ -179,12 +220,12 @@ export function useHandledSlashCommands() {
         else copy(transcript, t("sessions.slash.exported"));
         return true;
       }
-      case "release-notes": {
-        openLink(releaseNotesUrl);
-        return true;
-      }
-      case "upgrade": {
-        openLink(upgradeUrl);
+      case "release-notes":
+      case "upgrade":
+      case "privacy-settings":
+      case "rate-limit-options":
+      case "artifacts": {
+        openLink(pages[command.kind]);
         return true;
       }
       default: {

@@ -440,6 +440,16 @@ export const commands = {
 	 */
 	stopReply: (sessionId: string) => __TAURI_INVOKE<null>("stop_reply", { sessionId }),
 	/**
+	 *  Ends what the session's agent keeps running, so that the next message starts it again with any
+	 *  update installed since (`/restart`, ADR 0072).
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such session, it is archived, or a reply runs or waits for an
+	 *  answer.
+	 */
+	restartAgent: (sessionId: string) => __TAURI_INVOKE<null>("restart_agent", { sessionId }),
+	/**
 	 *  Remembers that the person trusts a project's folder, so Claude may work in it (ADR 0039).
 	 * 
 	 *  # Errors
