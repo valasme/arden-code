@@ -131,6 +131,20 @@ for (const { name, colorScheme, forcedColors } of themes) {
   });
 }
 
+for (const { name, colorScheme, forcedColors } of themes) {
+  test(`the rewind dialog looks right in ${name}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme, forcedColors });
+    await openDesignSystem(page);
+
+    // The three choices, the turns and files that go, and the two warnings (ADR 0071).
+    await page.getByRole("button", { name: "Rewind dialog" }).click();
+
+    await expect(page.getByRole("alertdialog", { name: "Rewind to here?" })).toHaveScreenshot(
+      `rewind-${name}.png`,
+    );
+  });
+}
+
 test("the design system page looks right at 200% zoom", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await showWholePage(page, "?zoom=2");

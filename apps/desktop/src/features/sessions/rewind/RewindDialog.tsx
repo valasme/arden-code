@@ -144,14 +144,18 @@ export function RewindDialog({
               ) : (
                 <>
                   <h3 className="flex gap-2 font-medium">
-                    <span id={`${id}-files`}>
-                      {t("sessions.rewind.filesGo", {
-                        count: preview.files.files.length,
-                        insertions: preview.files.insertions,
-                        deletions: preview.files.deletions,
-                      })}
+                    {t("sessions.rewind.filesGo", { count: preview.files.files.length })}
+                    {/* The lines as Changes writes them; the list's name says them in words. */}
+                    <span aria-hidden className="tabular-nums text-muted-foreground">
+                      +{preview.files.insertions} −{preview.files.deletions}
                     </span>
                   </h3>
+                  <span id={`${id}-files`} hidden>
+                    {`${t("sessions.rewind.filesGo", { count: preview.files.files.length })}, ${t(
+                      "items.file.lines",
+                      { added: preview.files.insertions, removed: preview.files.deletions },
+                    )}`}
+                  </span>
                   <ul
                     aria-labelledby={`${id}-files`}
                     className="flex max-h-24 flex-col overflow-y-auto font-mono text-muted-foreground"

@@ -750,8 +750,8 @@
       },
       "confirm": "Rewind",
       "description": "Takes the session back to just before “{{message}}”.",
-      "filesGo_one": "{{count}} file goes back: {{insertions}} lines added, {{deletions}} removed",
-      "filesGo_other": "{{count}} files go back: {{insertions}} lines added, {{deletions}} removed",
+      "filesGo_one": "{{count}} file goes back",
+      "filesGo_other": "{{count}} files go back",
       "filesRefusal": {
         "checkpointsOff": "Not possible: file checkpoints are turned off in Claude Code’s settings.",
         "noCheckpoint": "Not possible: Claude Code kept no copy of the files for this message.",

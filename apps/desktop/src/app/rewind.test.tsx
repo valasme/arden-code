@@ -128,7 +128,7 @@ describe("Rewind (ADR 0071)", () => {
         .map((item) => item.textContent),
     ).toEqual(["Write notes.txt with one", "Write notes.txt with two"]);
     const files = within(dialog).getByRole("list", {
-      name: "2 files go back: 3 lines added, 7 removed",
+      name: "2 files go back, 3 lines added, 7 lines removed",
     });
     expect(
       within(files)

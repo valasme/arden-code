@@ -637,4 +637,62 @@ test.describe("Claude in the real app", () => {
       claude.remove();
     }
   });
+
+  test("rewinding the turns and files puts back the file Claude wrote, and takes back the turns and the message", async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-rewind-"));
+    const notes = path.join(folder, "notes.txt");
+    const claude = claudeOnPath();
+    const app = await launchApp({
+      env: { ...claude.env, ARDEN_CODE_FOLDER_DIALOG_ANSWER: folder },
+    });
+    try {
+      const { page } = app;
+      await expect(page.getByRole("main")).toBeVisible();
+      await page.keyboard.press("Control+O");
+      const name = path.basename(folder);
+      await expect(page.getByRole("button", { name: `Project: ${name}` })).toBeVisible();
+      const session = page.getByRole("main", { name: "Session" });
+      await expect(session).toBeVisible();
+      await page.getByRole("button", { name: /^Agent: / }).click();
+      await page.getByRole("menuitemradio", { name: "Claude" }).click();
+      await say(page, "Write notes.txt with one");
+      await page
+        .getByRole("alertdialog", { name: `Trust “${name}”?` })
+        .getByRole("button", { name: "Trust folder" })
+        .click();
+      const wrote = session.getByText("Wrote notes.txt.", { exact: true });
+      await expect(wrote).toHaveCount(1, { timeout: 30_000 });
+      await say(page, "Write notes.txt with two");
+      await expect(wrote).toHaveCount(2, { timeout: 30_000 });
+      expect(readFileSync(notes, "utf8")).toBe("two");
+
+      await session.getByRole("button", { name: "Actions for “Write notes.txt with two”" }).click();
+      await page.getByRole("menuitem", { name: "Rewind to here…" }).click();
+      const dialog = page.getByRole("alertdialog", { name: "Rewind to here?" });
+      // The dry run starts nothing new: the session's Claude Code answers it.
+      await expect(dialog.getByRole("list", { name: /^1 file goes back/ })).toContainText(
+        "notes.txt",
+        { timeout: 30_000 },
+      );
+      await expect(dialog.getByRole("radio", { name: /Turns and files/ })).toBeChecked();
+      await dialog.getByRole("button", { name: "Rewind" }).click();
+
+      const box = page.getByRole("textbox", { name: "Message" });
+      await expect(box).toHaveValue("Write notes.txt with two", { timeout: 30_000 });
+      await expect.poll(() => readFileSync(notes, "utf8")).toBe("one");
+      const feed = session.getByRole("feed", { name: "Messages" });
+      await expect(feed.getByText("Write notes.txt with two")).toHaveCount(0);
+      await expect(wrote).toHaveCount(1);
+
+      // Claude's own conversation went back too: the next message follows the first.
+      await say(page, "List my messages");
+      await expect(
+        session.getByText("Your messages: Write notes.txt with one | List my messages"),
+      ).toBeVisible({ timeout: 30_000 });
+    } finally {
+      app.kill();
+      claude.remove();
+      rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
+  });
 });
