@@ -16,6 +16,8 @@ use arden_process::supervisor::Supervisor;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use crate::git_clis::GIT_INSTALL_URL;
+
 /// How long one `git` may take before it is ended.
 const PATIENCE: Duration = Duration::from_secs(30);
 
@@ -30,8 +32,9 @@ pub enum Changes {
     Files { files: Vec<ChangedFile> },
     /// The project's folder is not inside a Git repository.
     NotARepository,
-    /// No `git` was found.
-    GitMissing,
+    /// No `git` was found. Get Git opens the page Settings → Git links to.
+    #[serde(rename_all = "camelCase")]
+    GitMissing { install_url: String },
     /// The person has not trusted the project, so Git is not run in it.
     Untrusted,
 }
@@ -153,7 +156,9 @@ impl GitChanges {
     /// Says why `git` could not run or failed.
     pub fn read(&self, folder: &Path) -> Result<Changes, ChangesError> {
         let Some(git) = self.git() else {
-            return Ok(Changes::GitMissing);
+            return Ok(Changes::GitMissing {
+                install_url: GIT_INSTALL_URL.to_owned(),
+            });
         };
         let Ok(found) = self.run(&git, folder, LOCATE) else {
             return Ok(Changes::NotARepository);
@@ -843,7 +848,9 @@ mod tests {
 
         assert_eq!(
             changes.read(project.path()).expect("changes"),
-            Changes::GitMissing
+            Changes::GitMissing {
+                install_url: "https://git-scm.com/downloads".to_owned()
+            }
         );
     }
 }

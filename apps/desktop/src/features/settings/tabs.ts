@@ -5,6 +5,7 @@ export const settingsTabs = [
   "keyboard",
   "notifications",
   "agents",
+  "git",
   "advanced",
   "about",
 ] as const;

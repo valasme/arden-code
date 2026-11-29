@@ -13,6 +13,7 @@ pub mod demo;
 pub mod detect;
 pub mod driver;
 pub mod files;
+pub mod git_clis;
 pub mod model;
 pub mod playground;
 pub mod rewind;

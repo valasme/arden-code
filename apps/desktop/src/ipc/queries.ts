@@ -174,6 +174,15 @@ export const agentsQuery = queryOptions({
   gcTime: 0,
 });
 
+/** Whether Git and the host CLIs are installed (#227). Settings → Git looks again when asked. */
+export const gitClisQuery = queryOptions({
+  queryKey: ["git-clis"],
+  // What Rust found after it started, or a look of its own if that is not done yet.
+  queryFn: () => (isTauri() ? commands.detectGitClis(false) : []),
+  staleTime: 0,
+  gcTime: 0,
+});
+
 /**
  * The person's usage limits, as Claude Code last reported them (ADR 0043). Rust announces each
  * change, so they are never fetched again on their own.

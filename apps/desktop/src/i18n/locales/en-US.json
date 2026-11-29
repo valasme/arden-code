@@ -1070,6 +1070,29 @@
         "windows": "Same as the system"
       }
     },
+    "git": {
+      "account": "Account",
+      "codeHosts": "Code hosts",
+      "description": "Git, the GitHub CLI and the GitLab CLI are separate programs. Arden Code looks for them on this computer. It never installs them, updates them or signs in to them.",
+      "howToSignIn": "Open a terminal and run {{program}} auth login.",
+      "install": "How to install",
+      "installed": "Installed",
+      "installLabel": "How to install {{name}}",
+      "lookAgain": "Look again",
+      "looking": "Looking for Git…",
+      "names": {
+        "gh": "GitHub CLI",
+        "git": "Git",
+        "glab": "GitLab CLI"
+      },
+      "notFound": "{{name}} was not found. Install it, then look again.",
+      "notInstalled": "Not installed",
+      "path": "Location",
+      "signedIn": "Signed in",
+      "signedOut": "Not signed in",
+      "version": "Version",
+      "versionUnknown": "Unknown"
+    },
     "keyboard": {
       "add": "Add a shortcut for {{command}}",
       "cancel": "Cancel",
@@ -1130,6 +1153,7 @@
       "agents": "Agents",
       "appearance": "Appearance",
       "general": "General",
+      "git": "Git",
       "keyboard": "Keyboard",
       "notifications": "Notifications"
     },

@@ -4,6 +4,7 @@ mod agents;
 mod changes;
 mod commands;
 mod diagnostics;
+mod git_clis;
 mod launch;
 mod navigation;
 mod notifications;
@@ -114,6 +115,7 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
         sessions::rewind_session,
         changes::project_changes,
         agents::detect_agents,
+        git_clis::detect_git_clis,
         agents::usage_limits,
         agents::refresh_usage_limits,
         plugins::installed_plugins,
@@ -199,6 +201,7 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
         sessions::rewind_session,
         changes::project_changes,
         agents::detect_agents,
+        git_clis::detect_git_clis,
         agents::usage_limits,
         agents::refresh_usage_limits,
         plugins::installed_plugins,
@@ -423,6 +426,8 @@ fn manage_programs(app: &tauri::App, supervisor: Option<Arc<Supervisor>>, claude
     app.manage(agents::Programs(supervisor));
     app.manage(agents::Detections::default());
     agents::detect_after_start(app.handle());
+    app.manage(git_clis::GitCliDetections::default());
+    git_clis::detect_after_start(app.handle());
 }
 
 /// How often a debug build looks at the file that stands in for Windows' settings.

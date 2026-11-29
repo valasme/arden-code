@@ -15,8 +15,9 @@ use specta::Type;
 
 use crate::claude::locate::{MINIMUM_VERSION, recent_enough};
 
-/// How long an agent gets to say its version. A program that is slow to start is not broken.
-const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a program gets to say its version, or whether it is signed in. A program that is slow
+/// to start is not broken.
+pub(crate) const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The agent programs Arden Code will work with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -85,8 +86,21 @@ pub fn parse_version(output: &str) -> Option<String> {
             })
         })
         .map(|word| word.strip_prefix('v').unwrap_or(word))
+        .map(without_build_name)
         .find(|word| looks_like_version(word))
         .map(str::to_owned)
+}
+
+/// The version without the name of a build after it, as Git for Windows says `2.56.1.windows.1`.
+fn without_build_name(word: &str) -> &str {
+    word.match_indices('.')
+        .find(|(at, _)| {
+            word[at + 1..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic())
+        })
+        .map_or(word, |(at, _)| &word[..at])
 }
 
 fn looks_like_version(word: &str) -> bool {
@@ -133,10 +147,15 @@ fn signed_in_of(supervisor: &Supervisor, program: &Resolved) -> Option<bool> {
     parse_signed_in(&done.output)
 }
 
-fn version_of(supervisor: &Supervisor, cli: AgentCli, program: &Resolved) -> Option<String> {
+/// The version a program says for `--version`, with its log named after `name`.
+pub(crate) fn version_of(
+    supervisor: &Supervisor,
+    name: &str,
+    program: &Resolved,
+) -> Option<String> {
     let done = supervisor
         .run(
-            &format!("{}-version", cli.program()),
+            &format!("{name}-version"),
             program,
             &[Arg::Literal("--version")],
             VERSION_TIMEOUT,
@@ -159,7 +178,7 @@ pub fn detect(
     let found = lookup.find(cli.program(), search_path);
     let version = found
         .as_ref()
-        .and_then(|program| version_of(supervisor, cli, program));
+        .and_then(|program| version_of(supervisor, cli.program(), program));
     let claude = cli == AgentCli::Claude;
     Detection {
         cli,
@@ -206,6 +225,13 @@ mod tests {
             ("claude version 3.0.0-beta.2 (build 77)", "3.0.0-beta.2"),
             ("\n\n  10.20.30  \n", "10.20.30"),
             ("Tool 1.0", "1.0"),
+            ("git version 2.56.1.windows.1\n", "2.56.1"),
+            ("git version 2.43.0\n", "2.43.0"),
+            (
+                "gh version 2.106.0 (2026-11-25)\nhttps://github.com/cli/cli/releases/tag/v2.106.0\n",
+                "2.106.0",
+            ),
+            ("glab 1.48.0 (a1b2c3d4)\n", "1.48.0"),
         ] {
             assert_eq!(
                 parse_version(output).as_deref(),

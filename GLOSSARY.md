@@ -119,6 +119,16 @@ _Avoid_: using "conversation" alone for a session
 Running an agent's own terminal interface inside Arden Code, instead of the session view.
 _Avoid_: terminal mode, console mode
 
+### Code hosts
+
+**Code host**:
+A service that keeps Git repositories online, such as GitHub or GitLab.
+_Avoid_: forge, provider, remote
+
+**Host CLI**:
+A code host's own command-line program: `gh` for GitHub, `glab` for GitLab. It owns the user's sign-in there.
+_Avoid_: SDK, client
+
 ### The window
 
 **Session view**:

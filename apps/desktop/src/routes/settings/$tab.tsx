@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { PageHeader } from "@/components/PageHeader";
 import { AgentsTab } from "@/features/agents/AgentsTab";
+import { GitTab } from "@/features/git/GitTab";
 import { NotificationsTab } from "@/features/notifications/NotificationsTab";
 import { AboutTab } from "@/features/settings/AboutTab";
 import { AdvancedTab } from "@/features/settings/AdvancedTab";
@@ -43,6 +44,9 @@ function TabContent({ tab }: { tab: SettingsTab }) {
     }
     case "agents": {
       return <AgentsTab />;
+    }
+    case "git": {
+      return <GitTab />;
     }
     case "about": {
       break;

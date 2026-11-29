@@ -145,6 +145,7 @@ describe("the Settings page", () => {
       "Keyboard",
       "Notifications",
       "Agents",
+      "Git",
       "Advanced",
       "About",
     ]);
