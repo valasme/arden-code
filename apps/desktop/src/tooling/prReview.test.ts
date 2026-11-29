@@ -59,4 +59,14 @@ describe("A pull request's Review section", () => {
     const body = "## Review\n\n<!-- - [x] Standards -->\n<!-- - [x] Spec -->\n";
     expect(checkReviewSection(body)).toMatchObject({ ok: false });
   });
+
+  it("ignores a comment that only shows once an inner one is taken out", () => {
+    const body = "## Review\n\n<!<!-- -->--\n- [x] Standards\n- [x] Spec\n-->\n";
+    expect(checkReviewSection(body)).toMatchObject({ ok: false });
+  });
+
+  it("ignores what follows a comment that is never closed", () => {
+    const body = "## Review\n\n<!--\n- [x] Standards\n- [x] Spec\n";
+    expect(checkReviewSection(body)).toMatchObject({ ok: false });
+  });
 });

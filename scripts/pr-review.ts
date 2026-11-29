@@ -9,9 +9,22 @@ const reviews = ["Standards", "Spec"];
 
 export type ReviewCheck = { ok: true } | { ok: false; reason: string };
 
+/**
+ * The text without the HTML comments GitHub hides. One pass can leave a new comment behind, as in
+ * `<!<!-- -->--`, so it repeats until nothing changes. A comment never closed hides the rest.
+ */
+function withoutComments(text: string): string {
+  let current = text;
+  for (let previous = ""; previous !== current;) {
+    previous = current;
+    current = current.replace(/<!--[\s\S]*?-->/gu, "");
+  }
+  return current.replace(/<!--[\s\S]*$/u, "");
+}
+
 /** The lines under the `## Review` heading, up to the next heading, without HTML comments. */
 function reviewSection(body: string): string[] | undefined {
-  const lines = body.replace(/<!--[\s\S]*?-->/gu, "").split(/\r?\n/u);
+  const lines = withoutComments(body).split(/\r?\n/u);
   const start = lines.findIndex((line) => /^##\s+Review\s*$/iu.test(line));
   if (start === -1) return undefined;
   const rest = lines.slice(start + 1);
