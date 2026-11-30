@@ -331,8 +331,14 @@ mod tests {
 
     #[test]
     fn each_added_folder_is_passed_with_its_own_add_dir() {
+        // Full paths as this platform writes them.
+        let (shared, docs) = if cfg!(windows) {
+            (r"C:\Shared", r"D:\Docs")
+        } else {
+            ("/shared", "/docs")
+        };
         let arguments = texts(&Start {
-            added_folders: vec![PathBuf::from(r"C:\Shared"), PathBuf::from(r"D:\Docs")],
+            added_folders: vec![PathBuf::from(shared), PathBuf::from(docs)],
             ..start(None)
         });
 
@@ -342,7 +348,7 @@ mod tests {
             .expect("--add-dir");
         assert_eq!(
             arguments[at..at + 4],
-            ["--add-dir", r"C:\Shared", "--add-dir", r"D:\Docs"]
+            ["--add-dir", shared, "--add-dir", docs]
         );
         assert!(!texts(&start(None)).contains(&"--add-dir".to_owned()));
     }
