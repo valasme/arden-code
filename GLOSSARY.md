@@ -19,8 +19,12 @@ A project the user has agreed to let agents work in together with the setup the 
 _Avoid_: safe project, approved folder
 
 **Session**:
-An ongoing exchange of turns between the user and one agent, inside one project.
+An ongoing exchange of turns between the user and one agent, inside one project at a time. Moving it to another project keeps its turns.
 _Avoid_: chat, conversation, thread
+
+**Added folder**:
+A folder outside the session's project that the agent may also read and edit, for that session only.
+_Avoid_: additional directory, extra folder, working directory
 
 **Pinned session**:
 A session kept at the top of the sidebar, above the projects, until it is unpinned.
