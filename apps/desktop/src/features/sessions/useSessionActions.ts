@@ -14,10 +14,12 @@ import { useRowFocusStore } from "@/state/rowFocus";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
 
 import { findSession } from "./sessionList";
+import { useCopySession } from "./useCopySession";
 
 /** What can be done to a session from its menu (ADR 0036). */
 export type SessionAction =
   | "link"
+  | "copy"
   | "addFolder"
   | "moveFolder"
   | "rename"
@@ -29,14 +31,17 @@ export type SessionAction =
 
 /**
  * The actions that apply to a session now, in the order its menu lists them. An archived session
- * can only start a linked session, be unarchived or be deleted. Only a Claude session can have
- * added folders (ADR 0074).
+ * can only start a linked session or a copy, be unarchived or be deleted. Only a Claude session can
+ * be copied (ADR 0076) or have added folders (ADR 0074).
  */
 export function actionsFor(session: SessionSummary): SessionAction[] {
-  if (session.archivedAt !== null) return ["link", "unarchive", "delete"];
+  const claude = session.agent === "claude";
+  if (session.archivedAt !== null) {
+    return ["link", ...(claude ? (["copy"] as const) : []), "unarchive", "delete"];
+  }
   return [
     "link",
-    ...(session.agent === "claude" ? (["addFolder", "moveFolder"] as const) : []),
+    ...(claude ? (["copy", "addFolder", "moveFolder"] as const) : []),
     "rename",
     session.pinned ? "unpin" : "pin",
     "archive",
@@ -94,6 +99,7 @@ export function useSessionActions(): (
   const rename = useSessionDialogsStore((state) => state.rename);
   const askToDelete = useSessionDialogsStore((state) => state.askToDelete);
   const focusRow = useRowFocusStore((state) => state.focusRow);
+  const copySession = useCopySession();
 
   return useCallback(
     (action, sessionId, fromRow = false) => {
@@ -139,6 +145,11 @@ export function useSessionActions(): (
           startLinked().catch(failed);
           break;
         }
+        case "copy": {
+          // As /branch with no name: the copy opens (ADR 0076).
+          void copySession(sessionId, { open: true });
+          break;
+        }
         case "addFolder": {
           // The folder dialog, then the trust question, as for /add-dir with no path (ADR 0074).
           void useFolderRequestsStore.getState().ask({ sessionId, kind: "add", typed: "" });
@@ -169,7 +180,7 @@ export function useSessionActions(): (
         }
       }
     },
-    [t, queryClient, navigate, rename, askToDelete, focusRow],
+    [t, queryClient, navigate, rename, askToDelete, focusRow, copySession],
   );
 }
 

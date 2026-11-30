@@ -464,6 +464,31 @@ pub fn create_linked_session(
     Ok(session)
 }
 
+/// Copies a Claude session into a new linked session with its turns so far, named `name`, else
+/// after the original (ADR 0076). Claude Code makes the copy of the conversation at the copy's first
+/// message.
+///
+/// # Errors
+///
+/// Returns an error when there is no such session, it is not a Claude session, Claude has not
+/// answered in it yet, a reply runs in it, or the copy cannot be saved.
+#[tauri::command]
+#[specta::specta]
+pub fn copy_session(
+    from_id: String,
+    name: Option<String>,
+    sessions: State<'_, Sessions>,
+) -> Result<SessionSummary, AppError> {
+    let name = name
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty());
+    let session = sessions
+        .copy_session(&from_id, name.as_deref())
+        .map_err(app_error)?;
+    tracing::info!(session = %session.id, from = %from_id, "session copied");
+    Ok(session)
+}
+
 /// A session with all of its turns.
 ///
 /// # Errors

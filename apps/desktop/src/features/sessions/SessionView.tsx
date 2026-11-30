@@ -54,6 +54,7 @@ import { isSideQuestion } from "./slashCommands";
 import { useSideQuestion } from "./useSideQuestion";
 import { TurnView } from "./TurnView";
 import { useOpenFolder } from "./useOpenFolder";
+import { useCopySession } from "./useCopySession";
 import { useSendMessage } from "./useSendMessage";
 import { waitingRequest } from "./waiting";
 
@@ -77,6 +78,7 @@ export function SessionView({ id }: { id: string }) {
   const { data: list = noSessions } = useQuery(sessionListQuery);
   const queryClient = useQueryClient();
   const send = useSendMessage();
+  const copySession = useCopySession();
   const openFolder = useOpenFolder();
   const unavailable = useUnavailableAgents();
   const transcript = useRef<HTMLElement>(null);
@@ -489,6 +491,7 @@ export function SessionView({ id }: { id: string }) {
                 addFolder: (typed) => askForFolder({ sessionId: id, kind: "add", typed }),
                 moveFolder: (typed) => askForFolder({ sessionId: id, kind: "move", typed }),
                 askSide: side.ask,
+                copySession: (options) => copySession(id, options),
                 turns,
                 agent,
               });

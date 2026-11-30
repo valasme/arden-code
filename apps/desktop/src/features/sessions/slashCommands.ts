@@ -99,6 +99,8 @@ export const ardenSlashCommands = [
   "add-dir",
   "cd",
   "btw",
+  "branch",
+  "fork",
 ] as const;
 
 /** The other names of Arden Code's own commands, as Claude Code gives them (ADR 0071, ADR 0072). */
@@ -137,6 +139,8 @@ export const terminalSlashCommands = {
   "install-github-app": "none",
   "install-slack-app": "none",
   "remote-env": "none",
+  // A forked subagent reports back in a turn Claude Code starts by itself, which waits for #220.
+  subtask: "none",
 } as const satisfies Record<string, TerminalEnding>;
 
 export type TerminalSlashCommand = keyof typeof terminalSlashCommands;

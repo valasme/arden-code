@@ -329,6 +329,34 @@ export function startSessionsRust({
           sessions.push(session);
           return summaryOf(session);
         }
+        case "copy_session": {
+          const { fromId, name } = z
+            .object({ fromId: z.string(), name: z.string().nullable() })
+            .parse(payload);
+          const original = find(fromId);
+          // Rust copies Claude's conversation, which a finished reply has started (ADR 0076).
+          if (
+            original.agent !== "claude" ||
+            !original.turns.some((turn) => turn.status === "done")
+          ) {
+            throw failure("ARD-AGT-034");
+          }
+          made += 1;
+          const id = `session-${made}`;
+          const session: Session = {
+            ...structuredClone(original),
+            id,
+            title: name ?? (original.title === null ? null : `${original.title} (copy)`),
+            pinned: false,
+            archivedAt: null,
+            linkedFrom: fromId,
+            turns: original.turns.map((turn, at) =>
+              Object.assign(structuredClone(turn), { id: `${id}-turn-${at + 1}` }),
+            ),
+          };
+          sessions.push(session);
+          return summaryOf(session);
+        }
         case "get_session": {
           // A copy, as the one that crosses the IPC boundary is.
           return structuredClone(find(withId.parse(payload).id));

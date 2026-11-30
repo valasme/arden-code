@@ -19,6 +19,7 @@ import {
   resolveModel,
   withArdenSlashCommands,
 } from "./slashCommands";
+import type { CopyOptions } from "./useCopySession";
 
 /**
  * The pages the slash commands that Arden Code answers with a page open: Claude Code's own release
@@ -64,6 +65,12 @@ export interface HandledActions {
    * it was asked, as `addFolder` does. None where there is no session yet.
    */
   askSide?: (question: string) => true | Promise<boolean>;
+  /**
+   * Copies the session into a linked session, named `name` if given, and opens the copy or sends
+   * `prompt` in it (ADR 0076). Answers whether it was copied, as `addFolder` does. None where
+   * there is no session yet.
+   */
+  copySession?: (options: CopyOptions) => Promise<boolean>;
   /** The session's turns, for /copy and /export. None where there is no session yet. */
   turns?: readonly Turn[];
   /** The agent the session works with, named in /export. */
@@ -216,6 +223,17 @@ export function useHandledSlashCommands() {
         if (actions.askSide) return actions.askSide(command.argument);
         toast.info(t("errors.ARD-AGT-033.action"));
         return true;
+      }
+      case "branch":
+      case "fork": {
+        if (!actions.copySession) {
+          toast.info(`${t("errors.ARD-AGT-034.what")} ${t("errors.ARD-AGT-034.action")}`);
+          return true;
+        }
+        // /branch names the copy and opens it; /fork stays, and sends its task in the copy.
+        return command.kind === "branch"
+          ? actions.copySession({ name: command.argument, open: true })
+          : actions.copySession({ prompt: command.argument, open: false });
       }
       case "help": {
         run("shortcuts.show");
