@@ -1358,6 +1358,35 @@ fn an_added_folder_starts_claude_code_again_with_it_in_the_same_conversation() {
 }
 
 #[test]
+fn a_session_moved_to_another_folder_carries_on_its_conversation_there() {
+    let (scripted, driver) = claude(vec![
+        Ok(answers("First", "One.")),
+        Ok(answers("Second", "Two.")),
+    ]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    let (folder, project) = trusted_folder(&store);
+
+    send(&store, &session, "First");
+    store.move_to_folder(&session, &project).expect("moved");
+    send(&store, &session, "Second");
+
+    scripted.assert_followed();
+    let starts = scripted.starts.lock().expect("starts");
+    assert_eq!(
+        starts
+            .iter()
+            .map(|start| start.folder.clone())
+            .collect::<Vec<_>>(),
+        [Path::new(FOLDER).to_path_buf(), folder.path().to_path_buf()]
+    );
+    let Conversation::New(first) = &starts[0].conversation else {
+        panic!("a new conversation first: {:?}", starts[0].conversation);
+    };
+    assert_eq!(starts[1].conversation, Conversation::Resume(first.clone()));
+}
+
+#[test]
 fn an_added_folder_that_is_not_there_is_left_out_of_claude_code_s_start() {
     let (scripted, driver) = claude(vec![Ok(answers("First", "One."))]);
     let store = store(&driver);

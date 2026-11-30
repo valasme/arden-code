@@ -481,6 +481,7 @@ export function SessionView({ id }: { id: string }) {
                 rewind: rewind.openList,
                 restart: () => commands.restartAgent(id),
                 addFolder: (typed) => askForFolder({ sessionId: id, kind: "add", typed }),
+                moveFolder: (typed) => askForFolder({ sessionId: id, kind: "move", typed }),
                 turns,
                 agent,
               });

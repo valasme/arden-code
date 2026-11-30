@@ -72,6 +72,7 @@
     "sessionDelete": "Delete session",
     "sessionNew": "New session",
     "sessionAddFolder": "Add folder…",
+    "sessionMoveFolder": "Move to folder…",
     "sessionNewLinked": "New linked session",
     "sessionPin": "Pin session",
     "sessionRename": "Rename session",
@@ -638,6 +639,7 @@
       "archive": "Archive",
       "delete": "Delete…",
       "link": "New linked session",
+      "moveFolder": "Move to folder…",
       "pin": "Pin",
       "rename": "Rename…",
       "unarchive": "Unarchive",
@@ -713,9 +715,11 @@
     },
     "folders": {
       "added": "Added {{folder}}. Claude can use it from your next message.",
+      "alreadyThere": "This session is in {{project}} already.",
       "count_one": "+{{count}} folder",
       "count_other": "+{{count}} folders",
       "list": "Added folders",
+      "moved": "Moved to {{project}}. Claude works there from your next message.",
       "notFound": "Not found",
       "remove": "Remove {{folder}}",
       "removed": "Removed {{folder}}. Claude works without it from your next message."
@@ -839,6 +843,7 @@
       "nothingToCopy": "There is no reply to copy yet.",
       "own": {
         "add-dir": "Add a folder Claude may also work in",
+        "cd": "Move this session to another folder",
         "artifacts": "Open your artifacts on claude.ai",
         "copy": "Copy Claude's last reply, or the Nth latest with a number",
         "diff": "Show the project's uncommitted changes",

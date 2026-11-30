@@ -7,7 +7,8 @@ import { create } from "zustand";
  */
 export interface FolderRequest {
   sessionId: string;
-  kind: "add";
+  /** Add the folder, or move the session to it. */
+  kind: "add" | "move";
   typed: string;
   settle: (made: boolean) => void;
 }
@@ -17,8 +18,8 @@ interface FolderRequestsState {
   request: FolderRequest | undefined;
   /** Asks for a change, and answers once it is made or given up. One asked meanwhile waits. */
   ask: (request: Omit<FolderRequest, "settle">) => Promise<boolean>;
-  /** Clears the request that was answered. */
-  done: () => void;
+  /** Clears a request once answered, unless another has taken its place. */
+  done: (request: FolderRequest) => void;
 }
 
 export const useFolderRequestsStore = create<FolderRequestsState>()((set, get) => ({
@@ -32,7 +33,7 @@ export const useFolderRequestsStore = create<FolderRequestsState>()((set, get) =
       }
       set({ request: { ...request, settle } });
     }),
-  done: () => {
-    set({ request: undefined });
+  done: (request) => {
+    if (get().request === request) set({ request: undefined });
   },
 }));

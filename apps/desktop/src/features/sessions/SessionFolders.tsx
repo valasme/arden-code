@@ -40,7 +40,7 @@ export function SessionFolders() {
   useEffect(() => {
     if (request === undefined || answering.current === request) return;
     answering.current = request;
-    const { sessionId, typed } = request;
+    const { sessionId, kind, typed } = request;
 
     /** The project a typed folder is, or the one chosen in the dialog; nothing when cancelled. */
     const folderOf = async (): Promise<Project | null> => {
@@ -49,14 +49,22 @@ export function SessionFolders() {
       return commands.resolveFolder(session.projectId, typed);
     };
 
-    const add = async (): Promise<boolean> => {
+    const change = async (): Promise<boolean> => {
       try {
         const project = await folderOf();
         if (project === null) return false;
         if (!project.trusted && !(await ask(project))) return false;
-        await commands.addFolder(sessionId, project.id);
+        if (kind === "add") {
+          await commands.addFolder(sessionId, project.id);
+          await refresh(sessionId);
+          toast.success(t("sessions.folders.added", { folder: project.path }));
+          return true;
+        }
+        const moved = await commands.moveToFolder(sessionId, project.id);
         await refresh(sessionId);
-        toast.success(t("sessions.folders.added", { folder: project.path }));
+        const name = project.kind === "playground" ? t("sessions.playground") : project.name;
+        if (moved) toast.success(t("sessions.folders.moved", { project: name }));
+        else toast.info(t("sessions.folders.alreadyThere", { project: name }));
         return true;
       } catch (error) {
         showErrorToast(toAppError(error));
@@ -64,9 +72,9 @@ export function SessionFolders() {
       }
     };
 
-    void add().then((made) => {
+    void change().then((made) => {
       answering.current = undefined;
-      done();
+      done(request);
       request.settle(made);
     });
   }, [request, ask, done, queryClient, refresh, t]);

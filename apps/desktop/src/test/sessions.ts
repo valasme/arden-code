@@ -443,8 +443,11 @@ export function startSessionsRust({
         }
         case "pick_folder": {
           if (pickedFolder === null) return null;
-          if (!folders.some((folder) => folder.id === pickedFolder.id)) folders.push(pickedFolder);
-          return pickedFolder;
+          // A copy, so trusting it changes nothing the test holds.
+          const known = folders.find((folder) => folder.id === pickedFolder.id);
+          if (known) return structuredClone(known);
+          folders.push(structuredClone(pickedFolder));
+          return structuredClone(pickedFolder);
         }
         case "remove_project": {
           const { projectId } = z.object({ projectId: z.string() }).parse(payload);
@@ -479,6 +482,24 @@ export function startSessionsRust({
           const added = (session.addedFolders ??= []);
           if (!added.includes(project.path)) added.push(project.path);
           return null;
+        }
+        case "move_to_folder": {
+          const { sessionId, projectId } = z
+            .object({ sessionId: z.string(), projectId: z.string() })
+            .parse(payload);
+          const session = find(sessionId);
+          const project =
+            projectId === playground.id
+              ? playground
+              : folders.find((folder) => folder.id === projectId);
+          if (!project) throw failure("ARD-AGT-001");
+          if (!project.trusted) throw failure("ARD-AGT-016");
+          if (session.projectId === projectId) return false;
+          session.projectId = projectId;
+          session.addedFolders = (session.addedFolders ?? []).filter(
+            (path) => path !== project.path,
+          );
+          return true;
         }
         case "remove_folder": {
           const { sessionId, folder } = z

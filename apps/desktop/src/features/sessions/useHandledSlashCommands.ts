@@ -57,6 +57,8 @@ export interface HandledActions {
    * there is no session yet.
    */
   addFolder?: (typed: string) => Promise<boolean>;
+  /** Moves the session to the folder typed, or chosen, as `addFolder` adds one (ADR 0074). */
+  moveFolder?: (typed: string) => Promise<boolean>;
   /** The session's turns, for /copy and /export. None where there is no session yet. */
   turns?: readonly Turn[];
   /** The agent the session works with, named in /export. */
@@ -197,6 +199,11 @@ export function useHandledSlashCommands() {
       }
       case "add-dir": {
         if (actions.addFolder) return actions.addFolder(command.argument);
+        toast.info(t("sessions.slash.foldersLater"));
+        return true;
+      }
+      case "cd": {
+        if (actions.moveFolder) return actions.moveFolder(command.argument);
         toast.info(t("sessions.slash.foldersLater"));
         return true;
       }

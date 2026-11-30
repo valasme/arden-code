@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { page } from "vitest/browser";
 
 import type { Catalog, Session } from "@/ipc/bindings";
+import { useFolderRequestsStore } from "@/state/folderRequests";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
@@ -53,6 +54,7 @@ beforeEach(async () => {
   useLayoutStore.setState(useLayoutStore.getInitialState());
   useOverlayStore.setState(useOverlayStore.getInitialState());
   useSessionDialogsStore.setState(useSessionDialogsStore.getInitialState());
+  useFolderRequestsStore.setState(useFolderRequestsStore.getInitialState());
 });
 
 afterEach(() => {
@@ -189,6 +191,57 @@ describe("Added folders (ADR 0074)", () => {
 
     await screen.findByRole("menuitem", { name: /^Rename…/ });
     expect(screen.queryByRole("menuitem", { name: /^Add folder…/ })).toBeNull();
+  });
+
+  it("/cd with a path asks to trust the folder, moves the session there, and sends nothing", async () => {
+    const { rust, user, box } = await open({ typedFolders: { "../shared": shared } });
+
+    await user.type(box, "/cd ../shared{Enter}");
+    const trust = await screen.findByRole("alertdialog", { name: "Trust “shared”?" });
+    await user.click(within(trust).getByRole("button", { name: "Trust folder" }));
+
+    expect(
+      await screen.findByText("Moved to shared. Claude works there from your next message."),
+    ).toBeInTheDocument();
+    expect(rust.callsTo("move_to_folder")).toEqual([
+      { sessionId: "session-1", projectId: "folder-9" },
+    ]);
+    expect(rust.sent()).toHaveLength(0);
+    // The header names the new project.
+    const header = screen.getByRole("heading", { name: "Fix the build" }).closest("header");
+    if (!header) throw new Error("the session has a header");
+    expect(await within(header).findByText("shared")).toBeVisible();
+  });
+
+  it("/cd to the project the session is in already says so", async () => {
+    const playgroundFolder = {
+      id: "playground",
+      kind: "playground" as const,
+      name: "Playground",
+      path: "C:\\Playground",
+      trusted: true,
+    };
+    const { rust, user, box } = await open({ typedFolders: { ".": playgroundFolder } });
+
+    await user.type(box, "/cd .{Enter}");
+
+    expect(await screen.findByText("This session is in Playground already.")).toBeInTheDocument();
+    expect(rust.callsTo("move_to_folder")).toEqual([
+      { sessionId: "session-1", projectId: "playground" },
+    ]);
+  });
+
+  it("Move to folder… in the session's menu moves it to the folder chosen in the dialog", async () => {
+    const { rust, user } = await open({ pickedFolder: { ...shared, trusted: true } });
+
+    await user.click(screen.getByRole("button", { name: "Session actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Move to folder…/ }));
+
+    await waitFor(() => {
+      expect(rust.callsTo("move_to_folder")).toEqual([
+        { sessionId: "session-1", projectId: "folder-9" },
+      ]);
+    });
   });
 
   it("a session with no added folders shows none in its header", async () => {

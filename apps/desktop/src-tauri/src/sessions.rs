@@ -653,6 +653,28 @@ pub fn add_folder(
     Ok(())
 }
 
+/// Moves a Claude session to another project, keeping its turns and its agent's conversation
+/// (`/cd`, ADR 0074). Answers whether it moved: a session in that project already stays.
+///
+/// # Errors
+///
+/// As [`add_folder`].
+#[tauri::command]
+#[specta::specta]
+pub fn move_to_folder(
+    session_id: String,
+    project_id: String,
+    sessions: State<'_, Sessions>,
+) -> Result<bool, AppError> {
+    let moved = sessions
+        .move_to_folder(&session_id, &project_id)
+        .map_err(app_error)?;
+    if moved {
+        tracing::info!(session = %session_id, project = %project_id, "the session moved to another project");
+    }
+    Ok(moved)
+}
+
 /// Takes an added folder, by its full path, away from a Claude session (ADR 0074).
 ///
 /// # Errors

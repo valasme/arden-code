@@ -472,6 +472,15 @@ export const commands = {
 	 */
 	addFolder: (sessionId: string, projectId: string) => __TAURI_INVOKE<null>("add_folder", { sessionId, projectId }),
 	/**
+	 *  Moves a Claude session to another project, keeping its turns and its agent's conversation
+	 *  (`/cd`, ADR 0074). Answers whether it moved: a session in that project already stays.
+	 * 
+	 *  # Errors
+	 * 
+	 *  As [`add_folder`].
+	 */
+	moveToFolder: (sessionId: string, projectId: string) => __TAURI_INVOKE<boolean>("move_to_folder", { sessionId, projectId }),
+	/**
 	 *  Takes an added folder, by its full path, away from a Claude session (ADR 0074).
 	 * 
 	 *  # Errors

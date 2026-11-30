@@ -19,6 +19,7 @@ import { findSession } from "./sessionList";
 export type SessionAction =
   | "link"
   | "addFolder"
+  | "moveFolder"
   | "rename"
   | "pin"
   | "unpin"
@@ -35,7 +36,7 @@ export function actionsFor(session: SessionSummary): SessionAction[] {
   if (session.archivedAt !== null) return ["link", "unarchive", "delete"];
   return [
     "link",
-    ...(session.agent === "claude" ? (["addFolder"] as const) : []),
+    ...(session.agent === "claude" ? (["addFolder", "moveFolder"] as const) : []),
     "rename",
     session.pinned ? "unpin" : "pin",
     "archive",
@@ -141,6 +142,11 @@ export function useSessionActions(): (
         case "addFolder": {
           // The folder dialog, then the trust question, as for /add-dir with no path (ADR 0074).
           void useFolderRequestsStore.getState().ask({ sessionId, kind: "add", typed: "" });
+          break;
+        }
+        case "moveFolder": {
+          // As /cd with no path (ADR 0074).
+          void useFolderRequestsStore.getState().ask({ sessionId, kind: "move", typed: "" });
           break;
         }
         case "rename": {
