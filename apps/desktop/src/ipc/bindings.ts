@@ -413,8 +413,8 @@ export const commands = {
 	 */
 	createLinkedSession: (fromId: string) => __TAURI_INVOKE<SessionSummary>("create_linked_session", { fromId }),
 	/**
-	 *  Copies a Claude session into a new linked session with its turns so far, named `name`, else
-	 *  after the original (ADR 0076). Claude Code makes the copy of the conversation at the copy's first
+	 *  Copies a Claude session into a new linked session with its turns so far, named `name`, else as
+	 *  the original is (ADR 0076). Claude Code makes the copy of the conversation at the copy's first
 	 *  message.
 	 * 
 	 *  # Errors
