@@ -246,6 +246,21 @@
       "what": "The files went back, but the turns could not be taken back.",
       "why": "Arden Code could not save the session after Claude Code had restored the files, for example because the disk is full."
     },
+    "ARD-AGT-030": {
+      "action": "Start a Claude session to work in more than one folder, or in another one.",
+      "what": "Only a Claude session can have added folders or move to another folder.",
+      "why": "Arden Code gives the folders to Claude Code when it starts. Other agents don't take them yet."
+    },
+    "ARD-AGT-031": {
+      "action": "Check the path and try again, or leave it out to choose the folder in a dialog.",
+      "what": "That folder wasn't found.",
+      "why": "Nothing is at that path, or it is a file. A relative path starts from the project's folder."
+    },
+    "ARD-AGT-032": {
+      "action": "Map the share to a drive letter in Windows, then use that drive's path.",
+      "what": "A network folder can't be used here.",
+      "why": "Claude Code doesn't take network paths such as \\\\server\\share, since looking one up can reach the computer it names."
+    },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
       "what": "Something unexpected went wrong inside Arden Code.",
@@ -372,6 +387,12 @@
       "deleted": "Deleted",
       "lines": "{{added}} lines added, {{removed}} lines removed",
       "modified": "Changed"
+    },
+    "folders": {
+      "added": "Added {{folder}}",
+      "moved": "Moved to {{project}}",
+      "notFound": "{{folder}} wasn't found, so the agent works without it this time",
+      "removed": "Removed {{folder}}"
     },
     "plan": {
       "answered": {

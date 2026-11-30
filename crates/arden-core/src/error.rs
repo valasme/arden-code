@@ -138,6 +138,15 @@ pub enum ErrorCode {
     /// Claude Code rewound the files, but the turns could not be saved as cut back (ADR 0071).
     #[serde(rename = "ARD-AGT-029")]
     TurnsNotRewound,
+    /// Only a Claude session can have added folders or move to another project (ADR 0074).
+    #[serde(rename = "ARD-AGT-030")]
+    FoldersClaudeOnly,
+    /// A typed folder was not found, or is a file (ADR 0074).
+    #[serde(rename = "ARD-AGT-031")]
+    FolderNotFound,
+    /// A typed folder is a network folder, which Claude Code does not take (ADR 0074).
+    #[serde(rename = "ARD-AGT-032")]
+    NetworkFolder,
     /// Programs cannot be started and supervised on this computer.
     #[serde(rename = "ARD-PROC-001")]
     ProcessSupervisor,
@@ -199,6 +208,9 @@ impl ErrorCode {
             Self::RewindUnavailable => "ARD-AGT-027",
             Self::FilesNotRewound => "ARD-AGT-028",
             Self::TurnsNotRewound => "ARD-AGT-029",
+            Self::FoldersClaudeOnly => "ARD-AGT-030",
+            Self::FolderNotFound => "ARD-AGT-031",
+            Self::NetworkFolder => "ARD-AGT-032",
             Self::ProcessSupervisor => "ARD-PROC-001",
             Self::UpdateInstall => "ARD-UPD-001",
             Self::WindowsSystemMenu => "ARD-WIN-001",

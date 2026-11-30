@@ -450,6 +450,45 @@ export const commands = {
 	 */
 	restartAgent: (sessionId: string) => __TAURI_INVOKE<null>("restart_agent", { sessionId }),
 	/**
+	 *  The folder a person typed after `/add-dir` or `/cd`, as a project: a full path as it is, else
+	 *  from the folder of the project the session is in, with `~` for the home folder (ADR 0074). A
+	 *  folder opened before is the same project.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such project, the folder is not there or is a network folder,
+	 *  or the project cannot be saved.
+	 */
+	resolveFolder: (projectId: string, typed: string) => __TAURI_INVOKE<Project>("resolve_folder", { projectId, typed }),
+	/**
+	 *  Gives a Claude session a project's folder as an added folder (ADR 0074). Its Claude Code ends,
+	 *  so the next message starts it with the folder.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such session or project, it is not a Claude session, it is
+	 *  archived, a reply runs or waits for an answer, the folder is not trusted, or the change cannot
+	 *  be saved.
+	 */
+	addFolder: (sessionId: string, projectId: string) => __TAURI_INVOKE<null>("add_folder", { sessionId, projectId }),
+	/**
+	 *  Takes an added folder, by its full path, away from a Claude session (ADR 0074).
+	 * 
+	 *  # Errors
+	 * 
+	 *  As [`add_folder`], apart from those about the folder's project.
+	 */
+	removeFolder: (sessionId: string, folder: string) => __TAURI_INVOKE<null>("remove_folder", { sessionId, folder }),
+	/**
+	 *  A session's added folders, in the order they were added, each saying whether it is there
+	 *  (ADR 0074).
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such session, or its turns cannot be read.
+	 */
+	addedFolders: (sessionId: string) => __TAURI_INVOKE<AddedFolder[]>("added_folders", { sessionId }),
+	/**
 	 *  Remembers that the person trusts a project's folder, so Claude may work in it (ADR 0039).
 	 * 
 	 *  # Errors
@@ -801,6 +840,14 @@ export const events = {
 };
 
 /* Types */
+/**  An added folder of a session, and whether it is there now (ADR 0074). */
+export type AddedFolder = {
+	/**  Its full path. */
+	path: string,
+	/**  Whether it is there, so the agent can work in it. */
+	found: boolean,
+};
+
 /**  Settings for people who want to look under the hood. */
 export type Advanced = {
 	/**  How much the log files record. */
@@ -1163,6 +1210,12 @@ export type ErrorCode =
 "ARD-AGT-028" | 
 /**  Claude Code rewound the files, but the turns could not be saved as cut back (ADR 0071). */
 "ARD-AGT-029" | 
+/**  Only a Claude session can have added folders or move to another project (ADR 0074). */
+"ARD-AGT-030" | 
+/**  A typed folder was not found, or is a file (ADR 0074). */
+"ARD-AGT-031" | 
+/**  A typed folder is a network folder, which Claude Code does not take (ADR 0074). */
+"ARD-AGT-032" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */
@@ -1209,6 +1262,17 @@ export type FilesRewind =
  *  they are inside it, and the lines the rewind adds and removes; a rewind lists none.
  */
 { kind: "rewindable"; files: string[]; insertions: number; deletions: number } | { kind: "notRewindable"; refusal: FilesRefusal };
+
+/**  A change to a session's folders, as the next reply says it (ADR 0074). */
+export type FolderChange = 
+/**  A folder was added, by its full path. */
+{ kind: "added"; folder: string } | 
+/**  An added folder was removed. */
+{ kind: "removed"; folder: string } | 
+/**  The session moved to another project, by its name. */
+{ kind: "moved"; project: string } | 
+/**  An added folder is not there, so the agent works without it this time. */
+{ kind: "notFound"; folder: string };
 
 /**  How the app behaves in general. */
 export type General = {
@@ -1330,7 +1394,12 @@ toolCallId: string | null;
 /**  The plan, as Markdown, when the agent sent its text. */
 plan: string | null; 
 /**  What the person said should change, when they asked to keep planning. */
-feedback: string | null; state: PlanState };
+feedback: string | null; state: PlanState } | 
+/**
+ *  How the session's folders changed since the last message, said at the start of the reply
+ *  that is the first to work with the change (ADR 0074). It is Arden Code's, not the agent's.
+ */
+{ type: "folders"; id: string; change: FolderChange };
 
 /**  The shortcuts a person changed. A command that is not here has its default shortcuts. */
 export type Keyboard = {
@@ -1694,6 +1763,11 @@ export type Session = {
 	contextWindow?: ContextWindow | null,
 	/**  How freely the agent may act before it asks (ADR 0044). */
 	permissionMode?: PermissionMode,
+	/**
+	 *  The full paths of the folders outside its project that the agent may also read and edit,
+	 *  in the order they were added (ADR 0074).
+	 */
+	addedFolders?: string[],
 	turns: Turn[],
 };
 

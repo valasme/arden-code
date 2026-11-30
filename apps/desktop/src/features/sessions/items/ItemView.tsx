@@ -3,6 +3,7 @@ import type { AgentKind, Item } from "@/ipc/bindings";
 import { ApprovalItem, type AnswerHandler } from "./ApprovalItem";
 import { ErrorItem } from "./ErrorItem";
 import { FileChangeItem } from "./FileChangeItem";
+import { FoldersItem } from "./FoldersItem";
 import { MarkdownText } from "./MarkdownText";
 import { type PlanHandler, PlanItem } from "./PlanItem";
 import { type QuestionsHandler, QuestionsItem } from "./QuestionsItem";
@@ -102,6 +103,8 @@ export function ItemView({
           onAnswer={onAnswerPlan}
         />
       );
+    case "folders":
+      return <FoldersItem change={item.change} />;
   }
   return <StatusItem kind={item.kind} />;
 }

@@ -470,6 +470,20 @@ describe("Errors and status markers", () => {
 
     expect(screen.getByText(text)).toBeVisible();
   });
+
+  it.each([
+    [{ kind: "added", folder: "C:\\Shared" }, "Added C:\\Shared"],
+    [{ kind: "removed", folder: "C:\\Shared" }, "Removed C:\\Shared"],
+    [{ kind: "moved", project: "my-app" }, "Moved to my-app"],
+    [
+      { kind: "notFound", folder: "E:\\Drive" },
+      "E:\\Drive wasn't found, so the agent works without it this time",
+    ],
+  ] as const)("say how the session's folders changed: %o", (change, text) => {
+    renderItem({ type: "folders", id: "f", change });
+
+    expect(screen.getByText(text)).toBeVisible();
+  });
 });
 
 describe("Approval requests", () => {

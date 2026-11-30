@@ -35,8 +35,11 @@ available in this environment" (#217, left by [0069](0069-slash-commands-claude-
   folder. It must exist and be a folder; a network path such as `\\server\share` is refused, as Claude Code refuses it.
   With no path, the folder picker opens. Both are listed in the slash menu.
 - **When a change takes effect.** It is refused while a reply runs, Claude waits for an answer, or the session is
-  rewound; and in an archived session. Otherwise it is saved, the session's Claude Code ends if one runs, and a line in
-  the transcript says what changed, and that it applies from the next message.
+  rewound; and in an archived session. Otherwise it is saved, the session's Claude Code ends if one runs, and a notice
+  says what changed, and that it applies from the next message. The next reply opens with a line for each change
+  since the last message: "Added {folder}", "Removed {folder}" or "Moved to {project}". A folder added and removed
+  again before then goes unsaid. Transcript lines live in turns, so the next reply, the first to work with the change,
+  holds them.
 - **Trust, once per folder.** Both bring a folder's own setup, so a folder that is not a trusted project asks for
   trust first, as a first message does ([0039](0039-working-with-claude.md)). The answer is kept on the folder's
   project, which an added folder gets too; the sidebar does not show a project with no sessions. Cancel changes
@@ -48,11 +51,12 @@ available in this environment" (#217, left by [0069](0069-slash-commands-claude-
   each with Remove, which applies as an add does. The session menu and the command palette have Add folder… and Move
   to folder….
 - **A new linked session inherits the added folders;** a new session starts with none.
-- **A missing added folder is kept,** marked "Not found" in the popover, and the reply says Claude cannot use it this
-  time. Arden Code tells by comparing its list with `init`'s `additional_directories`. It works again once the folder
-  is back, such as a drive plugged in again.
-- **Nothing is added to the person's message.** Claude's environment already names the new folder. The transcript's
-  "Moved to {project}" line is for the person.
+- **A missing added folder is kept,** marked "Not found" in the popover, and each reply while it is missing opens with
+  "{folder} wasn't found, so the agent works without it this time". Arden Code checks each added folder before a
+  reply, and leaves a missing one out of `--add-dir`. It works again once the folder is back, such as a drive plugged
+  in again.
+- **Nothing is added to the person's message.** Claude's environment already names the new folder. The reply's
+  folder lines are for the person.
 - **Rewind** ([0071](0071-rewinding-a-claude-session.md)) takes back turns and files only, not a move or an added
   folder.
 - **Project only:** `@` file mentions and Changes cover the project, not the added folders.

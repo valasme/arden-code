@@ -346,6 +346,7 @@ mod tests {
                 Item::Questions { .. } => "questions",
                 Item::Plan { .. } => "plan",
                 Item::Status { .. } => "status",
+                Item::Folders { .. } => "folders",
             })
             .collect()
     }
