@@ -185,8 +185,6 @@ impl Entry {
         }
     }
 
-    /// What a session passes on to one that follows it: all it has, except Bypass permissions
-    /// (ADR 0044).
     /// The agent conversation a reply carries on in: the session's own, else the one it was copied
     /// from (ADR 0076), with the entry to resume it at, if any.
     fn carried(&self) -> (Option<String>, Option<String>, bool) {
@@ -197,6 +195,8 @@ impl Entry {
         )
     }
 
+    /// What a session passes on to one that follows it: all it has, except Bypass permissions
+    /// (ADR 0044).
     fn passed_on(&self) -> NewSession {
         NewSession {
             agent: self.session.agent,
@@ -1746,13 +1746,15 @@ impl SessionStore {
 
     /// Copies a session into a new linked session (ADR 0076): in the same project, with the same
     /// agent, added folders and choices, and a copy of its turns. The agent carries on in a copy of
-    /// its conversation, made at the copy's first message. The copy is named `name`, else after
-    /// the original.
+    /// its conversation, made at the copy's first message. The copy is named `name`, else as the
+    /// original is: the page gives the name it shows (ADR 0076).
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::UnknownSession`] when there is no session to copy, and
-    /// [`StoreError::NotSaved`] when the copy cannot be written.
+    /// Returns [`StoreError::UnknownSession`] when there is no session to copy,
+    /// [`StoreError::ClaudeOnly`] when it is not a Claude session, [`StoreError::NothingToCopy`]
+    /// before Claude has answered in it, [`StoreError::TurnRunning`] while a reply runs in it or it
+    /// is being rewound, and [`StoreError::NotSaved`] when the copy cannot be written.
     pub fn copy_session(
         &self,
         from: &str,
@@ -1789,13 +1791,7 @@ impl SessionStore {
             added_folders: original.session.added_folders.clone(),
         };
         let title = name.map_or_else(
-            || {
-                original
-                    .session
-                    .title
-                    .as_ref()
-                    .map(|title| format!("{title} (copy)"))
-            },
+            || original.session.title.clone(),
             |name| Some(name.to_owned()),
         );
         let turns = original.session.turns.clone();
@@ -6066,7 +6062,8 @@ mod tests {
         let copy = store.copy_session(&original, None).expect("a copy");
 
         assert_eq!(copy.linked_from.as_deref(), Some(original.as_str()));
-        assert_eq!(copy.title.as_deref(), Some("Build fixes (copy)"));
+        // The page names it "… (copy)" in the person's language; the store keeps the name as it is.
+        assert_eq!(copy.title.as_deref(), Some("Build fixes"));
         assert!(!copy.pinned);
         let (from, to) = (
             store.session(&original).expect("it"),
@@ -6193,7 +6190,7 @@ mod tests {
         let store = store_in_with(&file, &with_claude(claude.clone()));
 
         let kept = store.session(&copy).expect("the copy");
-        assert_eq!(kept.title.as_deref(), Some("Fix the build (copy)"));
+        assert_eq!(kept.title.as_deref(), Some("Fix the build"));
         assert_eq!(kept.turns.len(), 1);
         assert_eq!(kept.turns[0].prompt, "Fix the build");
         let turn = store.start_turn(&copy, "Try tabs").expect("a turn");

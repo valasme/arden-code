@@ -90,7 +90,9 @@ describe("copying a session (ADR 0076)", () => {
         }),
       ]);
     });
-    expect(rust.callsTo("copy_session")).toEqual([{ fromId: "session-1", name: null }]);
+    expect(rust.callsTo("copy_session")).toEqual([
+      { fromId: "session-1", name: "Fix the build (copy)" },
+    ]);
     expect(history.location.pathname).toBe("/session/session-1");
     expect(box).toHaveValue("");
     const notice = await screen.findByText("Copied to “Fix the build (copy)”.");
@@ -120,7 +122,9 @@ describe("copying a session (ADR 0076)", () => {
     await waitFor(() => {
       expect(history.location.pathname).toBe("/session/session-2");
     });
-    expect(rust.callsTo("copy_session")).toEqual([{ fromId: "session-1", name: null }]);
+    expect(rust.callsTo("copy_session")).toEqual([
+      { fromId: "session-1", name: "Fix the build (copy)" },
+    ]);
   });
 
   it("says there is nothing to copy before Claude has answered", async () => {

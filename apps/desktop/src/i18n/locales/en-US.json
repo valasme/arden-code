@@ -683,6 +683,7 @@
     },
     "copy": {
       "made": "Copied to “{{title}}”.",
+      "name": "{{title}} (copy)",
       "open": "Open"
     },
     "delete": {

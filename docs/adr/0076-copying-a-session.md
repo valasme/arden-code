@@ -29,7 +29,7 @@ environment" (#219, left by [0069](0069-slash-commands-claude-code-keeps-to-its-
 - **`/branch [name]` copies the open session and opens the copy.** The command **Copy to linked session**, in the
   session menu and the command palette, does the same, with no name and no shortcut until one is asked for.
 - **`/fork [prompt]` copies it and stays.** With a prompt, the prompt is sent in the copy at once, as its first
-  message, and its reply runs while the person stays where they are. Claude Code's instruction to make a worktree is
+  message, and its reply runs while the person stays where they are. A notice says "Copied to “{name}”.", with Open. Claude Code's instruction to make a worktree is
   not given: both sessions work in the same folder, as linked sessions already do.
 - **Claude Code makes the copy at the copy's first message,** started with `--resume <original> --resume-session-at
   <the last turn's entry> --fork-session --session-id <new id>`. Nothing runs before. When Claude Code cannot find the

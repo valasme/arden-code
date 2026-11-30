@@ -19,7 +19,7 @@ import {
   resolveModel,
   withArdenSlashCommands,
 } from "./slashCommands";
-import type { CopyOptions } from "./useCopySession";
+import { type CopyOptions, sayNothingToCopy } from "./useCopySession";
 
 /**
  * The pages the slash commands that Arden Code answers with a page open: Claude Code's own release
@@ -227,7 +227,7 @@ export function useHandledSlashCommands() {
       case "branch":
       case "fork": {
         if (!actions.copySession) {
-          toast.info(`${t("errors.ARD-AGT-034.what")} ${t("errors.ARD-AGT-034.action")}`);
+          sayNothingToCopy(t);
           return true;
         }
         // /branch names the copy and opens it; /fork stays, and sends its task in the copy.

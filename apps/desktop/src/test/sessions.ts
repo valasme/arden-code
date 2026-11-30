@@ -346,7 +346,7 @@ export function startSessionsRust({
           const session: Session = {
             ...structuredClone(original),
             id,
-            title: name ?? (original.title === null ? null : `${original.title} (copy)`),
+            title: name ?? original.title,
             pinned: false,
             archivedAt: null,
             linkedFrom: fromId,
