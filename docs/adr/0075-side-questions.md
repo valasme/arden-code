@@ -32,17 +32,18 @@ on 2.1.332, typed in Arden Code, it answers "isn't available in this environment
 - **The question goes in the message,** after a line: "This is a side question; answer only from the conversation so
   far, without tools." No appended system prompt, which would miss the cache.
 - **Earlier side questions are replayed.** Arden Code keeps a session's side questions and answers in memory while it
-  runs, and sends the newest 20 ahead of the new one, as Claude Code does. Clear forgets them. They are never saved.
+  runs, and sends the newest 20 ahead of the new one, as Claude Code does. Clear earlier forgets all but the one
+  shown. They are never saved.
 - **The answer shows in an overlay** over the session view, above the message box. It streams as Markdown under its
-  question, with Copy, Clear, Close, and Previous and Next through the earlier ones. Escape closes it. Nothing goes in
-  the transcript.
+  question, with Copy, Clear earlier, Close, and Previous and Next through the earlier ones. Escape closes it. Nothing
+  goes in the transcript.
 - **One at a time.** A new side question stops the one still running in that session. Closing the overlay while the
-  answer streams stops it. `/btw` with no question opens the overlay on the latest answer; with none, a notice says
-  so.
-- **When it can be asked.** Claude sessions only. While a reply runs, while Claude waits for an answer, and in an
-  archived session: it changes nothing. A rewound session's side question sees the turns it kept. Until Claude has
-  answered a message, there is nothing to ask about: a notice says "Ask a side question once Claude has answered a
-  message."
+  answer streams stops it, and drops it. `/btw` with no question opens the overlay on the latest answer; with none, a
+  notice says so.
+- **When it can be asked.** Claude sessions only, while a reply runs and while Claude waits for an answer: it changes
+  nothing. An archived session has no message box, so none is asked there. A rewound session's side question sees the
+  turns it kept. Until Claude has answered a message, there is nothing to ask about: a notice says "Ask a side question
+  once Claude has answered a message."
 - **When it fails,** the overlay says why, as a reply would: install Claude Code, update it, sign in, or wait for a
   usage limit.
 - **Listed in the slash menu.** No command palette or session menu entry.

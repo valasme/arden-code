@@ -22,6 +22,7 @@ import type {
   Session,
   SessionList,
   SessionSummary,
+  SideAnswerEvent,
   TranscriptView,
   TurnEvent,
   UsageLimits,
@@ -215,6 +216,8 @@ export function startSessionsRust({
   let made = sessions.length;
   let notice = sessionsNotice;
   let channel: Channel<TurnEvent> | undefined;
+  /** Where the side question being answered streams (ADR 0075). */
+  let sideChannel: Channel<SideAnswerEvent> | undefined;
   /** The session the reply streams into. */
   let replying: string | undefined;
 
@@ -631,6 +634,18 @@ export function startSessionsRust({
           if (scope !== "filesOnly") session.turns.splice(at);
           return { prompt: turn.prompt };
         }
+        case "ask_side_question": {
+          const { sessionId, onEvent } = z
+            .object({ sessionId: z.string(), onEvent: z.custom<Channel<SideAnswerEvent>>() })
+            .parse(payload);
+          const session = find(sessionId);
+          // Rust asks about Claude's conversation, which a finished reply has started.
+          if (session.agent !== "claude" || !session.turns.some((turn) => turn.status === "done")) {
+            throw failure("ARD-AGT-033");
+          }
+          sideChannel = onEvent;
+          return null;
+        }
         case "send_message": {
           const { sessionId, text, onEvent } = z
             .object({
@@ -681,6 +696,11 @@ export function startSessionsRust({
     /** Names a session as Rust does when its agent names it from its first message (ADR 0050). */
     nameSession(id: string, title: string) {
       find(id).title = title;
+    },
+    /** Streams an event of the latest side question's answer, as Rust would (ADR 0075). */
+    emitSide(event: SideAnswerEvent) {
+      if (!sideChannel) throw new Error("no side question was asked yet");
+      sideChannel.onmessage(event);
     },
     /** Streams an event of the reply, as Rust would through the channel. */
     emit(event: TurnEvent) {

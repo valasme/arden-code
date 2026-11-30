@@ -49,6 +49,8 @@ import { AddedFolders } from "./AddedFolders";
 import { SessionMenu } from "./SessionMenu";
 import { sessionBlock } from "./rewind/rewindBlock";
 import { useRewind } from "./rewind/useRewind";
+import { SideQuestionOverlay } from "./SideQuestionOverlay";
+import { useSideQuestion } from "./useSideQuestion";
 import { TurnView } from "./TurnView";
 import { useOpenFolder } from "./useOpenFolder";
 import { useSendMessage } from "./useSendMessage";
@@ -83,6 +85,7 @@ export function SessionView({ id }: { id: string }) {
   const [atEnd, setAtEnd] = useState(true);
   const { gate, dialog: trustDialog } = useTrustGate();
   const askForFolder = useFolderRequestsStore((state) => state.ask);
+  const side = useSideQuestion(id);
   const removeFolder = useRemoveFolder();
   const { ultrathink, setUltrathink, carrying } = useUltrathink(id);
   const bypassAllowed = useSettings().agents.allowBypassPermissions;
@@ -440,6 +443,7 @@ export function SessionView({ id }: { id: string }) {
         )}
       </div>
       <ReplyAnnouncer turn={lastTurn} agent={agent} />
+      <SideQuestionOverlay sessionId={id} onClose={side.close} />
       {session.archivedAt === null ? (
         <MessageBox
           draft={id}
@@ -482,6 +486,7 @@ export function SessionView({ id }: { id: string }) {
                 restart: () => commands.restartAgent(id),
                 addFolder: (typed) => askForFolder({ sessionId: id, kind: "add", typed }),
                 moveFolder: (typed) => askForFolder({ sessionId: id, kind: "move", typed }),
+                askSide: side.ask,
                 turns,
                 agent,
               });
