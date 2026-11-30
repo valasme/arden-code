@@ -51,6 +51,14 @@ export interface HandledActions {
    * there is no session yet.
    */
   restart?: () => Promise<unknown>;
+  /**
+   * Adds the folder typed, or chosen in the folder dialog when none is, to the session (ADR 0074).
+   * Answers whether it was added, so the command stays in the box when it was not. None where
+   * there is no session yet.
+   */
+  addFolder?: (typed: string) => Promise<boolean>;
+  /** Moves the session to the folder typed, or chosen, as `addFolder` adds one (ADR 0074). */
+  moveFolder?: (typed: string) => Promise<boolean>;
   /** The session's turns, for /copy and /export. None where there is no session yet. */
   turns?: readonly Turn[];
   /** The agent the session works with, named in /export. */
@@ -58,10 +66,12 @@ export interface HandledActions {
 }
 
 /**
- * What a message was: not one of Arden Code's commands (`false`), one it ran (`true`), or one it ran
- * that leaves a message to send as usual, such as the task after `/plan` (`{ send }`).
+ * What a message was: not one of Arden Code's commands (`false`), one it ran (`true`), one it ran
+ * that leaves a message to send as usual, such as the task after `/plan` (`{ send }`), or one it is
+ * running, which says once done whether it ran, so that the command stays in the box when it did
+ * not, such as `/add-dir` for a folder the person did not trust (ADR 0074).
  */
-export type Handled = boolean | { send: string };
+export type Handled = boolean | { send: string } | Promise<boolean>;
 
 /** Opens a page in the browser; a failure is said in a notice. */
 function openLink(url: string) {
@@ -185,6 +195,16 @@ export function useHandledSlashCommands() {
         } else {
           restarted();
         }
+        return true;
+      }
+      case "add-dir": {
+        if (actions.addFolder) return actions.addFolder(command.argument);
+        toast.info(t("sessions.slash.foldersLater"));
+        return true;
+      }
+      case "cd": {
+        if (actions.moveFolder) return actions.moveFolder(command.argument);
+        toast.info(t("sessions.slash.foldersLater"));
         return true;
       }
       case "help": {

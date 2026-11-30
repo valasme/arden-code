@@ -138,11 +138,13 @@ impl PermissionMode {
 }
 
 /// What a session's agent works with apart from its conversation: its model and its effort, each
-/// none for the agent's own setting (ADR 0041).
+/// none for the agent's own setting (ADR 0041), and the added folders it may also work in, those
+/// that are there (ADR 0074).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Choices {
     pub model: Option<Model>,
     pub effort: Option<Effort>,
+    pub added_folders: Vec<std::path::PathBuf>,
 }
 
 /// What a new session starts with: its agent, model, effort and permission mode (ADR 0039, 0041
@@ -402,6 +404,28 @@ pub enum Item {
         feedback: Option<String>,
         state: PlanState,
     },
+    /// How the session's folders changed since the last message, said at the start of the reply
+    /// that is the first to work with the change (ADR 0074). It is Arden Code's, not the agent's.
+    #[serde(rename_all = "camelCase")]
+    Folders { id: String, change: FolderChange },
+}
+
+/// A change to a session's folders, as the next reply says it (ADR 0074).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum FolderChange {
+    /// A folder was added, by its full path.
+    #[serde(rename_all = "camelCase")]
+    Added { folder: String },
+    /// An added folder was removed.
+    #[serde(rename_all = "camelCase")]
+    Removed { folder: String },
+    /// The session moved to another project, by its name.
+    #[serde(rename_all = "camelCase")]
+    Moved { project: String },
+    /// An added folder is not there, so the agent works without it this time.
+    #[serde(rename_all = "camelCase")]
+    NotFound { folder: String },
 }
 
 impl Item {
@@ -434,7 +458,8 @@ impl Item {
             | Self::Status { id, .. }
             | Self::Approval { id, .. }
             | Self::Questions { id, .. }
-            | Self::Plan { id, .. } => id,
+            | Self::Plan { id, .. }
+            | Self::Folders { id, .. } => id,
         }
     }
 }
@@ -614,6 +639,14 @@ pub struct Session {
     /// How freely the agent may act before it asks (ADR 0044).
     #[serde(default)]
     pub permission_mode: PermissionMode,
+    /// The full paths of the folders outside its project that the agent may also read and edit,
+    /// in the order they were added (ADR 0074).
+    #[serde(default)]
+    pub added_folders: Vec<String>,
+    /// How its folders changed since its last message, for the next reply to say (ADR 0074). Kept
+    /// in Rust: the page sees them once they are in a turn.
+    #[serde(skip)]
+    pub folder_changes: Vec<FolderChange>,
     pub turns: Vec<Turn>,
 }
 

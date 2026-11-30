@@ -3,6 +3,7 @@
 // Tauri hands commands their arguments by value; a command that only reads one cannot borrow it.
 #![allow(clippy::needless_pass_by_value)]
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -10,6 +11,7 @@ use std::thread;
 use arden_agents::claude::catalog::Catalog;
 use arden_agents::driver::{Answer, PlanAnswer};
 use arden_agents::files::{FileMatch, ProjectFiles};
+use arden_agents::folders::FolderProblem;
 use arden_agents::model::{
     AgentKind, ApprovalAction, ApprovalState, Effort, Item, Model, NewSession, PermissionMode,
     PlanState, Project, ProjectKind, QuestionAnswer, QuestionState, Session, SessionList,
@@ -41,6 +43,7 @@ fn app_error(error: StoreError) -> AppError {
         StoreError::NotTrusted => AppError::new(ErrorCode::ProjectNotTrusted),
         StoreError::Playground => AppError::new(ErrorCode::PlaygroundStays),
         StoreError::BypassNotAllowed => AppError::new(ErrorCode::BypassNotAllowed),
+        StoreError::ClaudeOnly => AppError::new(ErrorCode::FoldersClaudeOnly),
         StoreError::NotSaved(reason) => {
             AppError::new(ErrorCode::SessionsNotSaved).with_details(reason)
         }
@@ -592,6 +595,136 @@ pub fn stop_reply(session_id: String, sessions: State<'_, Sessions>) -> Result<(
 #[specta::specta]
 pub fn restart_agent(session_id: String, sessions: State<'_, Sessions>) -> Result<(), AppError> {
     sessions.restart_agent(&session_id).map_err(app_error)
+}
+
+/// The folder a person typed after `/add-dir` or `/cd`, as a project: a full path as it is, else
+/// from the folder of the project the session is in, with `~` for the home folder (ADR 0074). A
+/// folder opened before is the same project.
+///
+/// # Errors
+///
+/// Returns an error when there is no such project, the folder is not there or is a network folder,
+/// or the project cannot be saved.
+#[tauri::command]
+#[specta::specta]
+pub fn resolve_folder(
+    app: tauri::AppHandle,
+    project_id: String,
+    typed: String,
+    sessions: State<'_, Sessions>,
+) -> Result<Project, AppError> {
+    use tauri::Manager;
+
+    let project = sessions
+        .list()
+        .projects
+        .into_iter()
+        .map(|listing| listing.project)
+        .find(|project| project.id == project_id)
+        .ok_or_else(|| AppError::new(ErrorCode::SessionNotFound))?;
+    let home = app.path().home_dir().ok();
+    let folder = arden_agents::folders::resolve(&typed, Path::new(&project.path), home.as_deref())
+        .map_err(|problem| match problem {
+            FolderProblem::NotFound => AppError::new(ErrorCode::FolderNotFound),
+            FolderProblem::Network => AppError::new(ErrorCode::NetworkFolder),
+        })?;
+    sessions.open_folder(&folder).map_err(app_error)
+}
+
+/// Gives a Claude session a project's folder as an added folder (ADR 0074). Its Claude Code ends,
+/// so the next message starts it with the folder.
+///
+/// # Errors
+///
+/// Returns an error when there is no such session or project, it is not a Claude session, it is
+/// archived, a reply runs or waits for an answer, the folder is not trusted, or the change cannot
+/// be saved.
+#[tauri::command]
+#[specta::specta]
+pub fn add_folder(
+    session_id: String,
+    project_id: String,
+    sessions: State<'_, Sessions>,
+) -> Result<(), AppError> {
+    sessions
+        .add_folder(&session_id, &project_id)
+        .map_err(app_error)?;
+    tracing::info!(session = %session_id, project = %project_id, "a folder was added to the session");
+    Ok(())
+}
+
+/// Moves a Claude session to another project, keeping its turns and its agent's conversation
+/// (`/cd`, ADR 0074). Answers whether it moved: a session in that project already stays.
+///
+/// # Errors
+///
+/// As [`add_folder`].
+#[tauri::command]
+#[specta::specta]
+pub fn move_to_folder(
+    session_id: String,
+    project_id: String,
+    sessions: State<'_, Sessions>,
+) -> Result<bool, AppError> {
+    let moved = sessions
+        .move_to_folder(&session_id, &project_id)
+        .map_err(app_error)?;
+    if moved {
+        tracing::info!(session = %session_id, project = %project_id, "the session moved to another project");
+    }
+    Ok(moved)
+}
+
+/// Takes an added folder, by its full path, away from a Claude session (ADR 0074).
+///
+/// # Errors
+///
+/// As [`add_folder`], apart from those about the folder's project.
+#[tauri::command]
+#[specta::specta]
+pub fn remove_folder(
+    session_id: String,
+    folder: String,
+    sessions: State<'_, Sessions>,
+) -> Result<(), AppError> {
+    sessions
+        .remove_folder(&session_id, &folder)
+        .map_err(app_error)?;
+    tracing::info!(session = %session_id, "an added folder was removed from the session");
+    Ok(())
+}
+
+/// An added folder of a session, and whether it is there now (ADR 0074).
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AddedFolder {
+    /// Its full path.
+    pub path: String,
+    /// Whether it is there, so the agent can work in it.
+    pub found: bool,
+}
+
+/// A session's added folders, in the order they were added, each saying whether it is there
+/// (ADR 0074).
+///
+/// # Errors
+///
+/// Returns an error when there is no such session, or its turns cannot be read.
+#[tauri::command]
+#[specta::specta]
+pub fn added_folders(
+    session_id: String,
+    sessions: State<'_, Sessions>,
+) -> Result<Vec<AddedFolder>, AppError> {
+    let session = sessions.session(&session_id).map_err(app_error)?;
+    Ok(session
+        .added_folders
+        .into_iter()
+        .map(|path| AddedFolder {
+            found: Path::new(&path).is_dir(),
+            path,
+        })
+        .collect())
 }
 
 /// Answers an approval request that waits in a session's running turn (ADR 0039).

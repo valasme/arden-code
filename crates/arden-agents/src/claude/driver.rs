@@ -400,6 +400,7 @@ impl Live {
             choices: Choices {
                 model: start.model.clone(),
                 effort: start.effort,
+                added_folders: start.added_folders.clone(),
             },
             heard,
             busy: AtomicBool::new(false),
@@ -653,6 +654,7 @@ impl ClaudeDriver {
             effort: None,
             permission_mode: PermissionMode::default(),
             allow_bypass: false,
+            added_folders: Vec::new(),
         };
         let connection = self.launcher.launch(&start).ok()?;
         let live = Live::begin(
@@ -893,6 +895,7 @@ impl ClaudeDriver {
             effort: choices.effort,
             permission_mode: mode,
             allow_bypass: self.bypass_allowed.load(Ordering::Acquire),
+            added_folders: choices.added_folders,
         };
         let connection = self.launcher.launch(&start).map_err(Problem::Launch)?;
         let live = Arc::new(Live::begin(

@@ -1323,6 +1323,87 @@ fn a_new_effort_starts_claude_code_again_with_it() {
     assert!(matches!(starts[1].conversation, Conversation::Resume(_)));
 }
 
+/// A folder of the person's, trusted as a project of `store`, for a session to add (ADR 0074).
+fn trusted_folder(store: &SessionStore) -> (tempfile::TempDir, String) {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let project = store.open_folder(folder.path()).expect("a project");
+    store.trust_project(&project.id).expect("trusted");
+    (folder, project.id)
+}
+
+#[test]
+fn an_added_folder_starts_claude_code_again_with_it_in_the_same_conversation() {
+    let (scripted, driver) = claude(vec![
+        Ok(answers("First", "One.")),
+        Ok(answers("Second", "Two.")),
+    ]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    let (folder, project) = trusted_folder(&store);
+
+    send(&store, &session, "First");
+    store.add_folder(&session, &project).expect("added");
+    send(&store, &session, "Second");
+
+    scripted.assert_followed();
+    let starts = scripted.starts.lock().expect("starts");
+    assert_eq!(
+        starts
+            .iter()
+            .map(|start| start.added_folders.clone())
+            .collect::<Vec<_>>(),
+        [Vec::new(), vec![folder.path().to_path_buf()]]
+    );
+    assert!(matches!(starts[1].conversation, Conversation::Resume(_)));
+}
+
+#[test]
+fn a_session_moved_to_another_folder_carries_on_its_conversation_there() {
+    let (scripted, driver) = claude(vec![
+        Ok(answers("First", "One.")),
+        Ok(answers("Second", "Two.")),
+    ]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    let (folder, project) = trusted_folder(&store);
+
+    send(&store, &session, "First");
+    store.move_to_folder(&session, &project).expect("moved");
+    send(&store, &session, "Second");
+
+    scripted.assert_followed();
+    let starts = scripted.starts.lock().expect("starts");
+    assert_eq!(
+        starts
+            .iter()
+            .map(|start| start.folder.clone())
+            .collect::<Vec<_>>(),
+        [Path::new(FOLDER).to_path_buf(), folder.path().to_path_buf()]
+    );
+    let Conversation::New(first) = &starts[0].conversation else {
+        panic!("a new conversation first: {:?}", starts[0].conversation);
+    };
+    assert_eq!(starts[1].conversation, Conversation::Resume(first.clone()));
+}
+
+#[test]
+fn an_added_folder_that_is_not_there_is_left_out_of_claude_code_s_start() {
+    let (scripted, driver) = claude(vec![Ok(answers("First", "One."))]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    let (here, here_project) = trusted_folder(&store);
+    let (gone, gone_project) = trusted_folder(&store);
+    store.add_folder(&session, &here_project).expect("added");
+    store.add_folder(&session, &gone_project).expect("added");
+    drop(gone);
+
+    send(&store, &session, "First");
+
+    scripted.assert_followed();
+    let starts = scripted.starts.lock().expect("starts");
+    assert_eq!(starts[0].added_folders, [here.path().to_path_buf()]);
+}
+
 #[test]
 fn a_new_model_starts_claude_code_again_in_the_same_conversation() {
     let (scripted, driver) = claude(vec![

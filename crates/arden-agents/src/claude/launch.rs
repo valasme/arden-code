@@ -69,6 +69,8 @@ pub struct Start {
     pub permission_mode: PermissionMode,
     /// Whether Bypass permissions may be chosen in it, as Settings allows (ADR 0044).
     pub allow_bypass: bool,
+    /// The session's added folders, which Claude may also read and edit (ADR 0074).
+    pub added_folders: Vec<PathBuf>,
 }
 
 /// A running Claude Code: what Arden Code writes to it, what it writes back, and its process, when
@@ -180,6 +182,16 @@ fn arguments(start: &Start) -> Vec<Arg> {
         arguments.push(Arg::Literal("--effort"));
         arguments.push(Arg::Literal(effort.word()));
     }
+    // Claude Code forgets an added folder when it starts again, so each start passes them all
+    // (ADR 0074). Only a full path is passed: a relative one could start with "-", like a flag.
+    for folder in &start.added_folders {
+        if folder.is_absolute() {
+            arguments.push(Arg::Literal("--add-dir"));
+            arguments.push(Arg::Untrusted(folder.display().to_string()));
+        } else {
+            tracing::warn!("an added folder that is not a full path was not passed to Claude Code");
+        }
+    }
     match &start.conversation {
         Conversation::New(id) => {
             arguments.push(Arg::Literal("--session-id"));
@@ -251,6 +263,7 @@ mod tests {
             effort: None,
             permission_mode: PermissionMode::Manual,
             allow_bypass: false,
+            added_folders: Vec::new(),
         }
     }
 
@@ -314,6 +327,42 @@ mod tests {
             .position(|text| text == "--permission-mode")
             .expect("--permission-mode");
         assert_eq!(allowed[at + 1], "bypassPermissions");
+    }
+
+    #[test]
+    fn each_added_folder_is_passed_with_its_own_add_dir() {
+        // Full paths as this platform writes them.
+        let (shared, docs) = if cfg!(windows) {
+            (r"C:\Shared", r"D:\Docs")
+        } else {
+            ("/shared", "/docs")
+        };
+        let arguments = texts(&Start {
+            added_folders: vec![PathBuf::from(shared), PathBuf::from(docs)],
+            ..start(None)
+        });
+
+        let at = arguments
+            .iter()
+            .position(|text| text == "--add-dir")
+            .expect("--add-dir");
+        assert_eq!(
+            arguments[at..at + 4],
+            ["--add-dir", shared, "--add-dir", docs]
+        );
+        assert!(!texts(&start(None)).contains(&"--add-dir".to_owned()));
+    }
+
+    #[test]
+    fn a_folder_that_is_not_a_full_path_is_never_passed() {
+        // A relative path could start with "-" and be read as a flag.
+        let arguments = texts(&Start {
+            added_folders: vec![PathBuf::from("--dangerously-skip-permissions")],
+            ..start(None)
+        });
+
+        assert!(!arguments.contains(&"--add-dir".to_owned()));
+        assert!(!arguments.contains(&"--dangerously-skip-permissions".to_owned()));
     }
 
     #[test]

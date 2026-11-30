@@ -154,6 +154,13 @@ interface Options {
    * go, and Claude edited no file since.
    */
   rewindPreview?: (session: Session, turnId: string) => RewindPreview | Promise<RewindPreview>;
+  /**
+   * The project each path typed after `/add-dir` or `/cd` is (ADR 0074). Any other path is not
+   * found.
+   */
+  typedFolders?: Record<string, Project>;
+  /** The added folders that are not there now (ADR 0074). */
+  missingFolders?: string[];
 }
 
 /**
@@ -189,8 +196,11 @@ export function startSessionsRust({
     turnsRefusal: null,
     files: { kind: "rewindable", files: [], insertions: 0, deletions: 0 },
   }),
+  typedFolders = {},
+  missingFolders = [],
 }: Options = {}) {
   const folders: Project[] = structuredClone(opened);
+  let missing = [...missingFolders];
   const newSession: NewSession = {
     agent: "demo",
     model: null,
@@ -434,8 +444,11 @@ export function startSessionsRust({
         }
         case "pick_folder": {
           if (pickedFolder === null) return null;
-          if (!folders.some((folder) => folder.id === pickedFolder.id)) folders.push(pickedFolder);
-          return pickedFolder;
+          // A copy, so trusting it changes nothing the test holds.
+          const known = folders.find((folder) => folder.id === pickedFolder.id);
+          if (known) return structuredClone(known);
+          folders.push(structuredClone(pickedFolder));
+          return structuredClone(pickedFolder);
         }
         case "remove_project": {
           const { projectId } = z.object({ projectId: z.string() }).parse(payload);
@@ -449,6 +462,60 @@ export function startSessionsRust({
             if (archives.includes(gone.id)) archives.splice(archives.indexOf(gone.id), 1);
           }
           return null;
+        }
+        case "resolve_folder": {
+          const { typed } = z.object({ projectId: z.string(), typed: z.string() }).parse(payload);
+          const project = typedFolders[typed];
+          if (!project) throw failure("ARD-AGT-031");
+          const known = folders.find((folder) => folder.path === project.path);
+          if (known) return structuredClone(known);
+          folders.push(structuredClone(project));
+          return structuredClone(project);
+        }
+        case "add_folder": {
+          const { sessionId, projectId } = z
+            .object({ sessionId: z.string(), projectId: z.string() })
+            .parse(payload);
+          const session = find(sessionId);
+          const project = folders.find((folder) => folder.id === projectId);
+          if (!project) throw failure("ARD-AGT-001");
+          if (!project.trusted) throw failure("ARD-AGT-016");
+          const added = (session.addedFolders ??= []);
+          if (!added.includes(project.path)) added.push(project.path);
+          return null;
+        }
+        case "move_to_folder": {
+          const { sessionId, projectId } = z
+            .object({ sessionId: z.string(), projectId: z.string() })
+            .parse(payload);
+          const session = find(sessionId);
+          const project =
+            projectId === playground.id
+              ? playground
+              : folders.find((folder) => folder.id === projectId);
+          if (!project) throw failure("ARD-AGT-001");
+          if (!project.trusted) throw failure("ARD-AGT-016");
+          if (session.projectId === projectId) return false;
+          session.projectId = projectId;
+          session.addedFolders = (session.addedFolders ?? []).filter(
+            (path) => path !== project.path,
+          );
+          return true;
+        }
+        case "remove_folder": {
+          const { sessionId, folder } = z
+            .object({ sessionId: z.string(), folder: z.string() })
+            .parse(payload);
+          const session = find(sessionId);
+          session.addedFolders = (session.addedFolders ?? []).filter((path) => path !== folder);
+          return null;
+        }
+        case "added_folders": {
+          const { sessionId } = z.object({ sessionId: z.string() }).parse(payload);
+          return (find(sessionId).addedFolders ?? []).map((path) => ({
+            path,
+            found: !missing.includes(path),
+          }));
         }
         case "trust_project": {
           const { projectId } = z.object({ projectId: z.string() }).parse(payload);
@@ -606,6 +673,10 @@ export function startSessionsRust({
     /** Changes a session's permission mode as Rust does when Claude Code reports another. */
     followPermissionMode(id: string, mode: PermissionMode) {
       find(id).permissionMode = mode;
+    },
+    /** Says which added folders are not there from now on, as when a drive is unplugged (ADR 0074). */
+    loseFolders(paths: string[]) {
+      missing = [...paths];
     },
     /** Names a session as Rust does when its agent names it from its first message (ADR 0050). */
     nameSession(id: string, title: string) {

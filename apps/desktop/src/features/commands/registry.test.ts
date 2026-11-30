@@ -116,6 +116,8 @@ describe("the groups", () => {
   const grouped: Record<string, string> = {
     "session.new": "session",
     "session.newLinked": "session",
+    "session.addFolder": "session",
+    "session.moveFolder": "session",
     "folder.open": "session",
     "reply.stop": "session",
     "permissionMode.next": "session",

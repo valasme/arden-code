@@ -8,6 +8,7 @@ import { commands, type SessionSummary } from "@/ipc/bindings";
 import { noSessions, sessionListQuery, sessionQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
+import { useFolderRequestsStore } from "@/state/folderRequests";
 import { useRepliesStore } from "@/state/replies";
 import { useRowFocusStore } from "@/state/rowFocus";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
@@ -17,6 +18,8 @@ import { findSession } from "./sessionList";
 /** What can be done to a session from its menu (ADR 0036). */
 export type SessionAction =
   | "link"
+  | "addFolder"
+  | "moveFolder"
   | "rename"
   | "pin"
   | "unpin"
@@ -26,11 +29,19 @@ export type SessionAction =
 
 /**
  * The actions that apply to a session now, in the order its menu lists them. An archived session
- * can only start a linked session, be unarchived or be deleted.
+ * can only start a linked session, be unarchived or be deleted. Only a Claude session can have
+ * added folders (ADR 0074).
  */
 export function actionsFor(session: SessionSummary): SessionAction[] {
   if (session.archivedAt !== null) return ["link", "unarchive", "delete"];
-  return ["link", "rename", session.pinned ? "unpin" : "pin", "archive", "delete"];
+  return [
+    "link",
+    ...(session.agent === "claude" ? (["addFolder", "moveFolder"] as const) : []),
+    "rename",
+    session.pinned ? "unpin" : "pin",
+    "archive",
+    "delete",
+  ];
 }
 
 /** The session whose row in the sidebar comes after this one's, or else before it. */
@@ -126,6 +137,16 @@ export function useSessionActions(): (
       switch (action) {
         case "link": {
           startLinked().catch(failed);
+          break;
+        }
+        case "addFolder": {
+          // The folder dialog, then the trust question, as for /add-dir with no path (ADR 0074).
+          void useFolderRequestsStore.getState().ask({ sessionId, kind: "add", typed: "" });
+          break;
+        }
+        case "moveFolder": {
+          // As /cd with no path (ADR 0074).
+          void useFolderRequestsStore.getState().ask({ sessionId, kind: "move", typed: "" });
           break;
         }
         case "rename": {

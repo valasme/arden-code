@@ -79,6 +79,10 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // Version 9: the entry of each session's agent conversation to resume at after a rewind of its
     // turns, until the agent has answered there (ADR 0071).
     "ALTER TABLE sessions ADD COLUMN resume_at TEXT;",
+    // Version 10: the folders outside its project each session's agent may also work in, and how
+    // they changed since its last message, each as a JSON list, none for none (ADR 0074).
+    "ALTER TABLE sessions ADD COLUMN added_folders TEXT;
+     ALTER TABLE sessions ADD COLUMN folder_changes TEXT;",
 ];
 
 /// What went wrong with the file, in words for the logs.
@@ -201,15 +205,18 @@ fn put_session(
 ) -> rusqlite::Result<()> {
     transaction.execute(
         "INSERT INTO sessions (id, project_id, agent, title, created_at, updated_at, used, pinned,
-             archived, archived_at, linked_from, model, effort, context_window, permission_mode)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+             archived, archived_at, linked_from, model, effort, context_window, permission_mode,
+             added_folders, folder_changes)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
          ON CONFLICT (id) DO UPDATE SET project_id = excluded.project_id, agent = excluded.agent,
              title = excluded.title, updated_at = excluded.updated_at,
              used = excluded.used, pinned = excluded.pinned, archived = excluded.archived,
              archived_at = excluded.archived_at, linked_from = excluded.linked_from,
              model = excluded.model, effort = excluded.effort,
              context_window = excluded.context_window,
-             permission_mode = excluded.permission_mode",
+             permission_mode = excluded.permission_mode,
+             added_folders = excluded.added_folders,
+             folder_changes = excluded.folder_changes",
         params![
             session.id,
             session.project_id,
@@ -226,6 +233,12 @@ fn put_session(
             session.effort.map(name_of).transpose()?,
             session.context_window.as_ref().map(json_of).transpose()?,
             name_of(session.permission_mode)?,
+            (!session.added_folders.is_empty())
+                .then(|| json_of(&session.added_folders))
+                .transpose()?,
+            (!session.folder_changes.is_empty())
+                .then(|| json_of(&session.folder_changes))
+                .transpose()?,
         ],
     )?;
     Ok(())
@@ -365,7 +378,7 @@ impl Database {
         let mut statement = self.connection.prepare(
             "SELECT id, project_id, agent, title, created_at, updated_at, used, pinned, archived,
                 archived_at, linked_from, conversation, model, effort, context_window,
-                permission_mode, resume_at,
+                permission_mode, resume_at, added_folders, folder_changes,
                 (SELECT COUNT(*) FROM turns WHERE turns.session_id = sessions.id)
              FROM sessions ORDER BY rowid",
         )?;
@@ -405,12 +418,23 @@ impl Database {
                             .get::<_, Option<String>>(15)?
                             .and_then(|name| from_name(name).ok())
                             .unwrap_or_default(),
+                        // A list the file cannot give back is read as none: the person adds the
+                        // folders again.
+                        added_folders: row
+                            .get::<_, Option<String>>(17)?
+                            .and_then(|text| serde_json::from_str(&text).ok())
+                            .unwrap_or_default(),
+                        // Changes the file cannot give back go unsaid.
+                        folder_changes: row
+                            .get::<_, Option<String>>(18)?
+                            .and_then(|text| serde_json::from_str(&text).ok())
+                            .unwrap_or_default(),
                         turns: Vec::new(),
                     },
                     order,
                     conversation: row.get(11)?,
                     resume_at: row.get(16)?,
-                    turns: usize::try_from(row.get::<_, i64>(17)?).unwrap_or_default(),
+                    turns: usize::try_from(row.get::<_, i64>(19)?).unwrap_or_default(),
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;

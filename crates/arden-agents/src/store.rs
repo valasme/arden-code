@@ -14,9 +14,9 @@ use crate::driver::{
     Agents, Answer, Control, FilesRewindRequest, Flow, PlanAnswer, ReplyRequest, SessionChange,
 };
 use crate::model::{
-    AgentKind, ApprovalState, Choices, Effort, Item, Model, NewSession, PermissionMode, PlanState,
-    Project, ProjectKind, ProjectListing, QuestionAnswer, QuestionState, RewindIds, Session,
-    SessionList, SessionSummary, Turn, TurnEvent, TurnStatus,
+    AgentKind, ApprovalState, Choices, Effort, FolderChange, Item, Model, NewSession,
+    PermissionMode, PlanState, Project, ProjectKind, ProjectListing, QuestionAnswer, QuestionState,
+    RewindIds, Session, SessionList, SessionSummary, Turn, TurnEvent, TurnStatus,
 };
 use crate::rewind::{
     self, FilesRefusal, FilesRewind, Landing, RewindPreview, RewindScope, Rewound, TurnsRefusal,
@@ -47,6 +47,8 @@ pub enum StoreError {
     NotTrusted,
     /// Bypass permissions was chosen while the setting that allows it is off (ADR 0044).
     BypassNotAllowed,
+    /// Only a Claude session can have added folders or move to another project (ADR 0074).
+    ClaudeOnly,
     /// The Playground was to be removed. It always stays, since a new session starts there.
     Playground,
     /// A session was to be rewound to a turn in a way it cannot be (ADR 0071): it is not a Claude
@@ -152,14 +154,25 @@ impl Entry {
             effort: session.effort,
             context_window: session.context_window.clone(),
             permission_mode: session.permission_mode,
+            added_folders: session.added_folders.clone(),
+            folder_changes: session.folder_changes.clone(),
             turns: Vec::new(),
         }
     }
 
+    /// What the agent works with. An added folder that is not there is left out until it is back,
+    /// as Claude Code would skip it (ADR 0074).
     fn choices(&self) -> Choices {
         Choices {
             model: self.session.model.clone(),
             effort: self.session.effort,
+            added_folders: self
+                .session
+                .added_folders
+                .iter()
+                .map(PathBuf::from)
+                .filter(|folder| folder.is_dir())
+                .collect(),
         }
     }
 
@@ -244,6 +257,98 @@ fn find<'a>(sessions: &'a mut [Entry], id: &str) -> Result<&'a mut Entry, StoreE
         .iter_mut()
         .find(|entry| entry.session.id == id)
         .ok_or(StoreError::UnknownSession)
+}
+
+/// Notes a change to a session's folders for its next reply to say (ADR 0074). A folder removed
+/// after it was added since the last message, or added again after it was removed, goes unsaid;
+/// of two moves, only where the session went last is said.
+fn note(changes: &mut Vec<FolderChange>, change: FolderChange) {
+    let undone = match &change {
+        FolderChange::Added { folder } => FolderChange::Removed {
+            folder: folder.clone(),
+        },
+        FolderChange::Removed { folder } => FolderChange::Added {
+            folder: folder.clone(),
+        },
+        FolderChange::Moved { .. } => {
+            changes.retain(|noted| !matches!(noted, FolderChange::Moved { .. }));
+            changes.push(change);
+            return;
+        }
+        FolderChange::NotFound { .. } => {
+            changes.push(change);
+            return;
+        }
+    };
+    if let Some(at) = changes.iter().position(|noted| *noted == undone) {
+        changes.remove(at);
+    } else {
+        changes.push(change);
+    }
+}
+
+/// The items that open a reply to say how the session's folders changed since the last message,
+/// and which added folders are not there (ADR 0074).
+fn folder_items(turn_id: &str, session: &Session) -> Vec<Item> {
+    let missing = session
+        .added_folders
+        .iter()
+        .filter(|folder| !Path::new(folder).is_dir())
+        .map(|folder| FolderChange::NotFound {
+            folder: folder.clone(),
+        });
+    session
+        .folder_changes
+        .iter()
+        .cloned()
+        .chain(missing)
+        .enumerate()
+        .map(|(number, change)| Item::Folders {
+            id: format!("{turn_id}-folders-{}", number + 1),
+            change,
+        })
+        .collect()
+}
+
+/// The project of that id, once the person trusts its folder (ADR 0074).
+fn trusted<'a>(projects: &'a [Project], id: &str) -> Result<&'a Project, StoreError> {
+    let project = projects
+        .iter()
+        .find(|project| project.id == id)
+        .ok_or(StoreError::UnknownProject)?;
+    if project.trusted {
+        Ok(project)
+    } else {
+        Err(StoreError::NotTrusted)
+    }
+}
+
+/// The session a new one is started from, and what it passes on besides what a new session
+/// starts with: its added folders (ADR 0074).
+struct Link {
+    from: String,
+    added_folders: Vec<String>,
+}
+
+/// Whether a session's folders may change now: only a Claude session's, not archived, with no
+/// reply running or waiting for an answer, and not being rewound (ADR 0074).
+fn at_rest(session: &Session, rewinding: &HashSet<String>) -> Result<(), StoreError> {
+    if session.agent != AgentKind::Claude {
+        return Err(StoreError::ClaudeOnly);
+    }
+    if session.archived_at.is_some() {
+        return Err(StoreError::Archived);
+    }
+    // A rewind uses the session's Claude Code until it is done (ADR 0071).
+    if rewinding.contains(&session.id)
+        || session
+            .turns
+            .iter()
+            .any(|turn| turn.status == TurnStatus::Running)
+    {
+        return Err(StoreError::TurnRunning);
+    }
+    Ok(())
 }
 
 struct Inner {
@@ -392,13 +497,16 @@ impl Inner {
     }
 
     /// Starts an empty session in a project as `start` says, linked to the session it was started
-    /// from, if any.
+    /// from, if any, whose added folders it has too (ADR 0074).
     fn create_session(
         &mut self,
         project_id: &str,
         start: NewSession,
-        linked_from: Option<String>,
+        link: Option<Link>,
     ) -> Result<SessionSummary, StoreError> {
+        let (linked_from, added_folders) = link.map_or_else(Default::default, |link| {
+            (Some(link.from), link.added_folders)
+        });
         if !self.projects.iter().any(|project| project.id == project_id) {
             return Err(StoreError::UnknownProject);
         }
@@ -427,6 +535,8 @@ impl Inner {
                 effort,
                 context_window: None,
                 permission_mode,
+                added_folders,
+                folder_changes: Vec::new(),
                 turns: Vec::new(),
             },
             loaded: true,
@@ -1188,6 +1298,129 @@ impl SessionStore {
         Ok(())
     }
 
+    /// Changes a Claude session's folders while it is at rest (ADR 0074). `change` edits a copy of
+    /// the session, the projects at hand, and answers whether it changed anything, and what to
+    /// answer. What changed is saved, and the session's Claude Code ends, so the next message
+    /// starts it as the session now is.
+    fn change_folders<T>(
+        &self,
+        session_id: &str,
+        change: impl FnOnce(&mut Session, &[Project]) -> Result<(bool, T), StoreError>,
+    ) -> Result<T, StoreError> {
+        let answer = {
+            let mut inner = self.lock();
+            let last_id = inner.last_id;
+            let Inner {
+                sessions,
+                database,
+                projects,
+                rewinding,
+                ..
+            } = &mut *inner;
+            let entry = find(sessions, session_id)?;
+            entry.load(database)?;
+            at_rest(&entry.session, rewinding)?;
+            let mut header = entry.header();
+            let (changed, answer) = change(&mut header, projects)?;
+            if !changed {
+                return Ok(answer);
+            }
+            database
+                .save_session(&header, entry.order, last_id)
+                .map_err(not_saved)?;
+            entry.session.project_id = header.project_id;
+            entry.session.added_folders = header.added_folders;
+            entry.session.folder_changes = header.folder_changes;
+            answer
+        };
+        self.agents.of(AgentKind::Claude).end(session_id);
+        Ok(answer)
+    }
+
+    /// Gives a Claude session a project's folder as an added folder, which Claude may also read and
+    /// edit (ADR 0074). The session's Claude Code ends, so the next message starts it with the
+    /// folder. A folder the session has already, or its own project's, changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::UnknownSession`] or [`StoreError::UnknownProject`] when there is no
+    /// such session or project, [`StoreError::ClaudeOnly`] for another agent's session,
+    /// [`StoreError::Archived`] when it is archived, [`StoreError::TurnRunning`] while a reply runs
+    /// or waits for an answer, or the session is being rewound, [`StoreError::NotTrusted`] when
+    /// the person has not trusted the folder, and [`StoreError::NotSaved`] when the change cannot
+    /// be written.
+    pub fn add_folder(&self, session_id: &str, project_id: &str) -> Result<(), StoreError> {
+        self.change_folders(session_id, |session, projects| {
+            // Claude Code loads an added folder's skills, commands and plugins.
+            let project = trusted(projects, project_id)?;
+            if session.project_id == project.id || session.added_folders.contains(&project.path) {
+                return Ok((false, ()));
+            }
+            session.added_folders.push(project.path.clone());
+            note(
+                &mut session.folder_changes,
+                FolderChange::Added {
+                    folder: project.path.clone(),
+                },
+            );
+            Ok((true, ()))
+        })
+    }
+
+    /// Moves a Claude session to another project, keeping its turns and its agent's conversation
+    /// (`/cd`, ADR 0074). The session's Claude Code ends, so the next message starts it in the
+    /// project's folder. Its added folders stay, apart from the new project's own. Answers whether
+    /// it moved: a session in that project already stays as it is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::add_folder`].
+    pub fn move_to_folder(&self, session_id: &str, project_id: &str) -> Result<bool, StoreError> {
+        self.change_folders(session_id, |session, projects| {
+            // Claude Code runs the new folder's hooks, MCP servers and environment.
+            let project = trusted(projects, project_id)?;
+            if session.project_id == project.id {
+                return Ok((false, false));
+            }
+            project.id.clone_into(&mut session.project_id);
+            let joined = FolderChange::Added {
+                folder: project.path.clone(),
+            };
+            session.added_folders.retain(|added| *added != project.path);
+            session.folder_changes.retain(|change| *change != joined);
+            note(
+                &mut session.folder_changes,
+                FolderChange::Moved {
+                    project: project.name.clone(),
+                },
+            );
+            Ok((true, true))
+        })
+    }
+
+    /// Takes an added folder, by its full path, away from a Claude session (ADR 0074). The
+    /// session's Claude Code ends, so the next message starts it without the folder. A folder the
+    /// session does not have changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::add_folder`], apart from those about the folder's project.
+    pub fn remove_folder(&self, session_id: &str, folder: &str) -> Result<(), StoreError> {
+        self.change_folders(session_id, |session, _| {
+            if !session.added_folders.iter().any(|added| added == folder) {
+                return Ok((false, ()));
+            }
+            session.added_folders.retain(|added| added != folder);
+            note(
+                &mut session.folder_changes,
+                FolderChange::Removed {
+                    folder: folder.to_owned(),
+                },
+            );
+            Ok((true, ()))
+        })
+    }
+
     /// Deletes a session for good (ADR 0036): from the list, and from the file, where its text is
     /// overwritten. A reply that is still running stops at its driver's next event, and its agent
     /// ends; the agent keeps its own conversation.
@@ -1466,7 +1699,11 @@ impl SessionStore {
         let mut inner = self.lock();
         let original = find(&mut inner.sessions, from)?;
         let (project_id, start) = (original.session.project_id.clone(), original.passed_on());
-        inner.create_session(&project_id, start, Some(from.to_owned()))
+        let link = Link {
+            from: from.to_owned(),
+            added_folders: original.session.added_folders.clone(),
+        };
+        inner.create_session(&project_id, start, Some(link))
     }
 
     /// A session with all of its turns.
@@ -1529,11 +1766,11 @@ impl SessionStore {
         }
         let now = now_utc();
         let turn = Turn {
+            items: folder_items(&turn_id, &entry.session),
             id: turn_id,
             prompt: prompt.to_owned(),
             started_at: now.clone(),
             status: TurnStatus::Running,
-            items: Vec::new(),
             rewind: RewindIds::default(),
         };
         let mut header = entry.header();
@@ -1541,6 +1778,7 @@ impl SessionStore {
             header.title = title_of(prompt);
         }
         header.updated_at = now;
+        header.folder_changes.clear();
         let position = entry.session.turns.len();
         database
             .save_session_and_turns(
@@ -1555,6 +1793,7 @@ impl SessionStore {
             .map_err(not_saved)?;
         entry.session.title = header.title;
         entry.session.updated_at = header.updated_at;
+        entry.session.folder_changes = header.folder_changes;
         entry.order.used = used;
         entry.session.turns.push(turn.clone());
         Ok(turn)
@@ -2260,6 +2499,455 @@ mod tests {
             vec![Heard::End(put_away.id)],
             "only archiving ended one"
         );
+    }
+
+    /// A folder of the person's, opened and trusted as a project of `store` (ADR 0074).
+    fn trusted_project(store: &SessionStore, folder: &Path) -> Project {
+        let project = store.open_folder(folder).expect("a project");
+        store.trust_project(&project.id).expect("trusted");
+        project
+    }
+
+    #[test]
+    fn adding_a_folder_ends_the_session_s_claude_code_for_the_next_message_to_start_with_it() {
+        let (store, _demo, claude) = recorded();
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session");
+        let shared = trusted_project(&store, &work("shared"));
+
+        store.add_folder(&session.id, &shared.id).expect("added");
+
+        assert_eq!(
+            store.session(&session.id).expect("it").added_folders,
+            [shared.path]
+        );
+        assert_eq!(claude.heard(), vec![Heard::End(session.id)]);
+    }
+
+    #[test]
+    fn a_session_s_added_folders_are_kept_after_a_restart() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let (id, added) = {
+            let store = store_in(&file);
+            let session = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+                .expect("a session");
+            let shared = trusted_project(&store, &work("shared"));
+            let docs = trusted_project(&store, &work("docs"));
+            store.add_folder(&session.id, &shared.id).expect("added");
+            store.add_folder(&session.id, &docs.id).expect("added");
+            (session.id, vec![shared.path, docs.path])
+        };
+
+        let reopened = store_in(&file);
+        assert_eq!(
+            reopened.session(&id).expect("the session").added_folders,
+            added
+        );
+        let turn = reopened.start_turn(&id, "hello").expect("a turn");
+        assert_eq!(
+            folder_changes(&turn)
+                .into_iter()
+                .filter(|change| matches!(change, FolderChange::Added { .. }))
+                .collect::<Vec<_>>(),
+            added
+                .into_iter()
+                .map(|folder| FolderChange::Added { folder })
+                .collect::<Vec<_>>(),
+            "the next reply still says what changed"
+        );
+    }
+
+    #[test]
+    fn the_session_s_own_project_or_a_folder_it_has_already_changes_nothing() {
+        let (store, _demo, claude) = recorded();
+        let project = trusted_project(&store, &work("my-app"));
+        let session = store
+            .create_session(&project.id, AgentKind::Claude.into())
+            .expect("a session");
+        let shared = trusted_project(&store, &work("shared"));
+        store.add_folder(&session.id, &shared.id).expect("added");
+
+        store.add_folder(&session.id, &shared.id).expect("again");
+        store.add_folder(&session.id, &project.id).expect("its own");
+
+        assert_eq!(
+            store.session(&session.id).expect("it").added_folders,
+            [shared.path]
+        );
+        assert_eq!(claude.heard(), vec![Heard::End(session.id)], "ended once");
+    }
+
+    #[test]
+    fn removing_an_added_folder_ends_the_session_s_claude_code_and_keeps_the_others() {
+        let (store, _demo, claude) = recorded();
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+        let shared = trusted_project(&store, &work("shared"));
+        let docs = trusted_project(&store, &work("docs"));
+        store.add_folder(&session, &shared.id).expect("added");
+        store.add_folder(&session, &docs.id).expect("added");
+        let heard_before = claude.heard().len();
+
+        store
+            .remove_folder(&session, &shared.path)
+            .expect("removed");
+        store
+            .remove_folder(&session, &shared.path)
+            .expect("one it no longer has changes nothing");
+
+        assert_eq!(
+            store.session(&session).expect("it").added_folders,
+            std::slice::from_ref(&docs.path)
+        );
+        assert_eq!(
+            claude.heard()[heard_before..],
+            [Heard::End(session.clone())]
+        );
+        store.start_turn(&session, "hello").expect("a turn");
+        assert_eq!(
+            store.remove_folder(&session, &docs.path),
+            Err(StoreError::TurnRunning)
+        );
+    }
+
+    /// The items that say how a turn's folders changed (ADR 0074).
+    fn folder_changes(turn: &Turn) -> Vec<FolderChange> {
+        turn.items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Folders { change, .. } => Some(change.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_next_reply_opens_by_saying_how_the_folders_changed_and_the_one_after_does_not() {
+        let (store, _demo, _claude) = recorded();
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+        let (shared, docs, old) = (
+            tempfile::tempdir().expect("a folder"),
+            tempfile::tempdir().expect("a folder"),
+            tempfile::tempdir().expect("a folder"),
+        );
+        let [shared, docs, old] =
+            [&shared, &docs, &old].map(|folder| trusted_project(&store, folder.path()));
+        store.add_folder(&session, &old.id).expect("added");
+        let first = store.start_turn(&session, "first").expect("a turn");
+        store
+            .stream_reply(&session, &first, |_| true)
+            .expect("answered");
+
+        store.add_folder(&session, &shared.id).expect("added");
+        store.add_folder(&session, &docs.id).expect("added");
+        store
+            .remove_folder(&session, &docs.path)
+            .expect("taken back");
+        store.remove_folder(&session, &old.path).expect("removed");
+        let second = store.start_turn(&session, "second").expect("a turn");
+        store
+            .stream_reply(&session, &second, |_| true)
+            .expect("answered");
+        let third = store.start_turn(&session, "third").expect("a turn");
+
+        assert_eq!(
+            folder_changes(&first),
+            [FolderChange::Added {
+                folder: old.path.clone()
+            }]
+        );
+        assert_eq!(
+            folder_changes(&second),
+            [
+                FolderChange::Added {
+                    folder: shared.path
+                },
+                FolderChange::Removed { folder: old.path }
+            ],
+            "docs, added and taken back, is not mentioned"
+        );
+        assert_eq!(folder_changes(&third), []);
+        assert!(matches!(second.items[0], Item::Folders { .. }), "first");
+    }
+
+    #[test]
+    fn an_added_folder_that_is_not_there_is_mentioned_in_each_reply_until_it_is_back() {
+        let (store, _demo, _claude) = recorded();
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+        let drive = tempfile::tempdir().expect("a folder");
+        let added = drive.path().join("shared");
+        std::fs::create_dir(&added).expect("made");
+        let shared = trusted_project(&store, &added);
+        store.add_folder(&session, &shared.id).expect("added");
+        std::fs::remove_dir(&added).expect("unplugged");
+
+        let mut changes = Vec::new();
+        for prompt in ["first", "second", "back"] {
+            if prompt == "back" {
+                std::fs::create_dir(&added).expect("plugged in again");
+            }
+            let turn = store.start_turn(&session, prompt).expect("a turn");
+            changes.push(folder_changes(&turn));
+            store
+                .stream_reply(&session, &turn, |_| true)
+                .expect("answered");
+        }
+
+        let not_found = FolderChange::NotFound {
+            folder: shared.path.clone(),
+        };
+        assert_eq!(
+            changes,
+            [
+                vec![
+                    FolderChange::Added {
+                        folder: shared.path
+                    },
+                    not_found.clone()
+                ],
+                vec![not_found],
+                vec![]
+            ]
+        );
+    }
+
+    #[test]
+    fn moving_a_session_keeps_what_it_has_and_the_next_reply_says_where_it_moved() {
+        let (store, _demo, claude) = recorded();
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+        store.rename(&session, "Fix the build").expect("named");
+        store.set_pinned(&session, true).expect("pinned");
+        let (app, docs) = (
+            tempfile::tempdir().expect("a folder"),
+            tempfile::tempdir().expect("a folder"),
+        );
+        let [app, docs] = [&app, &docs].map(|folder| trusted_project(&store, folder.path()));
+        store.add_folder(&session, &app.id).expect("added");
+        store.add_folder(&session, &docs.id).expect("added");
+        let heard_before = claude.heard().len();
+
+        assert_eq!(store.move_to_folder(&session, &app.id), Ok(true));
+
+        let moved = store.session(&session).expect("it");
+        assert_eq!(moved.project_id, app.id);
+        assert_eq!(moved.title.as_deref(), Some("Fix the build"));
+        assert!(moved.pinned);
+        assert_eq!(
+            moved.added_folders,
+            std::slice::from_ref(&docs.path),
+            "the new project is no longer an added folder"
+        );
+        assert_eq!(
+            claude.heard()[heard_before..],
+            [Heard::End(session.clone())]
+        );
+        let turn = store.start_turn(&session, "hello").expect("a turn");
+        assert_eq!(
+            folder_changes(&turn),
+            [
+                FolderChange::Added { folder: docs.path },
+                FolderChange::Moved { project: app.name }
+            ]
+        );
+    }
+
+    #[test]
+    fn after_two_moves_the_next_reply_says_only_where_the_session_is() {
+        let (store, _demo, _claude) = recorded();
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+        let first = trusted_project(&store, &work("first"));
+        let second = trusted_project(&store, &work("second"));
+
+        store.move_to_folder(&session, &first.id).expect("moved");
+        store
+            .move_to_folder(&session, &second.id)
+            .expect("moved again");
+
+        let turn = store.start_turn(&session, "hello").expect("a turn");
+        assert_eq!(
+            folder_changes(&turn),
+            [FolderChange::Moved {
+                project: second.name
+            }]
+        );
+    }
+
+    #[test]
+    fn moving_to_the_project_a_session_is_in_changes_nothing() {
+        let (store, _demo, claude) = recorded();
+        let project = trusted_project(&store, &work("my-app"));
+        let session = store
+            .create_session(&project.id, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+
+        assert_eq!(store.move_to_folder(&session, &project.id), Ok(false));
+        assert_eq!(claude.heard(), Vec::new());
+    }
+
+    #[test]
+    fn a_session_moves_only_as_a_claude_session_at_rest_and_only_to_a_trusted_folder() {
+        let (store, _demo, _claude) = recorded();
+        let trusted = trusted_project(&store, &work("trusted"));
+        let untrusted = store.open_folder(&work("untrusted")).expect("a project");
+        let resting = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+        let replying = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+        store.start_turn(&replying, "hello").expect("a turn");
+        let demo = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+            .expect("a session")
+            .id;
+
+        assert_eq!(
+            store.move_to_folder(&resting, &untrusted.id),
+            Err(StoreError::NotTrusted)
+        );
+        assert_eq!(
+            store.move_to_folder(&replying, &trusted.id),
+            Err(StoreError::TurnRunning)
+        );
+        assert_eq!(
+            store.move_to_folder(&demo, &trusted.id),
+            Err(StoreError::ClaudeOnly)
+        );
+        for session in [&resting, &replying, &demo] {
+            assert_eq!(
+                store.session(session).expect("it").project_id,
+                playground::PLAYGROUND_ID
+            );
+        }
+    }
+
+    #[test]
+    fn a_moved_session_is_in_its_new_project_after_a_restart() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let (id, project) = {
+            let store = store_in(&file);
+            let session = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+                .expect("a session");
+            let project = trusted_project(&store, &work("my-app"));
+            store
+                .move_to_folder(&session.id, &project.id)
+                .expect("moved");
+            (session.id, project.id)
+        };
+
+        assert_eq!(
+            store_in(&file)
+                .session(&id)
+                .expect("the session")
+                .project_id,
+            project
+        );
+    }
+
+    #[test]
+    fn a_new_linked_session_has_the_added_folders_and_a_new_session_has_none() {
+        let store = store();
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+        let shared = trusted_project(&store, &work("shared"));
+        store.add_folder(&session, &shared.id).expect("added");
+
+        let linked = store.create_linked_session(&session).expect("linked");
+        let next = store
+            .create_session(
+                playground::PLAYGROUND_ID,
+                store.new_session(playground::PLAYGROUND_ID, None, true),
+            )
+            .expect("a new session");
+
+        assert_eq!(
+            store.session(&linked.id).expect("it").added_folders,
+            [shared.path]
+        );
+        assert!(
+            store
+                .session(&next.id)
+                .expect("it")
+                .added_folders
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_folder_is_added_only_to_a_claude_session_at_rest_and_only_once_trusted() {
+        let (store, _demo, claude) = recorded();
+        let shared = trusted_project(&store, &work("shared"));
+        let untrusted = store.open_folder(&work("untrusted")).expect("a project");
+        let claude_session = || {
+            store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+                .expect("a session")
+                .id
+        };
+        let resting = claude_session();
+        let replying = claude_session();
+        // A reply that waits for an answer is still running.
+        store.start_turn(&replying, "hello").expect("a turn");
+        let put_away = claude_session();
+        store.set_archived(&put_away, true).expect("archived");
+        let demo = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+            .expect("a session")
+            .id;
+        let heard_before = claude.heard();
+
+        assert_eq!(
+            store.add_folder(&resting, &untrusted.id),
+            Err(StoreError::NotTrusted)
+        );
+        assert_eq!(
+            store.add_folder(&resting, "no-such-project"),
+            Err(StoreError::UnknownProject)
+        );
+        assert_eq!(
+            store.add_folder(&replying, &shared.id),
+            Err(StoreError::TurnRunning)
+        );
+        assert_eq!(
+            store.add_folder(&put_away, &shared.id),
+            Err(StoreError::Archived)
+        );
+        assert_eq!(
+            store.add_folder(&demo, &shared.id),
+            Err(StoreError::ClaudeOnly)
+        );
+        assert_eq!(
+            store.add_folder("no-such-session", &shared.id),
+            Err(StoreError::UnknownSession)
+        );
+        for session in [&resting, &replying, &put_away, &demo] {
+            assert!(store.session(session).expect("it").added_folders.is_empty());
+        }
+        assert_eq!(claude.heard(), heard_before, "no Claude Code was ended");
     }
 
     #[test]
