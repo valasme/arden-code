@@ -76,6 +76,9 @@ pub struct ReplyRequest<'a> {
     /// The entry of that conversation to carry on from, leaving the later ones behind: after a
     /// rewind of the turns, until the agent has answered there (ADR 0071).
     pub resume_at: Option<&'a str>,
+    /// Whether that conversation is another session's, which the session was copied from: the
+    /// agent carries on in a copy of it, until it has answered there (ADR 0076).
+    pub copied: bool,
     /// The model and effort the session works with (ADR 0041).
     pub choices: Choices,
     /// How freely the agent may act before it asks (ADR 0044).

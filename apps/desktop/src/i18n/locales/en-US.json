@@ -268,6 +268,11 @@
       "what": "There's nothing to ask about yet.",
       "why": "A side question is answered from what Claude has said in this session. Only Claude sessions take them."
     },
+    "ARD-AGT-034": {
+      "action": "Send a message first.",
+      "what": "Nothing to copy yet.",
+      "why": "A copy carries on Claude's conversation, which starts once Claude has answered a message."
+    },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
       "what": "Something unexpected went wrong inside Arden Code.",

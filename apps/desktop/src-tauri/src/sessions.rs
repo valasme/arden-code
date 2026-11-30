@@ -45,6 +45,7 @@ fn app_error(error: StoreError) -> AppError {
         StoreError::BypassNotAllowed => AppError::new(ErrorCode::BypassNotAllowed),
         StoreError::ClaudeOnly => AppError::new(ErrorCode::FoldersClaudeOnly),
         StoreError::NothingToAsk => AppError::new(ErrorCode::SideQuestionTooSoon),
+        StoreError::NothingToCopy => AppError::new(ErrorCode::CopyTooSoon),
         StoreError::NotSaved(reason) => {
             AppError::new(ErrorCode::SessionsNotSaved).with_details(reason)
         }
