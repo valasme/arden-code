@@ -413,6 +413,17 @@ export const commands = {
 	 */
 	createLinkedSession: (fromId: string) => __TAURI_INVOKE<SessionSummary>("create_linked_session", { fromId }),
 	/**
+	 *  Copies a Claude session into a new linked session with its turns so far, named `name`, else as
+	 *  the original is (ADR 0076). Claude Code makes the copy of the conversation at the copy's first
+	 *  message.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such session, it is not a Claude session, Claude has not
+	 *  answered in it yet, a reply runs in it, or the copy cannot be saved.
+	 */
+	copySession: (fromId: string, name: string | null) => __TAURI_INVOKE<SessionSummary>("copy_session", { fromId, name }),
+	/**
 	 *  A session with all of its turns.
 	 * 
 	 *  # Errors
@@ -1257,6 +1268,8 @@ export type ErrorCode =
  *  agent's session, or one Claude has not answered yet (ADR 0075).
  */
 "ARD-AGT-033" | 
+/**  A session was to be copied before Claude has answered a message in it (ADR 0076). */
+"ARD-AGT-034" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */

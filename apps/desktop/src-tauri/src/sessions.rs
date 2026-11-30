@@ -45,6 +45,7 @@ fn app_error(error: StoreError) -> AppError {
         StoreError::BypassNotAllowed => AppError::new(ErrorCode::BypassNotAllowed),
         StoreError::ClaudeOnly => AppError::new(ErrorCode::FoldersClaudeOnly),
         StoreError::NothingToAsk => AppError::new(ErrorCode::SideQuestionTooSoon),
+        StoreError::NothingToCopy => AppError::new(ErrorCode::CopyTooSoon),
         StoreError::NotSaved(reason) => {
             AppError::new(ErrorCode::SessionsNotSaved).with_details(reason)
         }
@@ -460,6 +461,31 @@ pub fn create_linked_session(
         .create_linked_session(&from_id)
         .map_err(app_error)?;
     tracing::info!(session = %session.id, from = %from_id, "linked session created");
+    Ok(session)
+}
+
+/// Copies a Claude session into a new linked session with its turns so far, named `name`, else as
+/// the original is (ADR 0076). Claude Code makes the copy of the conversation at the copy's first
+/// message.
+///
+/// # Errors
+///
+/// Returns an error when there is no such session, it is not a Claude session, Claude has not
+/// answered in it yet, a reply runs in it, or the copy cannot be saved.
+#[tauri::command]
+#[specta::specta]
+pub fn copy_session(
+    from_id: String,
+    name: Option<String>,
+    sessions: State<'_, Sessions>,
+) -> Result<SessionSummary, AppError> {
+    let name = name
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty());
+    let session = sessions
+        .copy_session(&from_id, name.as_deref())
+        .map_err(app_error)?;
+    tracing::info!(session = %session.id, from = %from_id, "session copied");
     Ok(session)
 }
 

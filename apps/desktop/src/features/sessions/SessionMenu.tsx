@@ -29,6 +29,7 @@ import { actionsFor, type SessionAction, useSessionActions } from "./useSessionA
 /** Each action's words in the menu, and the command that does the same for the open session. */
 const items = {
   link: { labelKey: "sessions.actions.link", command: "session.newLinked" },
+  copy: { labelKey: "sessions.actions.copy", command: "session.copy" },
   addFolder: { labelKey: "sessions.actions.addFolder", command: "session.addFolder" },
   moveFolder: { labelKey: "sessions.actions.moveFolder", command: "session.moveFolder" },
   rename: { labelKey: "sessions.actions.rename", command: "session.rename" },

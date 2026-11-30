@@ -50,6 +50,8 @@ pub enum StoreError {
     BypassNotAllowed,
     /// Only a Claude session can have added folders or move to another project (ADR 0074).
     ClaudeOnly,
+    /// A session was to be copied before Claude has answered a message in it (ADR 0076).
+    NothingToCopy,
     /// A side question was asked where there is no Claude conversation to ask about: in another
     /// agent's session, or before Claude has answered a message (ADR 0075).
     NothingToAsk,
@@ -137,6 +139,9 @@ struct Entry {
     /// The entry of that conversation to resume at, after a rewind of the turns, until the agent
     /// has answered there (ADR 0071).
     resume_at: Option<String>,
+    /// Whether that conversation is the one of the session it was copied from, which the agent
+    /// carries on in a copy of, until it has answered there (ADR 0076).
+    copied: bool,
 }
 
 impl Entry {
@@ -178,6 +183,16 @@ impl Entry {
                 .filter(|folder| folder.is_dir())
                 .collect(),
         }
+    }
+
+    /// The agent conversation a reply carries on in: the session's own, else the one it was copied
+    /// from (ADR 0076), with the entry to resume it at, if any.
+    fn carried(&self) -> (Option<String>, Option<String>, bool) {
+        (
+            self.conversation.clone(),
+            self.resume_at.clone(),
+            self.copied,
+        )
     }
 
     /// What a session passes on to one that follows it: all it has, except Bypass permissions
@@ -400,6 +415,7 @@ struct RewindTarget {
     folder: PathBuf,
     conversation: Option<String>,
     resume_at: Option<String>,
+    copied: bool,
     choices: Choices,
     permission_mode: PermissionMode,
 }
@@ -565,6 +581,7 @@ impl Inner {
             },
             conversation: None,
             resume_at: None,
+            copied: false,
         };
         self.database
             .save_session(&entry.session, entry.order, self.last_id)
@@ -636,6 +653,7 @@ impl Inner {
             folder,
             conversation: entry.conversation.clone(),
             resume_at: entry.resume_at.clone(),
+            copied: entry.copied,
             choices: entry.choices(),
             permission_mode: session.permission_mode,
         })
@@ -945,6 +963,7 @@ impl SessionStore {
                 order: saved.order,
                 conversation: saved.conversation,
                 resume_at: saved.resume_at,
+                copied: saved.copied,
             })
             .collect();
         Ok(Self::with(
@@ -1725,6 +1744,93 @@ impl SessionStore {
         inner.create_session(&project_id, start, Some(link))
     }
 
+    /// Copies a session into a new linked session (ADR 0076): in the same project, with the same
+    /// agent, added folders and choices, and a copy of its turns. The agent carries on in a copy of
+    /// its conversation, made at the copy's first message. The copy is named `name`, else as the
+    /// original is: the page gives the name it shows (ADR 0076).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::UnknownSession`] when there is no session to copy,
+    /// [`StoreError::ClaudeOnly`] when it is not a Claude session, [`StoreError::NothingToCopy`]
+    /// before Claude has answered in it, [`StoreError::TurnRunning`] while a reply runs in it or it
+    /// is being rewound, and [`StoreError::NotSaved`] when the copy cannot be written.
+    pub fn copy_session(
+        &self,
+        from: &str,
+        name: Option<&str>,
+    ) -> Result<SessionSummary, StoreError> {
+        let mut inner = self.lock();
+        let Inner {
+            sessions,
+            database,
+            rewinding,
+            ..
+        } = &mut *inner;
+        let original = find(sessions, from)?;
+        original.load(database)?;
+        if original.session.agent != AgentKind::Claude {
+            return Err(StoreError::ClaudeOnly);
+        }
+        if original.conversation.is_none() {
+            return Err(StoreError::NothingToCopy);
+        }
+        // A reply or a rewind would leave the copy halfway through a turn.
+        if rewinding.contains(from)
+            || original
+                .session
+                .turns
+                .iter()
+                .any(|turn| turn.status == TurnStatus::Running)
+        {
+            return Err(StoreError::TurnRunning);
+        }
+        let (project_id, start) = (original.session.project_id.clone(), original.passed_on());
+        let link = Link {
+            from: from.to_owned(),
+            added_folders: original.session.added_folders.clone(),
+        };
+        let title = name.map_or_else(
+            || original.session.title.clone(),
+            |name| Some(name.to_owned()),
+        );
+        let turns = original.session.turns.clone();
+        let (conversation, resume_at, _) = original.carried();
+        // The copy stops where the original is: at its last turn, or where a rewind took it.
+        let resume_at = match rewind::landing(&turns, turns.len(), conversation.as_deref()) {
+            Ok(Landing::At(entry)) => Some(entry),
+            _ => resume_at,
+        };
+        let copy = inner.create_session(&project_id, start, Some(link))?;
+        let turns: Vec<Turn> = turns
+            .into_iter()
+            .map(|turn| Turn {
+                id: inner.next_id("turn"),
+                ..turn
+            })
+            .collect();
+        let last_id = inner.last_id;
+        let Inner {
+            sessions, database, ..
+        } = &mut *inner;
+        let entry = find(sessions, &copy.id)?;
+        entry.session.title = title;
+        entry.session.turns = turns;
+        entry.conversation = conversation;
+        entry.resume_at = resume_at;
+        entry.copied = true;
+        database
+            .save_copy(
+                &entry.session,
+                entry.order,
+                entry.conversation.as_deref(),
+                entry.resume_at.as_deref(),
+                last_id,
+            )
+            .map_err(not_saved)?;
+        Ok(entry.summary())
+    }
+
     /// A session with all of its turns.
     ///
     /// # Errors
@@ -2081,6 +2187,7 @@ impl SessionStore {
         let entry = find(&mut inner.sessions, session_id)?;
         entry.conversation = Some(id.to_owned());
         entry.resume_at = None;
+        entry.copied = false;
         inner
             .database
             .save_conversation(session_id, id, last_id)
@@ -2110,7 +2217,7 @@ impl SessionStore {
         let mut ended = false;
         let mut saved = Ok(());
         let (sender, controls) = mpsc::channel();
-        let (agent, folder, conversation, resume_at, choices, permission_mode, names) = {
+        let (agent, folder, (conversation, resume_at, copied), choices, permission_mode, names) = {
             let mut inner = self.lock();
             let entry = inner
                 .sessions
@@ -2133,8 +2240,7 @@ impl SessionStore {
             let chosen = (
                 agent,
                 folder,
-                entry.and_then(|entry| entry.conversation.clone()),
-                entry.and_then(|entry| entry.resume_at.clone()),
+                entry.map(Entry::carried).unwrap_or_default(),
                 entry.map(Entry::choices).unwrap_or_default(),
                 entry
                     .map(|entry| entry.session.permission_mode)
@@ -2160,6 +2266,7 @@ impl SessionStore {
             folder: &folder,
             conversation: conversation.as_deref(),
             resume_at: resume_at.as_deref(),
+            copied,
             choices,
             permission_mode,
             names,
@@ -2412,6 +2519,7 @@ impl SessionStore {
                 folder: &target.folder,
                 conversation: target.conversation.as_deref(),
                 resume_at: target.resume_at.as_deref(),
+                copied: target.copied,
                 choices: target.choices.clone(),
                 permission_mode: target.permission_mode,
                 message_id: &target.message_id,
@@ -5876,6 +5984,226 @@ mod tests {
                 },
             ),
             Ok(())
+        );
+    }
+
+    /// What a reply was given to carry on in (ADR 0076).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct Given {
+        conversation: Option<String>,
+        resume_at: Option<String>,
+        copied: bool,
+    }
+
+    /// An agent that answers as Claude does: it gives the ids a rewind needs, and remembers a
+    /// conversation named after the session. It notes what each reply was given to carry on in.
+    #[derive(Default)]
+    struct Copyable {
+        given: Mutex<Vec<Given>>,
+    }
+
+    impl Copyable {
+        fn given(&self) -> Vec<Given> {
+            self.given.lock().expect("given").clone()
+        }
+    }
+
+    impl AgentDriver for Copyable {
+        fn reply(&self, request: ReplyRequest<'_>, emit: &mut dyn FnMut(TurnEvent) -> Flow) {
+            self.given.lock().expect("given").push(Given {
+                conversation: request.conversation.map(str::to_owned),
+                resume_at: request.resume_at.map(str::to_owned),
+                copied: request.copied,
+            });
+            let turn_id = request.turn_id.to_owned();
+            emit(TurnEvent::Rewindable {
+                turn_id: turn_id.clone(),
+                ids: ids_of(&turn_id),
+            });
+            (request.remember)(&format!("{}-conversation", request.session_id));
+            emit(TurnEvent::Finished { turn_id });
+        }
+    }
+
+    /// A Claude session in the Playground, answered once for each message.
+    fn answered(store: &SessionStore, messages: &[&str]) -> String {
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+        for message in messages {
+            let turn = store.start_turn(&session, message).expect("a turn");
+            store
+                .stream_reply(&session, &turn, |_| true)
+                .expect("answered");
+        }
+        session
+    }
+
+    #[test]
+    fn a_copy_is_a_linked_session_with_the_turns_and_choices_of_the_original() {
+        let store = store_with(
+            Arc::new(DemoDriver::instant()),
+            Arc::new(Copyable::default()),
+        );
+        let original = answered(&store, &["Fix the build", "Now the tests"]);
+        store.rename(&original, "Build fixes").expect("named");
+        store.set_pinned(&original, true).expect("pinned");
+        store
+            .set_model(&original, Some(Model::new("opus")))
+            .expect("a model");
+        store
+            .set_effort(&original, Some(Effort::High))
+            .expect("an effort");
+        store
+            .set_permission_mode(&original, PermissionMode::AcceptEdits)
+            .expect("a mode");
+
+        let copy = store.copy_session(&original, None).expect("a copy");
+
+        assert_eq!(copy.linked_from.as_deref(), Some(original.as_str()));
+        // The page names it "… (copy)" in the person's language; the store keeps the name as it is.
+        assert_eq!(copy.title.as_deref(), Some("Build fixes"));
+        assert!(!copy.pinned);
+        let (from, to) = (
+            store.session(&original).expect("it"),
+            store.session(&copy.id).expect("the copy"),
+        );
+        assert_eq!(to.project_id, from.project_id);
+        assert_eq!(to.agent, AgentKind::Claude);
+        assert_eq!(to.model, Some(Model::new("opus")));
+        assert_eq!(to.effort, Some(Effort::High));
+        assert_eq!(to.permission_mode, PermissionMode::AcceptEdits);
+        let prompts = |session: &Session| -> Vec<String> {
+            session
+                .turns
+                .iter()
+                .map(|turn| turn.prompt.clone())
+                .collect()
+        };
+        assert_eq!(prompts(&to), ["Fix the build", "Now the tests"]);
+        assert_eq!(to.turns[0].items, from.turns[0].items);
+        assert_eq!(
+            to.turns[1].rewind, from.turns[1].rewind,
+            "a rewind works in the copy"
+        );
+        assert!(
+            to.turns
+                .iter()
+                .all(|turn| from.turns.iter().all(|other| other.id != turn.id)),
+            "each copied turn has an id of its own"
+        );
+        let named = store
+            .copy_session(&original, Some("Try tabs"))
+            .expect("a named copy");
+        assert_eq!(named.title.as_deref(), Some("Try tabs"));
+    }
+
+    #[test]
+    fn a_copy_carries_on_in_a_copy_of_the_original_conversation_cut_at_its_last_turn() {
+        let claude = Arc::new(Copyable::default());
+        let store = store_with(Arc::new(DemoDriver::instant()), claude.clone());
+        let original = answered(&store, &["Fix the build", "Now the tests"]);
+        let last = store.session(&original).expect("it").turns[1].id.clone();
+        let copy = store.copy_session(&original, None).expect("a copy").id;
+        let heard_before = claude.given().len();
+
+        for (session, message) in [
+            (&copy, "Try tabs"),
+            (&copy, "And spaces"),
+            (&original, "Go on"),
+        ] {
+            let turn = store.start_turn(session, message).expect("a turn");
+            store
+                .stream_reply(session, &turn, |_| true)
+                .expect("answered");
+        }
+
+        assert_eq!(
+            claude.given()[heard_before..],
+            [
+                Given {
+                    conversation: Some(format!("{original}-conversation")),
+                    resume_at: Some(format!("{last}-last-entry")),
+                    copied: true,
+                },
+                Given {
+                    conversation: Some(format!("{copy}-conversation")),
+                    resume_at: None,
+                    copied: false,
+                },
+                Given {
+                    conversation: Some(format!("{original}-conversation")),
+                    resume_at: None,
+                    copied: false,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn only_an_answered_claude_session_at_rest_can_be_copied_archived_or_not() {
+        let store = store_with(
+            Arc::new(DemoDriver::instant()),
+            Arc::new(Copyable::default()),
+        );
+        let demo = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+            .expect("a session")
+            .id;
+        let unanswered = answered(&store, &[]);
+        let replying = answered(&store, &["Fix the build"]);
+        store
+            .start_turn(&replying, "Now the tests")
+            .expect("a turn");
+        let archived = answered(&store, &["Fix the build"]);
+        store.set_archived(&archived, true).expect("archived");
+
+        assert_eq!(store.copy_session(&demo, None), Err(StoreError::ClaudeOnly));
+        assert_eq!(
+            store.copy_session(&unanswered, None),
+            Err(StoreError::NothingToCopy)
+        );
+        assert_eq!(
+            store.copy_session(&replying, None),
+            Err(StoreError::TurnRunning)
+        );
+        assert_eq!(
+            store.copy_session("session-99", None),
+            Err(StoreError::UnknownSession)
+        );
+        assert!(store.copy_session(&archived, None).is_ok());
+    }
+
+    #[test]
+    fn a_copy_not_yet_answered_still_carries_on_from_the_original_after_a_restart() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let (original, last, copy) = {
+            let store = store_in_with(&file, &with_claude(Arc::new(Copyable::default())));
+            let original = answered(&store, &["Fix the build"]);
+            let last = store.session(&original).expect("it").turns[0].id.clone();
+            let copy = store.copy_session(&original, None).expect("a copy").id;
+            (original, last, copy)
+        };
+        let claude = Arc::new(Copyable::default());
+        let store = store_in_with(&file, &with_claude(claude.clone()));
+
+        let kept = store.session(&copy).expect("the copy");
+        assert_eq!(kept.title.as_deref(), Some("Fix the build"));
+        assert_eq!(kept.turns.len(), 1);
+        assert_eq!(kept.turns[0].prompt, "Fix the build");
+        let turn = store.start_turn(&copy, "Try tabs").expect("a turn");
+        store
+            .stream_reply(&copy, &turn, |_| true)
+            .expect("answered");
+        assert_eq!(
+            claude.given(),
+            [Given {
+                conversation: Some(format!("{original}-conversation")),
+                resume_at: Some(format!("{last}-last-entry")),
+                copied: true,
+            }]
         );
     }
 }

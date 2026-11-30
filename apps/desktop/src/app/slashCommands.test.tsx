@@ -407,6 +407,8 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
       "/add-dir",
       "/cd",
       "/btw",
+      "/branch",
+      "/fork",
     ]);
     expect(screen.getByRole("option", { name: /^\/plan/ })).toHaveTextContent("Plan mode");
     expect(screen.getByRole("option", { name: /^\/restart/ })).toHaveTextContent(
@@ -512,6 +514,10 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
     [
       "/tp",
       "Claude Code runs /teleport only in its own terminal: run claude in a terminal, then /teleport there.",
+    ],
+    [
+      "/subtask draft the tests",
+      "Claude Code runs /subtask only in its own terminal: run claude in a terminal, then /subtask there.",
     ],
   ])(
     "%s, typed in full, says to run it in claude in a terminal, and sends nothing (ADR 0072)",

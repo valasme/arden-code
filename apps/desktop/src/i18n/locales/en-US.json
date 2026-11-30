@@ -70,6 +70,7 @@
     "rowDetailNext": "Next row detail",
     "sessionAddFolder": "Add folder…",
     "sessionArchive": "Archive session",
+    "sessionCopy": "Copy to linked session",
     "sessionDelete": "Delete session",
     "sessionMoveFolder": "Move to folder…",
     "sessionNew": "New session",
@@ -267,6 +268,11 @@
       "action": "Ask a side question once Claude has answered a message.",
       "what": "There's nothing to ask about yet.",
       "why": "A side question is answered from what Claude has said in this session. Only Claude sessions take them."
+    },
+    "ARD-AGT-034": {
+      "action": "Send a message first.",
+      "what": "Nothing to copy yet.",
+      "why": "A copy carries on Claude's conversation, which starts once Claude has answered a message."
     },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
@@ -642,6 +648,7 @@
     "actions": {
       "addFolder": "Add folder…",
       "archive": "Archive",
+      "copy": "Copy to linked session",
       "delete": "Delete…",
       "link": "New linked session",
       "moveFolder": "Move to folder…",
@@ -673,6 +680,11 @@
       "default": "Default",
       "defaultHint": "Claude Code's own setting",
       "unlisted": "Not in Claude Code's list"
+    },
+    "copy": {
+      "made": "Copied to “{{title}}”.",
+      "name": "{{title}} (copy)",
+      "open": "Open"
     },
     "delete": {
       "claude": "Claude Code keeps its own copy of the conversation in its folder.",
@@ -863,11 +875,13 @@
       "own": {
         "add-dir": "Add a folder Claude may also work in",
         "artifacts": "Open your artifacts on claude.ai",
+        "branch": "Copy this session to a linked session and open it",
         "btw": "Ask a side question that stays out of the conversation",
         "cd": "Move this session to another folder",
         "copy": "Copy Claude's last reply, or the Nth latest with a number",
         "diff": "Show the project's uncommitted changes",
         "export": "Copy the whole session as text",
+        "fork": "Copy this session to a linked session and stay here",
         "help": "Show the keyboard shortcuts",
         "keybindings": "Change the keyboard shortcuts",
         "plan": "Switch to Plan mode, and plan what follows",

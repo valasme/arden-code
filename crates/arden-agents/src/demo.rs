@@ -298,6 +298,7 @@ mod tests {
             turn_id: "turn-1",
             prompt,
             folder: std::path::Path::new(r"C:Playground"),
+            copied: false,
             conversation: None,
             resume_at: None,
             choices: crate::model::Choices::default(),

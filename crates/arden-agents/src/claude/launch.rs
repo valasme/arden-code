@@ -56,6 +56,13 @@ pub enum Conversation {
     /// A copy of the conversation with this id, from the entry `entry` when there is one, that is
     /// never saved: a side question's (ADR 0075).
     Fork { id: String, entry: Option<String> },
+    /// A copy of the conversation `from`, from the entry `entry` when there is one, saved under
+    /// the id `id`: a copied session's, until Claude has answered there (ADR 0076).
+    Copy {
+        from: String,
+        entry: Option<String>,
+        id: String,
+    },
 }
 
 /// What a new `claude` is started with.
@@ -220,6 +227,17 @@ fn arguments(start: &Start) -> Vec<Arg> {
             }
             arguments.push(Arg::Literal("--fork-session"));
             arguments.push(Arg::Literal("--no-session-persistence"));
+        }
+        Conversation::Copy { from, entry, id } => {
+            arguments.push(Arg::Literal("--resume"));
+            arguments.push(Arg::Untrusted(from.clone()));
+            if let Some(entry) = entry {
+                arguments.push(Arg::Literal("--resume-session-at"));
+                arguments.push(Arg::Untrusted(entry.clone()));
+            }
+            arguments.push(Arg::Literal("--fork-session"));
+            arguments.push(Arg::Literal("--session-id"));
+            arguments.push(Arg::Untrusted(id.clone()));
         }
     }
     arguments
@@ -424,6 +442,35 @@ mod tests {
         assert!(arguments.contains(&"--no-session-persistence".to_owned()));
         assert!(!arguments.contains(&"--session-id".to_owned()));
         assert!(!arguments.contains(&"--resume".to_owned()));
+    }
+
+    #[test]
+    fn a_copied_session_s_claude_code_copies_the_conversation_from_its_entry_under_its_own_id() {
+        let arguments = texts(&Start {
+            conversation: Conversation::Copy {
+                from: "c1".into(),
+                entry: Some("e7".into()),
+                id: "c2".into(),
+            },
+            ..start(None)
+        });
+
+        let at = arguments
+            .iter()
+            .position(|text| text == "--resume")
+            .expect("--resume");
+        assert_eq!(
+            arguments[at..],
+            [
+                "--resume",
+                "c1",
+                "--resume-session-at",
+                "e7",
+                "--fork-session",
+                "--session-id",
+                "c2"
+            ]
+        );
     }
 
     #[test]

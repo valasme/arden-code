@@ -35,7 +35,7 @@ A session put away: off the sidebar's lists and read-only until it is unarchived
 _Avoid_: hidden, closed
 
 **Linked session**:
-A session started from another one, which it keeps a link back to.
+A session started from another one, which it keeps a link back to. It starts empty, or with a copy of the other's turns so far.
 _Avoid_: fork, branch, child session, follow-up
 
 **Turn**:

@@ -405,7 +405,8 @@ impl Live {
             conversation: Mutex::new(match conversation {
                 Conversation::New(id)
                 | Conversation::Resume(id)
-                | Conversation::ResumeAt { id, .. } => id.clone(),
+                | Conversation::ResumeAt { id, .. }
+                | Conversation::Copy { id, .. } => id.clone(),
                 // A side question's copy is never the session's (ADR 0075).
                 Conversation::Listing | Conversation::Fork { .. } => String::new(),
             }),
@@ -863,7 +864,7 @@ impl ClaudeDriver {
         &self,
         session_id: &str,
         folder: &Path,
-        (saved, resume_at): (Option<&str>, Option<&str>),
+        (saved, resume_at, copied): (Option<&str>, Option<&str>, bool),
         choices: Choices,
         mode: PermissionMode,
     ) -> Result<(Arc<Live>, bool), Problem> {
@@ -887,6 +888,13 @@ impl ClaudeDriver {
                 .map(|live| (live, false));
         };
         let conversation = match resume_at {
+            // A copied session carries on in a copy of the conversation, under an id of its own,
+            // until Claude has answered there (ADR 0076).
+            _ if copied => Conversation::Copy {
+                from: saved.to_owned(),
+                entry: resume_at.map(str::to_owned),
+                id: uuid::Uuid::new_v4().to_string(),
+            },
             Some(entry) => Conversation::ResumeAt {
                 id: saved.to_owned(),
                 entry: entry.to_owned(),
@@ -998,7 +1006,7 @@ impl ClaudeDriver {
         &self,
         session_id: &str,
         folder: &Path,
-        carried: (Option<&str>, Option<&str>),
+        carried: (Option<&str>, Option<&str>, bool),
         choices: Choices,
         mode: PermissionMode,
     ) -> Result<(Arc<Live>, bool), Problem> {
@@ -1036,7 +1044,7 @@ impl ClaudeDriver {
                             .then(|| lock(&live.conversation).clone());
                         drop(live);
                         let carried = match &remembered {
-                            Some(id) => (Some(id.as_str()), None),
+                            Some(id) => (Some(id.as_str()), None, false),
                             None => carried,
                         };
                         return self.live(session_id, folder, carried, choices, mode);
@@ -1617,7 +1625,7 @@ impl AgentDriver for ClaudeDriver {
         let settled = self.settled(
             session_id,
             request.folder,
-            (request.conversation, request.resume_at),
+            (request.conversation, request.resume_at, request.copied),
             request.choices,
             request.permission_mode,
         );
@@ -1764,7 +1772,7 @@ impl AgentDriver for ClaudeDriver {
         let settled = self.settled(
             session_id,
             request.folder,
-            (request.conversation, request.resume_at),
+            (request.conversation, request.resume_at, request.copied),
             request.choices,
             request.permission_mode,
         );

@@ -13,6 +13,7 @@ import {
   FolderInputIcon,
   FolderPlusIcon,
   LinkIcon,
+  CopyPlusIcon,
   MaximizeIcon,
   PanelBottomIcon,
   PanelLeftIcon,
@@ -38,6 +39,7 @@ export type CommandId =
   | "palette.open"
   | "session.new"
   | "session.newLinked"
+  | "session.copy"
   | "session.addFolder"
   | "session.moveFolder"
   | "folder.open"
@@ -81,6 +83,7 @@ export interface CommandDefinition {
     | "commands.sessionNew"
     | "commands.folderOpen"
     | "commands.sessionNewLinked"
+    | "commands.sessionCopy"
     | "commands.sessionAddFolder"
     | "commands.sessionMoveFolder"
     | "commands.replyStop"
@@ -151,6 +154,13 @@ export const commandDefinitions = [
     labelKey: "commands.sessionNewLinked",
     icon: LinkIcon,
     shortcuts: ["Ctrl+Shift+N"],
+  },
+  {
+    id: "session.copy",
+    group: "session",
+    labelKey: "commands.sessionCopy",
+    icon: CopyPlusIcon,
+    shortcuts: [],
   },
   {
     id: "session.addFolder",

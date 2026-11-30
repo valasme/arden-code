@@ -83,6 +83,9 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // they changed since its last message, each as a JSON list, none for none (ADR 0074).
     "ALTER TABLE sessions ADD COLUMN added_folders TEXT;
      ALTER TABLE sessions ADD COLUMN folder_changes TEXT;",
+    // Version 11: whether each session's agent conversation is the one of the session it was copied
+    // from, which the agent carries on in a copy of, until it has answered there (ADR 0076).
+    "ALTER TABLE sessions ADD COLUMN copied INTEGER NOT NULL DEFAULT 0;",
 ];
 
 /// What went wrong with the file, in words for the logs.
@@ -133,6 +136,8 @@ pub struct SavedSession {
     pub conversation: Option<String>,
     /// The entry of that conversation to resume at, after a rewind (ADR 0071).
     pub resume_at: Option<String>,
+    /// Whether that conversation is the one of the session it was copied from (ADR 0076).
+    pub copied: bool,
     /// How many turns it has, so the list can say so without reading them.
     pub turns: usize,
 }
@@ -378,7 +383,7 @@ impl Database {
         let mut statement = self.connection.prepare(
             "SELECT id, project_id, agent, title, created_at, updated_at, used, pinned, archived,
                 archived_at, linked_from, conversation, model, effort, context_window,
-                permission_mode, resume_at, added_folders, folder_changes,
+                permission_mode, resume_at, added_folders, folder_changes, copied,
                 (SELECT COUNT(*) FROM turns WHERE turns.session_id = sessions.id)
              FROM sessions ORDER BY rowid",
         )?;
@@ -434,7 +439,8 @@ impl Database {
                     order,
                     conversation: row.get(11)?,
                     resume_at: row.get(16)?,
-                    turns: usize::try_from(row.get::<_, i64>(19)?).unwrap_or_default(),
+                    copied: row.get(19)?,
+                    turns: usize::try_from(row.get::<_, i64>(20)?).unwrap_or_default(),
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -609,7 +615,7 @@ impl Database {
     ) -> Result<(), DatabaseError> {
         self.write(last_id, |transaction| {
             transaction.execute(
-                "UPDATE sessions SET conversation = ?2, resume_at = NULL WHERE id = ?1",
+                "UPDATE sessions SET conversation = ?2, resume_at = NULL, copied = 0 WHERE id = ?1",
                 [session_id, conversation],
             )?;
             Ok(())
@@ -710,6 +716,33 @@ impl Database {
             for (position, turn) in turns {
                 put_turn(transaction, &session.id, *position, turn)?;
             }
+            Ok(())
+        })
+    }
+
+    /// Writes a session copied from another one with its turns, and the other's agent conversation,
+    /// which it carries on in a copy of, from `resume_at` if there is one (ADR 0076).
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written.
+    pub fn save_copy(
+        &mut self,
+        session: &Session,
+        order: Order,
+        conversation: Option<&str>,
+        resume_at: Option<&str>,
+        last_id: u64,
+    ) -> Result<(), DatabaseError> {
+        self.write(last_id, |transaction| {
+            put_session(transaction, session, order)?;
+            for (position, turn) in session.turns.iter().enumerate() {
+                put_turn(transaction, &session.id, position, turn)?;
+            }
+            transaction.execute(
+                "UPDATE sessions SET conversation = ?2, resume_at = ?3, copied = 1 WHERE id = ?1",
+                params![session.id, conversation, resume_at],
+            )?;
             Ok(())
         })
     }
