@@ -201,6 +201,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         },
       },
       "session.newLinked": sessionCommand("link"),
+      "session.addFolder": sessionCommand("addFolder"),
       "session.rename": sessionCommand("rename"),
       "session.pin": sessionCommand("pin"),
       "session.unpin": sessionCommand("unpin"),

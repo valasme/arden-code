@@ -21,6 +21,7 @@ import { noSessions, sessionListQuery, sessionQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { useFolderRequestsStore } from "@/state/folderRequests";
 import { useRepliesStore } from "@/state/replies";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
 
@@ -34,6 +35,7 @@ import { ModelMenu } from "./ModelMenu";
 import { PermissionModeMenu } from "./PermissionModeMenu";
 import { ProjectMenu } from "./ProjectMenu";
 import { projectsByUse } from "./sessionList";
+import { useRemoveFolder } from "./SessionFolders";
 import { useTrustGate } from "./useTrustGate";
 import { effortsFor } from "./claudeCatalog";
 import { useClaudeCatalog } from "./useClaudeCatalog";
@@ -43,6 +45,7 @@ import { useUltrathink } from "./ultrathink";
 import { useUnavailableAgents } from "./useUnavailableAgents";
 import { ReplyAnnouncer } from "./ReplyAnnouncer";
 import { SessionLinks } from "./SessionLinks";
+import { AddedFolders } from "./AddedFolders";
 import { SessionMenu } from "./SessionMenu";
 import { sessionBlock } from "./rewind/rewindBlock";
 import { useRewind } from "./rewind/useRewind";
@@ -79,6 +82,8 @@ export function SessionView({ id }: { id: string }) {
   const heldAt = useRef(0);
   const [atEnd, setAtEnd] = useState(true);
   const { gate, dialog: trustDialog } = useTrustGate();
+  const askForFolder = useFolderRequestsStore((state) => state.ask);
+  const removeFolder = useRemoveFolder();
   const { ultrathink, setUltrathink, carrying } = useUltrathink(id);
   const bypassAllowed = useSettings().agents.allowBypassPermissions;
   const transcriptView = useTranscriptView(id);
@@ -341,6 +346,13 @@ export function SessionView({ id }: { id: string }) {
           <FolderIcon aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
           <span className="truncate">{projectName}</span>
         </span>
+        <AddedFolders
+          sessionId={id}
+          folders={session.addedFolders ?? []}
+          onRemove={(folder) => {
+            void removeFolder(id, folder);
+          }}
+        />
         <SessionMenu sessionId={id}>
           <Button
             variant="ghost"
@@ -468,10 +480,11 @@ export function SessionView({ id }: { id: string }) {
                 },
                 rewind: rewind.openList,
                 restart: () => commands.restartAgent(id),
+                addFolder: (typed) => askForFolder({ sessionId: id, kind: "add", typed }),
                 turns,
                 agent,
               });
-            if (handled === true) return true;
+            if (handled === true || handled instanceof Promise) return handled;
             // /plan leaves its task to send, as any message is (#214).
             const message = handled === false ? text : handled.send;
             stuck.current = true;

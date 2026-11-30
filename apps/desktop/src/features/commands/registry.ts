@@ -10,6 +10,7 @@ import {
   ChevronsLeftIcon,
   ChevronsRightIcon,
   KeyboardIcon,
+  FolderPlusIcon,
   LinkIcon,
   MaximizeIcon,
   PanelBottomIcon,
@@ -36,6 +37,7 @@ export type CommandId =
   | "palette.open"
   | "session.new"
   | "session.newLinked"
+  | "session.addFolder"
   | "folder.open"
   | "reply.stop"
   | "permissionMode.next"
@@ -77,6 +79,7 @@ export interface CommandDefinition {
     | "commands.sessionNew"
     | "commands.folderOpen"
     | "commands.sessionNewLinked"
+    | "commands.sessionAddFolder"
     | "commands.replyStop"
     | "commands.permissionModeNext"
     | "commands.sessionRename"
@@ -145,6 +148,13 @@ export const commandDefinitions = [
     labelKey: "commands.sessionNewLinked",
     icon: LinkIcon,
     shortcuts: ["Ctrl+Shift+N"],
+  },
+  {
+    id: "session.addFolder",
+    group: "session",
+    labelKey: "commands.sessionAddFolder",
+    icon: FolderPlusIcon,
+    shortcuts: [],
   },
   {
     id: "reply.stop",

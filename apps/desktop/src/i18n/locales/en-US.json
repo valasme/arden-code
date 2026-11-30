@@ -71,6 +71,7 @@
     "sessionArchive": "Archive session",
     "sessionDelete": "Delete session",
     "sessionNew": "New session",
+    "sessionAddFolder": "Add folder…",
     "sessionNewLinked": "New linked session",
     "sessionPin": "Pin session",
     "sessionRename": "Rename session",
@@ -633,6 +634,7 @@
   },
   "sessions": {
     "actions": {
+      "addFolder": "Add folder…",
       "archive": "Archive",
       "delete": "Delete…",
       "link": "New linked session",
@@ -708,6 +710,15 @@
       "folder": "folder",
       "label": "Files",
       "none": "No matching files"
+    },
+    "folders": {
+      "added": "Added {{folder}}. Claude can use it from your next message.",
+      "count_one": "+{{count}} folder",
+      "count_other": "+{{count}} folders",
+      "list": "Added folders",
+      "notFound": "Not found",
+      "remove": "Remove {{folder}}",
+      "removed": "Removed {{folder}}. Claude works without it from your next message."
     },
     "jumpToLatest": "Jump to latest",
     "links": {
@@ -827,6 +838,7 @@
       "none": "No slash command matches",
       "nothingToCopy": "There is no reply to copy yet.",
       "own": {
+        "add-dir": "Add a folder Claude may also work in",
         "artifacts": "Open your artifacts on claude.ai",
         "copy": "Copy Claude's last reply, or the Nth latest with a number",
         "diff": "Show the project's uncommitted changes",
@@ -845,6 +857,7 @@
         "theme": "Change the theme",
         "upgrade": "Open the page to change your Claude plan"
       },
+      "foldersLater": "Send a message first: folders can be added or changed once the session has one.",
       "renameLater": "A session can be renamed once it has a message.",
       "restarted": "Claude Code starts again, with any update, at your next message.",
       "source": {

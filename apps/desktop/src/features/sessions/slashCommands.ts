@@ -96,6 +96,7 @@ export const ardenSlashCommands = [
   "privacy-settings",
   "rate-limit-options",
   "artifacts",
+  "add-dir",
 ] as const;
 
 /** The other names of Arden Code's own commands, as Claude Code gives them (ADR 0071, ADR 0072). */

@@ -165,6 +165,18 @@ export const sessionQuery = (id: string) =>
     retry: false,
   });
 
+/**
+ * A session's added folders, each saying whether it is there (ADR 0074). Read again each time
+ * they are shown, since a folder can go and come back, as a drive does.
+ */
+export const addedFoldersQuery = (sessionId: string) =>
+  queryOptions({
+    queryKey: ["session", sessionId, "added-folders"],
+    queryFn: () => commands.addedFolders(sessionId),
+    staleTime: 0,
+    retry: false,
+  });
+
 /** Which agent programs are installed. Looked for again when asked, since the person may install one. */
 export const agentsQuery = queryOptions({
   queryKey: ["agents"],

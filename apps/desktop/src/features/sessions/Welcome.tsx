@@ -199,7 +199,7 @@ export function Welcome() {
               },
               agent,
             });
-          if (handled === true) return true;
+          if (handled === true || handled instanceof Promise) return handled;
           // /plan leaves its task to send, which starts the session (#214).
           const message = handled === false ? text : handled.send;
           return gate(agent, project, () => start(message));

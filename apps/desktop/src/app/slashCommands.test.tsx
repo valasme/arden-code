@@ -403,6 +403,7 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
       "/privacy-settings",
       "/rate-limit-options",
       "/artifacts",
+      "/add-dir",
     ]);
     expect(screen.getByRole("option", { name: /^\/plan/ })).toHaveTextContent("Plan mode");
     expect(screen.getByRole("option", { name: /^\/restart/ })).toHaveTextContent(

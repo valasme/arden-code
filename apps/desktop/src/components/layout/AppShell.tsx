@@ -7,6 +7,7 @@ import { useNavigationHistory } from "@/lib/useNavigationHistory";
 import { DeleteSessionDialog } from "@/features/sessions/DeleteSessionDialog";
 import { RemoveProjectDialog } from "@/features/sessions/RemoveProjectDialog";
 import { RenameSessionDialog } from "@/features/sessions/RenameSessionDialog";
+import { SessionFolders } from "@/features/sessions/SessionFolders";
 import { SessionsSync } from "@/features/sessions/SessionsSync";
 import { CheatSheet } from "@/features/commands/CheatSheet";
 import { ContextMenuHost } from "@/features/contextMenu/ContextMenuHost";
@@ -156,6 +157,7 @@ export function AppShell() {
         <RenameSessionDialog />
         <DeleteSessionDialog />
         <RemoveProjectDialog />
+        <SessionFolders />
         <ContextMenuHost />
         <SessionsSync />
       </div>
