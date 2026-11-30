@@ -20,6 +20,20 @@ const optionOf = (row: ModelOption): ChoiceOption<Model> => ({
 const families = ["fable", "opus", "sonnet", "haiku"] as const;
 
 /**
+ * What a model is called: its name as Claude Code lists it, else its family's name, else the value
+ * itself, such as a full id Claude Code has not listed.
+ */
+export function useModelName(): (model: Model, models: readonly ModelOption[]) => string {
+  const { t } = useTranslation();
+  return (model, models) => {
+    const listed = models.find((row) => row.value === model);
+    if (listed) return listed.displayName;
+    const family = families.find((value) => value === model);
+    return family ? t(`sessions.modelMenu.${family}`) : model;
+  };
+}
+
+/**
  * The model of a Claude session, in the message box's lower line (ADR 0041, ADR 0042): Default,
  * which is Claude Code's own setting, or one of the models Claude Code lists, the families first
  * and the older versions after. It can change between messages.

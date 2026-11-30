@@ -41,6 +41,7 @@ export function createFormatters(locale: string) {
   const number = new Intl.NumberFormat(locale);
   const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const shortRelative = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
 
   return {
     /** A date such as 30/9/2026. `timeZone` is for tests; people see their own. */
@@ -78,6 +79,26 @@ export function createFormatters(locale: string) {
     relativeTime: (value: Date, now: Date = new Date()) => {
       const { value: amount, unit } = unitFor(value.getTime() - now.getTime());
       return relative.format(amount, unit);
+    },
+    /**
+     * When a session was last used, short (#239): "5 min. ago" or "yesterday" for a week, then the
+     * day and month, with the year when it is not this one.
+     */
+    lastUsed: (value: Date, now: Date = new Date(), timeZone?: string) => {
+      const distance = value.getTime() - now.getTime();
+      if (Math.abs(distance) < 7 * day) {
+        const { value: amount, unit } = unitFor(distance);
+        return shortRelative.format(amount, unit);
+      }
+      const zone = timeZone ? { timeZone } : {};
+      const yearOf = new Intl.DateTimeFormat(locale, { year: "numeric", ...zone });
+      const thisYear = yearOf.format(value) === yearOf.format(now);
+      return new Intl.DateTimeFormat(locale, {
+        month: "short",
+        day: "numeric",
+        ...(thisYear ? {} : { year: "numeric" }),
+        ...zone,
+      }).format(value);
     },
   };
 }

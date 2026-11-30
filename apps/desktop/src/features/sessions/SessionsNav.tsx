@@ -14,11 +14,13 @@ import type { SessionSummary } from "@/ipc/bindings";
 import { noSessions, sessionListQuery } from "@/ipc/queries";
 import { listRow, listSection } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { useSettings } from "@/features/settings/useSettings";
 import { useRowFocusStore } from "@/state/rowFocus";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
 
 import { ProjectActionsMenu } from "./ProjectActions";
 import { SessionMenu } from "./SessionMenu";
+import { SessionRowContent } from "./SessionRowContent";
 import { useSessionActions } from "./useSessionActions";
 
 /**
@@ -34,7 +36,8 @@ function useLeaving() {
 /**
  * A session in the sidebar: a link that opens it, and at its end the button of its menu (ADR 0036).
  * The button shows while the row is pointed at or has the focus, and stays out of the Tab order:
- * the keyboard opens the same menu with Shift+F10 or the Menu key on the row.
+ * the keyboard opens the same menu with Shift+F10 or the Menu key on the row. How much else the row
+ * shows is the Row detail setting (#239).
  */
 function SessionRow({ session }: { session: SessionSummary }) {
   const { t } = useTranslation();
@@ -42,6 +45,8 @@ function SessionRow({ session }: { session: SessionSummary }) {
   const link = useRef<HTMLAnchorElement>(null);
   const runAction = useSessionActions();
   const leaving = useLeaving();
+  const detail = useSettings().appearance.rowDetail;
+  const descriptionId = `session-row-${session.id}-description`;
 
   // The row takes the focus that was asked for it, once it stands in the list it was asked for: the
   // row a pin moved away from is not this one.
@@ -65,7 +70,8 @@ function SessionRow({ session }: { session: SessionSummary }) {
         ref={link}
         to="/session/$id"
         params={{ id: session.id }}
-        className={cn(sidebarRow, "pe-8")}
+        className={cn(sidebarRow, "pe-8", detail === "details" && "h-auto min-h-7 py-1")}
+        aria-describedby={detail === "title" ? undefined : descriptionId}
         // Delete asks to delete the session, as it does for a file in File Explorer.
         onKeyDown={(event) => {
           const plain = !(event.ctrlKey || event.altKey || event.shiftKey || event.metaKey);
@@ -74,7 +80,16 @@ function SessionRow({ session }: { session: SessionSummary }) {
           runAction("delete", session.id, true);
         }}
       >
-        <span className="truncate">{title}</span>
+        {detail === "title" ? (
+          <span className="truncate">{title}</span>
+        ) : (
+          <SessionRowContent
+            session={session}
+            title={title}
+            detail={detail}
+            descriptionId={descriptionId}
+          />
+        )}
       </Link>
       <SessionMenu sessionId={session.id} onRow>
         <button

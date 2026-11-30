@@ -139,6 +139,7 @@ describe("the groups", () => {
     "inspector.toggle": "view",
     "changes.show": "view",
     "statusBar.toggle": "view",
+    "rowDetail.next": "view",
     "window.fullScreen": "view",
     "zoom.in": "view",
     "zoom.out": "view",

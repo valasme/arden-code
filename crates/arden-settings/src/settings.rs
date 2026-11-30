@@ -78,6 +78,19 @@ pub enum TranscriptView {
     Verbose,
 }
 
+/// How much a session's row in the sidebar shows (#239).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum RowDetail {
+    /// Its title.
+    #[default]
+    Title,
+    /// Its agent's icon and title, and whether a reply is running or waits for an answer.
+    Status,
+    /// The same, with its model, when it was last used and how many turns it has under them.
+    Details,
+}
+
 /// How the app behaves in general.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase")]
@@ -125,6 +138,8 @@ pub struct Appearance {
     pub show_status_bar: bool,
     /// How much of a reply a session shows, until the session is given its own view (ADR 0051).
     pub transcript_view: TranscriptView,
+    /// How much a session's row in the sidebar shows.
+    pub row_detail: RowDetail,
 }
 
 impl Default for Appearance {
@@ -139,6 +154,7 @@ impl Default for Appearance {
             smooth_scrolling: true,
             show_status_bar: true,
             transcript_view: TranscriptView::default(),
+            row_detail: RowDetail::default(),
         }
     }
 }
@@ -327,6 +343,7 @@ pub enum SettingChange {
     AppearanceSmoothScrolling(bool),
     AppearanceShowStatusBar(bool),
     AppearanceTranscriptView(TranscriptView),
+    AppearanceRowDetail(RowDetail),
     LayoutSidebarWidth(u16),
     LayoutInspectorWidth(u16),
     NotificationsDesktop(bool),
@@ -354,6 +371,7 @@ pub enum SettingKey {
     AppearanceSmoothScrolling,
     AppearanceShowStatusBar,
     AppearanceTranscriptView,
+    AppearanceRowDetail,
     LayoutSidebarWidth,
     LayoutInspectorWidth,
     NotificationsDesktop,
@@ -367,7 +385,7 @@ pub enum SettingKey {
 
 impl SettingKey {
     /// Every setting.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::GeneralOnStartup,
         Self::GeneralCheckForUpdates,
         Self::GeneralRegionalFormat,
@@ -380,6 +398,7 @@ impl SettingKey {
         Self::AppearanceSmoothScrolling,
         Self::AppearanceShowStatusBar,
         Self::AppearanceTranscriptView,
+        Self::AppearanceRowDetail,
         Self::LayoutSidebarWidth,
         Self::LayoutInspectorWidth,
         Self::NotificationsDesktop,
@@ -414,6 +433,7 @@ impl Settings {
             SettingChange::AppearanceTranscriptView(value) => {
                 self.appearance.transcript_view = value;
             }
+            SettingChange::AppearanceRowDetail(value) => self.appearance.row_detail = value,
             SettingChange::AppearanceShowStatusBar(value) => {
                 self.appearance.show_status_bar = value;
             }
@@ -491,6 +511,9 @@ impl Settings {
             SettingKey::AppearanceTranscriptView => {
                 self.appearance.transcript_view = defaults.appearance.transcript_view;
             }
+            SettingKey::AppearanceRowDetail => {
+                self.appearance.row_detail = defaults.appearance.row_detail;
+            }
             SettingKey::AppearanceShowStatusBar => {
                 self.appearance.show_status_bar = defaults.appearance.show_status_bar;
             }
@@ -567,6 +590,7 @@ mod tests {
         assert!(settings.appearance.smooth_scrolling);
         assert!(settings.appearance.show_status_bar);
         assert_eq!(settings.appearance.transcript_view, TranscriptView::Normal);
+        assert_eq!(settings.appearance.row_detail, RowDetail::Title);
         assert!(settings.notifications.desktop);
         assert!(settings.agents.show_usage_limits);
         assert!(!settings.agents.allow_bypass_permissions);
@@ -598,7 +622,8 @@ mod tests {
                     "reduceMotion": "system",
                     "smoothScrolling": true,
                     "showStatusBar": true,
-                    "transcriptView": "normal"
+                    "transcriptView": "normal",
+                    "rowDetail": "title"
                 },
                 "layout": { "sidebarWidth": 260, "inspectorWidth": 320 },
                 "notifications": { "desktop": true },
@@ -644,6 +669,7 @@ mod tests {
         settings.apply(SettingChange::AppearanceTranscriptView(
             TranscriptView::Verbose,
         ));
+        settings.apply(SettingChange::AppearanceRowDetail(RowDetail::Details));
         settings.apply(SettingChange::LayoutSidebarWidth(300));
         settings.apply(SettingChange::LayoutInspectorWidth(400));
         settings.apply(SettingChange::NotificationsDesktop(false));
@@ -669,6 +695,7 @@ mod tests {
         assert!(settings.appearance.code_ligatures);
         assert_eq!(settings.appearance.reduce_motion, ReduceMotion::On);
         assert_eq!(settings.appearance.transcript_view, TranscriptView::Verbose);
+        assert_eq!(settings.appearance.row_detail, RowDetail::Details);
         assert!(!settings.appearance.smooth_scrolling);
         assert!(!settings.appearance.show_status_bar);
         assert_eq!(settings.layout.sidebar_width, 300);
@@ -727,6 +754,7 @@ mod tests {
         settings.apply(SettingChange::AppearanceTranscriptView(
             TranscriptView::Verbose,
         ));
+        settings.apply(SettingChange::AppearanceRowDetail(RowDetail::Details));
         settings.apply(SettingChange::LayoutSidebarWidth(300));
         settings.apply(SettingChange::LayoutInspectorWidth(400));
         settings.apply(SettingChange::NotificationsDesktop(false));
@@ -889,7 +917,7 @@ mod tests {
     #[test]
     fn unknown_keys_are_ignored_so_a_schema_reference_or_a_future_setting_does_no_harm() {
         let settings: Settings = serde_json::from_str(
-            r#"{"$schema":"./settings.schema.json","version":1,"general":{"onStartup":"restore","checkForUpdates":true,"regionalFormat":"windows","future":1},"appearance":{"theme":"dark","zoom":100,"followTextSize":true,"codeFontSize":13,"codeLigatures":false,"reduceMotion":"system","smoothScrolling":true,"showStatusBar":true,"transcriptView":"normal"},"layout":{"sidebarWidth":260,"inspectorWidth":320},"notifications":{"desktop":true},"agents":{"showUsageLimits":true,"allowBypassPermissions":false},"keyboard":{"shortcuts":{}},"advanced":{"logLevel":"info","developerMode":false,"nativeTitleBar":false,"hardwareAcceleration":true},"extra":1}"#,
+            r#"{"$schema":"./settings.schema.json","version":1,"general":{"onStartup":"restore","checkForUpdates":true,"regionalFormat":"windows","future":1},"appearance":{"theme":"dark","zoom":100,"followTextSize":true,"codeFontSize":13,"codeLigatures":false,"reduceMotion":"system","smoothScrolling":true,"showStatusBar":true,"transcriptView":"normal","rowDetail":"title"},"layout":{"sidebarWidth":260,"inspectorWidth":320},"notifications":{"desktop":true},"agents":{"showUsageLimits":true,"allowBypassPermissions":false},"keyboard":{"shortcuts":{}},"advanced":{"logLevel":"info","developerMode":false,"nativeTitleBar":false,"hardwareAcceleration":true},"extra":1}"#,
         )
         .unwrap();
 

@@ -17,7 +17,8 @@ export const defaultSettings: Settings = {
     "reduceMotion": "system",
     "smoothScrolling": true,
     "showStatusBar": true,
-    "transcriptView": "normal"
+    "transcriptView": "normal",
+    "rowDetail": "title"
   },
   "layout": {
     "sidebarWidth": 260,

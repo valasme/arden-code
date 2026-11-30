@@ -85,6 +85,30 @@ describe("relative times", () => {
   });
 });
 
+describe("when a session was last used (#239)", () => {
+  it("is short and relative for a week, then a date", () => {
+    const formatters = createFormatters("en-US");
+    const ago = (ms: number) => formatters.lastUsed(new Date(now.getTime() - ms), now, "UTC");
+
+    expect(ago(10_000)).toBe("now");
+    expect(ago(5 * 60_000)).toBe("5 min. ago");
+    expect(ago(3 * 3_600_000)).toBe("3 hr. ago");
+    expect(ago(86_400_000)).toBe("yesterday");
+    expect(ago(4 * 86_400_000)).toBe("4 days ago");
+    expect(ago(6 * 86_400_000)).toBe("6 days ago");
+    expect(ago(7 * 86_400_000)).toBe("Sep 23");
+    expect(ago(400 * 86_400_000)).toBe("Aug 26, 2025");
+  });
+
+  it("follows the regional format", () => {
+    const formatters = createFormatters("de-DE");
+    const ago = (ms: number) => formatters.lastUsed(new Date(now.getTime() - ms), now, "UTC");
+
+    expect(ago(5 * 60_000)).toBe("vor 5 Min.");
+    expect(ago(9 * 86_400_000)).toBe("21. Sept.");
+  });
+});
+
 describe("reset times", () => {
   it("are a time when they fall today, and a weekday and a time when they fall later", () => {
     const formatters = createFormatters("en-US");

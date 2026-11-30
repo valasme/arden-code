@@ -20,6 +20,8 @@ const used = (id: string, projectId: string, updatedAt: string): SessionSummary 
   pinned: false,
   archivedAt: null,
   linkedFrom: null,
+  model: null,
+  turns: 0,
 });
 
 describe("projectsByUse", () => {

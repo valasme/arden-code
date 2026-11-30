@@ -289,7 +289,7 @@ On a settings page the sidebar shows Back, the settings search and the tabs inst
 | Tab | Settings and actions (default in brackets) |
 |---|---|
 | General | On startup: restore last session [default] or start fresh · Regional format: follow Windows [default] or English (US) · Check for updates automatically [on] |
-| Appearance | Theme: system [default], light or dark · Zoom 80–200% [100%] · Follow Windows text size [on] · Code font size 11–20 px [13] · Code ligatures [off] · Reduce motion: follow Windows [default], on or off · Smooth scrolling [on], after a restart · Show status bar [on] · Default transcript view: Normal [default], Thinking or Verbose ([ADR 0051](adr/0051-transcript-views.md)) |
+| Appearance | Theme: system [default], light or dark · Zoom 80–200% [100%] · Follow Windows text size [on] · Code font size 11–20 px [13] · Code ligatures [off] · Reduce motion: follow Windows [default], on or off · Smooth scrolling [on], after a restart · Show status bar [on] · Default transcript view: Normal [default], Thinking or Verbose ([ADR 0051](adr/0051-transcript-views.md)) · Row detail: Title only [default], Status or Details (§6.11) |
 | Keyboard | Every command with its shortcut · click to record a new shortcut · conflict warnings · reset one or all |
 | Notifications | Desktop notifications [on] · Send a test notification |
 | Agents | Install status, path and version for Claude Code and Codex, with an install link · for Claude Code, the minimum version, whether it is signed in, and its usage limits with their reset times · Show usage limits [on] · Allow Bypass permissions [off] · Look again |
@@ -419,6 +419,7 @@ The decisions and the options turned down are in [ADR 0036](adr/0036-managing-se
 - **Remove project** (a folder project's … button or right click) deletes the project and all its sessions, archived ones too, after a confirmation that says how many. The folder on disk stays; the Playground cannot be removed ([ADR 0040](adr/0040-finding-sessions-and-removing-projects.md)).
 - **On startup,** "Restore the last session" opens the session that was opened last, unless it was archived or deleted. A folder opened from the terminal wins.
 - **Focus:** when a row leaves a list, the focus moves to the next row, else the previous one, else New session.
+- **Row detail** (#239): how much a session's row shows, from Settings › Appearance or the command Next row detail. **Title only** is the title, as rows always were. **Status** adds the agent's icon before it, and at its end a spinner while a reply runs or a dot while the agent waits for an answer; the "…" button takes their place on hover and focus. **Details** adds a second, muted line: the model when one is chosen, when the session was last used ("5 min. ago", then a date after a week) and its number of turns. The row is named by its title alone, and the rest is its description. Its level stays the same at any width or zoom: each line is cut off with "…". Only the spinner moves.
 
 ### 6.12 Working with Claude
 

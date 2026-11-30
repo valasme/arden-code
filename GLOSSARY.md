@@ -151,6 +151,10 @@ _Avoid_: attachment (a file sent with the message itself), tag, reference
 How much of a session's replies the session view shows: Normal, Thinking or Verbose. A setting gives the default, and a session can have its own.
 _Avoid_: display mode, detail level
 
+**Row detail**:
+How much a session's row in the sidebar shows: Title only, Status (its agent and whether a reply is running or waits for an answer) or Details (its model, when it was last used and its number of turns too). A setting.
+_Avoid_: density, compact mode, sidebar mode, view
+
 **Inspector**:
 The right-hand pane showing details of the open session. Hidden by default.
 _Avoid_: right panel, details pane

@@ -33,6 +33,8 @@ function summary(
     pinned: false,
     archivedAt: null,
     linkedFrom: null,
+    model: null,
+    turns: 0,
   };
 }
 

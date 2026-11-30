@@ -18,6 +18,7 @@ import {
   PencilIcon,
   PinIcon,
   PinOffIcon,
+  Rows3Icon,
   ShieldIcon,
   RotateCcwIcon,
   SettingsIcon,
@@ -51,6 +52,7 @@ export type CommandId =
   | "inspector.toggle"
   | "changes.show"
   | "statusBar.toggle"
+  | "rowDetail.next"
   | "messageBox.focus"
   | "window.fullScreen"
   | "shortcuts.show"
@@ -90,6 +92,7 @@ export interface CommandDefinition {
     | "commands.inspectorToggle"
     | "commands.changesShow"
     | "commands.statusBarToggle"
+    | "commands.rowDetailNext"
     | "commands.messageBoxFocus"
     | "commands.windowFullScreen"
     | "commands.shortcutsShow"
@@ -248,6 +251,13 @@ export const commandDefinitions = [
     group: "view",
     labelKey: "commands.statusBarToggle",
     icon: PanelBottomIcon,
+    shortcuts: [],
+  },
+  {
+    id: "rowDetail.next",
+    group: "view",
+    labelKey: "commands.rowDetailNext",
+    icon: Rows3Icon,
     shortcuts: [],
   },
   {

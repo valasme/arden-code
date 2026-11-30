@@ -122,6 +122,8 @@ struct Entry {
     session: Session,
     /// Whether `session.turns` holds its turns: they are read from the file when it is first opened.
     loaded: bool,
+    /// How many turns the file holds for it, for the list until its turns are read.
+    saved_turns: usize,
     /// Where it stands in the lists.
     order: Order,
     /// The agent's own conversation, once the agent has answered in it (ADR 0039).
@@ -184,6 +186,17 @@ impl Entry {
             pinned: session.pinned,
             archived_at: session.archived_at.clone(),
             linked_from: session.linked_from.clone(),
+            model: session.model.clone(),
+            turns: u32::try_from(self.turn_count()).unwrap_or(u32::MAX),
+        }
+    }
+
+    /// How many turns it has, read from the file or not.
+    fn turn_count(&self) -> usize {
+        if self.loaded {
+            self.session.turns.len()
+        } else {
+            self.saved_turns
         }
     }
 
@@ -417,6 +430,7 @@ impl Inner {
                 turns: Vec::new(),
             },
             loaded: true,
+            saved_turns: 0,
             order: Order {
                 used: self.next_number(),
                 pinned: None,
@@ -798,6 +812,7 @@ impl SessionStore {
             .map(|saved| Entry {
                 session: saved.session,
                 loaded: false,
+                saved_turns: saved.turns,
                 order: saved.order,
                 conversation: saved.conversation,
                 resume_at: saved.resume_at,
@@ -3472,6 +3487,45 @@ mod tests {
         assert_eq!(ids, vec![older.id.clone(), newer.id]);
         let listed = &store.list().projects[0].sessions[0];
         assert!(listed.updated_at >= older.created_at);
+    }
+
+    #[test]
+    fn the_list_says_each_sessions_model_and_how_many_turns_it_has() {
+        let store = store();
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session");
+        let listed = &store.list().projects[0].sessions[0];
+        assert_eq!((listed.model.clone(), listed.turns), (None, 0));
+
+        store
+            .set_model(&session.id, Some(Model::new("opus")))
+            .expect("a model");
+        reply_to(&store, &session.id, "First");
+        reply_to(&store, &session.id, "Second");
+
+        let listed = &store.list().projects[0].sessions[0];
+        assert_eq!(
+            (listed.model.clone(), listed.turns),
+            (Some(Model::new("opus")), 2)
+        );
+    }
+
+    #[test]
+    fn the_list_counts_the_turns_of_a_session_not_opened_since_a_restart() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        {
+            let store = store_in(&file);
+            let session = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+                .expect("a session");
+            for prompt in ["One", "Two", "Three"] {
+                reply_to(&store, &session.id, prompt);
+            }
+        }
+
+        assert_eq!(store_in(&file).list().projects[0].sessions[0].turns, 3);
     }
 
     #[test]

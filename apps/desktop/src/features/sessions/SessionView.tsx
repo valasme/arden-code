@@ -253,9 +253,10 @@ export function SessionView({ id }: { id: string }) {
   const chooseProject = (projectId: string) => {
     change(commands.setSessionProject(id, projectId), true);
   };
-  // The model and effort can change between messages, for Claude only (ADR 0041).
+  // The model and effort can change between messages, for Claude only (ADR 0041). The sidebar's
+  // rows can show the model (#239).
   const chooseModel = (model: Model | null) => {
-    change(commands.setSessionModel(id, model), false);
+    change(commands.setSessionModel(id, model), true);
   };
   const chooseEffort = (effort: Effort | null) => {
     change(commands.setSessionEffort(id, effort), false);

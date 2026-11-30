@@ -129,6 +129,8 @@ pub struct SavedSession {
     pub conversation: Option<String>,
     /// The entry of that conversation to resume at, after a rewind (ADR 0071).
     pub resume_at: Option<String>,
+    /// How many turns it has, so the list can say so without reading them.
+    pub turns: usize,
 }
 
 /// Everything the file holds but the turns.
@@ -363,7 +365,8 @@ impl Database {
         let mut statement = self.connection.prepare(
             "SELECT id, project_id, agent, title, created_at, updated_at, used, pinned, archived,
                 archived_at, linked_from, conversation, model, effort, context_window,
-                permission_mode, resume_at
+                permission_mode, resume_at,
+                (SELECT COUNT(*) FROM turns WHERE turns.session_id = sessions.id)
              FROM sessions ORDER BY rowid",
         )?;
         let sessions = statement
@@ -407,6 +410,7 @@ impl Database {
                     order,
                     conversation: row.get(11)?,
                     resume_at: row.get(16)?,
+                    turns: usize::try_from(row.get::<_, i64>(17)?).unwrap_or_default(),
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
