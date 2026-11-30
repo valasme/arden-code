@@ -50,6 +50,7 @@ import { SessionMenu } from "./SessionMenu";
 import { sessionBlock } from "./rewind/rewindBlock";
 import { useRewind } from "./rewind/useRewind";
 import { SideQuestionOverlay } from "./SideQuestionOverlay";
+import { isSideQuestion } from "./slashCommands";
 import { useSideQuestion } from "./useSideQuestion";
 import { TurnView } from "./TurnView";
 import { useOpenFolder } from "./useOpenFolder";
@@ -459,6 +460,7 @@ export function SessionView({ id }: { id: string }) {
           }}
           {...(agent === "claude"
             ? {
+                sendsWhileBusy: isSideQuestion,
                 slash: { commands: slashCommands, terminalCommands: catalog.terminalCommands },
                 ultrathink: {
                   on: ultrathink,

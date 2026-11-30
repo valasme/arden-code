@@ -134,6 +134,25 @@ describe("Side questions (ADR 0075)", () => {
     });
   });
 
+  it("a side question can be asked while a reply runs, and Esc then closes it, not the reply", async () => {
+    const { rust, user, box } = await open();
+    await user.type(box, "Write the tests{Enter}");
+    await screen.findByRole("button", { name: /^Stop/ });
+
+    await user.type(box, "/btw Which word?{Enter}");
+
+    expect(await screen.findByRole("dialog", { name: "Side question" })).toBeVisible();
+    expect(rust.callsTo("ask_side_question")).toHaveLength(1);
+    expect(rust.sent()).toHaveLength(1);
+    expect(box).toHaveValue("");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Side question" })).not.toBeInTheDocument();
+    });
+    expect(rust.stops()).toHaveLength(0);
+  });
+
   it("/btw alone opens the latest answer again, or says there is none", async () => {
     const { rust, user, box } = await open();
 

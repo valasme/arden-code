@@ -194,6 +194,11 @@ export function withArdenSlashCommands(
   return [...commands, ...own];
 }
 
+/** Whether a message is a side question, which is asked even while a reply runs (ADR 0075). */
+export function isSideQuestion(text: string): boolean {
+  return parseHandledSlashCommand(text)?.kind === "btw";
+}
+
 /** The command a message is, when Arden Code runs it itself. */
 export function parseHandledSlashCommand(text: string): HandledSlashCommand | null {
   const match = /^\/([^\s]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
