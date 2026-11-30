@@ -155,6 +155,22 @@ describe("Added folders (ADR 0074)", () => {
     ).toBeInTheDocument();
   });
 
+  it("the added folders' list asks again whether each is there each time it opens", async () => {
+    const { rust, user } = await open({ sessions: [claudeSession(["E:\\Drive"])] });
+    const button = await screen.findByRole("button", { name: "+1 folder" });
+
+    await user.click(button);
+    await screen.findByRole("list", { name: "Added folders" });
+    expect(screen.queryByText("Not found")).toBeNull();
+    await user.keyboard("{Escape}");
+    rust.loseFolders(["E:\\Drive"]);
+    await user.click(button);
+
+    const notFound = await screen.findByText("Not found");
+    await animationsDone(await screen.findByRole("dialog", { name: "Added folders" }));
+    expect(notFound).toBeVisible();
+  });
+
   it("the added folders' list has no accessibility violations", async () => {
     const { user } = await open({
       sessions: [claudeSession(["C:\\Work\\shared", "E:\\Drive"])],

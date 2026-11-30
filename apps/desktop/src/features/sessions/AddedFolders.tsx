@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -22,13 +22,14 @@ interface AddedFoldersProps {
 export function AddedFolders({ sessionId, folders, onRemove }: AddedFoldersProps) {
   const { t } = useTranslation();
   const listId = useId();
-  // Whether each is there is asked when the list opens, as a drive can come and go.
-  const { data: states = [] } = useQuery(addedFoldersQuery(sessionId));
+  const [open, setOpen] = useState(false);
+  // Whether each is there is asked each time the list opens, as a drive can come and go.
+  const { data: states = [] } = useQuery({ ...addedFoldersQuery(sessionId), enabled: open });
   if (folders.length === 0) return null;
   const found = (folder: string) => states.find((state) => state.path === folder)?.found ?? true;
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"

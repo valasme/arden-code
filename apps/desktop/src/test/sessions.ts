@@ -200,6 +200,7 @@ export function startSessionsRust({
   missingFolders = [],
 }: Options = {}) {
   const folders: Project[] = structuredClone(opened);
+  let missing = [...missingFolders];
   const newSession: NewSession = {
     agent: "demo",
     model: null,
@@ -513,7 +514,7 @@ export function startSessionsRust({
           const { sessionId } = z.object({ sessionId: z.string() }).parse(payload);
           return (find(sessionId).addedFolders ?? []).map((path) => ({
             path,
-            found: !missingFolders.includes(path),
+            found: !missing.includes(path),
           }));
         }
         case "trust_project": {
@@ -672,6 +673,10 @@ export function startSessionsRust({
     /** Changes a session's permission mode as Rust does when Claude Code reports another. */
     followPermissionMode(id: string, mode: PermissionMode) {
       find(id).permissionMode = mode;
+    },
+    /** Says which added folders are not there from now on, as when a drive is unplugged (ADR 0074). */
+    loseFolders(paths: string[]) {
+      missing = [...paths];
     },
     /** Names a session as Rust does when its agent names it from its first message (ADR 0050). */
     nameSession(id: string, title: string) {

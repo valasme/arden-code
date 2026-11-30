@@ -260,7 +260,8 @@ fn find<'a>(sessions: &'a mut [Entry], id: &str) -> Result<&'a mut Entry, StoreE
 }
 
 /// Notes a change to a session's folders for its next reply to say (ADR 0074). A folder removed
-/// after it was added since the last message, or added again after it was removed, goes unsaid.
+/// after it was added since the last message, or added again after it was removed, goes unsaid;
+/// of two moves, only where the session went last is said.
 fn note(changes: &mut Vec<FolderChange>, change: FolderChange) {
     let undone = match &change {
         FolderChange::Added { folder } => FolderChange::Removed {
@@ -269,7 +270,12 @@ fn note(changes: &mut Vec<FolderChange>, change: FolderChange) {
         FolderChange::Removed { folder } => FolderChange::Added {
             folder: folder.clone(),
         },
-        FolderChange::Moved { .. } | FolderChange::NotFound { .. } => {
+        FolderChange::Moved { .. } => {
+            changes.retain(|noted| !matches!(noted, FolderChange::Moved { .. }));
+            changes.push(change);
+            return;
+        }
+        FolderChange::NotFound { .. } => {
             changes.push(change);
             return;
         }
@@ -302,6 +308,19 @@ fn folder_items(turn_id: &str, session: &Session) -> Vec<Item> {
             change,
         })
         .collect()
+}
+
+/// The project of that id, once the person trusts its folder (ADR 0074).
+fn trusted<'a>(projects: &'a [Project], id: &str) -> Result<&'a Project, StoreError> {
+    let project = projects
+        .iter()
+        .find(|project| project.id == id)
+        .ok_or(StoreError::UnknownProject)?;
+    if project.trusted {
+        Ok(project)
+    } else {
+        Err(StoreError::NotTrusted)
+    }
 }
 
 /// The session a new one is started from, and what it passes on besides what a new session
@@ -1279,6 +1298,45 @@ impl SessionStore {
         Ok(())
     }
 
+    /// Changes a Claude session's folders while it is at rest (ADR 0074). `change` edits a copy of
+    /// the session, the projects at hand, and answers whether it changed anything, and what to
+    /// answer. What changed is saved, and the session's Claude Code ends, so the next message
+    /// starts it as the session now is.
+    fn change_folders<T>(
+        &self,
+        session_id: &str,
+        change: impl FnOnce(&mut Session, &[Project]) -> Result<(bool, T), StoreError>,
+    ) -> Result<T, StoreError> {
+        let answer = {
+            let mut inner = self.lock();
+            let last_id = inner.last_id;
+            let Inner {
+                sessions,
+                database,
+                projects,
+                rewinding,
+                ..
+            } = &mut *inner;
+            let entry = find(sessions, session_id)?;
+            entry.load(database)?;
+            at_rest(&entry.session, rewinding)?;
+            let mut header = entry.header();
+            let (changed, answer) = change(&mut header, projects)?;
+            if !changed {
+                return Ok(answer);
+            }
+            database
+                .save_session(&header, entry.order, last_id)
+                .map_err(not_saved)?;
+            entry.session.project_id = header.project_id;
+            entry.session.added_folders = header.added_folders;
+            entry.session.folder_changes = header.folder_changes;
+            answer
+        };
+        self.agents.of(AgentKind::Claude).end(session_id);
+        Ok(answer)
+    }
+
     /// Gives a Claude session a project's folder as an added folder, which Claude may also read and
     /// edit (ADR 0074). The session's Claude Code ends, so the next message starts it with the
     /// folder. A folder the session has already, or its own project's, changes nothing.
@@ -1292,47 +1350,21 @@ impl SessionStore {
     /// the person has not trusted the folder, and [`StoreError::NotSaved`] when the change cannot
     /// be written.
     pub fn add_folder(&self, session_id: &str, project_id: &str) -> Result<(), StoreError> {
-        {
-            let mut inner = self.lock();
-            let last_id = inner.last_id;
-            let Inner {
-                sessions,
-                database,
-                projects,
-                rewinding,
-                ..
-            } = &mut *inner;
-            let project = projects
-                .iter()
-                .find(|project| project.id == project_id)
-                .ok_or(StoreError::UnknownProject)?;
-            let entry = find(sessions, session_id)?;
-            entry.load(database)?;
-            let session = &entry.session;
-            at_rest(session, rewinding)?;
+        self.change_folders(session_id, |session, projects| {
             // Claude Code loads an added folder's skills, commands and plugins.
-            if !project.trusted {
-                return Err(StoreError::NotTrusted);
-            }
+            let project = trusted(projects, project_id)?;
             if session.project_id == project.id || session.added_folders.contains(&project.path) {
-                return Ok(());
+                return Ok((false, ()));
             }
-            let mut header = entry.header();
-            header.added_folders.push(project.path.clone());
+            session.added_folders.push(project.path.clone());
             note(
-                &mut header.folder_changes,
+                &mut session.folder_changes,
                 FolderChange::Added {
                     folder: project.path.clone(),
                 },
             );
-            database
-                .save_session(&header, entry.order, last_id)
-                .map_err(not_saved)?;
-            entry.session.added_folders = header.added_folders;
-            entry.session.folder_changes = header.folder_changes;
-        }
-        self.agents.of(AgentKind::Claude).end(session_id);
-        Ok(())
+            Ok((true, ()))
+        })
     }
 
     /// Moves a Claude session to another project, keeping its turns and its agent's conversation
@@ -1344,54 +1376,26 @@ impl SessionStore {
     ///
     /// As [`Self::add_folder`].
     pub fn move_to_folder(&self, session_id: &str, project_id: &str) -> Result<bool, StoreError> {
-        {
-            let mut inner = self.lock();
-            let last_id = inner.last_id;
-            let Inner {
-                sessions,
-                database,
-                projects,
-                rewinding,
-                ..
-            } = &mut *inner;
-            let project = projects
-                .iter()
-                .find(|project| project.id == project_id)
-                .ok_or(StoreError::UnknownProject)?;
-            let entry = find(sessions, session_id)?;
-            entry.load(database)?;
-            at_rest(&entry.session, rewinding)?;
+        self.change_folders(session_id, |session, projects| {
             // Claude Code runs the new folder's hooks, MCP servers and environment.
-            if !project.trusted {
-                return Err(StoreError::NotTrusted);
+            let project = trusted(projects, project_id)?;
+            if session.project_id == project.id {
+                return Ok((false, false));
             }
-            if entry.session.project_id == project.id {
-                return Ok(false);
-            }
-            let mut header = entry.header();
-            project.id.clone_into(&mut header.project_id);
-            header.added_folders.retain(|added| *added != project.path);
-            header.folder_changes.retain(|change| {
-                *change
-                    != FolderChange::Added {
-                        folder: project.path.clone(),
-                    }
-            });
+            project.id.clone_into(&mut session.project_id);
+            let joined = FolderChange::Added {
+                folder: project.path.clone(),
+            };
+            session.added_folders.retain(|added| *added != project.path);
+            session.folder_changes.retain(|change| *change != joined);
             note(
-                &mut header.folder_changes,
+                &mut session.folder_changes,
                 FolderChange::Moved {
                     project: project.name.clone(),
                 },
             );
-            database
-                .save_session(&header, entry.order, last_id)
-                .map_err(not_saved)?;
-            entry.session.project_id = header.project_id;
-            entry.session.added_folders = header.added_folders;
-            entry.session.folder_changes = header.folder_changes;
-        }
-        self.agents.of(AgentKind::Claude).end(session_id);
-        Ok(true)
+            Ok((true, true))
+        })
     }
 
     /// Takes an added folder, by its full path, away from a Claude session (ADR 0074). The
@@ -1402,42 +1406,19 @@ impl SessionStore {
     ///
     /// As [`Self::add_folder`], apart from those about the folder's project.
     pub fn remove_folder(&self, session_id: &str, folder: &str) -> Result<(), StoreError> {
-        {
-            let mut inner = self.lock();
-            let last_id = inner.last_id;
-            let Inner {
-                sessions,
-                database,
-                rewinding,
-                ..
-            } = &mut *inner;
-            let entry = find(sessions, session_id)?;
-            entry.load(database)?;
-            at_rest(&entry.session, rewinding)?;
-            if !entry
-                .session
-                .added_folders
-                .iter()
-                .any(|added| added == folder)
-            {
-                return Ok(());
+        self.change_folders(session_id, |session, _| {
+            if !session.added_folders.iter().any(|added| added == folder) {
+                return Ok((false, ()));
             }
-            let mut header = entry.header();
-            header.added_folders.retain(|added| added != folder);
+            session.added_folders.retain(|added| added != folder);
             note(
-                &mut header.folder_changes,
+                &mut session.folder_changes,
                 FolderChange::Removed {
                     folder: folder.to_owned(),
                 },
             );
-            database
-                .save_session(&header, entry.order, last_id)
-                .map_err(not_saved)?;
-            entry.session.added_folders = header.added_folders;
-            entry.session.folder_changes = header.folder_changes;
-        }
-        self.agents.of(AgentKind::Claude).end(session_id);
-        Ok(())
+            Ok((true, ()))
+        })
     }
 
     /// Deletes a session for good (ADR 0036): from the list, and from the file, where its text is
@@ -2781,6 +2762,30 @@ mod tests {
                 FolderChange::Added { folder: docs.path },
                 FolderChange::Moved { project: app.name }
             ]
+        );
+    }
+
+    #[test]
+    fn after_two_moves_the_next_reply_says_only_where_the_session_is() {
+        let (store, _demo, _claude) = recorded();
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+        let first = trusted_project(&store, &work("first"));
+        let second = trusted_project(&store, &work("second"));
+
+        store.move_to_folder(&session, &first.id).expect("moved");
+        store
+            .move_to_folder(&session, &second.id)
+            .expect("moved again");
+
+        let turn = store.start_turn(&session, "hello").expect("a turn");
+        assert_eq!(
+            folder_changes(&turn),
+            [FolderChange::Moved {
+                project: second.name
+            }]
         );
     }
 
