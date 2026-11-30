@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
+use arden_core::error::ErrorCode;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -107,6 +108,53 @@ pub struct FilesRewindRequest<'a> {
     pub dry_run: bool,
 }
 
+/// An earlier side question of the session and its answer, sent again with a new one, as context
+/// (ADR 0075).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AnsweredSideQuestion {
+    pub question: String,
+    pub answer: String,
+}
+
+/// A side question for a session's agent (ADR 0075): answered from the session's conversation,
+/// without tools, and kept out of it. It holds what starting the session's agent needs, as a
+/// reply does.
+pub struct SideQuestionRequest<'a> {
+    pub session_id: &'a str,
+    /// The project's folder, where the agent works.
+    pub folder: &'a Path,
+    /// The agent's own conversation for the session, which the side question is about.
+    pub conversation: &'a str,
+    /// As in [`ReplyRequest`].
+    pub resume_at: Option<&'a str>,
+    pub choices: Choices,
+    pub permission_mode: PermissionMode,
+    /// What the person asked.
+    pub question: &'a str,
+    /// The session's earlier side questions, oldest first.
+    pub earlier: &'a [AnsweredSideQuestion],
+    /// Whether the person stopped it, by closing it or asking another. The driver looks often,
+    /// even while its agent says nothing.
+    pub stopped: &'a dyn Fn() -> bool,
+}
+
+/// What happens while a side question is answered (ADR 0075). The UI receives these through a
+/// channel; nothing is saved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum SideAnswerEvent {
+    /// A piece of the answer, to add to what came before.
+    Text { text: String },
+    /// The answer is complete.
+    Finished,
+    /// The agent could not answer: what it said, or Arden Code's details, and Arden Code's code.
+    Failed {
+        message: String,
+        code: Option<ErrorCode>,
+    },
+}
+
 /// What an agent says about a session outside the items of its replies (ADR 0044).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionChange {
@@ -155,6 +203,20 @@ pub trait AgentDriver: Send + Sync {
         FilesRewind::NotRewindable {
             refusal: FilesRefusal::NoCheckpoint,
         }
+    }
+
+    /// Answers a side question about a session, passing each event of the answer to `emit` as it
+    /// happens, until it ends with [`SideAnswerEvent::Finished`] or [`SideAnswerEvent::Failed`],
+    /// or `emit` says to stop (ADR 0075). Only Claude can: the store asks no other agent.
+    fn side_question(
+        &self,
+        _request: SideQuestionRequest<'_>,
+        emit: &mut dyn FnMut(SideAnswerEvent) -> Flow,
+    ) {
+        let _ = emit(SideAnswerEvent::Failed {
+            message: "this agent takes no side questions".into(),
+            code: None,
+        });
     }
 }
 

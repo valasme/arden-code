@@ -263,6 +263,11 @@
       "what": "A network folder can't be used here.",
       "why": "Claude Code doesn't take network paths such as \\\\server\\share, since looking one up can reach the computer it names."
     },
+    "ARD-AGT-033": {
+      "action": "Ask a side question once Claude has answered a message.",
+      "what": "There's nothing to ask about yet.",
+      "why": "A side question is answered from what Claude has said in this session. Only Claude sessions take them."
+    },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
       "what": "Something unexpected went wrong inside Arden Code.",
@@ -829,6 +834,19 @@
       },
       "what": "What to rewind"
     },
+    "side": {
+      "answering": "Claude is answering…",
+      "clear": "Clear earlier",
+      "close": "Close side question",
+      "copied": "Answer copied.",
+      "copy": "Copy",
+      "earlier": "Earlier side question",
+      "later": "Later side question",
+      "none": "No side question yet. Type /btw and a question.",
+      "position": "{{at}} of {{of}}",
+      "said": "Side answer: {{answer}}",
+      "title": "Side question"
+    },
     "slash": {
       "copied": "Copied Claude's reply.",
       "count_one": "{{count}} slash command",
@@ -845,6 +863,7 @@
       "own": {
         "add-dir": "Add a folder Claude may also work in",
         "artifacts": "Open your artifacts on claude.ai",
+        "btw": "Ask a side question that stays out of the conversation",
         "cd": "Move this session to another folder",
         "copy": "Copy Claude's last reply, or the Nth latest with a number",
         "diff": "Show the project's uncommitted changes",

@@ -80,3 +80,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0072](0072-the-rest-of-claude-codes-terminal-only-commands.md) | The rest of Claude Code's terminal-only commands | Accepted |
 | [0073](0073-each-file-change-keeps-its-lines.md) | Each file change keeps its lines | Accepted |
 | [0074](0074-more-folders-or-another-folder-for-a-session.md) | More folders, or another folder, for a session | Accepted |
+| [0075](0075-side-questions.md) | Side questions | Accepted |

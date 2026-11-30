@@ -59,6 +59,11 @@ export interface HandledActions {
   addFolder?: (typed: string) => Promise<boolean>;
   /** Moves the session to the folder typed, or chosen, as `addFolder` adds one (ADR 0074). */
   moveFolder?: (typed: string) => Promise<boolean>;
+  /**
+   * Asks a side question, or with none opens the latest answer again (ADR 0075). Answers whether
+   * it was asked, as `addFolder` does. None where there is no session yet.
+   */
+  askSide?: (question: string) => true | Promise<boolean>;
   /** The session's turns, for /copy and /export. None where there is no session yet. */
   turns?: readonly Turn[];
   /** The agent the session works with, named in /export. */
@@ -205,6 +210,11 @@ export function useHandledSlashCommands() {
       case "cd": {
         if (actions.moveFolder) return actions.moveFolder(command.argument);
         toast.info(t("sessions.slash.foldersLater"));
+        return true;
+      }
+      case "btw": {
+        if (actions.askSide) return actions.askSide(command.argument);
+        toast.info(t("errors.ARD-AGT-033.action"));
         return true;
       }
       case "help": {

@@ -61,6 +61,10 @@ _Avoid_: permission prompt, confirmation
 A point where an agent pauses and asks the user to choose among answers it offers.
 _Avoid_: prompt, clarification, elicitation
 
+**Side question**:
+A question the user asks the agent about a session, answered from what the session already holds, which stays out of its turns. Not a question, which the agent asks the user.
+_Avoid_: btw, aside, quick question
+
 ### Agents
 
 **Agent**:

@@ -13,7 +13,9 @@ use super::launch::{Conversation, LaunchError};
 use super::script::{Scripted, Step, handshake};
 use crate::changes::{ChangeBody, ChangeLine, Hunk, LineKind};
 use crate::demo::DemoDriver;
-use crate::driver::{AgentDriver, Agents, Answer, PlanAnswer, SessionChange};
+use crate::driver::{
+    AgentDriver, Agents, Answer, AnsweredSideQuestion, PlanAnswer, SessionChange, SideAnswerEvent,
+};
 use crate::model::{
     AgentKind, ApprovalAction, ApprovalState, Effort, FileChangeKind, Item, Model, PermissionMode,
     PlanState, Question, QuestionAnswer, QuestionOption, QuestionState, RewindIds, StatusKind,
@@ -3426,4 +3428,434 @@ fn after_a_rewind_the_next_claude_code_resumes_the_conversation_at_the_kept_turn
         }
     );
     assert_eq!(turn(&store, &session, 1).prompt, "Once more");
+}
+
+/// What a side question's Claude Code is sent first: `initialize`, with a hook that denies every
+/// tool (ADR 0075).
+fn side_handshake() -> Vec<Step> {
+    vec![
+        Step::Expect(json!({
+            "type": "control_request",
+            "request": {
+                "subtype": "initialize",
+                "hooks": { "PreToolUse": [{ "matcher": null, "hookCallbackIds": ["arden-no-tools"] }] }
+            }
+        })),
+        Step::Answer(json!({ "type": "control_response", "response": { "subtype": "success" } })),
+    ]
+}
+
+/// The line ahead of every side question (ADR 0075).
+const SIDE_LINE: &str =
+    "This is a side question; answer only from the conversation so far, without tools.";
+
+/// A piece of text Claude streams, in the first block of its message.
+fn text_delta(text: &str) -> Step {
+    stream(
+        &json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": text } }),
+    )
+}
+
+/// Asks a side question as the app does, and answers what the overlay was sent.
+fn ask(
+    store: &SessionStore,
+    session: &str,
+    question: &str,
+    earlier: &[AnsweredSideQuestion],
+) -> Result<Vec<SideAnswerEvent>, StoreError> {
+    let mut events = Vec::new();
+    store.ask_side_question(session, question, earlier, |event| {
+        events.push(event.clone());
+        true
+    })?;
+    Ok(events)
+}
+
+#[test]
+fn a_side_question_forks_the_conversation_blocks_every_tool_and_streams_its_answer() {
+    let mut side = side_handshake();
+    side.extend([
+        message(&format!("{SIDE_LINE}\n\nWhich word did I give you?")),
+        stream(&json!({ "type": "message_start", "message": { "id": "msg_s" } })),
+        stream(&json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } })),
+        text_delta("PINE"),
+        text_delta("APPLE"),
+        assistant("msg_s", &json!([{ "type": "text", "text": "PINEAPPLE" }])),
+        success("PINEAPPLE"),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(answers("Remember PINEAPPLE", "OK.")), Ok(side)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    store
+        .set_model(&session, Some(Model::new("opus")))
+        .expect("chosen");
+    send(&store, &session, "Remember PINEAPPLE");
+
+    let events = ask(&store, &session, "Which word did I give you?", &[]).expect("asked");
+
+    scripted.assert_followed();
+    assert_eq!(
+        events,
+        [
+            SideAnswerEvent::Text {
+                text: "PINE".into()
+            },
+            SideAnswerEvent::Text {
+                text: "APPLE".into()
+            },
+            SideAnswerEvent::Finished,
+        ]
+    );
+    let starts = scripted.starts.lock().expect("starts");
+    let Conversation::New(first) = &starts[0].conversation else {
+        panic!("a new conversation first: {:?}", starts[0].conversation);
+    };
+    assert_eq!(
+        starts[1].conversation,
+        Conversation::Fork {
+            id: first.clone(),
+            entry: None
+        }
+    );
+    assert_eq!(
+        starts[1].model,
+        Some(Model::new("opus")),
+        "the session's model, for its cache"
+    );
+    assert_eq!(
+        store.session(&session).expect("the session").turns.len(),
+        1,
+        "the session gains no turn"
+    );
+}
+
+#[test]
+fn a_side_question_needs_a_claude_session_that_claude_has_answered() {
+    let (scripted, driver) = claude(vec![]);
+    let store = store(&driver);
+    let fresh = claude_session(&store);
+    let demo = store
+        .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+        .expect("a session")
+        .id;
+    send(&store, &demo, "Hello");
+
+    for session in [&fresh, &demo] {
+        assert_eq!(
+            store.check_side_question(session),
+            Err(StoreError::NothingToAsk)
+        );
+        assert_eq!(
+            ask(&store, session, "Which word?", &[]),
+            Err(StoreError::NothingToAsk)
+        );
+    }
+    assert!(
+        scripted.starts.lock().expect("starts").is_empty(),
+        "no Claude Code is started"
+    );
+}
+
+fn answered(question: &str, answer: &str) -> AnsweredSideQuestion {
+    AnsweredSideQuestion {
+        question: question.into(),
+        answer: answer.into(),
+    }
+}
+
+#[test]
+fn a_side_question_carries_the_earlier_ones_with_their_answers() {
+    let mut side = side_handshake();
+    side.extend([
+        message(&format!(
+            "{SIDE_LINE}\n\n\
+             Earlier side questions and their answers, oldest first:\n\n\
+             <side-question>Which word?</side-question>\n<answer>PINEAPPLE</answer>\n\n\
+             <side-question>How many letters?</side-question>\n<answer>Nine.</answer>\n\n\
+             The side question:\n\nAnd backwards?"
+        )),
+        success("ELPPAENIP"),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(answers("Remember PINEAPPLE", "OK.")), Ok(side)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Remember PINEAPPLE");
+
+    ask(
+        &store,
+        &session,
+        "And backwards?",
+        &[
+            answered("Which word?", "PINEAPPLE"),
+            answered("How many letters?", "Nine."),
+        ],
+    )
+    .expect("asked");
+
+    scripted.assert_followed();
+}
+
+#[test]
+fn a_side_question_carries_only_the_newest_20_earlier_ones() {
+    let mut side = side_handshake();
+    side.extend([Step::Expect(json!({ "type": "user" })), Step::End]);
+    let (scripted, driver) = claude(vec![Ok(answers("Remember PINEAPPLE", "OK.")), Ok(side)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Remember PINEAPPLE");
+    let earlier: Vec<AnsweredSideQuestion> = (1..=21)
+        .map(|n| answered(&format!("Question {n}?"), &format!("Answer {n}.")))
+        .collect();
+
+    let _ = ask(&store, &session, "Last?", &earlier);
+
+    let written = scripted.written.lock().expect("written");
+    let sent = written
+        .iter()
+        .filter_map(|frame| frame["message"]["content"].as_str())
+        .find(|content| content.starts_with(SIDE_LINE))
+        .expect("the side question");
+    assert!(!sent.contains("Question 1?"), "the oldest is left out");
+    assert!(sent.contains("Question 2?") && sent.contains("Answer 21."));
+}
+
+/// A side question's Claude Code that is asked, then says nothing more and stays.
+fn asked_and_silent() -> Vec<Step> {
+    let mut side = side_handshake();
+    side.push(Step::Expect(json!({ "type": "user" })));
+    side
+}
+
+#[test]
+fn stopping_a_side_question_ends_it_while_claude_code_is_silent() {
+    let (scripted, driver) = claude(vec![
+        Ok(answers("Remember PINEAPPLE", "OK.")),
+        Ok(asked_and_silent()),
+    ]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Remember PINEAPPLE");
+
+    let (done, ended) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let events = ask(&store, &session, "Which word?", &[]);
+            let _ = done.send(events);
+        });
+        while !scripted
+            .written
+            .lock()
+            .expect("written")
+            .iter()
+            .any(|frame| {
+                frame["message"]["content"]
+                    .as_str()
+                    .is_some_and(|text| text.starts_with(SIDE_LINE))
+            })
+        {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        store.stop_side_question(&session);
+
+        let events = ended
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the side question ended")
+            .expect("asked");
+        assert!(
+            events.is_empty(),
+            "a stopped answer sends nothing: {events:?}"
+        );
+    });
+}
+
+#[test]
+fn a_side_question_whose_claude_code_goes_silent_fails() {
+    let (_scripted, driver) = claude_with(
+        vec![
+            Ok(answers("Remember PINEAPPLE", "OK.")),
+            Ok(asked_and_silent()),
+        ],
+        |driver| driver.with_side_silence(Duration::from_millis(50)),
+    );
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Remember PINEAPPLE");
+
+    let events = ask(&store, &session, "Which word?", &[]).expect("asked");
+
+    assert!(
+        matches!(
+            &events[..],
+            [SideAnswerEvent::Failed {
+                code: Some(ErrorCode::ClaudeStopped),
+                ..
+            }]
+        ),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn every_tool_a_side_question_s_claude_asks_for_is_denied() {
+    let mut side = side_handshake();
+    side.extend([
+        Step::Expect(json!({ "type": "user" })),
+        Step::Play(json!({
+            "type": "control_request",
+            "request_id": "h1",
+            "request": { "subtype": "hook_callback", "callback_id": "arden-no-tools", "input": { "hook_event_name": "PreToolUse", "tool_name": "Read" } }
+        })),
+        Step::Expect(json!({
+            "type": "control_response",
+            "response": {
+                "subtype": "success",
+                "request_id": "h1",
+                "response": { "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": "deny" } }
+            }
+        })),
+        Step::Play(json!({
+            "type": "control_request",
+            "request_id": "r2",
+            "request": { "subtype": "can_use_tool", "tool_name": "Bash", "input": { "command": "ls" }, "tool_use_id": "toolu_1" }
+        })),
+        Step::Expect(json!({
+            "type": "control_response",
+            "response": { "subtype": "success", "request_id": "r2", "response": { "behavior": "deny" } }
+        })),
+        text_delta("From what I saw, PINEAPPLE."),
+        success("From what I saw, PINEAPPLE."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(answers("Remember PINEAPPLE", "OK.")), Ok(side)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Remember PINEAPPLE");
+
+    let events = ask(&store, &session, "Read note.txt", &[]).expect("asked");
+
+    scripted.assert_followed();
+    assert_eq!(events.last(), Some(&SideAnswerEvent::Finished));
+}
+
+#[test]
+fn a_side_question_with_claude_code_signed_out_fails_and_says_how_to_sign_in() {
+    let recorded: Vec<Value> = SIGNED_OUT
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a frame"))
+        .collect();
+    let mut side = vec![
+        side_handshake()[0].clone(),
+        Step::Play(recorded[0].clone()),
+        Step::Play(recorded[1].clone()),
+        Step::Answer(recorded[2].clone()),
+        Step::Expect(json!({ "type": "user" })),
+    ];
+    side.extend(recorded[3..].iter().cloned().map(Step::Play));
+    let (scripted, driver) = claude(vec![Ok(answers("Remember PINEAPPLE", "OK.")), Ok(side)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Remember PINEAPPLE");
+
+    let events = ask(&store, &session, "Which word?", &[]).expect("asked");
+
+    scripted.assert_followed();
+    assert_eq!(
+        events,
+        [SideAnswerEvent::Failed {
+            message: "Not logged in · Please run /login".into(),
+            code: Some(ErrorCode::ClaudeSignedOut),
+        }]
+    );
+}
+
+#[test]
+fn a_side_question_that_claude_code_ends_in_error_fails_with_its_words() {
+    let mut side = side_handshake();
+    side.extend([
+        Step::Expect(json!({ "type": "user" })),
+        Step::Play(json!({ "type": "result", "subtype": "error_during_execution", "is_error": true, "result": "Something broke" })),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(answers("Remember PINEAPPLE", "OK.")), Ok(side)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Remember PINEAPPLE");
+
+    let events = ask(&store, &session, "Which word?", &[]).expect("asked");
+
+    scripted.assert_followed();
+    assert_eq!(
+        events,
+        [SideAnswerEvent::Failed {
+            message: "Something broke".into(),
+            code: Some(ErrorCode::ClaudeCouldNotAnswer),
+        }]
+    );
+}
+
+#[test]
+fn a_side_answer_in_two_messages_shows_both_with_a_blank_line_between() {
+    let mut side = side_handshake();
+    side.extend([
+        Step::Expect(json!({ "type": "user" })),
+        stream(&json!({ "type": "message_start", "message": { "id": "msg_1" } })),
+        text_delta("Let me look."),
+        assistant(
+            "msg_1",
+            &json!([
+                { "type": "text", "text": "Let me look." },
+                { "type": "tool_use", "id": "toolu_1", "name": "Read", "input": { "file_path": "note.txt" } }
+            ]),
+        ),
+        Step::Play(json!({
+            "type": "control_request",
+            "request_id": "h1",
+            "request": { "subtype": "hook_callback", "callback_id": "arden-no-tools" }
+        })),
+        Step::Expect(json!({ "type": "control_response" })),
+        assistant("msg_2", &json!([{ "type": "text", "text": "I can't read it; the word was PINEAPPLE." }])),
+        success("I can't read it; the word was PINEAPPLE."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(answers("Remember PINEAPPLE", "OK.")), Ok(side)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Remember PINEAPPLE");
+
+    let events = ask(&store, &session, "What's in note.txt?", &[]).expect("asked");
+
+    scripted.assert_followed();
+    assert_eq!(
+        events,
+        [
+            SideAnswerEvent::Text {
+                text: "Let me look.".into()
+            },
+            SideAnswerEvent::Text {
+                text: "\n\nI can't read it; the word was PINEAPPLE.".into()
+            },
+            SideAnswerEvent::Finished,
+        ]
+    );
+}
+
+#[test]
+fn a_side_question_fails_with_what_to_do_when_claude_code_cannot_start() {
+    let (_scripted, driver) = claude(vec![
+        Ok(answers("Remember PINEAPPLE", "OK.")),
+        Err(LaunchError::TooOld("2.1.100".into())),
+    ]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Remember PINEAPPLE");
+
+    let events = ask(&store, &session, "Which word?", &[]).expect("asked");
+
+    assert!(
+        matches!(
+            &events[..],
+            [SideAnswerEvent::Failed {
+                code: Some(ErrorCode::ClaudeTooOld),
+                ..
+            }]
+        ),
+        "{events:?}"
+    );
 }

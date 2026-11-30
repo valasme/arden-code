@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 use arden_agents::claude::catalog::Catalog;
-use arden_agents::driver::{Answer, PlanAnswer};
+use arden_agents::driver::{Answer, AnsweredSideQuestion, PlanAnswer, SideAnswerEvent};
 use arden_agents::files::{FileMatch, ProjectFiles};
 use arden_agents::folders::FolderProblem;
 use arden_agents::model::{
@@ -44,6 +44,7 @@ fn app_error(error: StoreError) -> AppError {
         StoreError::Playground => AppError::new(ErrorCode::PlaygroundStays),
         StoreError::BypassNotAllowed => AppError::new(ErrorCode::BypassNotAllowed),
         StoreError::ClaudeOnly => AppError::new(ErrorCode::FoldersClaudeOnly),
+        StoreError::NothingToAsk => AppError::new(ErrorCode::SideQuestionTooSoon),
         StoreError::NotSaved(reason) => {
             AppError::new(ErrorCode::SessionsNotSaved).with_details(reason)
         }
@@ -582,6 +583,55 @@ pub fn trust_project(project_id: String, sessions: State<'_, Sessions>) -> Resul
 #[specta::specta]
 pub fn stop_reply(session_id: String, sessions: State<'_, Sessions>) -> Result<(), AppError> {
     sessions.stop_turn(&session_id).map_err(app_error)
+}
+
+/// Asks a session's agent a side question (ADR 0075): answered from the conversation so far, with
+/// no tools, and kept out of the session. The answer streams through `on_event` from another
+/// thread; a side question still being answered in the session stops.
+///
+/// # Errors
+///
+/// Returns an error when there is no such session, or nothing to ask about in it yet.
+#[tauri::command]
+#[specta::specta]
+pub fn ask_side_question(
+    session_id: String,
+    question: String,
+    earlier: Vec<AnsweredSideQuestion>,
+    on_event: Channel<SideAnswerEvent>,
+    sessions: State<'_, Sessions>,
+) -> Result<(), AppError> {
+    sessions
+        .check_side_question(&session_id)
+        .map_err(app_error)?;
+    let store = Arc::clone(sessions.inner());
+    thread::spawn(move || {
+        let asked = store.ask_side_question(&session_id, &question, &earlier, |event| {
+            on_event.send(event.clone()).is_ok()
+        });
+        if let Err(error) = asked {
+            tracing::warn!(session = %session_id, ?error, "the side question was not asked");
+        }
+        tracing::debug!(session = %session_id, "side question ended");
+    });
+    Ok(())
+}
+
+/// Stops the side question a session's agent is answering, if any (ADR 0075).
+///
+/// # Errors
+///
+/// Never fails; it returns a `Result` like every command.
+// Every command returns a `Result` (ADR 0008).
+#[allow(clippy::unnecessary_wraps)]
+#[tauri::command]
+#[specta::specta]
+pub fn stop_side_question(
+    session_id: String,
+    sessions: State<'_, Sessions>,
+) -> Result<(), AppError> {
+    sessions.stop_side_question(&session_id);
+    Ok(())
 }
 
 /// Ends what the session's agent keeps running, so that the next message starts it again with any

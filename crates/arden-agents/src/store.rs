@@ -11,7 +11,8 @@ use time::format_description::well_known::Rfc3339;
 
 use crate::database::{Database, DatabaseError, Order};
 use crate::driver::{
-    Agents, Answer, Control, FilesRewindRequest, Flow, PlanAnswer, ReplyRequest, SessionChange,
+    Agents, Answer, AnsweredSideQuestion, Control, FilesRewindRequest, Flow, PlanAnswer,
+    ReplyRequest, SessionChange, SideAnswerEvent, SideQuestionRequest,
 };
 use crate::model::{
     AgentKind, ApprovalState, Choices, Effort, FolderChange, Item, Model, NewSession,
@@ -49,6 +50,9 @@ pub enum StoreError {
     BypassNotAllowed,
     /// Only a Claude session can have added folders or move to another project (ADR 0074).
     ClaudeOnly,
+    /// A side question was asked where there is no Claude conversation to ask about: in another
+    /// agent's session, or before Claude has answered a message (ADR 0075).
+    NothingToAsk,
     /// The Playground was to be removed. It always stays, since a new session starts there.
     Playground,
     /// A session was to be rewound to a turn in a way it cannot be (ADR 0071): it is not a Claude
@@ -259,6 +263,15 @@ fn find<'a>(sessions: &'a mut [Entry], id: &str) -> Result<&'a mut Entry, StoreE
         .ok_or(StoreError::UnknownSession)
 }
 
+/// The Claude conversation a side question about a session is answered from (ADR 0075): none in
+/// another agent's session, or before Claude has answered in it.
+fn side_conversation(entry: &Entry) -> Result<String, StoreError> {
+    match (entry.session.agent, &entry.conversation) {
+        (AgentKind::Claude, Some(conversation)) => Ok(conversation.clone()),
+        _ => Err(StoreError::NothingToAsk),
+    }
+}
+
 /// Notes a change to a session's folders for its next reply to say (ADR 0074). A folder removed
 /// after it was added since the last message, or added again after it was removed, goes unsaid;
 /// of two moves, only where the session went last is said.
@@ -366,6 +379,10 @@ struct Inner {
     bypass_allowed: bool,
     /// The sessions being rewound, which take no message until the rewind is done (ADR 0071).
     rewinding: HashSet<String>,
+    /// The side question each session is answering, by its number: one at a time (ADR 0075).
+    side_questions: HashMap<String, u64>,
+    /// The last number given to a side question.
+    side_asked: u64,
     database: Database,
 }
 
@@ -835,6 +852,8 @@ impl SessionStore {
                 last_open,
                 bypass_allowed: false,
                 rewinding: HashSet::new(),
+                side_questions: HashMap::new(),
+                side_asked: 0,
                 database,
             }),
             listener: Mutex::new(None),
@@ -2190,6 +2209,94 @@ impl SessionStore {
         inner.stopping.remove(&turn.id);
         inner.controls.remove(&turn.id);
         saved
+    }
+
+    /// Asks a session's agent a side question (ADR 0075): answered from the session's conversation
+    /// so far, with no tools, and kept out of the session. Each event of the answer goes to
+    /// `on_event`, which answers whether anyone still listens. Blocks while the agent answers, so
+    /// the app calls it on a thread of its own.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::UnknownSession`] when there is no such session, and
+    /// [`StoreError::NothingToAsk`] when it is not a Claude session, or Claude has not answered in
+    /// it yet.
+    pub fn ask_side_question(
+        &self,
+        session_id: &str,
+        question: &str,
+        earlier: &[AnsweredSideQuestion],
+        mut on_event: impl FnMut(&SideAnswerEvent) -> bool,
+    ) -> Result<(), StoreError> {
+        let (number, folder, conversation, resume_at, choices, permission_mode) = {
+            let mut inner = self.lock();
+            let Inner {
+                sessions,
+                projects,
+                side_questions,
+                side_asked,
+                ..
+            } = &mut *inner;
+            let entry = find(sessions, session_id)?;
+            let conversation = side_conversation(entry)?;
+            let folder = projects
+                .iter()
+                .find(|project| project.id == entry.session.project_id)
+                .map(|project| PathBuf::from(&project.path))
+                .unwrap_or_default();
+            // A new one takes the place of the one still being answered, which stops.
+            *side_asked += 1;
+            side_questions.insert(session_id.to_owned(), *side_asked);
+            (
+                *side_asked,
+                folder,
+                conversation,
+                entry.resume_at.clone(),
+                entry.choices(),
+                entry.session.permission_mode,
+            )
+        };
+        let stopped = || self.lock().side_questions.get(session_id) != Some(&number);
+        let request = SideQuestionRequest {
+            session_id,
+            folder: &folder,
+            conversation: &conversation,
+            resume_at: resume_at.as_deref(),
+            choices,
+            permission_mode,
+            question,
+            earlier,
+            stopped: &stopped,
+        };
+        self.agents
+            .of(AgentKind::Claude)
+            .side_question(request, &mut |event| {
+                if !stopped() && on_event(&event) {
+                    Flow::Continue
+                } else {
+                    Flow::Stop
+                }
+            });
+        let mut inner = self.lock();
+        if inner.side_questions.get(session_id) == Some(&number) {
+            inner.side_questions.remove(session_id);
+        }
+        Ok(())
+    }
+
+    /// Whether a session takes a side question (ADR 0075), checked before one is asked on a thread
+    /// of its own.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::ask_side_question`].
+    pub fn check_side_question(&self, session_id: &str) -> Result<(), StoreError> {
+        side_conversation(find(&mut self.lock().sessions, session_id)?).map(drop)
+    }
+
+    /// Stops the side question a session's agent is answering, if any (ADR 0075).
+    pub fn stop_side_question(&self, session_id: &str) {
+        self.lock().side_questions.remove(session_id);
     }
 
     /// What rewinding a Claude session to one of its turns would do (ADR 0071): the turns that go,

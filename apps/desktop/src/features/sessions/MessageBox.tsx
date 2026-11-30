@@ -58,6 +58,11 @@ interface MessageBoxProps {
   figures?: ReactNode;
   /** Sends the message. Answering `false` (now or later) says it was not sent: the text comes back. */
   onSend: (text: string) => boolean | Promise<boolean>;
+  /**
+   * Whether a message is sent even while a reply runs, such as a side question (ADR 0075). Any
+   * other waits for the reply to end.
+   */
+  sendsWhileBusy?: (text: string) => boolean;
   onStop: () => void;
   /**
    * Whether the box is an area of its own for F6 (ADR 0024). In the welcome state it is the page's
@@ -81,6 +86,9 @@ interface MessageBoxProps {
   ultrathink?: { on: boolean; onTurnOff: () => void };
   className?: string;
 }
+
+/** No message is sent while a reply runs, unless the session says so. */
+const never = () => false;
 
 /**
  * Where the person writes (ADR 0032): a block at least two lines tall, with a lower line that
@@ -108,6 +116,7 @@ export function MessageBox({
   choices,
   figures,
   onSend,
+  sendsWhileBusy = never,
   onStop,
   ownArea = true,
   slash,
@@ -138,7 +147,7 @@ export function MessageBox({
     ultrathink !== undefined && !text.startsWith("/") && (ultrathink.on || holdsUltrathink(text));
 
   const send = (message = text.trim()) => {
-    if (busy || message === "") return;
+    if (message === "" || (busy && !sendsWhileBusy(message))) return;
     setText("");
     void Promise.resolve(onSend(message)).then((sent) => {
       if (!sent) setText(message);
@@ -221,8 +230,14 @@ export function MessageBox({
    */
   const take = (choice: Choice) => {
     const whole = word?.first === true && text.slice(word.end).trim() === "";
-    if (choice.kind === "command" && whole && choice.command.argumentHint === "" && !busy) {
-      send(`/${choice.command.name}`);
+    const command = `/${choice.kind === "command" ? choice.command.name : ""}`;
+    if (
+      choice.kind === "command" &&
+      whole &&
+      choice.command.argumentHint === "" &&
+      (!busy || sendsWhileBusy(command))
+    ) {
+      send(command);
     } else fill(choice);
   };
   const move = (step: number) => {

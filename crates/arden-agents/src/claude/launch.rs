@@ -53,6 +53,9 @@ pub enum Conversation {
     ResumeAt { id: String, entry: String },
     /// None: a Claude Code started only to hear what it can do, which keeps nothing (ADR 0042).
     Listing,
+    /// A copy of the conversation with this id, from the entry `entry` when there is one, that is
+    /// never saved: a side question's (ADR 0075).
+    Fork { id: String, entry: Option<String> },
 }
 
 /// What a new `claude` is started with.
@@ -208,6 +211,16 @@ fn arguments(start: &Start) -> Vec<Arg> {
             arguments.push(Arg::Untrusted(entry.clone()));
         }
         Conversation::Listing => arguments.push(Arg::Literal("--no-session-persistence")),
+        Conversation::Fork { id, entry } => {
+            arguments.push(Arg::Literal("--resume"));
+            arguments.push(Arg::Untrusted(id.clone()));
+            if let Some(entry) = entry {
+                arguments.push(Arg::Literal("--resume-session-at"));
+                arguments.push(Arg::Untrusted(entry.clone()));
+            }
+            arguments.push(Arg::Literal("--fork-session"));
+            arguments.push(Arg::Literal("--no-session-persistence"));
+        }
     }
     arguments
 }
@@ -411,6 +424,34 @@ mod tests {
         assert!(arguments.contains(&"--no-session-persistence".to_owned()));
         assert!(!arguments.contains(&"--session-id".to_owned()));
         assert!(!arguments.contains(&"--resume".to_owned()));
+    }
+
+    #[test]
+    fn a_side_question_s_claude_code_copies_the_conversation_from_its_entry_and_saves_nothing() {
+        let arguments = texts(&Start {
+            conversation: Conversation::Fork {
+                id: "c1".into(),
+                entry: Some("e7".into()),
+            },
+            ..start(None)
+        });
+
+        let at = arguments
+            .iter()
+            .position(|text| text == "--resume")
+            .expect("--resume");
+        assert_eq!(
+            arguments[at..],
+            [
+                "--resume",
+                "c1",
+                "--resume-session-at",
+                "e7",
+                "--fork-session",
+                "--no-session-persistence"
+            ]
+        );
+        assert!(!arguments.contains(&"--session-id".to_owned()));
     }
 
     #[test]
