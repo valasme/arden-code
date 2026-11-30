@@ -308,6 +308,35 @@ pub fn initialize(id: &str) -> String {
     control_request(id, &json!({ "subtype": "initialize", "hooks": null }))
 }
 
+/// The first request of a side question's Claude Code (ADR 0075): Arden Code is ready to talk, and
+/// `hook` is to be asked before every tool, which it denies.
+#[must_use]
+pub fn initialize_without_tools(id: &str, hook: &str) -> String {
+    control_request(
+        id,
+        &json!({
+            "subtype": "initialize",
+            "hooks": { "PreToolUse": [{ "matcher": null, "hookCallbackIds": [hook] }] }
+        }),
+    )
+}
+
+/// Answers a `PreToolUse` hook's request: the tool may not run, for `reason`, which Claude is
+/// told.
+#[must_use]
+pub fn deny_by_hook(id: &str, reason: &str) -> String {
+    control_response(
+        id,
+        &json!({
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": reason
+            }
+        }),
+    )
+}
+
 /// Asks for the person's usage limits, without the scan of local transcripts that only `/usage`
 /// shows (ADR 0043).
 #[must_use]

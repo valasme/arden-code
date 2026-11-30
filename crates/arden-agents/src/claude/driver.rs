@@ -1,7 +1,7 @@
 //! The Claude driver (ADR 0038): one Claude Code per session, kept between turns, spoken to over
 //! its input and output.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::Child;
@@ -19,14 +19,14 @@ use super::context::{self, CONTEXT_REQUEST};
 use super::launch::{Connection, Conversation, LaunchError, Launcher, Start};
 use super::locate::MINIMUM_VERSION;
 use super::plan;
-use super::protocol::{self, Frame, Request};
+use super::protocol::{self, Block, Frame, Request, StreamEvent};
 use super::question;
-use super::reply::Reply;
+use super::reply::{self, Reply};
 use super::rewind;
 use super::usage::{self, USAGE_REQUEST, Usage};
 use crate::driver::{
     AgentDriver, Answer, Control, FilesRewindRequest, Flow, PlanAnswer, ReplyRequest,
-    SessionChange, SessionListener,
+    SessionChange, SessionListener, SideAnswerEvent, SideExchange, SideQuestionRequest,
 };
 use crate::model::{
     ApprovalState, Choices, Item, PermissionMode, PlanState, QuestionAnswer, QuestionState,
@@ -71,6 +71,20 @@ const REWIND_REQUEST: &str = "arden-rewind-";
 /// How long a Claude Code has to rewind files, or say what that would change: it reads and writes
 /// them (ADR 0071).
 const REWIND_PATIENCE: Duration = Duration::from_secs(60);
+/// The id of the hook that denies a side question's tools (ADR 0075).
+const NO_TOOLS_HOOK: &str = "arden-no-tools";
+/// What Claude is told when a side question's Claude asks for a tool.
+const NO_TOOLS: &str = "A side question has no tools.";
+/// The line ahead of every side question: without it, Claude tries tools first (ADR 0075).
+const SIDE_LINE: &str =
+    "This is a side question; answer only from the conversation so far, without tools.";
+/// How often a side question looks whether the person stopped it, while Claude Code is silent.
+const SIDE_LOOK: Duration = Duration::from_millis(50);
+/// How long a side question's Claude Code may say nothing before it is taken as stuck. It has no
+/// tools to wait for, and streams its thinking.
+const SIDE_SILENCE: Duration = Duration::from_mins(3);
+/// How many earlier side questions go with a new one, as Claude Code sends (ADR 0075).
+const SIDE_EXCHANGES: usize = 20;
 /// What Claude is told when its questions cannot be read, so they cannot be shown.
 const UNREADABLE_QUESTIONS: &str =
     "Arden Code could not read these questions, so the person did not see them.";
@@ -392,7 +406,8 @@ impl Live {
                 Conversation::New(id)
                 | Conversation::Resume(id)
                 | Conversation::ResumeAt { id, .. } => id.clone(),
-                Conversation::Listing => String::new(),
+                // A side question's copy is never the session's (ADR 0075).
+                Conversation::Listing | Conversation::Fork { .. } => String::new(),
             }),
             // One resumed at an entry is remembered as it is once Claude has answered there: until
             // then the session resumes at that entry (ADR 0071).
@@ -549,6 +564,8 @@ pub struct ClaudeDriver {
     bypass_allowed: AtomicBool,
     /// The answers to requests to reload plugins (ADR 0053).
     reloads: Arc<Reloads>,
+    /// How long a side question's Claude Code may say nothing (ADR 0075).
+    side_silence: Duration,
 }
 
 /// Marks a session's Claude Code as used by a reply until the reply ends.
@@ -586,6 +603,7 @@ impl ClaudeDriver {
             listening: Arc::new(Mutex::new(None)),
             bypass_allowed: AtomicBool::new(false),
             reloads: Arc::new(Reloads::default()),
+            side_silence: SIDE_SILENCE,
         }
     }
 
@@ -602,6 +620,14 @@ impl ClaudeDriver {
     #[must_use]
     pub(crate) fn with_context_patience(mut self, patience: Duration) -> Self {
         self.context_patience = patience;
+        self
+    }
+
+    /// The driver, with another time a side question's Claude Code may say nothing.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_side_silence(mut self, silence: Duration) -> Self {
+        self.side_silence = silence;
         self
     }
 
@@ -1331,7 +1357,261 @@ impl Answering<'_> {
     }
 }
 
+/// The message a side question's Claude Code is sent: the line that says what it is, the newest of
+/// the earlier side questions with their answers, and the question (ADR 0075).
+fn side_message(question: &str, earlier: &[SideExchange]) -> String {
+    if earlier.is_empty() {
+        return format!("{SIDE_LINE}\n\n{question}");
+    }
+    let newest = &earlier[earlier.len().saturating_sub(SIDE_EXCHANGES)..];
+    let exchanges: Vec<String> = newest
+        .iter()
+        .map(|exchange| {
+            format!(
+                "<side-question>{}</side-question>\n<answer>{}</answer>",
+                exchange.question, exchange.answer
+            )
+        })
+        .collect();
+    format!(
+        "{SIDE_LINE}\n\nEarlier side questions and their answers, oldest first:\n\n{}\n\nThe side question:\n\n{question}",
+        exchanges.join("\n\n")
+    )
+}
+
+/// The text of a message's blocks, run together.
+fn text_of(blocks: &[Block]) -> String {
+    blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What a side question's answer has come to, as Claude Code's frames arrive (ADR 0075).
+#[derive(Default)]
+struct SideAnswer {
+    /// The message whose text comes now.
+    current: String,
+    /// The messages whose text came streamed, so their complete frame adds nothing.
+    streamed: HashSet<String>,
+    /// Whether any text was passed on yet.
+    wrote: bool,
+    /// Whether the current message's text has begun.
+    begun: bool,
+}
+
+/// What one frame of a side question's answer comes to.
+enum SideStep {
+    /// Nothing to pass on.
+    Nothing,
+    /// An event to pass on.
+    Event(SideAnswerEvent),
+    /// The last event: the answer is over.
+    Last(SideAnswerEvent),
+    /// A frame to write back to Claude Code.
+    Reply(String),
+}
+
+impl SideAnswer {
+    /// Moves on to a message's text: a new message's begins after a blank line.
+    fn at(&mut self, message_id: &str) {
+        if self.current != message_id {
+            message_id.clone_into(&mut self.current);
+            self.begun = false;
+        }
+    }
+
+    /// A piece of the current message's text, after a blank line when it is the first piece of a
+    /// message after another's.
+    fn piece(&mut self, text: String) -> SideAnswerEvent {
+        let text = if self.wrote && !self.begun {
+            format!("\n\n{text}")
+        } else {
+            text
+        };
+        self.wrote = true;
+        self.begun = true;
+        SideAnswerEvent::Text { text }
+    }
+
+    fn heard(&mut self, frame: Frame) -> SideStep {
+        match frame {
+            Frame::Stream {
+                event: StreamEvent::MessageStart { message_id },
+                subagent: false,
+            } => {
+                self.at(&message_id);
+                SideStep::Nothing
+            }
+            Frame::Stream {
+                event: StreamEvent::TextDelta { text, .. },
+                subagent: false,
+            } => {
+                self.streamed.insert(self.current.clone());
+                SideStep::Event(self.piece(text))
+            }
+            Frame::Assistant {
+                blocks,
+                error: Some(kind),
+                subagent: false,
+                ..
+            } => SideStep::Last(SideAnswerEvent::Failed {
+                message: text_of(&blocks),
+                code: Some(reply::code_for(&kind)),
+            }),
+            // A message that did not stream comes whole.
+            Frame::Assistant {
+                message_id,
+                blocks,
+                error: None,
+                subagent: false,
+                ..
+            } if !self.streamed.contains(&message_id) => {
+                let text = text_of(&blocks);
+                if text.is_empty() {
+                    return SideStep::Nothing;
+                }
+                self.at(&message_id);
+                SideStep::Event(self.piece(text))
+            }
+            // Every tool is denied, by the hook first, and by Claude Code's own request if one
+            // comes anyway.
+            Frame::Request { id, request } => SideStep::Reply(match request {
+                Request::CanUseTool(_) => protocol::deny(&id, NO_TOOLS, false),
+                Request::Other(subtype) if subtype == "hook_callback" => {
+                    protocol::deny_by_hook(&id, NO_TOOLS)
+                }
+                Request::Other(subtype) => {
+                    protocol::refuse(&id, &format!("Arden Code does not serve {subtype}"))
+                }
+            }),
+            Frame::Result { is_error, text } => SideStep::Last(if is_error {
+                SideAnswerEvent::Failed {
+                    message: text.unwrap_or_default(),
+                    code: Some(ErrorCode::ClaudeCouldNotAnswer),
+                }
+            } else {
+                SideAnswerEvent::Finished
+            }),
+            _ => SideStep::Nothing,
+        }
+    }
+}
+
+/// Ends a side question that could not reach Claude, with what to do.
+fn side_failed(problem: &Problem, emit: &mut dyn FnMut(SideAnswerEvent) -> Flow) {
+    let _ = emit(SideAnswerEvent::Failed {
+        message: problem.details(),
+        code: Some(problem.code()),
+    });
+}
+
+impl ClaudeDriver {
+    /// Answers a side question in a Claude Code of its own, started with the session's choices on
+    /// a copy of its conversation that is never saved, with every tool denied (ADR 0075). It ends
+    /// with the answer.
+    fn answer_side_question(
+        &self,
+        request: &SideQuestionRequest<'_>,
+        emit: &mut dyn FnMut(SideAnswerEvent) -> Flow,
+    ) {
+        let start = Start {
+            folder: request.folder.to_path_buf(),
+            conversation: Conversation::Fork {
+                id: request.conversation.to_owned(),
+                entry: request.resume_at.map(str::to_owned),
+            },
+            model: request.choices.model.clone(),
+            effort: request.choices.effort,
+            permission_mode: request.permission_mode,
+            allow_bypass: self.bypass_allowed.load(Ordering::Acquire),
+            added_folders: request.choices.added_folders.clone(),
+        };
+        let connection = match self.launcher.launch(&start) {
+            Ok(connection) => connection,
+            Err(error) => return side_failed(&Problem::Launch(error), emit),
+        };
+        let live = Live::begin(
+            connection,
+            request.session_id,
+            &start,
+            None,
+            Arc::clone(&self.usage),
+            None,
+            Arc::clone(&self.reloads),
+        );
+        let id = self.next_request();
+        let greeted = live
+            .write(&protocol::initialize_without_tools(&id, NO_TOOLS_HOOK))
+            .is_ok()
+            && live.wait_for_answer(&id, HANDSHAKE_PATIENCE);
+        let message = side_message(request.question, request.earlier);
+        if !greeted || live.write(&protocol::user_message(&message)).is_err() {
+            return side_failed(
+                &Problem::Stopped("Claude Code ended before the side question was asked".into()),
+                emit,
+            );
+        }
+        let events = lock(&live.events);
+        let mut answer = SideAnswer::default();
+        loop {
+            if (request.stopped)() {
+                return;
+            }
+            let event = match events.recv_timeout(SIDE_LOOK) {
+                Ok(event) => event,
+                Err(RecvTimeoutError::Timeout) => {
+                    if lock(&live.heard).elapsed() < self.side_silence {
+                        continue;
+                    }
+                    return side_failed(
+                        &Problem::Stopped("Claude Code stopped answering the side question".into()),
+                        emit,
+                    );
+                }
+                Err(RecvTimeoutError::Disconnected) => Event::Ended,
+            };
+            let frame = match event {
+                Event::Frame(frame) => frame,
+                Event::Ended => {
+                    return side_failed(
+                        &Problem::Stopped("Claude Code ended before it answered".into()),
+                        emit,
+                    );
+                }
+                Event::Control { .. } => continue,
+            };
+            match answer.heard(frame) {
+                SideStep::Nothing => {}
+                SideStep::Event(event) => {
+                    if emit(event) == Flow::Stop {
+                        return;
+                    }
+                }
+                SideStep::Last(event) => {
+                    let _ = emit(event);
+                    return;
+                }
+                SideStep::Reply(frame) => {
+                    let _ = live.write(&frame);
+                }
+            }
+        }
+    }
+}
+
 impl AgentDriver for ClaudeDriver {
+    fn side_question(
+        &self,
+        request: SideQuestionRequest<'_>,
+        emit: &mut dyn FnMut(SideAnswerEvent) -> Flow,
+    ) {
+        self.answer_side_question(&request, emit);
+    }
+
     fn reply(&self, request: ReplyRequest<'_>, emit: &mut dyn FnMut(TurnEvent) -> Flow) {
         let (session_id, turn_id) = (request.session_id, request.turn_id);
         let settled = self.settled(

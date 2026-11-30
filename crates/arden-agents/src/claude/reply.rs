@@ -222,7 +222,7 @@ pub struct Reply {
 }
 
 /// The code for an error Claude Code reports with a message.
-fn code_for(kind: &str) -> ErrorCode {
+pub(super) fn code_for(kind: &str) -> ErrorCode {
     if kind == "authentication_failed" {
         ErrorCode::ClaudeSignedOut
     } else {
