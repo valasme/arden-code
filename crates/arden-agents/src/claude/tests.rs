@@ -3542,6 +3542,10 @@ fn a_side_question_needs_a_claude_session_that_claude_has_answered() {
 
     for session in [&fresh, &demo] {
         assert_eq!(
+            store.check_side_question(session),
+            Err(StoreError::NothingToAsk)
+        );
+        assert_eq!(
             ask(&store, session, "Which word?", &[]),
             Err(StoreError::NothingToAsk)
         );

@@ -440,6 +440,24 @@ export const commands = {
 	 */
 	stopReply: (sessionId: string) => __TAURI_INVOKE<null>("stop_reply", { sessionId }),
 	/**
+	 *  Asks a session's agent a side question (ADR 0075): answered from the conversation so far, with
+	 *  no tools, and kept out of the session. The answer streams through `on_event` from another
+	 *  thread; a side question still being answered in the session stops.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such session, or nothing to ask about in it yet.
+	 */
+	askSideQuestion: (sessionId: string, question: string, earlier: SideExchange[], onEvent: Channel<SideAnswerEvent>) => __TAURI_INVOKE<null>("ask_side_question", { sessionId, question, earlier, onEvent }),
+	/**
+	 *  Stops the side question a session's agent is answering, if any (ADR 0075).
+	 * 
+	 *  # Errors
+	 * 
+	 *  Never fails; it returns a `Result` like every command.
+	 */
+	stopSideQuestion: (sessionId: string) => __TAURI_INVOKE<null>("stop_side_question", { sessionId }),
+	/**
 	 *  Ends what the session's agent keeps running, so that the next message starts it again with any
 	 *  update installed since (`/restart`, ADR 0072).
 	 * 
@@ -1225,6 +1243,11 @@ export type ErrorCode =
 "ARD-AGT-031" | 
 /**  A typed folder is a network folder, which Claude Code does not take (ADR 0074). */
 "ARD-AGT-032" | 
+/**
+ *  A side question was asked where there is no Claude conversation to ask about: another
+ *  agent's session, or one Claude has not answered yet (ADR 0075).
+ */
+"ARD-AGT-033" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */
@@ -1874,6 +1897,27 @@ export type ShownCommand = {
 	sha256: string,
 	/**  Whether it is not the command that was accepted, which changed since it was shown. */
 	changed: boolean,
+};
+
+/**
+ *  What happens while a side question is answered (ADR 0075). The UI receives these through a
+ *  channel; nothing is saved.
+ */
+export type SideAnswerEvent = 
+/**  A piece of the answer, to add to what came before. */
+{ type: "text"; text: string } | 
+/**  The answer is complete. */
+{ type: "finished" } | 
+/**  The agent could not answer: what it said, or Arden Code's details, and Arden Code's code. */
+{ type: "failed"; message: string; code: ErrorCode | null };
+
+/**
+ *  An earlier side question of the session and its answer, sent again with a new one, as context
+ *  (ADR 0075).
+ */
+export type SideExchange = {
+	question: string,
+	answer: string,
 };
 
 /**  An action Claude Code runs when a message starts with a slash and its name. */

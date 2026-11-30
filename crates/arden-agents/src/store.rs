@@ -263,6 +263,15 @@ fn find<'a>(sessions: &'a mut [Entry], id: &str) -> Result<&'a mut Entry, StoreE
         .ok_or(StoreError::UnknownSession)
 }
 
+/// The Claude conversation a side question about a session is answered from (ADR 0075): none in
+/// another agent's session, or before Claude has answered in it.
+fn side_conversation(entry: &Entry) -> Result<String, StoreError> {
+    match (entry.session.agent, &entry.conversation) {
+        (AgentKind::Claude, Some(conversation)) => Ok(conversation.clone()),
+        _ => Err(StoreError::NothingToAsk),
+    }
+}
+
 /// Notes a change to a session's folders for its next reply to say (ADR 0074). A folder removed
 /// after it was added since the last message, or added again after it was removed, goes unsaid;
 /// of two moves, only where the session went last is said.
@@ -2229,11 +2238,7 @@ impl SessionStore {
                 ..
             } = &mut *inner;
             let entry = find(sessions, session_id)?;
-            let (AgentKind::Claude, Some(conversation)) =
-                (entry.session.agent, entry.conversation.clone())
-            else {
-                return Err(StoreError::NothingToAsk);
-            };
+            let conversation = side_conversation(entry)?;
             let folder = projects
                 .iter()
                 .find(|project| project.id == entry.session.project_id)
@@ -2277,6 +2282,16 @@ impl SessionStore {
             inner.side_questions.remove(session_id);
         }
         Ok(())
+    }
+
+    /// Whether a session takes a side question (ADR 0075), checked before one is asked on a thread
+    /// of its own.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::ask_side_question`].
+    pub fn check_side_question(&self, session_id: &str) -> Result<(), StoreError> {
+        side_conversation(find(&mut self.lock().sessions, session_id)?).map(drop)
     }
 
     /// Stops the side question a session's agent is answering, if any (ADR 0075).

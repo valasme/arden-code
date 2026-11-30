@@ -147,6 +147,10 @@ pub enum ErrorCode {
     /// A typed folder is a network folder, which Claude Code does not take (ADR 0074).
     #[serde(rename = "ARD-AGT-032")]
     NetworkFolder,
+    /// A side question was asked where there is no Claude conversation to ask about: another
+    /// agent's session, or one Claude has not answered yet (ADR 0075).
+    #[serde(rename = "ARD-AGT-033")]
+    SideQuestionTooSoon,
     /// Programs cannot be started and supervised on this computer.
     #[serde(rename = "ARD-PROC-001")]
     ProcessSupervisor,
@@ -211,6 +215,7 @@ impl ErrorCode {
             Self::FoldersClaudeOnly => "ARD-AGT-030",
             Self::FolderNotFound => "ARD-AGT-031",
             Self::NetworkFolder => "ARD-AGT-032",
+            Self::SideQuestionTooSoon => "ARD-AGT-033",
             Self::ProcessSupervisor => "ARD-PROC-001",
             Self::UpdateInstall => "ARD-UPD-001",
             Self::WindowsSystemMenu => "ARD-WIN-001",
