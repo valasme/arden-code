@@ -415,6 +415,7 @@ struct RewindTarget {
     folder: PathBuf,
     conversation: Option<String>,
     resume_at: Option<String>,
+    copied: bool,
     choices: Choices,
     permission_mode: PermissionMode,
 }
@@ -652,6 +653,7 @@ impl Inner {
             folder,
             conversation: entry.conversation.clone(),
             resume_at: entry.resume_at.clone(),
+            copied: entry.copied,
             choices: entry.choices(),
             permission_mode: session.permission_mode,
         })
@@ -2521,6 +2523,7 @@ impl SessionStore {
                 folder: &target.folder,
                 conversation: target.conversation.as_deref(),
                 resume_at: target.resume_at.as_deref(),
+                copied: target.copied,
                 choices: target.choices.clone(),
                 permission_mode: target.permission_mode,
                 message_id: &target.message_id,

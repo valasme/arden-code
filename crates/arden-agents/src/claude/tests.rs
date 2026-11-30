@@ -3430,6 +3430,55 @@ fn after_a_rewind_the_next_claude_code_resumes_the_conversation_at_the_kept_turn
     assert_eq!(turn(&store, &session, 1).prompt, "Once more");
 }
 
+#[test]
+fn a_copy_s_first_claude_code_copies_the_original_conversation_then_carries_on_in_the_copy() {
+    let answers = |prompt: &str, entry_id: &str| {
+        let mut script = handshake();
+        script.extend([
+            message(prompt),
+            replayed(prompt, &format!("user-{entry_id}")),
+            entry(
+                "msg_1",
+                &json!([{ "type": "text", "text": "Done." }]),
+                entry_id,
+            ),
+            success("Done."),
+            asks_for_context(),
+        ]);
+        script
+    };
+    let (scripted, driver) = claude(vec![
+        Ok(answers("Fix the build", "entry-a1")),
+        Ok(answers("Try tabs", "entry-b1")),
+        Ok(answers("And spaces", "entry-c1")),
+    ]);
+    let store = store(&driver);
+    let original = claude_session(&store);
+    send(&store, &original, "Fix the build");
+    let copy = store.copy_session(&original, None).expect("a copy").id;
+
+    send(&store, &copy, "Try tabs");
+    store.restart_agent(&copy).expect("ended");
+    send(&store, &copy, "And spaces");
+
+    scripted.assert_followed();
+    let starts = scripted.starts.lock().expect("starts");
+    let Conversation::New(first) = &starts[0].conversation else {
+        panic!("a new conversation first: {:?}", starts[0].conversation);
+    };
+    let Conversation::Copy { from, entry, id } = &starts[1].conversation else {
+        panic!("a copy next: {:?}", starts[1].conversation);
+    };
+    assert_eq!(from, first);
+    assert_eq!(entry.as_deref(), Some("entry-a1"));
+    assert_ne!(id, first);
+    assert_eq!(
+        starts[2].conversation,
+        Conversation::Resume(id.clone()),
+        "the copy carries on in its own conversation"
+    );
+}
+
 /// What a side question's Claude Code is sent first: `initialize`, with a hook that denies every
 /// tool (ADR 0075).
 fn side_handshake() -> Vec<Step> {

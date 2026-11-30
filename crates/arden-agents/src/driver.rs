@@ -103,6 +103,8 @@ pub struct FilesRewindRequest<'a> {
     pub conversation: Option<&'a str>,
     /// As in [`ReplyRequest`].
     pub resume_at: Option<&'a str>,
+    /// As in [`ReplyRequest`].
+    pub copied: bool,
     pub choices: Choices,
     pub permission_mode: PermissionMode,
     /// The agent's own id for the person's message.
