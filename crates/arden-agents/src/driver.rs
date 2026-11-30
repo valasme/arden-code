@@ -112,7 +112,7 @@ pub struct FilesRewindRequest<'a> {
 /// (ADR 0075).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
-pub struct SideExchange {
+pub struct AnsweredSideQuestion {
     pub question: String,
     pub answer: String,
 }
@@ -133,7 +133,7 @@ pub struct SideQuestionRequest<'a> {
     /// What the person asked.
     pub question: &'a str,
     /// The session's earlier side questions, oldest first.
-    pub earlier: &'a [SideExchange],
+    pub earlier: &'a [AnsweredSideQuestion],
     /// Whether the person stopped it, by closing it or asking another. The driver looks often,
     /// even while its agent says nothing.
     pub stopped: &'a dyn Fn() -> bool,

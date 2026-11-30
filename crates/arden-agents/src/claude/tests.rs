@@ -14,7 +14,7 @@ use super::script::{Scripted, Step, handshake};
 use crate::changes::{ChangeBody, ChangeLine, Hunk, LineKind};
 use crate::demo::DemoDriver;
 use crate::driver::{
-    AgentDriver, Agents, Answer, PlanAnswer, SessionChange, SideAnswerEvent, SideExchange,
+    AgentDriver, Agents, Answer, AnsweredSideQuestion, PlanAnswer, SessionChange, SideAnswerEvent,
 };
 use crate::model::{
     AgentKind, ApprovalAction, ApprovalState, Effort, FileChangeKind, Item, Model, PermissionMode,
@@ -3461,7 +3461,7 @@ fn ask(
     store: &SessionStore,
     session: &str,
     question: &str,
-    earlier: &[SideExchange],
+    earlier: &[AnsweredSideQuestion],
 ) -> Result<Vec<SideAnswerEvent>, StoreError> {
     let mut events = Vec::new();
     store.ask_side_question(session, question, earlier, |event| {
@@ -3556,8 +3556,8 @@ fn a_side_question_needs_a_claude_session_that_claude_has_answered() {
     );
 }
 
-fn exchange(question: &str, answer: &str) -> SideExchange {
-    SideExchange {
+fn answered(question: &str, answer: &str) -> AnsweredSideQuestion {
+    AnsweredSideQuestion {
         question: question.into(),
         answer: answer.into(),
     }
@@ -3586,8 +3586,8 @@ fn a_side_question_carries_the_earlier_ones_with_their_answers() {
         &session,
         "And backwards?",
         &[
-            exchange("Which word?", "PINEAPPLE"),
-            exchange("How many letters?", "Nine."),
+            answered("Which word?", "PINEAPPLE"),
+            answered("How many letters?", "Nine."),
         ],
     )
     .expect("asked");
@@ -3603,8 +3603,8 @@ fn a_side_question_carries_only_the_newest_20_earlier_ones() {
     let store = store(&driver);
     let session = claude_session(&store);
     send(&store, &session, "Remember PINEAPPLE");
-    let earlier: Vec<SideExchange> = (1..=21)
-        .map(|n| exchange(&format!("Question {n}?"), &format!("Answer {n}.")))
+    let earlier: Vec<AnsweredSideQuestion> = (1..=21)
+        .map(|n| answered(&format!("Question {n}?"), &format!("Answer {n}.")))
         .collect();
 
     let _ = ask(&store, &session, "Last?", &earlier);

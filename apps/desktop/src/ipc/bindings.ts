@@ -448,7 +448,7 @@ export const commands = {
 	 * 
 	 *  Returns an error when there is no such session, or nothing to ask about in it yet.
 	 */
-	askSideQuestion: (sessionId: string, question: string, earlier: SideExchange[], onEvent: Channel<SideAnswerEvent>) => __TAURI_INVOKE<null>("ask_side_question", { sessionId, question, earlier, onEvent }),
+	askSideQuestion: (sessionId: string, question: string, earlier: AnsweredSideQuestion[], onEvent: Channel<SideAnswerEvent>) => __TAURI_INVOKE<null>("ask_side_question", { sessionId, question, earlier, onEvent }),
 	/**
 	 *  Stops the side question a session's agent is answering, if any (ADR 0075).
 	 * 
@@ -930,6 +930,15 @@ export type Answer = "allow" |
 "alwaysAllow" | 
 /**  Refuse, and stop the reply. */
 "deny";
+
+/**
+ *  An earlier side question of the session and its answer, sent again with a new one, as context
+ *  (ADR 0075).
+ */
+export type AnsweredSideQuestion = {
+	question: string,
+	answer: string,
+};
 
 /**
  *  The error every command returns: a code, the translation key of its message, and details for
@@ -1910,15 +1919,6 @@ export type SideAnswerEvent =
 { type: "finished" } | 
 /**  The agent could not answer: what it said, or Arden Code's details, and Arden Code's code. */
 { type: "failed"; message: string; code: ErrorCode | null };
-
-/**
- *  An earlier side question of the session and its answer, sent again with a new one, as context
- *  (ADR 0075).
- */
-export type SideExchange = {
-	question: string,
-	answer: string,
-};
 
 /**  An action Claude Code runs when a message starts with a slash and its name. */
 export type SlashCommand = {

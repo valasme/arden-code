@@ -11,8 +11,8 @@ use time::format_description::well_known::Rfc3339;
 
 use crate::database::{Database, DatabaseError, Order};
 use crate::driver::{
-    Agents, Answer, Control, FilesRewindRequest, Flow, PlanAnswer, ReplyRequest, SessionChange,
-    SideAnswerEvent, SideExchange, SideQuestionRequest,
+    Agents, Answer, AnsweredSideQuestion, Control, FilesRewindRequest, Flow, PlanAnswer,
+    ReplyRequest, SessionChange, SideAnswerEvent, SideQuestionRequest,
 };
 use crate::model::{
     AgentKind, ApprovalState, Choices, Effort, FolderChange, Item, Model, NewSession,
@@ -2225,7 +2225,7 @@ impl SessionStore {
         &self,
         session_id: &str,
         question: &str,
-        earlier: &[SideExchange],
+        earlier: &[AnsweredSideQuestion],
         mut on_event: impl FnMut(&SideAnswerEvent) -> bool,
     ) -> Result<(), StoreError> {
         let (number, folder, conversation, resume_at, choices, permission_mode) = {

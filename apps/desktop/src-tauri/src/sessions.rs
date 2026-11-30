@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 use arden_agents::claude::catalog::Catalog;
-use arden_agents::driver::{Answer, PlanAnswer, SideAnswerEvent, SideExchange};
+use arden_agents::driver::{Answer, AnsweredSideQuestion, PlanAnswer, SideAnswerEvent};
 use arden_agents::files::{FileMatch, ProjectFiles};
 use arden_agents::folders::FolderProblem;
 use arden_agents::model::{
@@ -597,7 +597,7 @@ pub fn stop_reply(session_id: String, sessions: State<'_, Sessions>) -> Result<(
 pub fn ask_side_question(
     session_id: String,
     question: String,
-    earlier: Vec<SideExchange>,
+    earlier: Vec<AnsweredSideQuestion>,
     on_event: Channel<SideAnswerEvent>,
     sessions: State<'_, Sessions>,
 ) -> Result<(), AppError> {

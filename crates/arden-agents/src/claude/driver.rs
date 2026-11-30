@@ -25,8 +25,8 @@ use super::reply::{self, Reply};
 use super::rewind;
 use super::usage::{self, USAGE_REQUEST, Usage};
 use crate::driver::{
-    AgentDriver, Answer, Control, FilesRewindRequest, Flow, PlanAnswer, ReplyRequest,
-    SessionChange, SessionListener, SideAnswerEvent, SideExchange, SideQuestionRequest,
+    AgentDriver, Answer, AnsweredSideQuestion, Control, FilesRewindRequest, Flow, PlanAnswer,
+    ReplyRequest, SessionChange, SessionListener, SideAnswerEvent, SideQuestionRequest,
 };
 use crate::model::{
     ApprovalState, Choices, Item, PermissionMode, PlanState, QuestionAnswer, QuestionState,
@@ -84,7 +84,7 @@ const SIDE_LOOK: Duration = Duration::from_millis(50);
 /// tools to wait for, and streams its thinking.
 const SIDE_SILENCE: Duration = Duration::from_mins(3);
 /// How many earlier side questions go with a new one, as Claude Code sends (ADR 0075).
-const SIDE_EXCHANGES: usize = 20;
+const EARLIER_SIDE_QUESTIONS: usize = 20;
 /// What Claude is told when its questions cannot be read, so they cannot be shown.
 const UNREADABLE_QUESTIONS: &str =
     "Arden Code could not read these questions, so the person did not see them.";
@@ -1359,23 +1359,23 @@ impl Answering<'_> {
 
 /// The message a side question's Claude Code is sent: the line that says what it is, the newest of
 /// the earlier side questions with their answers, and the question (ADR 0075).
-fn side_message(question: &str, earlier: &[SideExchange]) -> String {
+fn side_message(question: &str, earlier: &[AnsweredSideQuestion]) -> String {
     if earlier.is_empty() {
         return format!("{SIDE_LINE}\n\n{question}");
     }
-    let newest = &earlier[earlier.len().saturating_sub(SIDE_EXCHANGES)..];
-    let exchanges: Vec<String> = newest
+    let newest = &earlier[earlier.len().saturating_sub(EARLIER_SIDE_QUESTIONS)..];
+    let asked: Vec<String> = newest
         .iter()
-        .map(|exchange| {
+        .map(|answered| {
             format!(
                 "<side-question>{}</side-question>\n<answer>{}</answer>",
-                exchange.question, exchange.answer
+                answered.question, answered.answer
             )
         })
         .collect();
     format!(
         "{SIDE_LINE}\n\nEarlier side questions and their answers, oldest first:\n\n{}\n\nThe side question:\n\n{question}",
-        exchanges.join("\n\n")
+        asked.join("\n\n")
     )
 }
 
