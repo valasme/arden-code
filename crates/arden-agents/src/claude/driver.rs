@@ -151,6 +151,14 @@ impl Turns {
     fn set_aside(&mut self, frame: &Frame) -> bool {
         let asked = self.asked.load(Ordering::Acquire);
         match frame {
+            // Claude Code says so itself: it never ends a turn the person asked for, even one
+            // whose frames came first (ADR 0077).
+            Frame::Result {
+                by_itself: true, ..
+            } => {
+                self.by_itself = false;
+                true
+            }
             Frame::Result { .. } if self.by_itself => {
                 self.by_itself = false;
                 true
@@ -1590,7 +1598,7 @@ impl SideAnswer {
                     protocol::refuse(&id, &format!("Arden Code does not serve {subtype}"))
                 }
             }),
-            Frame::Result { is_error, text } => SideStep::Last(if is_error {
+            Frame::Result { is_error, text, .. } => SideStep::Last(if is_error {
                 SideAnswerEvent::Failed {
                     message: text.unwrap_or_default(),
                     code: Some(ErrorCode::ClaudeCouldNotAnswer),

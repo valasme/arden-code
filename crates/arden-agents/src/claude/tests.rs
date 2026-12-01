@@ -4062,3 +4062,99 @@ fn a_turn_claude_code_starts_by_itself_is_told_no_when_it_asks_for_a_tool() {
         second.items
     );
 }
+
+#[test]
+fn a_message_waits_for_any_turn_claude_code_runs_by_itself_so_it_gets_a_turn_of_its_own() {
+    let mut script = handshake();
+    script.extend([
+        Step::Expect(json!({
+            "type": "user",
+            "message": { "role": "user", "content": "First" },
+            "priority": "later"
+        })),
+        success("One."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "First");
+
+    scripted.assert_followed();
+}
+
+/// The end of a turn Claude Code started by itself for finished background work (ADR 0077).
+fn notification_result(text: &str) -> Step {
+    Step::Play(json!({
+        "type": "result",
+        "subtype": "success",
+        "is_error": false,
+        "result": text,
+        "num_turns": 0,
+        "origin": { "kind": "task-notification", "runId": "run-1" },
+        "session_id": "c1"
+    }))
+}
+
+#[test]
+fn the_end_of_a_turn_claude_code_started_by_itself_never_ends_a_reply() {
+    let mut script = handshake();
+    script.extend([
+        message("First"),
+        notification_result(""),
+        assistant("msg_1", &json!([{ "type": "text", "text": "One." }])),
+        success("One."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "First");
+
+    scripted.assert_followed();
+    let first = turn(&store, &session, 0);
+    assert_eq!(first.status, TurnStatus::Done);
+    assert_eq!(texts(&first), [("text", "One.".to_owned())]);
+}
+
+#[test]
+fn background_work_that_finishes_during_a_reply_keeps_the_person_s_message_to_rewind_to() {
+    let mut script = handshake();
+    script.extend([
+        message("Look around"),
+        replayed("Look around", "user-a"),
+        entry(
+            "msg_1",
+            &json!([{ "type": "text", "text": "Looking." }]),
+            "entry-a1",
+        ),
+        // Claude Code hands Claude the finished work inside the reply, as the person's own message
+        // is replayed (ADR 0077).
+        Step::Play(json!({
+            "type": "user",
+            "message": { "role": "user", "content": "<task-notification>done</task-notification>" },
+            "parent_tool_use_id": null,
+            "session_id": "c1",
+            "uuid": "notification-1",
+            "isReplay": true,
+            "origin": { "kind": "task-notification", "runId": "run-1" }
+        })),
+        entry(
+            "msg_2",
+            &json!([{ "type": "text", "text": "Done." }]),
+            "entry-a2",
+        ),
+        success("Done."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Look around");
+
+    scripted.assert_followed();
+    assert_eq!(
+        turn(&store, &session, 0).rewind,
+        rewind_ids("user-a", "entry-a2")
+    );
+}

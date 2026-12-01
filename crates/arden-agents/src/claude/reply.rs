@@ -477,7 +477,7 @@ impl Reply {
                 outcome,
                 subagent: false,
             } => self.on_tool_results(results, outcome.as_ref()),
-            Frame::Result { is_error, text } => {
+            Frame::Result { is_error, text, .. } => {
                 self.ended = true;
                 let turn_id = self.turn_id.clone();
                 if !*is_error {

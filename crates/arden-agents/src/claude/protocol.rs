@@ -44,6 +44,9 @@ pub enum Frame {
     Result {
         is_error: bool,
         text: Option<String>,
+        /// Whether it ends a turn Claude Code started by itself, for background work that
+        /// finished (`origin` `task-notification`): never a reply's (ADR 0077).
+        by_itself: bool,
     },
     /// Claude Code asks Arden Code something and waits for the answer (`control_request`).
     Request { id: String, request: Request },
@@ -122,6 +125,12 @@ pub struct Permission {
 
 fn text_of(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
+}
+
+/// Whether Claude Code sent a frame for background work that finished, not for the person's
+/// message (ADR 0077).
+fn by_notification(frame: &Value) -> bool {
+    frame["origin"]["kind"] == "task-notification"
 }
 
 fn subagent(frame: &Value) -> bool {
@@ -261,6 +270,9 @@ pub fn parse(line: &str) -> Option<Frame> {
             subagent: subagent(&frame),
             entry_id: text_of(&frame["uuid"]),
         },
+        // Background work that finished, handed to Claude as a message inside a reply: not the
+        // person's, so never the one a rewind goes back before (ADR 0077).
+        Some("user") if frame["isReplay"] == true && by_notification(&frame) => Frame::Other,
         Some("user") if frame["isReplay"] == true && !subagent(&frame) => Frame::UserMessage {
             id: text_of(&frame["uuid"]).unwrap_or_default(),
         },
@@ -268,6 +280,7 @@ pub fn parse(line: &str) -> Option<Frame> {
         Some("result") => Frame::Result {
             is_error: frame["is_error"].as_bool().unwrap_or(false),
             text: text_of(&frame["result"]),
+            by_itself: by_notification(&frame),
         },
         Some("control_request") => request(&frame),
         Some("control_response") => {
@@ -404,14 +417,17 @@ pub fn interrupt(id: &str) -> String {
     control_request(id, &json!({ "subtype": "interrupt" }))
 }
 
-/// The person's message.
+/// The person's message. It waits for any turn running, such as one Claude Code started by
+/// itself when background work finished, and gets a turn of its own: sent without `later`, it
+/// would be answered inside that turn, with no `result` of its own (ADR 0077).
 #[must_use]
 pub fn user_message(text: &str) -> String {
     json!({
         "type": "user",
         "message": { "role": "user", "content": text },
         "parent_tool_use_id": null,
-        "session_id": ""
+        "session_id": "",
+        "priority": "later"
     })
     .to_string()
 }
@@ -501,7 +517,8 @@ mod tests {
             frames[6],
             Frame::Result {
                 is_error: true,
-                text: Some("Not logged in · Please run /login".into())
+                text: Some("Not logged in · Please run /login".into()),
+                by_itself: false,
             }
         );
         assert!(matches!(frames[0], Frame::Other));
@@ -768,7 +785,7 @@ mod tests {
         );
         assert_eq!(
             value(&user_message("Fix the \"build\"\nplease")),
-            json!({ "type": "user", "message": { "role": "user", "content": "Fix the \"build\"\nplease" }, "parent_tool_use_id": null, "session_id": "" })
+            json!({ "type": "user", "message": { "role": "user", "content": "Fix the \"build\"\nplease" }, "parent_tool_use_id": null, "session_id": "", "priority": "later" })
         );
         assert_eq!(
             value(&deny("r7", "Not now.", true)),
