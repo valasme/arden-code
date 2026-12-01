@@ -374,9 +374,11 @@
   "items": {
     "approval": {
       "allow": "Allow",
+      "allowAndAddFolder": "Allow and add folder",
       "alwaysAllow": "Always allow",
       "answered": {
         "allowed": "You allowed",
+        "allowedAndAddedFolder": "You allowed and added",
         "alwaysAllowed": "You always allowed",
         "cancelled": "No answer was needed",
         "denied": "You denied"
@@ -390,6 +392,7 @@
         "useTool": "{{agent}} wants to use a tool"
       },
       "deny": "Deny",
+      "folder": "Adds {{folder}} to this session's folders.",
       "rule": "Always allow also allows {{rule}} from now on, without asking."
     },
     "error": {

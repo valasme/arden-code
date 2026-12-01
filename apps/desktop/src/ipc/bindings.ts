@@ -939,6 +939,8 @@ export type AgentsDetected = {
 export type Answer = "allow" | 
 /**  Allow, and remember the rule the agent suggested. */
 "alwaysAllow" | 
+/**  Allow, and add the folder the request is about to the session's folders (ADR 0078). */
+"allowAndAddFolder" | 
 /**  Refuse, and stop the reply. */
 "deny";
 
@@ -1008,6 +1010,8 @@ export type ApprovalState =
 "waiting" | "allowed" | 
 /**  Allowed, with the rule the agent suggested, so it is not asked again. */
 "alwaysAllowed" | 
+/**  Allowed, with the folder it is about added to the session's folders (ADR 0078). */
+"allowedAndAddedFolder" | 
 /**  Refused; the reply stopped with it. */
 "denied" | 
 /**  No answer is needed any more: the reply stopped, or the agent gave up on asking. */
@@ -1434,7 +1438,12 @@ subject: string;
 /**  More to decide by: a command's description, the change to a file, a tool's input. */
 detail: string | null; 
 /**  The rule the agent suggests remembering, in a line. Always allow is offered with it. */
-rule: string | null; state: ApprovalState } | 
+rule: string | null; 
+/**
+ *  The folder outside the session's folders that the request is about, by its full path.
+ *  Allow and add folder is offered with it (ADR 0078).
+ */
+folder?: string | null; state: ApprovalState } | 
 /**  The agent asks the person to choose (ADR 0039). */
 { type: "questions"; id: string; 
 /**  The tool call that asks them, when it has one. */

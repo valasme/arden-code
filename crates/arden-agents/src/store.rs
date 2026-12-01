@@ -2053,18 +2053,24 @@ impl SessionStore {
     }
 
     /// Answers an approval request of the reply that is running in a session: its driver hears
-    /// it at once (ADR 0039).
+    /// it at once (ADR 0039). Allow and add folder first keeps the request's folder among the
+    /// session's added folders (ADR 0078).
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::UnknownSession`] when there is no such session, and
-    /// [`StoreError::NotWaiting`] when no running reply waits for an answer to that item.
+    /// Returns [`StoreError::UnknownSession`] when there is no such session,
+    /// [`StoreError::NotWaiting`] when no running reply waits for an answer to that item, or it
+    /// names no folder to add, [`StoreError::NotTrusted`] when the folder is not a trusted
+    /// project, and [`StoreError::NotSaved`] when the folder cannot be kept.
     pub fn answer(
         &self,
         session_id: &str,
         item_id: &str,
         answer: Answer,
     ) -> Result<(), StoreError> {
+        if answer == Answer::AllowAndAddFolder {
+            self.keep_folder_of(session_id, item_id)?;
+        }
         self.hand_to_driver(
             session_id,
             item_id,
@@ -2082,6 +2088,53 @@ impl SessionStore {
                 answer,
             },
         )
+    }
+
+    /// Keeps the folder a waiting approval request names among the session's added folders, so
+    /// every later start passes it (ADR 0078). Its Claude Code keeps running: the answer gives it
+    /// the folder at once, so no reply says it was added.
+    fn keep_folder_of(&self, session_id: &str, item_id: &str) -> Result<(), StoreError> {
+        let mut inner = self.lock();
+        let last_id = inner.last_id;
+        let Inner {
+            sessions,
+            database,
+            projects,
+            ..
+        } = &mut *inner;
+        let entry = find(sessions, session_id)?;
+        let folder = entry
+            .session
+            .turns
+            .iter()
+            .filter(|turn| turn.status == TurnStatus::Running)
+            .flat_map(|turn| &turn.items)
+            .find_map(|item| match item {
+                Item::Approval {
+                    id,
+                    folder: Some(folder),
+                    state: ApprovalState::Waiting,
+                    ..
+                } if id == item_id => Some(folder.clone()),
+                _ => None,
+            })
+            .ok_or(StoreError::NotWaiting)?;
+        let project = projects
+            .iter()
+            .find(|project| Path::new(&project.path) == Path::new(&folder))
+            .ok_or(StoreError::NotTrusted)?;
+        // Claude Code loads an added folder's skills, commands and plugins at its next start.
+        let project = trusted(projects, &project.id)?;
+        let mut header = entry.header();
+        if header.project_id == project.id || header.added_folders.contains(&project.path) {
+            return Ok(());
+        }
+        header.added_folders.push(project.path.clone());
+        database
+            .save_session(&header, entry.order, last_id)
+            .map_err(not_saved)?;
+        entry.session.added_folders = header.added_folders;
+        Ok(())
     }
 
     /// Hands the person's answers to the questions that are `item_id` to the reply that waits for
@@ -3782,6 +3835,7 @@ mod tests {
                     subject: "npm test".into(),
                     detail: None,
                     rule: None,
+                    folder: None,
                     state: crate::model::ApprovalState::Waiting,
                 },
             });
@@ -4240,6 +4294,7 @@ mod tests {
                     subject: "npm test".into(),
                     detail: None,
                     rule: None,
+                    folder: None,
                     state: ApprovalState::Waiting,
                 },
             ] {

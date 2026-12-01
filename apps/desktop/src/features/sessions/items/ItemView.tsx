@@ -77,6 +77,7 @@ export function ItemView({
           subject={item.subject}
           detail={item.detail}
           rule={item.rule}
+          folder={item.folder ?? null}
           state={item.state}
           onAnswer={onAnswer}
         />

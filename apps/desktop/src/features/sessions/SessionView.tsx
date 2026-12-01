@@ -86,7 +86,7 @@ export function SessionView({ id }: { id: string }) {
   /** Where the view was last held at the end. Only a scroll above it is the person leaving the end. */
   const heldAt = useRef(0);
   const [atEnd, setAtEnd] = useState(true);
-  const { gate, dialog: trustDialog } = useTrustGate();
+  const { ask, gate, dialog: trustDialog } = useTrustGate();
   const askForFolder = useFolderRequestsStore((state) => state.ask);
   const side = useSideQuestion(id);
   const removeFolder = useRemoveFolder();
@@ -129,11 +129,28 @@ export function SessionView({ id }: { id: string }) {
   // The same function for every render, so the turns that did not change are not drawn again.
   const answer = useCallback(
     (itemId: string, given: Answer) => {
-      commands.answerApproval(id, itemId, given).catch((failure: unknown) => {
+      const hand = async () => {
+        if (given !== "allowAndAddFolder") {
+          await commands.answerApproval(id, itemId, given);
+          return;
+        }
+        // The folder is a project, which keeps the trust it asks for first (ADR 0078).
+        const held = queryClient.getQueryData(sessionQuery(id).queryKey);
+        const folder = held?.turns
+          .flatMap((turn) => turn.items)
+          .find((item) => item.type === "approval" && item.id === itemId);
+        if (held === undefined || folder?.type !== "approval" || !folder.folder) return;
+        const project = await commands.resolveFolder(held.projectId, folder.folder);
+        if (!project.trusted && !(await ask(project))) return;
+        await commands.answerApproval(id, itemId, given);
+        await queryClient.invalidateQueries({ queryKey: sessionQuery(id).queryKey });
+        await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
+      };
+      hand().catch((failure: unknown) => {
         showErrorToast(toAppError(failure));
       });
     },
-    [id],
+    [id, ask, queryClient],
   );
   const answerQuestions = useCallback(
     (itemId: string, given: QuestionAnswer[]) => {

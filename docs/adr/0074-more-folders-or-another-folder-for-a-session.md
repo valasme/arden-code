@@ -1,6 +1,6 @@
 # 0074. More folders, or another folder, for a session
 
-- Status: Accepted
+- Status: Accepted; its "Not here" line is superseded by [0078](0078-allow-and-add-the-folder.md)
 - Date: 2026-11-30
 - Changes the glossary's Session (one project at a time) and adds Added folder; changes plan sections 6.11 and 6.12.
 

@@ -1,7 +1,7 @@
 //! The Claude driver, run by the store as the app runs it (ADR 0038). Each test plays a script of
 //! what Claude Code writes, and checks what the session records and what the driver wrote.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -934,6 +934,7 @@ fn an_approval_request_shows_under_its_tool_call_and_allow_lets_the_tool_run() {
             subject: "npm test".into(),
             detail: Some("Run the tests".into()),
             rule: Some("Bash(npm test:*)".into()),
+            folder: None,
             state: ApprovalState::Allowed,
         }
     );
@@ -1108,13 +1109,22 @@ fn a_request_claude_code_gives_up_on_is_cancelled() {
 
 /// What an approval request for `tool` with `input` says, in a project at `folder`.
 fn described(folder: &Path, tool: &str, input: &Value) -> Item {
+    described_with(folder, tool, input, &json!({}))
+}
+
+/// As [`described`], with more of the request's fields, such as why Claude Code asks.
+fn described_with(folder: &Path, tool: &str, input: &Value, more: &Value) -> Item {
+    let mut request = json!({ "subtype": "can_use_tool", "tool_name": tool, "input": input, "tool_use_id": "toolu_1" });
+    for (name, value) in more.as_object().into_iter().flatten() {
+        request[name] = value.clone();
+    }
     let mut script = handshake();
     script.extend([
         message("Change it"),
         Step::Play(json!({
             "type": "control_request",
             "request_id": "r1",
-            "request": { "subtype": "can_use_tool", "tool_name": tool, "input": input, "tool_use_id": "toolu_1" }
+            "request": request
         })),
         Step::Play(json!({ "type": "control_cancel_request", "request_id": "r1" })),
         success("Never mind."),
@@ -1124,6 +1134,98 @@ fn described(folder: &Path, tool: &str, input: &Value) -> Item {
     let session = claude_session(&store);
     send(&store, &session, "Change it");
     approval_of(&turn(&store, &session, 0))
+}
+
+/// Why Claude Code asks about a path outside the session's folders (ADR 0078).
+fn outside_the_folders() -> Value {
+    json!({
+        "decision_reason": "Path is outside allowed working directories",
+        "decision_reason_type": "workingDir"
+    })
+}
+
+/// The folder Allow and add folder would add, for a request.
+fn offered_folder(item: &Item) -> Option<String> {
+    match item {
+        Item::Approval { folder, .. } => folder.clone(),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_request_outside_the_folders_names_the_folder_that_holds_the_path() {
+    let project = tempfile::tempdir().expect("a project");
+    let outside = tempfile::tempdir().expect("a folder outside");
+    let deep = outside.path().join("deep");
+    std::fs::create_dir_all(&deep).expect("made");
+    std::fs::write(deep.join("b.txt"), "b").expect("written");
+    let at = |path: &Path| path.display().to_string();
+    let asked = |tool: &str, input: &Value| {
+        offered_folder(&described_with(
+            project.path(),
+            tool,
+            input,
+            &outside_the_folders(),
+        ))
+    };
+
+    // A file means the folder that holds it.
+    assert_eq!(
+        asked("Read", &json!({ "file_path": at(&deep.join("b.txt")) })),
+        Some(at(&deep))
+    );
+    // A new file in a new folder means the nearest folder that is there.
+    assert_eq!(
+        asked(
+            "Write",
+            &json!({ "file_path": at(&deep.join("new").join("n.txt")), "content": "hi" })
+        ),
+        Some(at(&deep))
+    );
+    // A folder is that folder.
+    assert_eq!(
+        asked("Glob", &json!({ "pattern": "*.txt", "path": at(&deep) })),
+        Some(at(&deep))
+    );
+    assert_eq!(
+        asked(
+            "Grep",
+            &json!({ "pattern": "b", "path": at(outside.path()) })
+        ),
+        Some(at(outside.path()))
+    );
+    // A folder on another computer is never offered.
+    assert_eq!(
+        asked("Read", &json!({ "file_path": r"\\server\share\notes.txt" })),
+        None
+    );
+}
+
+#[test]
+fn a_request_for_another_reason_or_with_no_path_names_no_folder() {
+    let project = tempfile::tempdir().expect("a project");
+    let outside = tempfile::tempdir().expect("a folder outside");
+    let file = outside.path().join("b.txt").display().to_string();
+
+    // Claude Code asks for another reason.
+    let read = described(project.path(), "Read", &json!({ "file_path": file }));
+    assert_eq!(offered_folder(&read), None);
+    // Bash says only which path it blocked, with no reason.
+    let bash = described_with(
+        project.path(),
+        "Bash",
+        &json!({ "command": format!("ls {}", outside.path().display()) }),
+        &json!({ "blocked_path": outside.path().display().to_string() }),
+    );
+    assert_eq!(offered_folder(&bash), None);
+    // A tool with no path in its input.
+    let fetch = described_with(
+        project.path(),
+        "WebFetch",
+        &json!({ "url": "https://example.com" }),
+        &outside_the_folders(),
+    );
+    assert_eq!(offered_folder(&fetch), None);
 }
 
 #[test]
@@ -1357,6 +1459,178 @@ fn an_added_folder_starts_claude_code_again_with_it_in_the_same_conversation() {
         [Vec::new(), vec![folder.path().to_path_buf()]]
     );
     assert!(matches!(starts[1].conversation, Conversation::Resume(_)));
+}
+
+/// Claude Code asks to read a file outside the session's folders (ADR 0078).
+fn asks_to_read_outside(file: &Path) -> Vec<Step> {
+    let mut script = handshake();
+    script.extend([
+        message("Read my notes"),
+        Step::Play(json!({
+            "type": "control_request",
+            "request_id": "r1",
+            "request": {
+                "subtype": "can_use_tool",
+                "tool_name": "Read",
+                "input": { "file_path": file.display().to_string() },
+                "tool_use_id": "toolu_1",
+                "decision_reason": "Path is outside allowed working directories",
+                "decision_reason_type": "workingDir"
+            }
+        })),
+    ]);
+    script
+}
+
+/// What Claude Code expects when the person allows, adding `folder` or not.
+fn allowed(folder: Option<&Path>) -> Step {
+    let mut answer = json!({ "behavior": "allow" });
+    if let Some(folder) = folder {
+        answer["updatedPermissions"] = json!([{
+            "type": "addDirectories",
+            "directories": [folder.display().to_string()],
+            "destination": "session"
+        }]);
+    }
+    Step::Expect(json!({
+        "type": "control_response",
+        "response": { "subtype": "success", "request_id": "r1", "response": answer }
+    }))
+}
+
+/// A folder outside the session's project, with a file in it.
+fn folder_with_notes() -> (tempfile::TempDir, PathBuf) {
+    let folder = tempfile::tempdir().expect("a folder");
+    let notes = folder.path().join("notes.txt");
+    std::fs::write(&notes, "Buy milk").expect("written");
+    (folder, notes)
+}
+
+#[test]
+fn allow_and_add_folder_gives_claude_the_folder_at_once_and_at_every_start_after() {
+    let (outside, notes) = folder_with_notes();
+    let mut script = asks_to_read_outside(&notes);
+    script.extend([
+        allowed(Some(outside.path())),
+        tool_result("toolu_1", "Buy milk", false),
+        success("Your notes say: buy milk."),
+        asks_for_context(),
+        message("Thanks"),
+        success("You're welcome."),
+    ]);
+    let (scripted, driver) = claude(vec![
+        Ok(script),
+        Ok(answers("After a restart", "Still here.")),
+    ]);
+    let store = Arc::new(store(&driver));
+    let session = claude_session(&store);
+    let project = store.open_folder(outside.path()).expect("a project");
+    store.trust_project(&project.id).expect("trusted");
+
+    answer_while_replying(
+        &store,
+        &session,
+        "Read my notes",
+        Some(Answer::AllowAndAddFolder),
+    );
+    // Claude Code has the folder already, so it carries on with no restart.
+    send(&store, &session, "Thanks");
+    store.restart_agent(&session).expect("ended");
+    send(&store, &session, "After a restart");
+
+    scripted.assert_followed();
+    assert!(matches!(
+        approval_of(&turn(&store, &session, 0)),
+        Item::Approval {
+            state: ApprovalState::AllowedAndAddedFolder,
+            ..
+        }
+    ));
+    let held = store.session(&session).expect("the session");
+    assert_eq!(held.added_folders, [outside.path().display().to_string()]);
+    assert!(
+        held.turns
+            .iter()
+            .flat_map(|turn| &turn.items)
+            .all(|item| !matches!(item, Item::Folders { .. })),
+        "no reply says the folder was added: it worked at once"
+    );
+    let starts = scripted.starts.lock().expect("starts");
+    assert_eq!(
+        starts
+            .iter()
+            .map(|start| start.added_folders.clone())
+            .collect::<Vec<_>>(),
+        [Vec::new(), vec![outside.path().to_path_buf()]]
+    );
+}
+
+#[test]
+fn a_folder_not_trusted_is_not_added_and_the_request_still_waits() {
+    let (outside, notes) = folder_with_notes();
+    let mut script = asks_to_read_outside(&notes);
+    script.extend([
+        allowed(None),
+        tool_result("toolu_1", "Buy milk", false),
+        success("Your notes say: buy milk."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = Arc::new(store(&driver));
+    let session = claude_session(&store);
+    store.open_folder(outside.path()).expect("a project");
+
+    let replying = {
+        let (store, session) = (Arc::clone(&store), session.clone());
+        std::thread::spawn(move || send(&store, &session, "Read my notes"))
+    };
+    let waiting = until_waiting(&store, &session);
+    assert!(matches!(
+        store.answer(&session, &waiting, Answer::AllowAndAddFolder),
+        Err(StoreError::NotTrusted)
+    ));
+    store
+        .answer(&session, &waiting, Answer::Allow)
+        .expect("allowed");
+    replying.join().expect("the reply ends");
+
+    scripted.assert_followed();
+    assert!(
+        store
+            .session(&session)
+            .expect("the session")
+            .added_folders
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_folder_the_session_has_already_is_given_to_claude_and_listed_once() {
+    let (outside, notes) = folder_with_notes();
+    let mut script = asks_to_read_outside(&notes);
+    script.extend([
+        allowed(Some(outside.path())),
+        tool_result("toolu_1", "Buy milk", false),
+        success("Your notes say: buy milk."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = Arc::new(store(&driver));
+    let session = claude_session(&store);
+    let project = store.open_folder(outside.path()).expect("a project");
+    store.trust_project(&project.id).expect("trusted");
+    store.add_folder(&session, &project.id).expect("added");
+
+    answer_while_replying(
+        &store,
+        &session,
+        "Read my notes",
+        Some(Answer::AllowAndAddFolder),
+    );
+
+    scripted.assert_followed();
+    assert_eq!(
+        store.session(&session).expect("the session").added_folders,
+        [outside.path().display().to_string()]
+    );
 }
 
 #[test]

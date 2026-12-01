@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead, BufReader, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -300,8 +300,9 @@ struct Live {
     owed: AtomicUsize,
     /// The conversation it carries on, and whether the session remembers it already.
     conversation: Mutex<String>,
-    /// The model and effort it was started with: others need another Claude Code (ADR 0041).
-    choices: Choices,
+    /// The model and effort it was started with, and the folders it has: others need another
+    /// Claude Code (ADR 0041, ADR 0078).
+    choices: Mutex<Choices>,
     remembered: AtomicBool,
     /// How many of the person's messages were sent whose turn has not ended (ADR 0077).
     asked: Arc<AtomicUsize>,
@@ -483,11 +484,11 @@ impl Live {
             // One resumed at an entry is remembered as it is once Claude has answered there: until
             // then the session resumes at that entry (ADR 0071).
             remembered: AtomicBool::new(matches!(conversation, Conversation::Resume(_))),
-            choices: Choices {
+            choices: Mutex::new(Choices {
                 model: start.model.clone(),
                 effort: start.effort,
                 added_folders: start.added_folders.clone(),
-            },
+            }),
             asked,
             heard,
             busy: AtomicBool::new(false),
@@ -964,7 +965,7 @@ impl ClaudeDriver {
     ) -> Result<(Arc<Live>, bool), Problem> {
         let running = lock(&self.live).get(session_id).map(Arc::clone);
         if let Some(live) = running {
-            if live.choices == choices && live.can_apply(mode) {
+            if *lock(&live.choices) == choices && live.can_apply(mode) {
                 live.busy.store(true, Ordering::Release);
                 // The mode changes without a new Claude Code (ADR 0044).
                 self.ask_for_mode(&live, mode);
@@ -1150,6 +1151,10 @@ impl ClaudeDriver {
 /// Hands the person's answer to a request back to Claude Code, and says what became of it. A
 /// denial stops the turn: its result is still to come.
 fn hand_back(live: &Live, answered: &Pending, answer: Answer) -> ApprovalState {
+    let allow_once = || {
+        let _ = live.write(&protocol::allow(&answered.request_id, &answered.input, &[]));
+        ApprovalState::Allowed
+    };
     match answer {
         Answer::Deny => {
             let _ = live.write(&protocol::deny(&answered.request_id, DENIED, true));
@@ -1165,10 +1170,31 @@ fn hand_back(live: &Live, answered: &Pending, answer: Answer) -> ApprovalState {
             ));
             ApprovalState::AlwaysAllowed
         }
-        Answer::Allow | Answer::AlwaysAllow => {
-            let _ = live.write(&protocol::allow(&answered.request_id, &answered.input, &[]));
-            ApprovalState::Allowed
+        Answer::AllowAndAddFolder => {
+            if let Item::Approval {
+                folder: Some(folder),
+                ..
+            } = &answered.item
+            {
+                let added = protocol::add_directory(folder);
+                let _ = live.write(&protocol::allow(
+                    &answered.request_id,
+                    &answered.input,
+                    &[added],
+                ));
+                // It has the folder now, as the session does, so the next message needs no
+                // other Claude Code.
+                let mut choices = lock(&live.choices);
+                let folder = PathBuf::from(folder);
+                if !choices.added_folders.contains(&folder) {
+                    choices.added_folders.push(folder);
+                }
+                ApprovalState::AllowedAndAddedFolder
+            } else {
+                allow_once()
+            }
         }
+        Answer::Allow | Answer::AlwaysAllow => allow_once(),
     }
 }
 

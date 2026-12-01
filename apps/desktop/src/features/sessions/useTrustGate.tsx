@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 
 import { type AgentKind, commands, type Project } from "@/ipc/bindings";
 import { sessionListQuery } from "@/ipc/queries";
@@ -32,10 +32,14 @@ export function useTrustGate(): {
   const queryClient = useQueryClient();
   const [waiting, setWaiting] = useState<Waiting | null>(null);
 
-  const ask = (project: Project) =>
-    new Promise<boolean>((trusted) => {
-      setWaiting({ project, trusted });
-    });
+  // The same function for every render, so answers that ask with it keep theirs too.
+  const ask = useCallback(
+    (project: Project) =>
+      new Promise<boolean>((trusted) => {
+        setWaiting({ project, trusted });
+      }),
+    [],
+  );
 
   const gate = (
     agent: AgentKind,

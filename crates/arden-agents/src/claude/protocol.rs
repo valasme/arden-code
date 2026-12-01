@@ -121,6 +121,8 @@ pub struct Permission {
     pub tool_use_id: Option<String>,
     /// Rules Claude Code suggests, so that the same kind of call is not asked about again.
     pub suggestions: Vec<Value>,
+    /// Why Claude Code asks, such as `workingDir` for a path outside the session's folders.
+    pub reason: Option<String>,
 }
 
 fn text_of(value: &Value) -> Option<String> {
@@ -228,6 +230,7 @@ fn request(frame: &Value) -> Frame {
                 .as_array()
                 .cloned()
                 .unwrap_or_default(),
+            reason: text_of(&asked["decision_reason_type"]),
         })
     } else {
         Request::Other(subtype)
@@ -440,6 +443,13 @@ pub fn allow(id: &str, input: &Value, rules: &[Value]) -> String {
         answer["updatedPermissions"] = Value::Array(rules.to_vec());
     }
     control_response(id, &answer)
+}
+
+/// The permission update that gives Claude a folder for the rest of its run, to hand back with an
+/// allow (ADR 0078).
+#[must_use]
+pub fn add_directory(folder: &str) -> Value {
+    json!({ "type": "addDirectories", "directories": [folder], "destination": "session" })
 }
 
 /// Refuses to let a tool run, telling Claude why; `interrupt` also stops the turn.
@@ -707,6 +717,7 @@ mod tests {
                         "behavior": "allow",
                         "destination": "localSettings"
                     })],
+                    reason: None,
                 })
             })
         );
