@@ -36,6 +36,12 @@
 - **Claude Code's own suggestion is a rule, not a folder.** A read outside the folders comes with
   `permission_suggestions: [{"type":"addRules","rules":[{"toolName":"Read","ruleContent":"//c/…/B/**"}],
   "behavior":"allow","destination":"session"}]`. [PROBE]
+- **Which requests say why** (2026-12-01, #248). Read, Write, Glob and Grep outside the folders carry
+  `decision_reason: "Path is outside allowed working directories"` and `decision_reason_type: "workingDir"`, with no
+  `blocked_path`. The Read rule names the file's folder for Read, and the `path` itself for Glob and Grep. A Write of
+  `B/deep/new/n.txt`, where `new` did not exist, suggested `setMode` `acceptEdits` and `addDirectories` with
+  `B\deep\new`, a folder that does not exist. Bash (`ls "B/deep"`) carried `blocked_path: "B\deep"` and no reason
+  type. [PROBE]
 - **An added folder brings some of its setup.** Folders added with `--add-dir` load their skills, command files,
   subagents, and the `enabledPlugins` and `extraKnownMarketplaces` keys of their settings. Folders in the
   `permissions.additionalDirectories` setting grant file access only. In a terminal, Claude Code asks for trust before
