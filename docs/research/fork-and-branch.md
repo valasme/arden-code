@@ -63,6 +63,7 @@
   - the fork's own `assistant` and `user` frames, each with `parent_tool_use_id` set to the `Agent` call;
   - then a new turn Claude Code started by itself: an `assistant` frame saying what the fork found, and a second
     `result`. No `user` frame came before it.
-- **The driver does not expect a turn it did not start.** It reads frames only while a reply runs, so those of a
-  turn Claude Code starts by itself would be read by the next reply as its own. This holds whenever Claude starts a
-  background fork, typed `/subtask` or not. It is #220's to handle.
+- **The driver now sets such a turn aside (#220).** It counts the person's messages whose turn has not ended. A
+  frame of the main conversation that comes while none waits starts a turn Claude Code started by itself; that
+  turn's frames, up to its `result`, never reach a reply, and a tool it asks for is answered no. Before the fix,
+  the next reply read them as its own and ended at their `result`.

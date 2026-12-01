@@ -3908,3 +3908,157 @@ fn a_side_question_fails_with_what_to_do_when_claude_code_cannot_start() {
         "{events:?}"
     );
 }
+
+/// What Claude Code sends when a background fork that Claude started finishes, with no message
+/// sent (#220): the task's system frames, the fork's own frames, then a turn it starts by itself.
+fn a_fork_finishes_and_claude_says_so(found: &str) -> Vec<Step> {
+    let system = |subtype: &str, more: Value| {
+        let mut frame = json!({ "type": "system", "subtype": subtype, "session_id": "c1" });
+        if let (Some(frame), Some(more)) = (frame.as_object_mut(), more.as_object()) {
+            frame.extend(more.clone());
+        }
+        Step::Play(frame)
+    };
+    vec![
+        system("background_tasks_changed", json!({})),
+        system(
+            "task_started",
+            json!({ "task_id": "t1", "tool_use_id": "toolu_fork", "subagent_type": "fork" }),
+        ),
+        Step::Play(json!({
+            "type": "assistant",
+            "message": { "id": "msg_fork", "role": "assistant", "content": [{ "type": "text", "text": "Forked work." }] },
+            "parent_tool_use_id": "toolu_fork",
+            "session_id": "c1"
+        })),
+        system(
+            "task_updated",
+            json!({ "task_id": "t1", "status": "completed" }),
+        ),
+        system(
+            "task_notification",
+            json!({ "task_id": "t1", "summary": found }),
+        ),
+        assistant("msg_self", &json!([{ "type": "text", "text": found }])),
+        success(found),
+    ]
+}
+
+#[test]
+fn a_turn_claude_code_starts_by_itself_between_replies_stays_out_of_the_next_reply() {
+    let mut script = handshake();
+    script.extend([
+        message("Fork the search"),
+        success("Started."),
+        asks_for_context(),
+    ]);
+    script.extend(a_fork_finishes_and_claude_says_so(
+        "The fork found three files.",
+    ));
+    script.extend([
+        message("Second"),
+        assistant("msg_2", &json!([{ "type": "text", "text": "Two." }])),
+        success("Two."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Fork the search");
+    std::thread::sleep(Duration::from_millis(100));
+    send(&store, &session, "Second");
+
+    scripted.assert_followed();
+    let second = turn(&store, &session, 1);
+    assert_eq!(second.status, TurnStatus::Done);
+    assert_eq!(texts(&second), [("text", "Two.".to_owned())]);
+}
+
+#[test]
+fn a_turn_claude_code_started_by_itself_ends_before_the_reply_to_a_message_sent_meanwhile() {
+    let mut script = handshake();
+    script.extend([
+        message("Fork the search"),
+        success("Started."),
+        asks_for_context(),
+    ]);
+    script.push(assistant(
+        "msg_self",
+        &json!([{ "type": "text", "text": "The fork found" }]),
+    ));
+    script.extend([
+        message("Second"),
+        assistant(
+            "msg_self",
+            &json!([{ "type": "text", "text": " three files." }]),
+        ),
+        success("The fork found three files."),
+        assistant("msg_2", &json!([{ "type": "text", "text": "Two." }])),
+        success("Two."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Fork the search");
+    std::thread::sleep(Duration::from_millis(100));
+    send(&store, &session, "Second");
+
+    scripted.assert_followed();
+    let second = turn(&store, &session, 1);
+    assert_eq!(second.status, TurnStatus::Done);
+    assert_eq!(texts(&second), [("text", "Two.".to_owned())]);
+}
+
+#[test]
+fn a_turn_claude_code_starts_by_itself_is_told_no_when_it_asks_for_a_tool() {
+    let mut script = handshake();
+    script.extend([
+        message("Fork the search"),
+        success("Started."),
+        asks_for_context(),
+    ]);
+    script.extend([
+        assistant(
+            "msg_self",
+            &json!([{ "type": "tool_use", "id": "toolu_self", "name": "Bash", "input": { "command": "npm test" } }]),
+        ),
+        Step::Play(json!({
+            "type": "control_request",
+            "request_id": "r-self",
+            "request": {
+                "subtype": "can_use_tool",
+                "tool_name": "Bash",
+                "input": { "command": "npm test" },
+                "tool_use_id": "toolu_self",
+                "permission_suggestions": []
+            }
+        })),
+        Step::Expect(json!({
+            "type": "control_response",
+            "response": { "request_id": "r-self", "response": { "behavior": "deny" } }
+        })),
+        success("The fork found three files."),
+        message("Second"),
+        success("Two."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Fork the search");
+    std::thread::sleep(Duration::from_millis(100));
+    send(&store, &session, "Second");
+
+    scripted.assert_followed();
+    let second = turn(&store, &session, 1);
+    assert_eq!(second.status, TurnStatus::Done);
+    assert!(
+        second
+            .items
+            .iter()
+            .all(|item| !matches!(item, Item::Approval { .. })),
+        "{:?}",
+        second.items
+    );
+}
