@@ -88,7 +88,7 @@ const EARLIER_SIDE_QUESTIONS: usize = 20;
 /// What Claude is told when its questions cannot be read, so they cannot be shown.
 const UNREADABLE_QUESTIONS: &str =
     "Arden Code could not read these questions, so the person did not see them.";
-/// What Claude is told when a turn Claude Code started by itself asks for a tool (#220).
+/// What Claude is told when a turn Claude Code started by itself asks for a tool (ADR 0077).
 const UNASKED: &str = "The person was not asked: they did not send a message for this turn.";
 /// What Claude is told when the person denies a request.
 const DENIED: &str = "The person denied this.";
@@ -136,12 +136,12 @@ fn kind_of(frame: &Frame) -> &'static str {
 }
 
 /// Tells the frames of the turns the person asked for from those of a turn Claude Code starts by
-/// itself, as when a background fork Claude started finishes (#220). The reader keeps it.
+/// itself, as when background work Claude started finishes (ADR 0077). The reader keeps it.
 struct Turns {
     /// How many of the person's messages were sent whose turn has not ended.
     asked: Arc<AtomicUsize>,
     /// Whether a turn Claude Code started by itself is running.
-    by_itself: bool,
+    its_own_running: bool,
 }
 
 impl Turns {
@@ -151,16 +151,10 @@ impl Turns {
     fn set_aside(&mut self, frame: &Frame) -> bool {
         let asked = self.asked.load(Ordering::Acquire);
         match frame {
-            // Claude Code says so itself: it never ends a turn the person asked for, even one
-            // whose frames came first (ADR 0077).
-            Frame::Result {
-                by_itself: true, ..
-            } => {
-                self.by_itself = false;
-                true
-            }
-            Frame::Result { .. } if self.by_itself => {
-                self.by_itself = false;
+            // A result Claude Code marks as its own never ends a turn the person asked for, even
+            // one whose frames came first.
+            Frame::Result { by_itself, .. } if *by_itself || self.its_own_running => {
+                self.its_own_running = false;
                 true
             }
             Frame::Result { .. } if asked == 0 => true,
@@ -168,7 +162,7 @@ impl Turns {
                 self.asked.fetch_sub(1, Ordering::AcqRel);
                 false
             }
-            _ if self.by_itself => true,
+            _ if self.its_own_running => true,
             Frame::Stream {
                 subagent: false, ..
             }
@@ -181,7 +175,7 @@ impl Turns {
             | Frame::UserMessage { .. }
                 if asked == 0 =>
             {
-                self.by_itself = true;
+                self.its_own_running = true;
                 true
             }
             Frame::Stream { .. } | Frame::Assistant { .. } | Frame::ToolResults { .. } => {
@@ -309,7 +303,7 @@ struct Live {
     /// The model and effort it was started with: others need another Claude Code (ADR 0041).
     choices: Choices,
     remembered: AtomicBool,
-    /// How many of the person's messages were sent whose turn has not ended (#220).
+    /// How many of the person's messages were sent whose turn has not ended (ADR 0077).
     asked: Arc<AtomicUsize>,
     /// When Claude Code last wrote, or a reply last ended.
     heard: Arc<Mutex<Instant>>,
@@ -432,7 +426,7 @@ impl Live {
         let asked = Arc::new(AtomicUsize::new(0));
         let mut turns = Turns {
             asked: Arc::clone(&asked),
-            by_itself: false,
+            its_own_running: false,
         };
         let at_once = Hearing {
             session: session.clone(),
@@ -554,9 +548,7 @@ fn write_to(input: &Input, frame: &str) -> io::Result<()> {
 fn unasked(id: &str, request: &Request) -> String {
     match request {
         Request::CanUseTool(_) => protocol::deny(id, UNASKED, false),
-        Request::Other(subtype) => {
-            protocol::refuse(id, &format!("Arden Code does not serve {subtype}"))
-        }
+        Request::Other(subtype) => protocol::not_served(id, subtype),
     }
 }
 
@@ -1126,10 +1118,7 @@ impl ClaudeDriver {
                             Request::CanUseTool(_) => {
                                 protocol::deny(&id, "The person stopped the reply.", false)
                             }
-                            Request::Other(subtype) => protocol::refuse(
-                                &id,
-                                &format!("Arden Code does not serve {subtype}"),
-                            ),
+                            Request::Other(subtype) => protocol::not_served(&id, &subtype),
                         };
                         let _ = live.write(&answer);
                     }
@@ -1439,10 +1428,7 @@ impl Answering<'_> {
                 id,
                 request: Request::Other(subtype),
             }) => {
-                let _ = self.live.write(&protocol::refuse(
-                    &id,
-                    &format!("Arden Code does not serve {subtype}"),
-                ));
+                let _ = self.live.write(&protocol::not_served(&id, &subtype));
                 Next::Continue
             }
             Event::Frame(Frame::Cancel { id }) => self.on_cancel(&id, emit),
@@ -1594,9 +1580,7 @@ impl SideAnswer {
                 Request::Other(subtype) if subtype == "hook_callback" => {
                     protocol::deny_by_hook(&id, NO_TOOLS)
                 }
-                Request::Other(subtype) => {
-                    protocol::refuse(&id, &format!("Arden Code does not serve {subtype}"))
-                }
+                Request::Other(subtype) => protocol::not_served(&id, &subtype),
             }),
             Frame::Result { is_error, text, .. } => SideStep::Last(if is_error {
                 SideAnswerEvent::Failed {

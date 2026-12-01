@@ -451,6 +451,12 @@ pub fn deny(id: &str, message: &str, interrupt: bool) -> String {
     )
 }
 
+/// Refuses a request of a kind Arden Code does not serve, by its subtype.
+#[must_use]
+pub fn not_served(id: &str, subtype: &str) -> String {
+    refuse(id, &format!("Arden Code does not serve {subtype}"))
+}
+
 /// Answers a request the driver does not serve with an error.
 #[must_use]
 pub fn refuse(id: &str, reason: &str) -> String {
