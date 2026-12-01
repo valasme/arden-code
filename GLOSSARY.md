@@ -39,8 +39,12 @@ A session started from another one, which it keeps a link back to. It starts emp
 _Avoid_: fork, branch, child session, follow-up
 
 **Turn**:
-One message from the user together with the agent's reply to it, whether the reply finished, was stopped or failed.
+One message from the user together with the agent's reply to it, whether the reply finished, was stopped or failed. A turn the agent starts by itself, when background work finishes, has no message: it starts with what finished.
 _Avoid_: exchange, round
+
+**Background work**:
+What an agent keeps running in a session while its replies move on, such as a command, a subagent or a workflow, until it finishes or is stopped.
+_Avoid_: task (Claude Code's word for one piece of it), job, bashes, background session (Claude Code's detached sessions, which Arden Code does not have)
 
 **Item**:
 One piece of an agent's reply within a turn: text, thinking, a tool call, a file change, an approval request, a question, an error or a status marker.
