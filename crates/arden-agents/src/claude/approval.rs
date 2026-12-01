@@ -1,13 +1,17 @@
 //! An approval request, as Claude Code's `can_use_tool` asks it (ADR 0039): what Claude wants to do,
 //! in Arden Code's words, the details to decide by, and the rule Claude Code suggests remembering.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use super::protocol::Permission;
 use super::reply::relative;
+use crate::folders;
 use crate::model::{ApprovalAction, ApprovalState, Item};
+
+/// Why Claude Code asks about a path outside the session's folders (ADR 0078).
+const OUTSIDE_THE_FOLDERS: &str = "workingDir";
 
 /// The most lines, and characters, of the details shown with a request.
 const DETAIL_LINES: usize = 40;
@@ -120,6 +124,19 @@ pub fn rule_of(suggestions: &[Value]) -> Option<(String, Value)> {
     (!rules.is_empty()).then(|| (rules.join(", "), suggestion.clone()))
 }
 
+/// The folder to add when the person allows and adds it (ADR 0078): only for a path outside the
+/// session's folders, the nearest folder that is there and holds the path the tool names.
+fn folder_to_add(permission: &Permission, project: &Path) -> Option<PathBuf> {
+    if permission.reason.as_deref() != Some(OUTSIDE_THE_FOLDERS) {
+        return None;
+    }
+    let input = &permission.input;
+    let path = ["file_path", "notebook_path", "path"]
+        .iter()
+        .find_map(|name| input[*name].as_str())?;
+    folders::holding(path, project)
+}
+
 /// The approval request for a permission Claude Code asks for, waiting for the person.
 pub fn item(turn_id: &str, request_id: &str, permission: &Permission, folder: &Path) -> Item {
     let (action, subject, detail) = describe(permission, folder);
@@ -133,30 +150,16 @@ pub fn item(turn_id: &str, request_id: &str, permission: &Permission, folder: &P
         subject,
         detail,
         rule: rule_of(&permission.suggestions).map(|(rule, _)| rule),
+        folder: folder_to_add(permission, folder).map(|added| added.display().to_string()),
         state: ApprovalState::Waiting,
     }
 }
 
 /// The same request, in another state.
 pub fn with_state(item: &Item, state: ApprovalState) -> Item {
-    match item {
-        Item::Approval {
-            id,
-            tool_call_id,
-            action,
-            subject,
-            detail,
-            rule,
-            ..
-        } => Item::Approval {
-            id: id.clone(),
-            tool_call_id: tool_call_id.clone(),
-            action: *action,
-            subject: subject.clone(),
-            detail: detail.clone(),
-            rule: rule.clone(),
-            state,
-        },
-        other => other.clone(),
+    let mut changed = item.clone();
+    if let Item::Approval { state: was, .. } = &mut changed {
+        *was = state;
     }
+    changed
 }

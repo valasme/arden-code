@@ -556,22 +556,28 @@ export function startSessionsRust({
           return null;
         }
         case "answer_approval": {
-          const { sessionId, itemId } = z
+          const { sessionId, itemId, answer } = z
             .object({
               sessionId: z.string(),
               itemId: z.string(),
-              answer: z.enum(["allow", "alwaysAllow", "deny"]),
+              answer: z.enum(["allow", "alwaysAllow", "allowAndAddFolder", "deny"]),
             })
             .parse(payload);
-          const waits = find(sessionId).turns.some(
-            (turn) =>
-              turn.status === "running" &&
-              turn.items.some(
-                (item) =>
-                  item.type === "approval" && item.id === itemId && item.state === "waiting",
-              ),
-          );
-          if (!waits) throw failure("ARD-AGT-015");
+          const session = find(sessionId);
+          const waiting = session.turns
+            .filter((turn) => turn.status === "running")
+            .flatMap((turn) => turn.items)
+            .find(
+              (item) => item.type === "approval" && item.id === itemId && item.state === "waiting",
+            );
+          if (waiting?.type !== "approval") throw failure("ARD-AGT-015");
+          if (answer === "allowAndAddFolder") {
+            // As the store does: the folder is kept once it is a trusted project (ADR 0078).
+            const project = folders.find((folder) => folder.path === waiting.folder);
+            if (!project?.trusted) throw failure("ARD-AGT-016");
+            const added = (session.addedFolders ??= []);
+            if (!added.includes(project.path)) added.push(project.path);
+          }
           return null;
         }
         case "answer_questions": {

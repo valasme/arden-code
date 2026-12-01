@@ -17,6 +17,8 @@ interface ApprovalItemProps {
   subject: string;
   detail: string | null;
   rule: string | null;
+  /** The folder outside the session's folders that the request is about (ADR 0078). */
+  folder: string | null;
   state: ApprovalState;
   onAnswer: AnswerHandler;
 }
@@ -24,6 +26,7 @@ interface ApprovalItemProps {
 const answeredIcons = {
   allowed: CheckIcon,
   alwaysAllowed: CheckIcon,
+  allowedAndAddedFolder: CheckIcon,
   denied: XIcon,
   cancelled: MinusIcon,
 } as const;
@@ -31,7 +34,9 @@ const answeredIcons = {
 /**
  * An agent asking before it acts (ADR 0039): what it wants to do in Arden Code's words, the details
  * to decide by, and the answers. Always allow appears only when the agent suggested a rule to
- * remember. Once answered, the card folds to a quiet line that says what the person decided.
+ * remember, and Allow and add folder only when the request is about a folder outside the
+ * session's (ADR 0078). Once answered, the card folds to a quiet line that says what the person
+ * decided.
  */
 export function ApprovalItem({
   id,
@@ -40,6 +45,7 @@ export function ApprovalItem({
   subject,
   detail,
   rule,
+  folder,
   state,
   onAnswer,
 }: ApprovalItemProps) {
@@ -55,7 +61,9 @@ export function ApprovalItem({
           <span className="shrink-0 text-muted-foreground">
             {t(`items.approval.answered.${state}`)}
           </span>
-          <code className="min-w-0 flex-1 truncate">{subject}</code>
+          <code className="min-w-0 flex-1 truncate">
+            {state === "allowedAndAddedFolder" && folder !== null ? folder : subject}
+          </code>
         </div>
       </div>
     );
@@ -99,6 +107,17 @@ export function ApprovalItem({
             {t("items.approval.alwaysAllow")}
           </Button>
         )}
+        {folder === null ? null : (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              onAnswer(id, "allowAndAddFolder");
+            }}
+          >
+            {t("items.approval.allowAndAddFolder")}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="outline"
@@ -111,6 +130,11 @@ export function ApprovalItem({
       </div>
       {rule === null ? null : (
         <p className="text-xs text-muted-foreground">{t("items.approval.rule", { rule })}</p>
+      )}
+      {folder === null ? null : (
+        <p className="text-xs break-all text-muted-foreground">
+          {t("items.approval.folder", { folder })}
+        </p>
       )}
     </fieldset>
   );

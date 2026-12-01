@@ -1205,6 +1205,7 @@ mod tests {
                 subject: "npm test".to_owned(),
                 detail: None,
                 rule: None,
+                folder: None,
                 state,
             },
         }

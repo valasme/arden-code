@@ -191,6 +191,8 @@ describe("Approval requests (ADR 0039)", () => {
 
     const card = await screen.findByRole("group", { name: "Claude wants to run a command" });
     expect(within(card).getByText("npm test")).toBeVisible();
+    // A request about the session's own folders offers no folder to add (ADR 0078).
+    expect(within(card).queryByRole("button", { name: "Allow and add folder" })).toBeNull();
     const statusBar = screen.getByRole("contentinfo");
     expect(within(statusBar).getByText("Claude: waiting for your answer")).toBeVisible();
     // The focus stays where the person put it: the card is reached with Tab when they want it.
@@ -235,6 +237,81 @@ describe("Approval requests (ADR 0039)", () => {
     expect(rust.callsTo("answer_approval")).toEqual([
       { sessionId: "session-1", itemId: "turn-1-approval-1", answer: "allow" },
     ]);
+  });
+
+  describe("outside the session's folders (ADR 0078)", () => {
+    const shared = { ...folderProject("folder-9", "shared"), path: "C:\\Work\\shared" };
+    const outside = {
+      ...request,
+      action: "createFile",
+      subject: "C:\\Work\\shared\\notes.txt",
+      detail: "Buy milk",
+      rule: null,
+      folder: shared.path,
+    } as const;
+
+    /** A Claude session waiting for an answer to a request to create a file in `shared`. */
+    async function waitingOutside() {
+      const user = userEvent.setup();
+      const rust = startSessionsRust({
+        sessions: [sessionNamed("session-1", null, "playground", "claude")],
+        typedFolders: { [shared.path]: shared },
+      });
+      renderApp("/session/session-1");
+      await user.type(
+        await screen.findByRole("textbox", { name: "Message" }),
+        "Write my notes{Enter}",
+      );
+      await screen.findByText("Claude is replying…");
+      rust.emit({ type: "itemAdded", turnId: "turn-1", item: outside });
+      const card = await screen.findByRole("group", { name: "Claude wants to create a file" });
+      return { user, rust, card };
+    }
+
+    it("allows and adds the folder once it is trusted, and the header lists it", async () => {
+      const { user, rust, card } = await waitingOutside();
+      expect(
+        within(card).getByText("Adds C:\\Work\\shared to this session's folders."),
+      ).toBeVisible();
+
+      await user.click(within(card).getByRole("button", { name: "Allow and add folder" }));
+      const trust = await screen.findByRole("alertdialog", { name: "Trust “shared”?" });
+      await user.click(within(trust).getByRole("button", { name: "Trust folder" }));
+
+      await waitFor(() => {
+        expect(rust.callsTo("answer_approval")).toEqual([
+          { sessionId: "session-1", itemId: "turn-1-approval-1", answer: "allowAndAddFolder" },
+        ]);
+      });
+      expect(rust.callsTo("resolve_folder")).toEqual([
+        { projectId: "playground", typed: "C:\\Work\\shared" },
+      ]);
+      expect(rust.callsTo("trust_project")).toEqual([{ projectId: "folder-9" }]);
+      expect(await screen.findByRole("button", { name: "+1 folder" })).toBeVisible();
+
+      rust.emit({
+        type: "itemAdded",
+        turnId: "turn-1",
+        item: { ...outside, state: "allowedAndAddedFolder" },
+      });
+      const answered = (await screen.findByText("You allowed and added")).closest("div");
+      expect(answered).toHaveTextContent("You allowed and addedC:\\Work\\shared");
+      expect(screen.queryByRole("group", { name: "Claude wants to create a file" })).toBeNull();
+    });
+
+    it("keeps waiting when the folder is not trusted", async () => {
+      const { user, rust, card } = await waitingOutside();
+
+      await user.click(within(card).getByRole("button", { name: "Allow and add folder" }));
+      const trust = await screen.findByRole("alertdialog", { name: "Trust “shared”?" });
+      await user.click(within(trust).getByRole("button", { name: "Cancel" }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+      });
+      expect(rust.callsTo("answer_approval")).toEqual([]);
+      expect(within(card).getByRole("button", { name: "Allow" })).toBeVisible();
+    });
   });
 
   it("has no accessibility violations with a request waiting", async () => {

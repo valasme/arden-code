@@ -25,6 +25,8 @@ pub enum Answer {
     Allow,
     /// Allow, and remember the rule the agent suggested.
     AlwaysAllow,
+    /// Allow, and add the folder the request is about to the session's folders (ADR 0078).
+    AllowAndAddFolder,
     /// Refuse, and stop the reply.
     Deny,
 }

@@ -37,6 +37,23 @@ pub fn resolve(typed: &str, project: &Path, home: Option<&Path>) -> Result<PathB
     }
 }
 
+/// The nearest folder that is there and holds a path, or is it, from the project folder when the
+/// path is relative (ADR 0078): a file's folder, or the one above a folder not made yet. Nothing
+/// for a network path, which is not looked up, or when no folder above it is there.
+#[must_use]
+pub fn holding(path: &str, project: &Path) -> Option<PathBuf> {
+    if is_network(path) {
+        return None;
+    }
+    let mut folder = plain(&project.join(path.trim()));
+    while !folder.is_dir() {
+        if !folder.pop() {
+            return None;
+        }
+    }
+    Some(folder)
+}
+
 /// Whether a path names a folder on another computer: `\\server\share`, `//server/share` or
 /// `\\?\UNC\server\share`, but not a local path written `\\?\C:\…` or `\\.\…`.
 fn is_network(typed: &str) -> bool {

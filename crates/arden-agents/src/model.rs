@@ -252,6 +252,8 @@ pub enum ApprovalState {
     Allowed,
     /// Allowed, with the rule the agent suggested, so it is not asked again.
     AlwaysAllowed,
+    /// Allowed, with the folder it is about added to the session's folders (ADR 0078).
+    AllowedAndAddedFolder,
     /// Refused; the reply stopped with it.
     Denied,
     /// No answer is needed any more: the reply stopped, or the agent gave up on asking.
@@ -379,6 +381,10 @@ pub enum Item {
         detail: Option<String>,
         /// The rule the agent suggests remembering, in a line. Always allow is offered with it.
         rule: Option<String>,
+        /// The folder outside the session's folders that the request is about, by its full path.
+        /// Allow and add folder is offered with it (ADR 0078).
+        #[serde(default)]
+        folder: Option<String>,
         state: ApprovalState,
     },
     /// The agent asks the person to choose (ADR 0039).
