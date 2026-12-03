@@ -3,12 +3,14 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 // The Tauri CLI starts this dev server and expects it on a fixed port.
 const devPort = 1420;
 // Vitest runs this config for its own servers too, and sets VITEST when it does.
 const underVitest = process.env["VITEST"] !== undefined;
+// The test that starts a dev server of its own: the "dev server" project below runs it.
+const devServerTest = "src/app/devServer.test.ts";
 
 export default defineConfig({
   plugins: [
@@ -76,6 +78,20 @@ export default defineConfig({
           name: "unit",
           environment: "node",
           include: ["src/**/*.test.ts", "e2e/**/*.test.ts"],
+          exclude: [...configDefaults.exclude, devServerTest],
+        },
+      },
+      {
+        // The dev server compiles the whole app as it warms up, on one thread. Run alongside the
+        // other projects, it shares the CPU with Chromium and their own dev servers: on the 4-core
+        // Windows runner its warmup took 10 to over 30 s instead of 5 to 8 s alone, and failed the
+        // test now and then. So it runs after them, on its own.
+        extends: true,
+        test: {
+          name: "dev server",
+          environment: "node",
+          include: [devServerTest],
+          sequence: { groupOrder: 1 },
         },
       },
       {
