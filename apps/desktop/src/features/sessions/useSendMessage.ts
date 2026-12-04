@@ -12,7 +12,7 @@ import { applyTurnEvent, hasTurn } from "./turnEvents";
 /**
  * Sends a message to a session and shows the reply as it streams in. Rust answers with the
  * session as it is when the reply starts, and then sends the reply through a channel; events that
- * arrive before that answer wait for it, and a read of the session asked for before it is dropped.
+ * arrive before that answer wait for it, and a read of the session still on its way is dropped.
  */
 export function useSendMessage() {
   const queryClient = useQueryClient();

@@ -214,6 +214,8 @@ export async function launchApp({
   driver.stdout.on("data", (chunk: Buffer) => chunks.push(chunk.toString()));
   driver.stderr.on("data", (chunk: Buffer) => chunks.push(chunk.toString()));
   const output = () => chunks.join("").trim();
+  /** What tauri-driver and the app wrote, for the message of a failure. */
+  const logs = () => `--- tauri-driver ---\n${output()}\n--- app log ---\n${logText(data)}`;
   const url = `http://127.0.0.1:${port}`;
   try {
     await waitForDriver(url, driver, output);
@@ -238,7 +240,7 @@ export async function launchApp({
              ].join("\\n");`,
           )
           .catch((error: unknown) => `(no page: ${String(error)})`);
-        return `--- the page ---\n${page}\n--- tauri-driver ---\n${output()}\n--- app log ---\n${logText(data)}`;
+        return `--- the page ---\n${page}\n${logs()}`;
       },
       close: async () => {
         try {
@@ -252,11 +254,6 @@ export async function launchApp({
     };
   } catch (error) {
     driver.kill();
-    throw new Error(
-      `${String(error)}\n--- tauri-driver ---\n${output()}\n--- app log ---\n${logText(data)}`,
-      {
-        cause: error,
-      },
-    );
+    throw new Error(`${String(error)}\n${logs()}`, { cause: error });
   }
 }
