@@ -29,19 +29,40 @@ const standIn =
 const tauriDriver =
   process.env["ARDEN_E2E_TAURI_DRIVER"] ?? path.join(homedir(), ".cargo", "bin", "tauri-driver");
 
-/** A port nothing is using. */
-function freePort(): Promise<number> {
+/** Holds a port the system picks, until `close`. */
+function holdFreePort(): Promise<{ port: number; close: () => Promise<void> }> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
-      const port = typeof address === "object" && address ? address.port : 0;
-      server.close(() => {
-        resolve(port);
+      resolve({
+        port: typeof address === "object" && address ? address.port : 0,
+        close: () =>
+          new Promise((closed) => {
+            server.close(() => {
+              closed();
+            });
+          }),
       });
     });
   });
+}
+
+/**
+ * Two ports nothing is using, different from each other: the first is held until the second is
+ * found. Freed in between, the system can give the same port twice: tauri-driver then takes it for
+ * itself, WebKitWebDriver cannot listen on it, and tauri-driver passes every request on to itself.
+ */
+async function twoFreePorts(): Promise<[number, number]> {
+  const first = await holdFreePort();
+  try {
+    const second = await holdFreePort();
+    await second.close();
+    return [first.port, second.port];
+  } finally {
+    await first.close();
+  }
 }
 
 /**
@@ -55,14 +76,22 @@ function pathWithoutAgents(): string {
     .join(path.delimiter);
 }
 
-/** A folder that holds the stand-in as `claude`, with its settings beside it. */
+export type ClaudeOnPath = ReturnType<typeof claudeOnPath>;
+
+/**
+ * A folder that holds the stand-in as `claude`, with its settings beside it. The stand-in writes how
+ * it was started and every line it reads to its log, for the message of a failure.
+ */
 export function claudeOnPath(settings: Record<string, unknown> = {}) {
   const bin = mkdtempSync(path.join(tmpdir(), "arden-e2e-claude-"));
+  const log = path.join(bin, "stand-in.log");
   copyFileSync(standIn, path.join(bin, "claude"));
-  writeFileSync(path.join(bin, "stand-in.json"), JSON.stringify(settings));
+  writeFileSync(path.join(bin, "stand-in.json"), JSON.stringify({ log, ...settings }));
   return {
     bin,
     path: `${bin}${path.delimiter}${pathWithoutAgents()}`,
+    /** What the stand-in has written to its log so far. */
+    logText: () => (existsSync(log) ? readFileSync(log, "utf8").trim() : "(no log)"),
     remove: () => {
       rmSync(bin, { recursive: true, force: true });
     },
@@ -171,6 +200,11 @@ export interface RunningApp {
   env: NodeJS.ProcessEnv;
   /** The folder holding all of the app's files. */
   dataDir: string;
+  /**
+   * What the page shows, where its focus is and what its text boxes hold, the app's log and
+   * tauri-driver's output, for the message of a failure.
+   */
+  report(): Promise<string>;
   /** Ends the session, which closes the app, and the driver. */
   close(): Promise<void>;
 }
@@ -191,7 +225,7 @@ export async function launchApp({
   env = {},
 }: LaunchOptions = {}): Promise<RunningApp> {
   const data = dataDir ?? mkdtempSync(path.join(tmpdir(), "arden-e2e-data-"));
-  const [port, nativePort] = [await freePort(), await freePort()];
+  const [port, nativePort] = await twoFreePorts();
   const appEnv = { ...process.env, ...env, ARDEN_CODE_DATA_DIR: data, PATH: searchPath };
   const driver = spawn(tauriDriver, ["--port", String(port), "--native-port", String(nativePort)], {
     env: appEnv,
@@ -201,6 +235,8 @@ export async function launchApp({
   driver.stdout.on("data", (chunk: Buffer) => chunks.push(chunk.toString()));
   driver.stderr.on("data", (chunk: Buffer) => chunks.push(chunk.toString()));
   const output = () => chunks.join("").trim();
+  /** What tauri-driver and the app wrote, for the message of a failure. */
+  const logs = () => `--- tauri-driver ---\n${output()}\n--- app log ---\n${logText(data)}`;
   const url = `http://127.0.0.1:${port}`;
   try {
     await waitForDriver(url, driver, output);
@@ -211,6 +247,22 @@ export async function launchApp({
       session,
       env: appEnv,
       dataDir: data,
+      report: async () => {
+        const page = await session
+          .run<string>(
+            `const focused = document.activeElement;
+             const boxes = [...document.querySelectorAll("textarea")].map((box) => JSON.stringify(box.value));
+             return [
+               document.body.innerText,
+               "--- focused ---",
+               focused ? focused.outerHTML.slice(0, focused.outerHTML.indexOf(">") + 1) : "nothing",
+               "--- text boxes ---",
+               ...boxes,
+             ].join("\\n");`,
+          )
+          .catch((error: unknown) => `(no page: ${String(error)})`);
+        return `--- the page ---\n${page}\n${logs()}`;
+      },
       close: async () => {
         try {
           await session.end();
@@ -223,11 +275,6 @@ export async function launchApp({
     };
   } catch (error) {
     driver.kill();
-    throw new Error(
-      `${String(error)}\n--- tauri-driver ---\n${output()}\n--- app log ---\n${logText(data)}`,
-      {
-        cause: error,
-      },
-    );
+    throw new Error(`${String(error)}\n${logs()}`, { cause: error });
   }
 }

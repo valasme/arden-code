@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 
 import {
+  type ClaudeOnPath,
   claudeOnPath,
   launchApp,
   parentOf,
@@ -22,6 +23,9 @@ function shows(session: Session, text: string): Promise<boolean> {
 /** The session view's transcript, which the welcome state does not have. */
 /** The message box. */
 const MESSAGE_BOX = 'textarea[aria-label="Message"]';
+
+/** The button that opens the agent menu, labelled with the session's agent. */
+const AGENT_BUTTON = 'button[aria-label^="Agent: "]';
 
 /** Waits for an element, and returns it. */
 async function element(session: Session, selector: string, what: string): Promise<Element> {
@@ -56,28 +60,68 @@ async function say(session: Session, message: string) {
   await box.type(ENTER);
 }
 
-/** Makes Claude the agent of the open session. */
-async function chooseClaude(session: Session) {
-  const menu = await element(session, 'button[aria-label^="Agent: "]', "the agent menu");
-  if (await session.find('button[aria-label="Agent: Claude"]')) return;
-  await menu.click();
-  await element(session, '[role="menuitemradio"]', "the agents");
-  const claude = await session.pick(
-    `return [...document.querySelectorAll('[role="menuitemradio"]')]
-       .find((item) => item.textContent.trim().startsWith("Claude")) ?? null;`,
-  );
-  expect(claude, "Claude in the agent menu").toBeDefined();
-  await claude?.click();
-  await element(session, 'button[aria-label="Agent: Claude"]', "Claude as the agent");
+/** The agent menu as the page has it: its button's label and focus, and its list's state. */
+interface AgentMenuState {
+  agent: string | null;
+  focused: boolean;
+  menu: "open" | "closing" | "none";
 }
 
-/** Starts a Claude session through the stand-in, sends it a message and waits for the answer. */
-async function claudeAnswers(app: RunningApp, message: string) {
+/**
+ * Makes Claude the agent of the open session, as a person does with the agent menu. When it opened
+ * the menu, it returns only once the menu has closed and given the focus back to its button: keys
+ * typed before then go to the button, where a space opens the menu again. The welcome state can
+ * also change its agent by itself, when Rust says what a new session starts with, and the button
+ * moves under a click; so each step looks at the page again.
+ */
+async function chooseClaude(session: Session) {
+  await element(session, AGENT_BUTTON, "the agent menu");
+  let opened = false;
+  await until(async () => {
+    const state = await session.run<AgentMenuState>(
+      `const button = document.querySelector(arguments[0]);
+       const menu = document.querySelector('[role="menu"]');
+       return {
+         agent: button?.getAttribute("aria-label") ?? null,
+         focused: button !== null && document.activeElement === button,
+         menu: menu === null ? "none" : menu.dataset.state === "open" ? "open" : "closing",
+       };`,
+      AGENT_BUTTON,
+    );
+    if (state.menu === "open") {
+      opened = true;
+      const claude = await session.pick(
+        `return [...document.querySelectorAll('[role="menuitemradio"]')]
+           .find((item) => item.textContent.trim().startsWith("Claude")) ?? null;`,
+      );
+      await claude?.click();
+      return false;
+    }
+    if (state.menu === "closing") return false;
+    if (state.agent === "Agent: Claude") return !opened || state.focused;
+    await (await session.find(AGENT_BUTTON))?.click();
+    return false;
+  }, "Claude as the agent");
+}
+
+/**
+ * Starts a Claude session through the stand-in, sends it a message and waits for the answer. When
+ * a step fails, the failure says what the app showed and wrote, and what the stand-in read.
+ */
+async function claudeAnswers(app: RunningApp, claude: ClaudeOnPath, message: string) {
   const { session } = app;
-  await newSession(session);
-  await chooseClaude(session);
-  await say(session, message);
-  await until(() => shows(session, `You said: ${message}`), "Claude's answer", 30_000);
+  try {
+    await newSession(session);
+    await chooseClaude(session);
+    await say(session, message);
+    await until(() => shows(session, `You said: ${message}`), "Claude's answer", 30_000);
+  } catch (error) {
+    const running = processesOf(path.join(claude.bin, "claude")).filter((id) => runs(id));
+    throw new Error(
+      `${String(error)}\n${await app.report()}\n--- claude (running: ${running.join(", ") || "none"}) ---\n${claude.logText()}`,
+      { cause: error },
+    );
+  }
 }
 
 test.describe("sessions on Linux", () => {
@@ -99,7 +143,7 @@ test.describe("sessions on Linux", () => {
     const claude = claudeOnPath();
     const app = await launchApp({ path: claude.path });
     try {
-      await claudeAnswers(app, "Hello from the Linux test");
+      await claudeAnswers(app, claude, "Hello from the Linux test");
 
       expect(processesOf(path.join(claude.bin, "claude")).length).toBeGreaterThan(0);
     } finally {
@@ -118,7 +162,7 @@ test.describe("agent programs end with the app on Linux", () => {
       const claude = claudeOnPath();
       const app = await launchApp({ path: claude.path });
       try {
-        await claudeAnswers(app, `Hello before ${signal}`);
+        await claudeAnswers(app, claude, `Hello before ${signal}`);
         const [agent] = processesOf(path.join(claude.bin, "claude"));
         expect(agent, "the stand-in runs").toBeDefined();
         const appProcess = parentOf(agent ?? 0);
