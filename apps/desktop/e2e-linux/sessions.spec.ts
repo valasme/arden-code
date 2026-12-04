@@ -24,6 +24,9 @@ function shows(session: Session, text: string): Promise<boolean> {
 /** The message box. */
 const MESSAGE_BOX = 'textarea[aria-label="Message"]';
 
+/** The button that opens the agent menu, labelled with the session's agent. */
+const AGENT_BUTTON = 'button[aria-label^="Agent: "]';
+
 /** Waits for an element, and returns it. */
 async function element(session: Session, selector: string, what: string): Promise<Element> {
   let found: Element | undefined;
@@ -57,19 +60,48 @@ async function say(session: Session, message: string) {
   await box.type(ENTER);
 }
 
-/** Makes Claude the agent of the open session. */
+/** The agent menu as the page has it: its button's label and focus, and its list's state. */
+interface AgentMenuState {
+  agent: string | null;
+  focused: boolean;
+  menu: "open" | "closing" | "none";
+}
+
+/**
+ * Makes Claude the agent of the open session, as a person does with the agent menu. When it opened
+ * the menu, it returns only once the menu has closed and given the focus back to its button: keys
+ * typed before then go to the button, where a space opens the menu again. The welcome state can
+ * also change its agent by itself, when Rust says what a new session starts with, and the button
+ * moves under a click; so each step looks at the page again.
+ */
 async function chooseClaude(session: Session) {
-  const menu = await element(session, 'button[aria-label^="Agent: "]', "the agent menu");
-  if (await session.find('button[aria-label="Agent: Claude"]')) return;
-  await menu.click();
-  await element(session, '[role="menuitemradio"]', "the agents");
-  const claude = await session.pick(
-    `return [...document.querySelectorAll('[role="menuitemradio"]')]
-       .find((item) => item.textContent.trim().startsWith("Claude")) ?? null;`,
-  );
-  expect(claude, "Claude in the agent menu").toBeDefined();
-  await claude?.click();
-  await element(session, 'button[aria-label="Agent: Claude"]', "Claude as the agent");
+  await element(session, AGENT_BUTTON, "the agent menu");
+  let opened = false;
+  await until(async () => {
+    const state = await session.run<AgentMenuState>(
+      `const button = document.querySelector(arguments[0]);
+       const menu = document.querySelector('[role="menu"]');
+       return {
+         agent: button?.getAttribute("aria-label") ?? null,
+         focused: button !== null && document.activeElement === button,
+         menu: menu === null ? "none" : menu.dataset.state === "open" ? "open" : "closing",
+       };`,
+      AGENT_BUTTON,
+    );
+    if (state.menu === "open") {
+      opened = true;
+      const claude = await session.pick(
+        `return [...document.querySelectorAll('[role="menuitemradio"]')]
+           .find((item) => item.textContent.trim().startsWith("Claude")) ?? null;`,
+      );
+      await claude?.click();
+      return false;
+    }
+    if (state.menu === "closing") return false;
+    if (state.agent === "Agent: Claude") return !opened || state.focused;
+    await (await session.find(AGENT_BUTTON))?.click();
+    return false;
+  }, "Claude as the agent");
 }
 
 /**
