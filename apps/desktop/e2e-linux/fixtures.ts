@@ -29,19 +29,40 @@ const standIn =
 const tauriDriver =
   process.env["ARDEN_E2E_TAURI_DRIVER"] ?? path.join(homedir(), ".cargo", "bin", "tauri-driver");
 
-/** A port nothing is using. */
-function freePort(): Promise<number> {
+/** Holds a port the system picks, until `close`. */
+function holdFreePort(): Promise<{ port: number; close: () => Promise<void> }> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
-      const port = typeof address === "object" && address ? address.port : 0;
-      server.close(() => {
-        resolve(port);
+      resolve({
+        port: typeof address === "object" && address ? address.port : 0,
+        close: () =>
+          new Promise((closed) => {
+            server.close(() => {
+              closed();
+            });
+          }),
       });
     });
   });
+}
+
+/**
+ * Two ports nothing is using, different from each other: the first is held until the second is
+ * found. Freed in between, the system can give the same port twice: tauri-driver then takes it for
+ * itself, WebKitWebDriver cannot listen on it, and tauri-driver passes every request on to itself.
+ */
+async function twoFreePorts(): Promise<[number, number]> {
+  const first = await holdFreePort();
+  try {
+    const second = await holdFreePort();
+    await second.close();
+    return [first.port, second.port];
+  } finally {
+    await first.close();
+  }
 }
 
 /**
@@ -204,7 +225,7 @@ export async function launchApp({
   env = {},
 }: LaunchOptions = {}): Promise<RunningApp> {
   const data = dataDir ?? mkdtempSync(path.join(tmpdir(), "arden-e2e-data-"));
-  const [port, nativePort] = [await freePort(), await freePort()];
+  const [port, nativePort] = await twoFreePorts();
   const appEnv = { ...process.env, ...env, ARDEN_CODE_DATA_DIR: data, PATH: searchPath };
   const driver = spawn(tauriDriver, ["--port", String(port), "--native-port", String(nativePort)], {
     env: appEnv,
