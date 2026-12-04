@@ -54,6 +54,35 @@ jobs:
       - name: Build the debug app
         run: pnpm build:debug
 
+      - name: Show what tauri-driver does with one port for itself and WebKitWebDriver
+        run: |
+          set +e
+          for ports in "4444 4444" "4445 4446"; do
+            set -- $ports
+            echo "=== --port $1 --native-port $2"
+            tauri-driver --port $1 --native-port $2 > driver.log 2>&1 &
+            sleep 2
+            curl -s -m 5 -o /dev/null -w "status: %{http_code}\n" http://127.0.0.1:$1/status
+            sleep 3
+            kill $! 2> /dev/null; wait $! 2> /dev/null
+            echo "Error serving connection: $(grep -c 'Error serving connection' driver.log)"
+            grep -m 3 -E "Unable to listen|os error" driver.log
+          done
+          node --input-type=module -e '
+            import { createServer } from "node:net";
+            const freePort = () => new Promise((resolve) => {
+              const server = createServer();
+              server.listen(0, "127.0.0.1", () => {
+                const { port } = server.address();
+                server.close(() => resolve(port));
+              });
+            });
+            let same = 0;
+            for (let i = 0; i < 20000; i++) if ((await freePort()) === (await freePort())) same++;
+            console.log(`two freePort() calls gave the same port ${same} times in 20000`);
+          '
+          true
+
       - name: Run every Linux spec 10 times
         run: >
           xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" dbus-run-session --
