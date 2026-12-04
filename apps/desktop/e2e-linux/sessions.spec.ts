@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 
 import {
+  type ClaudeOnPath,
   claudeOnPath,
   launchApp,
   parentOf,
@@ -71,13 +72,24 @@ async function chooseClaude(session: Session) {
   await element(session, 'button[aria-label="Agent: Claude"]', "Claude as the agent");
 }
 
-/** Starts a Claude session through the stand-in, sends it a message and waits for the answer. */
-async function claudeAnswers(app: RunningApp, message: string) {
+/**
+ * Starts a Claude session through the stand-in, sends it a message and waits for the answer. When
+ * it never comes, the failure says what the app showed and wrote, and what the stand-in read.
+ */
+async function claudeAnswers(app: RunningApp, claude: ClaudeOnPath, message: string) {
   const { session } = app;
   await newSession(session);
   await chooseClaude(session);
   await say(session, message);
-  await until(() => shows(session, `You said: ${message}`), "Claude's answer", 30_000);
+  try {
+    await until(() => shows(session, `You said: ${message}`), "Claude's answer", 30_000);
+  } catch (error) {
+    const running = processesOf(path.join(claude.bin, "claude")).filter((id) => runs(id));
+    throw new Error(
+      `${String(error)}\n${await app.report()}\n--- claude (running: ${running.join(", ") || "none"}) ---\n${claude.logText()}`,
+      { cause: error },
+    );
+  }
 }
 
 test.describe("sessions on Linux", () => {
@@ -99,7 +111,7 @@ test.describe("sessions on Linux", () => {
     const claude = claudeOnPath();
     const app = await launchApp({ path: claude.path });
     try {
-      await claudeAnswers(app, "Hello from the Linux test");
+      await claudeAnswers(app, claude, "Hello from the Linux test");
 
       expect(processesOf(path.join(claude.bin, "claude")).length).toBeGreaterThan(0);
     } finally {
@@ -118,7 +130,7 @@ test.describe("agent programs end with the app on Linux", () => {
       const claude = claudeOnPath();
       const app = await launchApp({ path: claude.path });
       try {
-        await claudeAnswers(app, `Hello before ${signal}`);
+        await claudeAnswers(app, claude, `Hello before ${signal}`);
         const [agent] = processesOf(path.join(claude.bin, "claude"));
         expect(agent, "the stand-in runs").toBeDefined();
         const appProcess = parentOf(agent ?? 0);

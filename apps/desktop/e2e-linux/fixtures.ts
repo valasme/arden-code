@@ -55,14 +55,22 @@ function pathWithoutAgents(): string {
     .join(path.delimiter);
 }
 
-/** A folder that holds the stand-in as `claude`, with its settings beside it. */
+export type ClaudeOnPath = ReturnType<typeof claudeOnPath>;
+
+/**
+ * A folder that holds the stand-in as `claude`, with its settings beside it. The stand-in writes how
+ * it was started and every line it reads to its log, for the message of a failure.
+ */
 export function claudeOnPath(settings: Record<string, unknown> = {}) {
   const bin = mkdtempSync(path.join(tmpdir(), "arden-e2e-claude-"));
+  const log = path.join(bin, "stand-in.log");
   copyFileSync(standIn, path.join(bin, "claude"));
-  writeFileSync(path.join(bin, "stand-in.json"), JSON.stringify(settings));
+  writeFileSync(path.join(bin, "stand-in.json"), JSON.stringify({ log, ...settings }));
   return {
     bin,
     path: `${bin}${path.delimiter}${pathWithoutAgents()}`,
+    /** What the stand-in has written to its log so far. */
+    logText: () => (existsSync(log) ? readFileSync(log, "utf8").trim() : "(no log)"),
     remove: () => {
       rmSync(bin, { recursive: true, force: true });
     },
@@ -171,6 +179,8 @@ export interface RunningApp {
   env: NodeJS.ProcessEnv;
   /** The folder holding all of the app's files. */
   dataDir: string;
+  /** What the page shows, the app's log and tauri-driver's output, for the message of a failure. */
+  report(): Promise<string>;
   /** Ends the session, which closes the app, and the driver. */
   close(): Promise<void>;
 }
@@ -211,6 +221,12 @@ export async function launchApp({
       session,
       env: appEnv,
       dataDir: data,
+      report: async () => {
+        const page = await session
+          .run<string>("return document.body.innerText;")
+          .catch((error: unknown) => `(no page: ${String(error)})`);
+        return `--- the page ---\n${page}\n--- tauri-driver ---\n${output()}\n--- app log ---\n${logText(data)}`;
+      },
       close: async () => {
         try {
           await session.end();
