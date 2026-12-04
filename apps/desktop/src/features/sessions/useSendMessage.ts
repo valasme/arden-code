@@ -12,7 +12,7 @@ import { applyTurnEvent, hasTurn } from "./turnEvents";
 /**
  * Sends a message to a session and shows the reply as it streams in. Rust answers with the
  * session as it is when the reply starts, and then sends the reply through a channel; events that
- * arrive before that answer wait for it.
+ * arrive before that answer wait for it, and a read of the session asked for before it is dropped.
  */
 export function useSendMessage() {
   const queryClient = useQueryClient();
@@ -37,6 +37,10 @@ export function useSendMessage() {
 
       try {
         const session = await commands.sendMessage(sessionId, text, channel);
+        // A read of the session still on its way, such as the first one of a session just opened,
+        // is older than this answer: landing after it, it would put the session back as it was
+        // before the message, and the reply would have no turn to stream into.
+        await queryClient.cancelQueries({ queryKey: key, exact: true });
         queryClient.setQueryData(key, session);
         for (const event of waiting.splice(0)) apply(event);
         await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });

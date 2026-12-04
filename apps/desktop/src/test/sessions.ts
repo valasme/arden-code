@@ -103,6 +103,11 @@ interface Options {
   regionalFormat?: "windows" | "english";
   /** Events sent before the answer to send_message, as a fast reply can. */
   emitBeforeAnswering?: TurnEvent[];
+  /**
+   * Holds the answers to `get_session` until `answerSessionReads`, as a busy machine can: each
+   * answer is the session as it was when it was asked for.
+   */
+  holdSessionReads?: boolean;
   failCreate?: boolean;
   /** What went wrong with the sessions file when Rust started. */
   sessionsNotice?: AppError | null;
@@ -170,6 +175,7 @@ interface Options {
  */
 export function startSessionsRust({
   emitBeforeAnswering = [],
+  holdSessionReads = false,
   failCreate = false,
   regionalFormat = "windows",
   sessionsNotice = null,
@@ -220,6 +226,8 @@ export function startSessionsRust({
   let sideChannel: Channel<SideAnswerEvent> | undefined;
   /** The session the reply streams into. */
   let replying: string | undefined;
+  /** The answers to `get_session` that are held, each waiting to be given. */
+  let heldReads: (() => void)[] = [];
 
   const find = (id: string) => {
     const found = sessions.find((session) => session.id === id);
@@ -359,7 +367,13 @@ export function startSessionsRust({
         }
         case "get_session": {
           // A copy, as the one that crosses the IPC boundary is.
-          return structuredClone(find(withId.parse(payload).id));
+          const read = structuredClone(find(withId.parse(payload).id));
+          if (!holdSessionReads) return read;
+          return new Promise<Session>((resolve) => {
+            heldReads.push(() => {
+              resolve(read);
+            });
+          });
         }
         case "remember_open_session": {
           find(withId.parse(payload).id);
@@ -718,6 +732,12 @@ export function startSessionsRust({
     callsTo: (command: string) =>
       calls.filter((call) => call.command === command).map((call) => call.payload),
     sent: () => calls.filter((call) => call.command === "send_message"),
+    /** Gives the answers to `get_session` that were held (`holdSessionReads`), and holds no more. */
+    answerSessionReads() {
+      holdSessionReads = false;
+      for (const answer of heldReads) answer();
+      heldReads = [];
+    },
     stops: () => calls.filter((call) => call.command === "stop_reply"),
     /** Changes a session's permission mode as Rust does when Claude Code reports another. */
     followPermissionMode(id: string, mode: PermissionMode) {

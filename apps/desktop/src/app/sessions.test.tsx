@@ -157,6 +157,30 @@ describe("Starting a session", () => {
     ).toBeVisible();
   });
 
+  it("shows the first message and its reply when the new session's first read answers after the message was sent", async () => {
+    const rust = startSessionsRust({ holdSessionReads: true });
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "What should the Demo agent work on?" });
+
+    await user.keyboard("Hello from the welcome state{Enter}");
+    await waitFor(() => {
+      expect(rust.sent()).toHaveLength(1);
+    });
+    // The session was read while it was still empty, before the message was sent.
+    const commands = rust.calls.map((call) => call.command);
+    expect(commands.indexOf("get_session")).toBeGreaterThan(-1);
+    expect(commands.indexOf("get_session")).toBeLessThan(commands.indexOf("send_message"));
+    rust.answerSessionReads();
+    rust.emit(delta("This is the reply."));
+    rust.emit({ type: "finished", turnId: "turn-1" });
+
+    expect(
+      await screen.findByText("Hello from the welcome state", { selector: "p" }),
+    ).toBeVisible();
+    expect(await screen.findByText("This is the reply.")).toBeVisible();
+  });
+
   it("keeps the text in the welcome state when the session cannot be started", async () => {
     startSessionsRust({ failCreate: true });
     const user = userEvent.setup();
