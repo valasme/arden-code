@@ -74,14 +74,14 @@ async function chooseClaude(session: Session) {
 
 /**
  * Starts a Claude session through the stand-in, sends it a message and waits for the answer. When
- * it never comes, the failure says what the app showed and wrote, and what the stand-in read.
+ * a step fails, the failure says what the app showed and wrote, and what the stand-in read.
  */
 async function claudeAnswers(app: RunningApp, claude: ClaudeOnPath, message: string) {
   const { session } = app;
-  await newSession(session);
-  await chooseClaude(session);
-  await say(session, message);
   try {
+    await newSession(session);
+    await chooseClaude(session);
+    await say(session, message);
     await until(() => shows(session, `You said: ${message}`), "Claude's answer", 30_000);
   } catch (error) {
     const running = processesOf(path.join(claude.bin, "claude")).filter((id) => runs(id));

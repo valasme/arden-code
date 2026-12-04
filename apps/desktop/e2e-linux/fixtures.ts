@@ -179,7 +179,10 @@ export interface RunningApp {
   env: NodeJS.ProcessEnv;
   /** The folder holding all of the app's files. */
   dataDir: string;
-  /** What the page shows, the app's log and tauri-driver's output, for the message of a failure. */
+  /**
+   * What the page shows, where its focus is and what its text boxes hold, the app's log and
+   * tauri-driver's output, for the message of a failure.
+   */
   report(): Promise<string>;
   /** Ends the session, which closes the app, and the driver. */
   close(): Promise<void>;
@@ -223,7 +226,17 @@ export async function launchApp({
       dataDir: data,
       report: async () => {
         const page = await session
-          .run<string>("return document.body.innerText;")
+          .run<string>(
+            `const focused = document.activeElement;
+             const boxes = [...document.querySelectorAll("textarea")].map((box) => JSON.stringify(box.value));
+             return [
+               document.body.innerText,
+               "--- focused ---",
+               focused ? focused.outerHTML.slice(0, focused.outerHTML.indexOf(">") + 1) : "nothing",
+               "--- text boxes ---",
+               ...boxes,
+             ].join("\\n");`,
+          )
           .catch((error: unknown) => `(no page: ${String(error)})`);
         return `--- the page ---\n${page}\n--- tauri-driver ---\n${output()}\n--- app log ---\n${logText(data)}`;
       },
