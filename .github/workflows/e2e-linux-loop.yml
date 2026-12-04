@@ -19,14 +19,9 @@ env:
 jobs:
   # Named as CI's Linux job, so the Rust cache CI saved on main is used.
   check-linux:
-    name: Loop (${{ matrix.shard }}, ARDEN_LOG=${{ matrix.log }})
+    name: Loop
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-        log: [info, debug]
     steps:
       - uses: actions/checkout@v7
 
@@ -59,19 +54,17 @@ jobs:
       - name: Build the debug app
         run: pnpm build:debug
 
-      - name: Run the sessions spec many times
-        env:
-          ARDEN_LOG: ${{ matrix.log }}
+      - name: Run every Linux spec 10 times
         run: >
           xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" dbus-run-session --
           pnpm --filter @arden/desktop exec playwright test -c playwright.linux.config.ts
-          e2e-linux/sessions.spec.ts --repeat-each 60 --max-failures 1000
+          e2e-linux --repeat-each 10 --max-failures 1000
 
       - name: Keep what the failed tests saw
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: loop-results-${{ matrix.shard }}-${{ matrix.log }}
+          name: loop-results
           path: apps/desktop/test-results
           if-no-files-found: ignore
           retention-days: 7
