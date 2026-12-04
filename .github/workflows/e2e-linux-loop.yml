@@ -65,7 +65,7 @@ jobs:
         run: >
           xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" dbus-run-session --
           pnpm --filter @arden/desktop exec playwright test -c playwright.linux.config.ts
-          e2e-linux/sessions.spec.ts --repeat-each 40 --max-failures 1000
+          e2e-linux/sessions.spec.ts --repeat-each 60 --max-failures 1000
 
       - name: Keep what the failed tests saw
         if: failure()
