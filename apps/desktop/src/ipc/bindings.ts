@@ -480,6 +480,24 @@ export const commands = {
 	 */
 	restartAgent: (sessionId: string) => __TAURI_INVOKE<null>("restart_agent", { sessionId }),
 	/**
+	 *  A session's background work, as its agent last told it (ADR 0077); later changes come as
+	 *  [`BackgroundWorkChanged`].
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such session.
+	 */
+	backgroundWork: (sessionId: string) => __TAURI_INVOKE<BackgroundWork>("background_work", { sessionId }),
+	/**
+	 *  Asks a session's agent to stop one piece of its background work (ADR 0077). Its end comes as
+	 *  [`BackgroundWorkChanged`].
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such session.
+	 */
+	stopBackgroundTask: (sessionId: string, taskId: string) => __TAURI_INVOKE<null>("stop_background_task", { sessionId, taskId }),
+	/**
 	 *  The folder a person typed after `/add-dir` or `/cd`, as a project: a full path as it is, else
 	 *  from the folder of the project the session is in, with `~` for the home folder (ADR 0074). A
 	 *  folder opened before is the same project.
@@ -867,6 +885,7 @@ export const commands = {
 /** Events */
 export const events = {
 	agentsDetected: makeEvent<AgentsDetected>("agents-detected"),
+	backgroundWorkChanged: makeEvent<BackgroundWorkChanged>("background-work-changed"),
 	maximizeButtonChanged: makeEvent<MaximizeButtonChanged>("maximize-button-changed"),
 	replyNotSaved: makeEvent<ReplyNotSaved>("reply-not-saved"),
 	sessionChanged: makeEvent<SessionChanged>("session-changed"),
@@ -1034,6 +1053,31 @@ export type AvailablePlugin = {
 	installs: number | null,
 	/**  Where it comes from, as text: the repository or the path. */
 	source: string,
+};
+
+/**  A piece of background work that runs. */
+export type BackgroundTask = {
+	/**  The agent's id for it, which stops it. */
+	id: string,
+	description: string,
+	kind: TaskKind,
+	/**  When the session first heard of it, in RFC 3339. */
+	startedAt: string,
+};
+
+/**
+ *  A session's background work: what runs, in the order it started, and what ended, newest
+ *  first. It is kept in memory, and starts empty when the session's agent starts again.
+ */
+export type BackgroundWork = {
+	running: BackgroundTask[],
+	finished: FinishedTask[],
+};
+
+/**  Tells the page that a session's background work changed: what runs, and what ended (ADR 0077). */
+export type BackgroundWorkChanged = {
+	sessionId: string,
+	work: BackgroundWork,
 };
 
 /**  The slash commands and models of the person's Claude Code, as it last said them. */
@@ -1323,6 +1367,16 @@ export type FilesRewind =
  *  they are inside it, and the lines the rewind adds and removes; a rewind lists none.
  */
 { kind: "rewindable"; files: string[]; insertions: number; deletions: number } | { kind: "notRewindable"; refusal: FilesRefusal };
+
+/**  A piece of background work that ended. */
+export type FinishedTask = {
+	id: string,
+	description: string,
+	kind: TaskKind,
+	ended: TaskEnd,
+	/**  The agent's line that sums it up. */
+	summary: string,
+};
 
 /**  A change to a session's folders, as the next reply says it (ADR 0074). */
 export type FolderChange = 
@@ -1994,6 +2048,24 @@ export type SystemPreferences = {
 export type SystemPreferencesChanged = {
 	preferences: SystemPreferences,
 };
+
+/**  How a piece of background work ended. */
+export type TaskEnd = "completed" | "failed" | 
+/**  Stopped by the person, or by the agent. */
+"stopped";
+
+/**  What a piece of background work is. */
+export type TaskKind = 
+/**  A command, such as a dev server. */
+"command" | 
+/**  A subagent, on this computer or remote. */
+"subagent" | 
+/**  A workflow. */
+"workflow" | 
+/**  A call to an MCP server's tool. */
+"mcpCall" | 
+/**  Anything else the agent runs. */
+"other";
 
 /**  Which color scheme the window uses. */
 export type Theme = 

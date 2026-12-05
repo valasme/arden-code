@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { CommandTooltip } from "@/features/commands/CommandTooltip";
 import type { AgentKind, FileMatch, SlashCommand } from "@/ipc/bindings";
 import { cn } from "@/lib/utils";
 import { useDraftsStore } from "@/state/drafts";
@@ -64,6 +65,11 @@ interface MessageBoxProps {
    */
   sendsWhileBusy?: (text: string) => boolean;
   onStop: () => void;
+  /**
+   * What the Stop button's tooltip says besides stopping the reply, such as what happens to the
+   * work in the background (ADR 0077). None when there is nothing to add.
+   */
+  stopNote?: string;
   /**
    * Whether the box is an area of its own for F6 (ADR 0024). In the welcome state it is the page's
    * content, so it belongs to the session view's area.
@@ -118,6 +124,7 @@ export function MessageBox({
   onSend,
   sendsWhileBusy = never,
   onStop,
+  stopNote,
   ownArea = true,
   slash,
   files,
@@ -390,16 +397,18 @@ export function MessageBox({
             ) : null}
           </div>
           {busy ? (
-            <Button
-              variant="outline"
-              size="sm"
-              className="shrink-0"
-              aria-label={t("sessions.messageBox.stop")}
-              onClick={onStop}
-            >
-              <SquareIcon aria-hidden strokeWidth={1.5} />
-              {t("sessions.messageBox.stopShort")}
-            </Button>
+            <CommandTooltip command="reply.stop" note={stopNote}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                aria-label={t("sessions.messageBox.stop")}
+                onClick={onStop}
+              >
+                <SquareIcon aria-hidden strokeWidth={1.5} />
+                {t("sessions.messageBox.stopShort")}
+              </Button>
+            </CommandTooltip>
           ) : (
             <Button
               size="icon-sm"
@@ -418,7 +427,7 @@ export function MessageBox({
       </div>
       {hasFigures ? (
         // The line keeps its height while the figures are on their way, so the box does not move.
-        <div className="mx-auto flex min-h-6 max-w-[45rem] items-center justify-end pt-1">
+        <div className="mx-auto flex min-h-6 max-w-[45rem] items-center justify-end gap-1 pt-1">
           {figures}
         </div>
       ) : null}

@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { page } from "vitest/browser";
 
-import type { Session } from "@/ipc/bindings";
+import type { BackgroundWork, Session } from "@/ipc/bindings";
 import { useDraftsStore } from "@/state/drafts";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
@@ -208,5 +208,159 @@ describe("A turn Claude Code starts by itself (ADR 0077)", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     ).toEqual(["Fix the build", "Background work finished"]);
+  });
+});
+
+/** When something started, `minutes` ago. */
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+const server = {
+  id: "t-server",
+  description: "npm run dev",
+  kind: "command",
+  startedAt: minutesAgo(2),
+} as const;
+const review = {
+  id: "t-review",
+  description: "Review the diff",
+  kind: "subagent",
+  startedAt: minutesAgo(14),
+} as const;
+const lint = {
+  id: "t-lint",
+  description: "npm run lint",
+  kind: "command",
+  ended: "completed",
+  summary: "Lint passed.",
+} as const;
+const work: BackgroundWork = { running: [server, review], finished: [lint] };
+
+/** The message box and the line under it. */
+const messageBoxArea = () => {
+  const area = document.querySelector("[data-area=messagebox]");
+  if (!(area instanceof HTMLElement)) throw new Error("no message box area");
+  return area;
+};
+
+describe("The background work popover (ADR 0077)", () => {
+  it("lists what runs, with its kind and how long it has run, and what finished", async () => {
+    const { user } = await open({ backgroundWork: { "session-1": work } });
+
+    await user.click(
+      await within(messageBoxArea()).findByRole("button", { name: "2 in the background" }),
+    );
+
+    const popover = await screen.findByRole("dialog", { name: "Background work" });
+    const running = within(popover).getByRole("list", { name: "Background work" });
+    expect(
+      within(running)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["npm run devCommand · 2mStop", "Review the diffSubagent · 14mStop"]);
+    const finished = within(popover).getByRole("list", { name: "Finished" });
+    expect(
+      within(finished)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["npm run lintCommand · CompletedLint passed."]);
+    await animationsDone(popover);
+    await expectNoAccessibilityViolations(document.body);
+  });
+
+  it("follows what Rust reports, and shows no button while there is nothing to list", async () => {
+    const { rust } = await open();
+    await screen.findByRole("heading", { level: 1, name: "Fix the build" });
+    expect(within(messageBoxArea()).queryByRole("button", { name: /background/u })).toBeNull();
+
+    await rust.reportBackgroundWork("session-1", { running: [server], finished: [] });
+    expect(
+      await within(messageBoxArea()).findByRole("button", { name: "1 in the background" }),
+    ).toBeVisible();
+    await rust.reportBackgroundWork("session-1", { running: [], finished: [lint] });
+    expect(
+      await within(messageBoxArea()).findByRole("button", { name: "1 finished in the background" }),
+    ).toBeVisible();
+    await rust.reportBackgroundWork("session-1", { running: [], finished: [] });
+    await waitFor(() => {
+      expect(within(messageBoxArea()).queryByRole("button", { name: /background/u })).toBeNull();
+    });
+  });
+
+  it("stops one piece of work with its own Stop, once", async () => {
+    const { rust, user } = await open({ backgroundWork: { "session-1": work } });
+    await user.click(
+      await within(messageBoxArea()).findByRole("button", { name: "2 in the background" }),
+    );
+    const popover = await screen.findByRole("dialog", { name: "Background work" });
+
+    const stop = within(popover).getByRole("button", { name: "Stop npm run dev" });
+    await user.click(stop);
+
+    expect(rust.callsTo("stop_background_task")).toEqual([
+      { sessionId: "session-1", taskId: "t-server" },
+    ]);
+    expect(stop).toBeDisabled();
+    expect(stop).toHaveTextContent("Stopping…");
+    await rust.reportBackgroundWork("session-1", { running: [review], finished: [lint] });
+    await waitFor(() => {
+      expect(within(popover).queryByRole("button", { name: "Stop npm run dev" })).toBeNull();
+    });
+  });
+
+  it.each(["/tasks", "/bashes", "/workflows"])(
+    "opens with %s, which is not sent",
+    async (command) => {
+      const { rust, user } = await open({ backgroundWork: { "session-1": work } });
+      await within(messageBoxArea()).findByRole("button", { name: "2 in the background" });
+
+      await user.click(screen.getByRole("textbox", { name: "Message" }));
+      await user.keyboard(`${command}{Escape}{Enter}`);
+
+      const popover = await screen.findByRole("dialog", { name: "Background work" });
+      await animationsDone(popover);
+      expect(popover).toBeVisible();
+      expect(rust.sent()).toEqual([]);
+    },
+  );
+
+  it("lists /tasks and /workflows among the slash commands", async () => {
+    const { user } = await open();
+
+    await user.click(screen.getByRole("textbox", { name: "Message" }));
+    await user.keyboard("/tas");
+    expect(await screen.findByRole("option", { name: /^\/tasks/u })).toHaveTextContent(
+      "Show the work running in the background",
+    );
+    await user.keyboard("{Backspace}{Backspace}{Backspace}wor");
+    expect(await screen.findByRole("option", { name: /^\/workflows/u })).toHaveTextContent(
+      "Show the workflows running in the background",
+    );
+  });
+
+  it("says so when /tasks has nothing to list", async () => {
+    const { rust, user } = await open();
+
+    await user.click(screen.getByRole("textbox", { name: "Message" }));
+    await user.keyboard("/tasks{Escape}{Enter}");
+
+    expect(
+      await screen.findByText("Nothing runs in the background, and nothing has finished there."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Background work" })).toBeNull();
+    expect(rust.sent()).toEqual([]);
+  });
+
+  it("is told in the Stop button's tooltip what Stop stops", async () => {
+    const { user } = await open();
+    await user.type(screen.getByRole("textbox", { name: "Message" }), "Go on{Enter}");
+
+    await user.hover(await screen.findByRole("button", { name: "Stop the reply" }));
+
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Stop the reply");
+    expect(tooltip).toHaveTextContent("Esc");
+    expect(tooltip).toHaveTextContent(
+      "Background subagents and workflows stop too; background commands keep running.",
+    );
   });
 });

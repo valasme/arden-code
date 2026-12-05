@@ -73,6 +73,11 @@ export interface HandledActions {
    * there is no session yet.
    */
   copySession?: (options: CopyOptions) => Promise<boolean>;
+  /**
+   * Opens the session's background work (ADR 0077). Answers whether there is any to show. None
+   * where there is no session yet.
+   */
+  showBackgroundWork?: () => boolean;
   /** The session's turns, for /copy and /export. None where there is no session yet. */
   turns?: readonly Turn[];
   /** The agent the session works with, named in /export. */
@@ -245,6 +250,12 @@ export function useHandledSlashCommands() {
         if (command.argument === "") return Promise.resolve(false);
         // The session shows the command as typed; Claude is told what it stands for.
         return { send: text, instruction: subtaskInstruction(command.argument) };
+      }
+      case "tasks":
+      case "workflows": {
+        // A workflow is one of the rows (ADR 0077).
+        if (!actions.showBackgroundWork?.()) toast.info(t("sessions.backgroundWork.nothing"));
+        return true;
       }
       case "help": {
         run("shortcuts.show");

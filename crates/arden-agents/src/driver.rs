@@ -8,6 +8,7 @@ use arden_core::error::ErrorCode;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use crate::background::BackgroundWork;
 use crate::model::{AgentKind, Choices, PermissionMode, QuestionAnswer, TurnEvent};
 use crate::rewind::{FilesRefusal, FilesRewind};
 
@@ -188,6 +189,9 @@ pub enum SessionChange {
         id: String,
         summaries: Vec<String>,
     },
+    /// The session's background work changed: what runs, and what ended (ADR 0077). It is empty
+    /// when the session's agent starts again.
+    BackgroundWorkChanged(BackgroundWork),
 }
 
 /// Hears what an agent says about a session, by the session's id, from whichever thread hears it.
@@ -216,6 +220,11 @@ pub trait AgentDriver: Send + Sync {
     /// Has `listener` hear what the agent says about its sessions outside the items of its
     /// replies, in place of whoever heard it before.
     fn on_session_changes(&self, _listener: SessionListener) {}
+
+    /// Asks a session's running agent to stop one piece of its background work, by the agent's id
+    /// for it (ADR 0077). What becomes of it is told to [`Self::on_session_changes`]. With no agent
+    /// running, nothing runs to stop.
+    fn stop_task(&self, _session_id: &str, _task_id: &str) {}
 
     /// Rewinds the files the agent edited since one of the person's messages, or says what that
     /// would change (ADR 0071). Only Claude can: another agent keeps no checkpoint of them.

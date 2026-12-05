@@ -40,6 +40,11 @@ export function createFormatters(locale: string) {
   };
   const number = new Intl.NumberFormat(locale);
   const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
+  const narrow = (unit: "second" | "minute" | "hour") =>
+    new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "narrow" });
+  const seconds = narrow("second");
+  const minutes = narrow("minute");
+  const hours = narrow("hour");
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   const shortRelative = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
 
@@ -74,6 +79,15 @@ export function createFormatters(locale: string) {
         minute: "2-digit",
         ...zone,
       }).format(value);
+    },
+    /**
+     * How long something has run, short, in its largest whole unit: "45s", "3m", "2h" (ADR 0077).
+     */
+    runTime: (milliseconds: number) => {
+      const elapsed = Math.max(0, milliseconds);
+      if (elapsed < minute) return seconds.format(Math.trunc(elapsed / 1000));
+      if (elapsed < hour) return minutes.format(Math.trunc(elapsed / minute));
+      return hours.format(Math.trunc(elapsed / hour));
     },
     /** How long ago (or how far ahead) `value` is from `now`: "5 minutes ago". */
     relativeTime: (value: Date, now: Date = new Date()) => {

@@ -177,6 +177,18 @@ export const addedFoldersQuery = (sessionId: string) =>
     retry: false,
   });
 
+/**
+ * A session's background work, as its agent last told it (ADR 0077). Rust announces each change,
+ * so it is never fetched again on its own.
+ */
+export const backgroundWorkQuery = (sessionId: string) =>
+  queryOptions({
+    queryKey: ["session", sessionId, "background-work"],
+    queryFn: () => commands.backgroundWork(sessionId),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  });
+
 /** Which agent programs are installed. Looked for again when asked, since the person may install one. */
 export const agentsQuery = queryOptions({
   queryKey: ["agents"],

@@ -17,7 +17,7 @@ import {
   commands,
   type QuestionAnswer,
 } from "@/ipc/bindings";
-import { noSessions, sessionListQuery, sessionQuery } from "@/ipc/queries";
+import { backgroundWorkQuery, noSessions, sessionListQuery, sessionQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
@@ -28,6 +28,7 @@ import { useSessionDialogsStore } from "@/state/sessionDialogs";
 import { agentIcons } from "./agentIcons";
 import { AgentMenu } from "./AgentMenu";
 import { ArchivedBar } from "./ArchivedBar";
+import { BackgroundWork } from "./BackgroundWork";
 import { MessageBox } from "./MessageBox";
 import { EffortMenu } from "./EffortMenu";
 import { Figures } from "./Figures";
@@ -86,6 +87,7 @@ export function SessionView({ id }: { id: string }) {
   /** Where the view was last held at the end. Only a scroll above it is the person leaving the end. */
   const heldAt = useRef(0);
   const [atEnd, setAtEnd] = useState(true);
+  const [backgroundOpen, setBackgroundOpen] = useState(false);
   const { ask, gate, dialog: trustDialog } = useTrustGate();
   const askForFolder = useFolderRequestsStore((state) => state.ask);
   const side = useSideQuestion(id);
@@ -472,13 +474,23 @@ export function SessionView({ id }: { id: string }) {
           choices={choices}
           files={{ projectId: session.projectId }}
           figures={
-            agent === "claude" ? <Figures contextWindow={session.contextWindow ?? null} /> : null
+            agent === "claude" ? (
+              <>
+                <BackgroundWork
+                  sessionId={id}
+                  open={backgroundOpen}
+                  onOpenChange={setBackgroundOpen}
+                />
+                <Figures contextWindow={session.contextWindow ?? null} />
+              </>
+            ) : null
           }
           onStop={() => {
             run("reply.stop");
           }}
           {...(agent === "claude"
             ? {
+                stopNote: t("sessions.messageBox.stopNote"),
                 sendsWhileBusy: isSideQuestion,
                 slash: { commands: slashCommands, terminalCommands: catalog.terminalCommands },
                 ultrathink: {
@@ -509,6 +521,14 @@ export function SessionView({ id }: { id: string }) {
                 moveFolder: (typed) => askForFolder({ sessionId: id, kind: "move", typed }),
                 askSide: side.ask,
                 copySession: (options) => copySession(id, options),
+                showBackgroundWork: () => {
+                  const work = queryClient.getQueryData(backgroundWorkQuery(id).queryKey);
+                  if (!work || (work.running.length === 0 && work.finished.length === 0)) {
+                    return false;
+                  }
+                  setBackgroundOpen(true);
+                  return true;
+                },
                 turns,
                 agent,
               });

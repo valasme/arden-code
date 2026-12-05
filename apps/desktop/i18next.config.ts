@@ -35,6 +35,8 @@ export default defineConfig({
       "sessions.figures.*",
       "changes.kind.*",
       "sessions.rewind.*",
+      "sessions.backgroundWork.kinds.*",
+      "sessions.backgroundWork.ended.*",
     ],
   },
   lint: { ignore },

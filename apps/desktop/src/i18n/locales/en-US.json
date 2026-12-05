@@ -681,7 +681,31 @@
       "undo": "Undo"
     },
     "backgroundWork": {
-      "finished": "Background work finished"
+      "button_one": "{{count}} in the background",
+      "button_other": "{{count}} in the background",
+      "buttonFinished_one": "{{count}} finished in the background",
+      "buttonFinished_other": "{{count}} finished in the background",
+      "detail": "{{kind}} · {{detail}}",
+      "ended": {
+        "completed": "Completed",
+        "failed": "Failed",
+        "stopped": "Stopped"
+      },
+      "finished": "Background work finished",
+      "finishedHeading": "Finished",
+      "kinds": {
+        "command": "Command",
+        "mcpCall": "MCP call",
+        "other": "Other",
+        "subagent": "Subagent",
+        "workflow": "Workflow"
+      },
+      "nothing": "Nothing runs in the background, and nothing has finished there.",
+      "nothingRuns": "Nothing runs in the background now.",
+      "stop": "Stop {{description}}",
+      "stopping": "Stopping…",
+      "stopShort": "Stop",
+      "title": "Background work"
     },
     "choiceMenu": {
       "default": "Default",
@@ -762,6 +786,7 @@
       "label": "Message",
       "send": "Send",
       "stop": "Stop the reply",
+      "stopNote": "Background subagents and workflows stop too; background commands keep running.",
       "stopShort": "Stop",
       "ultrathink": "Ultrathink",
       "ultrathinkOff": "Turn off Ultrathink"
@@ -904,8 +929,10 @@
         "rewind": "Rewind the session to one of your messages",
         "status": "Show Claude Code's version, sign-in and usage limits",
         "subtask": "Have a subagent do a task in the background while Claude carries on",
+        "tasks": "Show the work running in the background",
         "theme": "Change the theme",
-        "upgrade": "Open the page to change your Claude plan"
+        "upgrade": "Open the page to change your Claude plan",
+        "workflows": "Show the workflows running in the background"
       },
       "renameLater": "A session can be renamed once it has a message.",
       "restarted": "Claude Code starts again, with any update, at your next message.",

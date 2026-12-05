@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
+use arden_agents::background::BackgroundWork;
 use arden_agents::claude::catalog::Catalog;
 use arden_agents::driver::{Answer, AnsweredSideQuestion, PlanAnswer, SideAnswerEvent};
 use arden_agents::files::{FileMatch, ProjectFiles};
@@ -378,6 +379,9 @@ pub fn report_events_to(app: &tauri::AppHandle, sessions: &SessionStore) {
             );
             let _ = ReplyNotSaved { notice: error }.emit(&page);
         }
+        SessionEvent::BackgroundWorkChanged { session_id, work } => {
+            let _ = BackgroundWorkChanged { session_id, work }.emit(&page);
+        }
     }));
 }
 
@@ -389,6 +393,14 @@ pub fn report_events_to(app: &tauri::AppHandle, sessions: &SessionStore) {
 pub struct TurnStartedByItself {
     pub session_id: String,
     pub session: Session,
+}
+
+/// Tells the page that a session's background work changed: what runs, and what ended (ADR 0077).
+#[derive(Debug, Clone, serde::Serialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundWorkChanged {
+    pub session_id: String,
+    pub work: BackgroundWork,
 }
 
 /// An event of a turn a session's agent started by itself, as a reply's come to whoever sent the
@@ -658,6 +670,41 @@ pub fn trust_project(project_id: String, sessions: State<'_, Sessions>) -> Resul
 #[specta::specta]
 pub fn stop_reply(session_id: String, sessions: State<'_, Sessions>) -> Result<(), AppError> {
     sessions.stop_turn(&session_id).map_err(app_error)
+}
+
+/// A session's background work, as its agent last told it (ADR 0077); later changes come as
+/// [`BackgroundWorkChanged`].
+///
+/// # Errors
+///
+/// Returns an error when there is no such session.
+#[tauri::command]
+#[specta::specta]
+pub fn background_work(
+    session_id: String,
+    sessions: State<'_, Sessions>,
+) -> Result<BackgroundWork, AppError> {
+    sessions.background_work(&session_id).map_err(app_error)
+}
+
+/// Asks a session's agent to stop one piece of its background work (ADR 0077). Its end comes as
+/// [`BackgroundWorkChanged`].
+///
+/// # Errors
+///
+/// Returns an error when there is no such session.
+#[tauri::command]
+#[specta::specta]
+pub fn stop_background_task(
+    session_id: String,
+    task_id: String,
+    sessions: State<'_, Sessions>,
+) -> Result<(), AppError> {
+    sessions
+        .stop_background_task(&session_id, &task_id)
+        .map_err(app_error)?;
+    tracing::info!(session = %session_id, "the person stopped a piece of background work");
+    Ok(())
 }
 
 /// Asks a session's agent a side question (ADR 0075): answered from the conversation so far, with

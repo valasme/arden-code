@@ -2,6 +2,7 @@
 //! (`claude`) and speaks its protocol over its input and output.
 
 mod approval;
+mod background;
 pub mod catalog;
 pub mod context;
 pub mod driver;
