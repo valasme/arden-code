@@ -13,12 +13,14 @@ import { applyTurnEvent, hasTurn } from "./turnEvents";
  * Sends a message to a session and shows the reply as it streams in. Rust answers with the
  * session as it is when the reply starts, and then sends the reply through a channel; events that
  * arrive before that answer wait for it, and a read of the session still on its way is dropped.
+ * With an `instruction`, the agent is told that in place of the message, which the session shows
+ * as typed, as for `/subtask` (ADR 0077).
  */
 export function useSendMessage() {
   const queryClient = useQueryClient();
 
   return useCallback(
-    async (sessionId: string, text: string) => {
+    async (sessionId: string, text: string, instruction?: string) => {
       const key = sessionQuery(sessionId).queryKey;
       const waiting: TurnEvent[] = [];
       const apply = (event: TurnEvent) => {
@@ -36,7 +38,7 @@ export function useSendMessage() {
       });
 
       try {
-        const session = await commands.sendMessage(sessionId, text, channel);
+        const session = await commands.sendMessage(sessionId, text, instruction ?? null, channel);
         // A read of the session still on its way, such as the first one of a session just opened,
         // is older than this answer: landing after it, it would put the session back as it was
         // before the message, and the reply would have no turn to stream into.

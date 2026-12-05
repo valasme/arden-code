@@ -410,12 +410,62 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
       "/btw",
       "/branch",
       "/fork",
+      "/subtask",
     ]);
     expect(screen.getByRole("option", { name: /^\/plan/ })).toHaveTextContent("Plan mode");
     expect(screen.getByRole("option", { name: /^\/restart/ })).toHaveTextContent(
       "Restart Claude Code for this session",
     );
+    // What follows /subtask is its task (ADR 0077).
+    expect(screen.getByRole("option", { name: /^\/subtask/ })).toHaveTextContent("<task>");
   });
+
+  it("/subtask asks Claude for a forked subagent, and the session shows it as typed (ADR 0077)", async () => {
+    const { rust, user, box } = await open();
+
+    await user.type(box, "/subtask draft the tests{Enter}");
+
+    await waitFor(() => {
+      expect(rust.sent().map((call) => call.payload)).toEqual([
+        expect.objectContaining({
+          text: "/subtask draft the tests",
+          instruction:
+            'Start a forked subagent in the background (the Agent tool with `subagent_type: "fork"` and `run_in_background: true`) to do this task, and don\'t wait for it: draft the tests',
+        }),
+      ]);
+    });
+    expect(await screen.findByText("/subtask draft the tests")).toBeVisible();
+  });
+
+  it("/subtask with no task fills itself in, and does nothing on Enter (ADR 0077)", async () => {
+    const { rust, user, box } = await open();
+
+    await user.type(box, "/subtask{Enter}");
+    expect(box).toHaveValue("/subtask ");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(box).toHaveValue("/subtask");
+    });
+    expect(rust.sent()).toHaveLength(0);
+  });
+
+  it.each(["/background", "/bg", "/stop"])(
+    "%s, which Arden Code leaves out, is not listed and is sent as typed (ADR 0077)",
+    async (typed) => {
+      const { rust, user, box } = await open();
+
+      await user.type(box, typed);
+      expect((await screen.findAllByText("No slash command matches")).length).toBeGreaterThan(0);
+      await user.keyboard("{Enter}");
+
+      await waitFor(() => {
+        expect(rust.sent().map((call) => call.payload)).toEqual([
+          expect.objectContaining({ text: typed, instruction: null }),
+        ]);
+      });
+    },
+  );
 
   it("/plan switches to Plan mode, then sends what follows as the message (#214)", async () => {
     const { rust, user, box } = await open();
@@ -515,10 +565,6 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
     [
       "/tp",
       "Claude Code runs /teleport only in its own terminal: run claude in a terminal, then /teleport there.",
-    ],
-    [
-      "/subtask draft the tests",
-      "Claude Code runs /subtask only in its own terminal: run claude in a terminal, then /subtask there.",
     ],
   ])(
     "%s, typed in full, says to run it in claude in a terminal, and sends nothing (ADR 0072)",

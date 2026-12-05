@@ -1036,7 +1036,8 @@ pub struct ReplyNotSaved {
 }
 
 /// Sends a message. The session, with the new turn still running, is returned at once; the reply
-/// streams through `on_event` from another thread.
+/// streams through `on_event` from another thread. With an `instruction`, the agent is told that
+/// in place of the message, which the turn keeps as typed, as for `/subtask` (ADR 0077).
 ///
 /// # Errors
 ///
@@ -1048,10 +1049,12 @@ pub fn send_message(
     app: tauri::AppHandle,
     session_id: String,
     text: String,
+    instruction: Option<String>,
     on_event: Channel<TurnEvent>,
     sessions: State<'_, Sessions>,
 ) -> Result<Session, AppError> {
     let turn = sessions.start_turn(&session_id, &text).map_err(app_error)?;
+    let told = instruction.unwrap_or(text);
     // Taken before the reply starts, so the events that follow never overlap with it.
     let snapshot = sessions.session(&session_id).map_err(app_error)?;
 
@@ -1059,7 +1062,7 @@ pub fn send_message(
     let agent = snapshot.agent;
     let running = turn.clone();
     thread::spawn(move || {
-        let saved = store.stream_reply(&session_id, &running, |event| {
+        let saved = store.stream_reply_telling(&session_id, &running, &told, |event| {
             if let Some(body) = waiting_notice(agent, event) {
                 crate::notifications::notify_when_away(&app, arden_core::APP_NAME, &body);
             }

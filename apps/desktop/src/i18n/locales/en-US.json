@@ -873,6 +873,9 @@
       "effortUsage": "Type /effort and low, medium, high, xhigh, max or auto.",
       "exported": "Copied the session as text.",
       "foldersLater": "Send a message first: folders can be added or changed once the session has one.",
+      "hint": {
+        "subtask": "<task>"
+      },
       "inTerminal": "Claude Code signs in and out in a terminal: run claude in a terminal, then {{command}} there. Arden Code uses the sign-in Claude Code keeps.",
       "label": "Slash commands",
       "modelUsage": "Type /model and the name of a model, such as /model opus.",
@@ -900,6 +903,7 @@
         "resume": "Go back to a session",
         "rewind": "Rewind the session to one of your messages",
         "status": "Show Claude Code's version, sign-in and usage limits",
+        "subtask": "Have a subagent do a task in the background while Claude carries on",
         "theme": "Change the theme",
         "upgrade": "Open the page to change your Claude plan"
       },

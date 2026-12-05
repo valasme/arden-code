@@ -312,3 +312,25 @@ describe("Ultrathink on the welcome screen", () => {
     expect(rust.sent()[0]?.payload).toMatchObject({ text: "Hello ultrathink" });
   });
 });
+
+describe("/subtask on the welcome screen (ADR 0077)", () => {
+  it("starts the session and asks Claude for a forked subagent, keeping what was typed", async () => {
+    const { rust, user } = await welcome();
+    await choose(user, "Agent: Demo agent", /^Claude/);
+    await screen.findByRole("heading", { level: 1, name: "What should Claude work on?" });
+
+    await user.type(
+      within(await main()).getByRole("textbox", { name: "Message" }),
+      "/subtask draft the tests{Enter}",
+    );
+
+    await waitFor(() => {
+      expect(rust.sent().map((call) => call.payload)).toEqual([
+        expect.objectContaining({
+          text: "/subtask draft the tests",
+          instruction: expect.stringMatching(/^Start a forked subagent .*: draft the tests$/),
+        }),
+      ]);
+    });
+  });
+});

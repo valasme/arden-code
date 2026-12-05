@@ -2366,13 +2366,29 @@ impl SessionStore {
         turn: &Turn,
         on_event: impl FnMut(&TurnEvent) -> bool,
     ) -> Result<(), StoreError> {
-        self.stream(session_id, turn, None, on_event)
+        self.stream(session_id, turn, &turn.prompt, None, on_event)
+    }
+
+    /// [`Self::stream_reply`], telling the agent `told` in place of the turn's message, which the
+    /// session keeps as the person typed it: what `/subtask` asks Claude for (ADR 0077).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::stream_reply`].
+    pub fn stream_reply_telling(
+        &self,
+        session_id: &str,
+        turn: &Turn,
+        told: &str,
+        on_event: impl FnMut(&TurnEvent) -> bool,
+    ) -> Result<(), StoreError> {
+        self.stream(session_id, turn, told, None, on_event)
     }
 
     /// Streams a turn the session's agent started by itself (ADR 0077), by the driver's id for it,
     /// as a reply, telling each event as [`SessionEvent::TurnChanged`].
     fn stream_by_itself(&self, session_id: &str, agent: AgentKind, turn: &Turn, id: &str) {
-        let saved = self.stream(session_id, turn, Some(id), |event| {
+        let saved = self.stream(session_id, turn, &turn.prompt, Some(id), |event| {
             self.shared.tell(SessionEvent::TurnChanged {
                 session_id: session_id.to_owned(),
                 agent,
@@ -2389,12 +2405,13 @@ impl SessionStore {
         }
     }
 
-    /// [`Self::stream_reply`], for a turn the agent started by itself too, by the driver's id for
-    /// it.
+    /// [`Self::stream_reply`], telling the agent `told`, for a turn the agent started by itself
+    /// too, by the driver's id for it.
     fn stream(
         &self,
         session_id: &str,
         turn: &Turn,
+        told: &str,
         by_itself: Option<&str>,
         mut on_event: impl FnMut(&TurnEvent) -> bool,
     ) -> Result<(), StoreError> {
@@ -2447,7 +2464,7 @@ impl SessionStore {
         let request = ReplyRequest {
             session_id,
             turn_id: &turn.id,
-            prompt: &turn.prompt,
+            prompt: told,
             folder: &folder,
             conversation: conversation.as_deref(),
             resume_at: resume_at.as_deref(),
@@ -4206,6 +4223,64 @@ mod tests {
             *agent.asked.lock().expect("asked"),
             vec![true, false, false]
         );
+    }
+
+    /// An agent that notes what it was told, for each message.
+    #[derive(Default)]
+    struct Told {
+        told: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl AgentDriver for Told {
+        fn reply(&self, request: ReplyRequest<'_>, emit: &mut dyn FnMut(TurnEvent) -> Flow) {
+            self.told
+                .lock()
+                .expect("told")
+                .push(request.prompt.to_owned());
+            emit(TurnEvent::Finished {
+                turn_id: request.turn_id.to_owned(),
+            });
+        }
+    }
+
+    #[test]
+    fn a_turn_keeps_what_the_person_typed_when_the_agent_is_told_something_else() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let agent = Arc::new(Told::default());
+        let agents = Agents {
+            demo: Arc::new(DemoDriver::instant()),
+            claude: agent.clone(),
+        };
+        let id = {
+            let store = store_in_with(&file, &agents);
+            let session = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+                .expect("a session");
+            let turn = store
+                .start_turn(&session.id, "/subtask draft the tests")
+                .expect("a turn");
+
+            store
+                .stream_reply_telling(
+                    &session.id,
+                    &turn,
+                    "Start a forked subagent to do this task: draft the tests",
+                    |_| true,
+                )
+                .expect("saved");
+            session.id
+        };
+
+        assert_eq!(
+            *agent.told.lock().expect("told"),
+            vec!["Start a forked subagent to do this task: draft the tests"]
+        );
+        let session = store_in_with(&file, &agents)
+            .session(&id)
+            .expect("the session");
+        assert_eq!(session.turns[0].prompt, "/subtask draft the tests");
+        assert_eq!(session.title.as_deref(), Some("/subtask draft the tests"));
     }
 
     #[test]
