@@ -37,6 +37,7 @@ import { PermissionModeMenu } from "./PermissionModeMenu";
 import { ProjectMenu } from "./ProjectMenu";
 import { projectsByUse } from "./sessionList";
 import { useRemoveFolder } from "./SessionFolders";
+import { useBackgroundWorkGate } from "./useBackgroundWorkGate";
 import { useTrustGate } from "./useTrustGate";
 import { effortsFor } from "./claudeCatalog";
 import { useClaudeCatalog } from "./useClaudeCatalog";
@@ -89,6 +90,8 @@ export function SessionView({ id }: { id: string }) {
   const [atEnd, setAtEnd] = useState(true);
   const [backgroundOpen, setBackgroundOpen] = useState(false);
   const { ask, gate, dialog: trustDialog } = useTrustGate();
+  // Background work is not stopped by accident (ADR 0077).
+  const { gate: keepWork, dialog: keepWorkDialog } = useBackgroundWorkGate(id);
   const askForFolder = useFolderRequestsStore((state) => state.ask);
   const side = useSideQuestion(id);
   const removeFolder = useRemoveFolder();
@@ -106,7 +109,7 @@ export function SessionView({ id }: { id: string }) {
   const slashCommands = useSlashCommands(catalog);
   const waiting = waitingRequest(lastTurn) !== undefined;
   // Rewinding (ADR 0071): only a Claude session's messages offer it, below.
-  const rewind = useRewind(session);
+  const rewind = useRewind(session, keepWork);
   const rewindBlocked = session ? sessionBlock(session) : null;
 
   // The virtualizer's functions cannot be memoized, so the compiler leaves this component alone.
@@ -516,9 +519,11 @@ export function SessionView({ id }: { id: string }) {
                   chooseMode("plan");
                 },
                 rewind: rewind.openList,
-                restart: () => commands.restartAgent(id),
-                addFolder: (typed) => askForFolder({ sessionId: id, kind: "add", typed }),
-                moveFolder: (typed) => askForFolder({ sessionId: id, kind: "move", typed }),
+                restart: () => keepWork(() => commands.restartAgent(id).then(() => true)),
+                addFolder: (typed) =>
+                  keepWork(() => askForFolder({ sessionId: id, kind: "add", typed })),
+                moveFolder: (typed) =>
+                  keepWork(() => askForFolder({ sessionId: id, kind: "move", typed })),
                 askSide: side.ask,
                 copySession: (options) => copySession(id, options),
                 showBackgroundWork: () => {
@@ -538,16 +543,20 @@ export function SessionView({ id }: { id: string }) {
             const { send: message, instruction } = handled === false ? { send: text } : handled;
             stuck.current = true;
             setAtEnd(true);
-            return gate(agent, project, () => {
+            const sent = () => {
               void send(id, message, instruction);
               return true;
-            });
+            };
+            // After a change of model, effort or Bypass permissions, the message starts Claude Code
+            // again, which stops its background work, so it asks first (ADR 0077).
+            return gate(agent, project, () => (agent === "claude" ? keepWork(sent, true) : sent()));
           })}
         />
       ) : (
         <ArchivedBar sessionId={id} />
       )}
       {trustDialog}
+      {keepWorkDialog}
       {rewind.dialogs}
     </div>
   );

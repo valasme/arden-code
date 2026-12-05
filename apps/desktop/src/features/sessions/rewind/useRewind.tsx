@@ -11,6 +11,7 @@ import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 import { useDraftsStore } from "@/state/drafts";
 
+import type { BackgroundWorkGate } from "../useBackgroundWorkGate";
 import { RewindDialog, withFiles, withTurns } from "./RewindDialog";
 import { RewindList } from "./RewindList";
 import { firstLine } from "./rewindBlock";
@@ -21,9 +22,10 @@ const noTurns: Session["turns"] = [];
  * Rewinding a Claude session (ADR 0071): the dialog for a message, opened from its menu or from
  * the list `/rewind` opens, with the dry run's answer. Once rewound, the message's text comes back
  * into the message box when the turns went, a notice says the turns stayed when only the files went
- * back, and the session and Changes are read again.
+ * back, and the session and Changes are read again. A rewind of the turns first asks, through
+ * `keepWork`, while background work runs (ADR 0077).
  */
-export function useRewind(session: Session | undefined) {
+export function useRewind(session: Session | undefined, keepWork: BackgroundWorkGate) {
   const { t } = useTranslation();
   const { run } = useCommands();
   const queryClient = useQueryClient();
@@ -72,29 +74,36 @@ export function useRewind(session: Session | undefined) {
   const rewind = (turnId: string, scope: RewindScope) => {
     if (!session) return;
     const { id, projectId } = session;
-    commands
-      .rewindSession(id, turnId, scope)
-      .then(async ({ prompt }) => {
-        if (!withTurns(scope)) {
-          toast.success(t("sessions.rewind.filesRewound"));
-        } else {
-          // What was written in the box and not sent stays, after the message that comes back.
-          const drafts = useDraftsStore.getState();
-          const draft = drafts.texts[id] ?? "";
-          drafts.setText(id, draft.trim() === "" ? prompt : `${prompt}\n\n${draft}`);
-          // The dialog closed as Rewind was clicked, before the answer: only now is it known that
-          // the message went from the transcript and its text waits in the message box.
-          run("messageBox.focus");
-        }
-        await queryClient.invalidateQueries({ queryKey: sessionQuery(id).queryKey });
-        await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
-        if (withFiles(scope)) {
-          await queryClient.invalidateQueries({ queryKey: changesQuery(projectId).queryKey });
-        }
-      })
-      .catch((error: unknown) => {
-        showErrorToast(toAppError(error));
-      });
+    const go = () => {
+      commands
+        .rewindSession(id, turnId, scope)
+        .then(async ({ prompt }) => {
+          if (!withTurns(scope)) {
+            toast.success(t("sessions.rewind.filesRewound"));
+          } else {
+            // What was written in the box and not sent stays, after the message that comes back.
+            const drafts = useDraftsStore.getState();
+            const draft = drafts.texts[id] ?? "";
+            drafts.setText(id, draft.trim() === "" ? prompt : `${prompt}\n\n${draft}`);
+            // The dialog closed as Rewind was clicked, before the answer: only now is it known
+            // that the message went from the transcript and its text waits in the message box.
+            run("messageBox.focus");
+          }
+          await queryClient.invalidateQueries({ queryKey: sessionQuery(id).queryKey });
+          await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
+          if (withFiles(scope)) {
+            await queryClient.invalidateQueries({ queryKey: changesQuery(projectId).queryKey });
+          }
+        })
+        .catch((error: unknown) => {
+          showErrorToast(toAppError(error));
+        });
+      return true;
+    };
+    // Taking back the turns starts the session's Claude Code again, which stops its background
+    // work, so that asks first (ADR 0077); putting back the files keeps it.
+    if (withTurns(scope)) void keepWork(go);
+    else go();
   };
 
   const dialogs = (

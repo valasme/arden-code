@@ -215,6 +215,27 @@ export function startSessionsRust({
   const folders: Project[] = structuredClone(opened);
   let missing = [...missingFolders];
   const backgroundWork = new Map(Object.entries(structuredClone(initialWork)));
+  /**
+   * What each session's Claude Code was started with, as Rust's driver keeps it: a message with
+   * another model or effort, or Bypass permissions in one not started for it, starts it again
+   * (ADR 0041, ADR 0044), and stops its background work (ADR 0077).
+   */
+  const startedWith = new Map<
+    string,
+    { model: string | null; effort: string | null; bypass: boolean }
+  >();
+  const startClaudeCode = (session: Session) => {
+    startedWith.set(session.id, {
+      model: session.model ?? null,
+      effort: session.effort ?? null,
+      bypass: allowBypassPermissions,
+    });
+  };
+  // The background work given runs in a Claude Code started with the session as it is.
+  for (const id of backgroundWork.keys()) {
+    const session = kept.find((candidate) => candidate.id === id);
+    if (session) startClaudeCode(session);
+  }
   const newSession: NewSession = {
     agent: "demo",
     model: null,
@@ -709,6 +730,20 @@ export function startSessionsRust({
         case "stop_background_task": {
           return null;
         }
+        case "live_background_tasks": {
+          const { sessionId, nextMessage } = z
+            .object({ sessionId: z.string(), nextMessage: z.boolean() })
+            .parse(payload);
+          const session = find(sessionId);
+          const live = backgroundWork.get(sessionId)?.running.length ?? 0;
+          const started = startedWith.get(sessionId);
+          if (!nextMessage || !started) return started ? live : 0;
+          const startsAgain =
+            started.model !== (session.model ?? null) ||
+            started.effort !== (session.effort ?? null) ||
+            (session.permissionMode === "bypassPermissions" && !started.bypass);
+          return startsAgain ? live : 0;
+        }
         case "send_message": {
           const { sessionId, text, onEvent } = z
             .object({
@@ -721,6 +756,8 @@ export function startSessionsRust({
           const session = find(sessionId);
           if (session.archivedAt !== null) throw failure("ARD-AGT-005");
           channel = onEvent;
+          // A Claude Code with the session's choices answers it, started again if need be.
+          startClaudeCode(session);
           replying = sessionId;
           session.title ??= text;
           session.turns.push({
@@ -803,6 +840,8 @@ export function startSessionsRust({
     },
     /** Changes a session's background work, and tells the page, as Rust does (ADR 0077). */
     async reportBackgroundWork(sessionId: string, work: BackgroundWork) {
+      // It runs in a Claude Code, started with the session as it is unless one runs already.
+      if (!startedWith.has(sessionId)) startClaudeCode(find(sessionId));
       backgroundWork.set(sessionId, structuredClone(work));
       await emit("background-work-changed", { sessionId, work });
     },

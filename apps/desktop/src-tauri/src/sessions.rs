@@ -687,6 +687,26 @@ pub fn background_work(
     sessions.background_work(&session_id).map_err(app_error)
 }
 
+/// How many pieces of a session's background work run in its agent, which starting the agent again
+/// would stop (ADR 0077), as `/restart` does. With `next_message`, only when the session's next
+/// message would start it again, after a change of model, effort or Bypass permissions.
+///
+/// # Errors
+///
+/// Returns an error when there is no such session.
+#[tauri::command]
+#[specta::specta]
+pub fn live_background_tasks(
+    session_id: String,
+    next_message: bool,
+    sessions: State<'_, Sessions>,
+) -> Result<u32, AppError> {
+    let live = sessions
+        .live_background_tasks(&session_id, next_message)
+        .map_err(app_error)?;
+    Ok(u32::try_from(live).unwrap_or(u32::MAX))
+}
+
 /// Asks a session's agent to stop one piece of its background work (ADR 0077). Its end comes as
 /// [`BackgroundWorkChanged`].
 ///
