@@ -102,12 +102,18 @@ export const ardenSlashCommands = [
   "branch",
   "fork",
   "subtask",
+  "tasks",
+  "workflows",
 ] as const;
 
-/** The other names of Arden Code's own commands, as Claude Code gives them (ADR 0071, ADR 0072). */
+/**
+ * The other names of Arden Code's own commands, as Claude Code gives them (ADR 0071, ADR 0072,
+ * ADR 0077).
+ */
 const ardenAliases: Partial<Record<ArdenSlashCommand, string[]>> = {
   rewind: ["checkpoint", "undo"],
   restart: ["update"],
+  tasks: ["bashes"],
 };
 
 export type ArdenSlashCommand = (typeof ardenSlashCommands)[number];

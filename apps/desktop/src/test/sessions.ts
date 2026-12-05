@@ -7,6 +7,7 @@ import type {
   AgentKind,
   AppError,
   AvailablePlugin,
+  BackgroundWork,
   Catalog,
   Changes,
   ErrorCode,
@@ -169,6 +170,8 @@ interface Options {
   typedFolders?: Record<string, Project>;
   /** The added folders that are not there now (ADR 0074). */
   missingFolders?: string[];
+  /** Each session's background work, as Rust last heard it (ADR 0077). None by default. */
+  backgroundWork?: Record<string, BackgroundWork>;
 }
 
 /**
@@ -207,9 +210,11 @@ export function startSessionsRust({
   }),
   typedFolders = {},
   missingFolders = [],
+  backgroundWork: initialWork = {},
 }: Options = {}) {
   const folders: Project[] = structuredClone(opened);
   let missing = [...missingFolders];
+  const backgroundWork = new Map(Object.entries(structuredClone(initialWork)));
   const newSession: NewSession = {
     agent: "demo",
     model: null,
@@ -696,6 +701,14 @@ export function startSessionsRust({
           sideChannel = onEvent;
           return null;
         }
+        case "background_work": {
+          const { sessionId } = z.object({ sessionId: z.string() }).parse(payload);
+          find(sessionId);
+          return backgroundWork.get(sessionId) ?? { running: [], finished: [] };
+        }
+        case "stop_background_task": {
+          return null;
+        }
         case "send_message": {
           const { sessionId, text, onEvent } = z
             .object({
@@ -787,6 +800,11 @@ export function startSessionsRust({
       session.turns.push(turn);
       await emit("turn-started-by-itself", { sessionId, session: structuredClone(session) });
       return turn.id;
+    },
+    /** Changes a session's background work, and tells the page, as Rust does (ADR 0077). */
+    async reportBackgroundWork(sessionId: string, work: BackgroundWork) {
+      backgroundWork.set(sessionId, structuredClone(work));
+      await emit("background-work-changed", { sessionId, work });
     },
     /** Streams an event of a turn a session's agent started by itself, as Rust would. */
     async emitByItself(sessionId: string, event: TurnEvent) {

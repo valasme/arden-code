@@ -10,6 +10,7 @@ use std::thread;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+use crate::background::BackgroundWork;
 use crate::database::{Database, DatabaseError, Order};
 use crate::driver::{
     Agents, Answer, AnsweredSideQuestion, Control, FilesRewindRequest, Flow, PlanAnswer,
@@ -399,6 +400,9 @@ struct Inner {
     side_questions: HashMap<String, u64>,
     /// The last number given to a side question.
     side_asked: u64,
+    /// Each session's background work, as its agent last told it (ADR 0077). Kept in memory only:
+    /// it ends with the agent.
+    background: HashMap<String, BackgroundWork>,
     database: Database,
 }
 
@@ -492,6 +496,25 @@ impl Inner {
             .save_session(&header, entry.order, last_id)
             .map_err(not_saved)?;
         entry.session.permission_mode = mode;
+        Ok(true)
+    }
+
+    /// Keeps a session's background work, in memory (ADR 0077). Answers whether it changed.
+    fn keep_background_work(
+        &mut self,
+        session_id: &str,
+        work: &BackgroundWork,
+    ) -> Result<bool, StoreError> {
+        find(&mut self.sessions, session_id)?;
+        let kept = self.background.get(session_id);
+        if kept.unwrap_or(&BackgroundWork::default()) == work {
+            return Ok(false);
+        }
+        if *work == BackgroundWork::default() {
+            self.background.remove(session_id);
+        } else {
+            self.background.insert(session_id.to_owned(), work.clone());
+        }
         Ok(true)
     }
 
@@ -810,6 +833,11 @@ pub enum SessionEvent {
         session_id: String,
         error: StoreError,
     },
+    /// The session's background work changed (ADR 0077).
+    BackgroundWorkChanged {
+        session_id: String,
+        work: BackgroundWork,
+    },
 }
 
 /// Hears what the store tells about its sessions, from whichever thread it happens on.
@@ -896,6 +924,16 @@ impl Shared {
                     }
                 }
             }
+            SessionChange::BackgroundWorkChanged(work) => {
+                match self.lock().keep_background_work(session_id, &work) {
+                    Ok(true) => SessionEvent::BackgroundWorkChanged {
+                        session_id: session_id.to_owned(),
+                        work,
+                    },
+                    // As it was, or the work of a session that is gone.
+                    Ok(false) | Err(_) => return,
+                }
+            }
             SessionChange::PermissionModeRefused { kept, reason } => {
                 tracing::warn!(session = %session_id, %reason, "the agent refused the permission mode");
                 if let Err(error) = self.lock().keep_permission_mode(session_id, kept) {
@@ -960,6 +998,7 @@ impl SessionStore {
                 rewinding: HashSet::new(),
                 side_questions: HashMap::new(),
                 side_asked: 0,
+                background: HashMap::new(),
                 database,
             }),
             listener: Mutex::new(None),
@@ -1216,12 +1255,14 @@ impl SessionStore {
             sessions,
             stopping,
             controls,
+            background,
             ..
         } = &mut *inner;
         sessions.retain(|entry| {
             let goes = entry.session.project_id == project_id;
             if goes {
                 stop_running(&entry.session, stopping, controls);
+                background.remove(&entry.session.id);
             }
             !goes
         });
@@ -1575,6 +1616,7 @@ impl SessionStore {
             .delete_session(session_id, forget, last_id)
             .map_err(not_saved)?;
         let entry = inner.sessions.remove(position);
+        inner.background.remove(session_id);
         let Inner {
             stopping, controls, ..
         } = &mut *inner;
@@ -2125,6 +2167,33 @@ impl SessionStore {
         entry.session.updated_at = header.updated_at;
         entry.order.used = used;
         entry.session.turns.extend(turns);
+        Ok(())
+    }
+
+    /// The session's background work, as its agent last told it (ADR 0077): none until it does.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::UnknownSession`] when there is no such session.
+    pub fn background_work(&self, session_id: &str) -> Result<BackgroundWork, StoreError> {
+        let mut inner = self.lock();
+        find(&mut inner.sessions, session_id)?;
+        Ok(inner
+            .background
+            .get(session_id)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    /// Asks the session's agent to stop a piece of its background work, by the agent's id for it
+    /// (ADR 0077). What becomes of it is told as [`SessionEvent::BackgroundWorkChanged`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::UnknownSession`] when there is no such session.
+    pub fn stop_background_task(&self, session_id: &str, task_id: &str) -> Result<(), StoreError> {
+        let agent = find(&mut self.lock().sessions, session_id)?.session.agent;
+        self.agents().of(agent).stop_task(session_id, task_id);
         Ok(())
     }
 
@@ -2775,6 +2844,7 @@ mod tests {
         End(String),
         Mode(String, PermissionMode),
         Bypass(bool),
+        StopTask(String, String),
     }
 
     /// An agent that answers at once, notes everything the store tells it, and reports what the
@@ -2819,6 +2889,10 @@ mod tests {
 
         fn allow_bypass_permissions(&self, allowed: bool) {
             self.note(Heard::Bypass(allowed));
+        }
+
+        fn stop_task(&self, session_id: &str, task_id: &str) {
+            self.note(Heard::StopTask(session_id.to_owned(), task_id.to_owned()));
         }
 
         fn on_session_changes(&self, listener: SessionListener) {
@@ -6515,5 +6589,86 @@ mod tests {
                 copied: true,
             }]
         );
+    }
+
+    fn work_of(running: &[&str], finished: &[&str]) -> BackgroundWork {
+        use crate::background::{BackgroundTask, FinishedTask, TaskEnd, TaskKind};
+        BackgroundWork {
+            running: running
+                .iter()
+                .map(|&id| BackgroundTask {
+                    id: id.to_owned(),
+                    description: format!("{id} runs"),
+                    kind: TaskKind::Command,
+                    started_at: "2026-12-05T10:00:00Z".to_owned(),
+                })
+                .collect(),
+            finished: finished
+                .iter()
+                .map(|&id| FinishedTask {
+                    id: id.to_owned(),
+                    description: format!("{id} ran"),
+                    kind: TaskKind::Subagent,
+                    ended: TaskEnd::Completed,
+                    summary: format!("{id} is done."),
+                })
+                .collect(),
+        }
+    }
+
+    fn work_changed(session_id: &str, work: &BackgroundWork) -> SessionEvent {
+        SessionEvent::BackgroundWorkChanged {
+            session_id: session_id.to_owned(),
+            work: work.clone(),
+        }
+    }
+
+    #[test]
+    fn the_store_keeps_a_sessions_background_work_and_tells_each_change_once() {
+        let (store, _demo, claude) = recorded();
+        let told = listen(&store);
+        let id = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+        let running = work_of(&["t1"], &[]);
+        let finished = work_of(&[], &["t1"]);
+
+        claude.report(&id, SessionChange::BackgroundWorkChanged(running.clone()));
+        claude.report(&id, SessionChange::BackgroundWorkChanged(running.clone()));
+        claude.report(&id, SessionChange::BackgroundWorkChanged(finished.clone()));
+        claude.report(
+            "gone",
+            SessionChange::BackgroundWorkChanged(running.clone()),
+        );
+
+        assert_eq!(
+            told(),
+            vec![work_changed(&id, &running), work_changed(&id, &finished)]
+        );
+        assert_eq!(store.background_work(&id), Ok(finished));
+        claude.report(
+            &id,
+            SessionChange::BackgroundWorkChanged(BackgroundWork::default()),
+        );
+        assert_eq!(store.background_work(&id), Ok(BackgroundWork::default()));
+        assert_eq!(told().len(), 3);
+    }
+
+    #[test]
+    fn stopping_background_work_goes_to_the_driver_of_the_sessions_agent() {
+        let (store, demo, claude) = recorded();
+        let id = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+
+        store.stop_background_task(&id, "t1").expect("asked");
+
+        assert_eq!(
+            claude.heard(),
+            vec![Heard::StopTask(id.clone(), "t1".to_owned())]
+        );
+        assert_eq!(demo.heard(), Vec::new());
     }
 }

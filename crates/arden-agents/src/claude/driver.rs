@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use arden_core::error::ErrorCode;
 
 use super::approval;
+use super::background::Tasks;
 use super::catalog::Catalog;
 use super::context::{self, CONTEXT_REQUEST};
 use super::launch::{Connection, Conversation, LaunchError, Launcher, Start};
@@ -24,6 +25,7 @@ use super::question;
 use super::reply::{self, Reply};
 use super::rewind;
 use super::usage::{self, USAGE_REQUEST, Usage};
+use crate::background::BackgroundWork;
 use crate::driver::{
     AgentDriver, Answer, AnsweredSideQuestion, Control, FilesRewindRequest, Flow, PlanAnswer,
     ReplyRequest, SessionChange, SessionListener, SideAnswerEvent, SideQuestionRequest,
@@ -68,6 +70,8 @@ const RELOAD_REQUEST: &str = "arden-reload-";
 const RELOAD_PATIENCE: Duration = Duration::from_secs(30);
 /// The start of the ids of requests to rewind files (ADR 0071).
 const REWIND_REQUEST: &str = "arden-rewind-";
+/// The start of the ids of requests to stop a task (ADR 0077).
+const STOP_REQUEST: &str = "arden-stop-";
 /// How long a Claude Code has to rewind files, or say what that would change: it reads and writes
 /// them (ADR 0071).
 const REWIND_PATIENCE: Duration = Duration::from_secs(60);
@@ -133,7 +137,9 @@ fn kind_of(frame: &Frame) -> &'static str {
         Frame::RateLimit(_) => "rate limit",
         Frame::Status { .. } => "status",
         Frame::TaskStarted { .. } => "task started",
+        Frame::TaskUpdated { .. } => "task updated",
         Frame::TaskNotification { .. } => "task notification",
+        Frame::BackgroundTasksChanged { .. } => "background tasks changed",
         Frame::NotificationReplayed => "notification replayed",
         Frame::Other => "other",
     }
@@ -175,11 +181,28 @@ impl Turns {
             Frame::TaskStarted {
                 task_id,
                 foreground: true,
+                ..
             } => {
                 self.foreground.insert(task_id.clone());
                 Route::Aside
             }
-            Frame::TaskNotification { task_id, summary } => {
+            // A foreground command the person moved to the background is background work from
+            // then on.
+            Frame::TaskUpdated {
+                task_id,
+                backgrounded,
+                ..
+            } => {
+                match backgrounded {
+                    Some(true) => self.foreground.remove(task_id),
+                    Some(false) => self.foreground.insert(task_id.clone()),
+                    None => false,
+                };
+                Route::Aside
+            }
+            Frame::TaskNotification {
+                task_id, summary, ..
+            } => {
                 if !self.foreground.remove(task_id) && !summary.is_empty() {
                     self.finished.push(summary.clone());
                 }
@@ -351,6 +374,62 @@ impl Sorting {
 /// Who hears what the driver says about sessions: one listener, once the app has given it.
 type Listening = Arc<Mutex<Option<SessionListener>>>;
 
+/// A session's background work, as one Claude Code reports it (ADR 0077). It is told while that
+/// Claude Code is the session's: it starts empty, and says nothing once it has ended.
+struct Background {
+    session: String,
+    listening: Listening,
+    reported: Mutex<Reported>,
+}
+
+struct Reported {
+    tasks: Tasks,
+    /// Whether the Claude Code still runs for the session.
+    current: bool,
+}
+
+impl Background {
+    /// The work of a Claude Code that starts for a session: none, which is told, as the work of
+    /// any Claude Code before it ended with it.
+    fn begin(session: &str, listening: Listening) -> Self {
+        let background = Self {
+            session: session.to_owned(),
+            listening,
+            reported: Mutex::new(Reported {
+                tasks: Tasks::default(),
+                current: true,
+            }),
+        };
+        background.tell(&BackgroundWork::default());
+        background
+    }
+
+    fn hear(&self, frame: &Frame) {
+        let mut reported = lock(&self.reported);
+        if reported.tasks.hear(frame) && reported.current {
+            self.tell(reported.tasks.work());
+        }
+    }
+
+    /// The Claude Code ended, or is ended, and what ran in the background with it: what finished
+    /// stays listed until another starts.
+    fn ended(&self) {
+        let mut reported = lock(&self.reported);
+        if reported.tasks.ended() && reported.current {
+            self.tell(reported.tasks.work());
+        }
+        reported.current = false;
+    }
+
+    fn tell(&self, work: &BackgroundWork) {
+        tell(
+            Some(&self.listening),
+            &self.session,
+            Some(SessionChange::BackgroundWorkChanged(work.clone())),
+        );
+    }
+}
+
 /// The permission mode a Claude Code applies, and the ones it was asked for and has not answered
 /// (ADR 0044).
 struct Modes {
@@ -478,6 +557,17 @@ struct Live {
     modes: Arc<Modes>,
     /// Whether it was started so that Bypass permissions can be chosen in it (ADR 0044).
     bypass_launched: bool,
+    /// Its background work, for a Claude Code that runs for a session (ADR 0077).
+    background: Option<Arc<Background>>,
+}
+
+impl Live {
+    /// Ends what it runs in the background as it is ended: it is no longer the session's.
+    fn retire(&self) {
+        if let Some(background) = &self.background {
+            background.ended();
+        }
+    }
 }
 
 /// What a session's reader hears at once, whether or not a reply runs.
@@ -488,6 +578,7 @@ struct Hearing {
     listening: Option<Listening>,
     modes: Arc<Modes>,
     reloads: Arc<Reloads>,
+    background: Option<Arc<Background>>,
 }
 
 impl Hearing {
@@ -532,6 +623,23 @@ impl Hearing {
                     tell(self.modes.reported(name));
                 }
                 true
+            }
+            // What becomes of a task stopped shows in the frames that follow (ADR 0077).
+            Frame::Response { id, error, .. } if id.starts_with(STOP_REQUEST) => {
+                if let Some(error) = error {
+                    tracing::warn!(session = %self.session, %error, "Claude Code did not stop a task");
+                }
+                true
+            }
+            // The turns hear when a task starts and ends too (ADR 0077).
+            Frame::TaskStarted { .. }
+            | Frame::TaskUpdated { .. }
+            | Frame::TaskNotification { .. }
+            | Frame::BackgroundTasksChanged { .. } => {
+                if let Some(background) = &self.background {
+                    background.hear(frame);
+                }
+                matches!(frame, Frame::BackgroundTasksChanged { .. })
             }
             Frame::Response { answer, .. } => {
                 if let Some(catalog) = &self.catalog {
@@ -605,6 +713,9 @@ impl Live {
             reply: sender.clone(),
             input: Arc::clone(&input),
         };
+        let background = listening
+            .as_ref()
+            .map(|listening| Arc::new(Background::begin(&session, Arc::clone(listening))));
         let at_once = Hearing {
             session: session.clone(),
             catalog,
@@ -612,7 +723,9 @@ impl Live {
             listening,
             modes: Arc::clone(&modes),
             reloads,
+            background: background.clone(),
         };
+        let ending = background.clone();
         thread::spawn(move || {
             for line in BufReader::new(output).lines() {
                 let Ok(line) = line else { break };
@@ -629,6 +742,9 @@ impl Live {
                         tracing::debug!(%session, "a line from Claude Code that is not a frame");
                     }
                 }
+            }
+            if let Some(background) = ending {
+                background.ended();
             }
             sorting.ended();
         });
@@ -660,6 +776,7 @@ impl Live {
             unclaimed,
             modes,
             bypass_launched: start.allow_bypass,
+            background,
         }
     }
 
@@ -793,7 +910,8 @@ fn end_when_idle(running: &Weak<Running>, idle: Duration) {
         let Some(running) = running.upgrade() else {
             return;
         };
-        // Taken out under the lock, and ended after it: ending waits for the process.
+        // Taken out and retired under the lock, so that no Claude Code started after hears it,
+        // and ended after it: ending waits for the process.
         let ended: Vec<Arc<Live>> = {
             let mut running = lock(&running);
             let idle_ones: Vec<String> = running
@@ -807,6 +925,7 @@ fn end_when_idle(running: &Weak<Running>, idle: Duration) {
                     tracing::debug!(%session, "Claude Code was idle, so it is ended");
                     running.remove(session)
                 })
+                .inspect(|live| live.retire())
                 .collect()
         };
         drop(ended);
@@ -1259,9 +1378,19 @@ impl ClaudeDriver {
         Ok(live)
     }
 
-    /// Forgets the Claude Code of a session, which ends it.
+    /// Forgets the Claude Code of a session, which ends it, and its background work with it. It is
+    /// retired under the lock, so that what it says comes before what a Claude Code started after
+    /// it says.
     fn forget(&self, session_id: &str) {
-        lock(&self.live).remove(session_id);
+        let gone = {
+            let mut running = lock(&self.live);
+            let gone = running.remove(session_id);
+            if let Some(live) = &gone {
+                live.retire();
+            }
+            gone
+        };
+        drop(gone);
     }
 
     /// Stops the turn that is running. Its result is still to come, after the frames it had sent:
@@ -2122,6 +2251,20 @@ impl AgentDriver for ClaudeDriver {
     /// (ADR 0050).
     fn on_session_changes(&self, listener: SessionListener) {
         *lock(&self.listening) = Some(listener);
+    }
+
+    /// Sends the session's running Claude Code the documented `stop_task` (ADR 0077). It answers
+    /// at once, and the task's end comes in the frames that follow.
+    fn stop_task(&self, session_id: &str, task_id: &str) {
+        let running = lock(&self.live).get(session_id).map(Arc::clone);
+        let Some(live) = running else { return };
+        let id = format!(
+            "{STOP_REQUEST}{}",
+            self.requests.fetch_add(1, Ordering::Relaxed) + 1
+        );
+        if let Err(error) = live.write(&protocol::stop_task(&id, task_id)) {
+            tracing::warn!(session = %session_id, %error, "Claude Code could not be asked to stop a task");
+        }
     }
 
     /// Has the session's Claude Code, running or started for it as for a reply, rewind the files

@@ -4,7 +4,13 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { commands, events, type TurnEvent } from "@/ipc/bindings";
-import { agentsQuery, newSessionKey, sessionListQuery, sessionQuery } from "@/ipc/queries";
+import {
+  agentsQuery,
+  backgroundWorkQuery,
+  newSessionKey,
+  sessionListQuery,
+  sessionQuery,
+} from "@/ipc/queries";
 import { showNoticeToast } from "@/lib/errorToasts";
 import { useTauriListener } from "@/lib/useTauriListener";
 
@@ -15,7 +21,8 @@ import { applyTurnEvent, hasTurn } from "./turnEvents";
  * made for a folder that was opened, for example by the `arden-code` terminal command: the one that
  * was waiting when the page came up, and any that come later. It also shows the notice for a
  * sessions file that could not be used, or a reply that could not be saved in it (ADR 0035), the
- * name an agent gives a session (ADR 0050), and a turn Claude Code starts by itself (ADR 0077).
+ * name an agent gives a session (ADR 0050), and a turn Claude Code starts by itself and the
+ * background work it runs (ADR 0077).
  * Draws nothing.
  */
 export function SessionsSync() {
@@ -97,6 +104,13 @@ export function SessionsSync() {
       const waiting = waitingEvents.current.get(payload.sessionId);
       if (waiting) waiting.push(payload.event);
       else applyToSession(payload.sessionId, payload.event);
+    }),
+  );
+
+  // What a session's agent runs in the background changed (ADR 0077).
+  useTauriListener(() =>
+    events.backgroundWorkChanged.listen(({ payload }) => {
+      queryClient.setQueryData(backgroundWorkQuery(payload.sessionId).queryKey, payload.work);
     }),
   );
 

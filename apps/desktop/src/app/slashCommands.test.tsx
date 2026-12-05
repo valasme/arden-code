@@ -411,6 +411,8 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
       "/branch",
       "/fork",
       "/subtask",
+      "/tasks",
+      "/workflows",
     ]);
     expect(screen.getByRole("option", { name: /^\/plan/ })).toHaveTextContent("Plan mode");
     expect(screen.getByRole("option", { name: /^\/restart/ })).toHaveTextContent(

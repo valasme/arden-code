@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use super::driver::ClaudeDriver;
 use super::launch::{Conversation, LaunchError};
 use super::script::{Scripted, Step, handshake};
+use crate::background::{BackgroundWork, FinishedTask, TaskEnd, TaskKind};
 use crate::changes::{ChangeBody, ChangeLine, Hunk, LineKind};
 use crate::demo::DemoDriver;
 use crate::driver::{
@@ -4183,21 +4184,23 @@ fn a_side_question_fails_with_what_to_do_when_claude_code_cannot_start() {
     );
 }
 
+/// A `system` frame of Claude Code's, with `more` in it.
+fn system(subtype: &str, more: &Value) -> Step {
+    let mut frame = json!({ "type": "system", "subtype": subtype, "session_id": "c1" });
+    if let (Some(frame), Some(more)) = (frame.as_object_mut(), more.as_object()) {
+        frame.extend(more.clone());
+    }
+    Step::Play(frame)
+}
+
 /// What Claude Code sends when a background fork that Claude started finishes, with no message
 /// sent (#220): the task's system frames, the fork's own frames, then a turn it starts by itself.
 fn a_fork_finishes_and_claude_says_so(found: &str) -> Vec<Step> {
-    let system = |subtype: &str, more: Value| {
-        let mut frame = json!({ "type": "system", "subtype": subtype, "session_id": "c1" });
-        if let (Some(frame), Some(more)) = (frame.as_object_mut(), more.as_object()) {
-            frame.extend(more.clone());
-        }
-        Step::Play(frame)
-    };
     vec![
-        system("background_tasks_changed", json!({})),
+        system("background_tasks_changed", &json!({})),
         system(
             "task_started",
-            json!({ "task_id": "t1", "tool_use_id": "toolu_fork", "subagent_type": "fork" }),
+            &json!({ "task_id": "t1", "tool_use_id": "toolu_fork", "subagent_type": "fork" }),
         ),
         Step::Play(json!({
             "type": "assistant",
@@ -4207,11 +4210,11 @@ fn a_fork_finishes_and_claude_says_so(found: &str) -> Vec<Step> {
         })),
         system(
             "task_updated",
-            json!({ "task_id": "t1", "status": "completed" }),
+            &json!({ "task_id": "t1", "status": "completed" }),
         ),
         system(
             "task_notification",
-            json!({ "task_id": "t1", "summary": found }),
+            &json!({ "task_id": "t1", "summary": found }),
         ),
         assistant("msg_self", &json!([{ "type": "text", "text": found }])),
         notification_result(found),
@@ -4867,5 +4870,351 @@ fn background_work_that_finishes_during_a_reply_keeps_the_person_s_message_to_re
     assert_eq!(
         turn(&store, &session, 0).rewind,
         rewind_ids("user-a", "entry-a2")
+    );
+}
+
+/// Claude Code starts a task: background work unless `more` says it runs in the foreground.
+fn task_started(id: &str, task_type: &str, description: &str, more: &Value) -> Step {
+    let mut fields = json!({ "task_id": id, "task_type": task_type, "description": description });
+    if let (Some(fields), Some(more)) = (fields.as_object_mut(), more.as_object()) {
+        fields.extend(more.clone());
+    }
+    system("task_started", &fields)
+}
+
+/// A task as `background_tasks_changed` lists it.
+fn listed(id: &str, task_type: &str, description: &str) -> Value {
+    json!({ "task_id": id, "task_type": task_type, "description": description })
+}
+
+/// What runs in the background, by id, kind and description.
+fn running(work: &BackgroundWork) -> Vec<(String, TaskKind, String)> {
+    work.running
+        .iter()
+        .map(|task| (task.id.clone(), task.kind, task.description.clone()))
+        .collect()
+}
+
+fn server_running() -> Vec<(String, TaskKind, String)> {
+    vec![(
+        "t-server".to_owned(),
+        TaskKind::Command,
+        "npm run dev".to_owned(),
+    )]
+}
+
+#[test]
+fn the_session_keeps_the_background_work_claude_code_reports_without_foreground_or_ambient_tasks() {
+    let mut script = handshake();
+    script.extend([
+        message("Start the server"),
+        task_started(
+            "t-server",
+            "local_bash",
+            "npm run dev",
+            &json!({ "is_backgrounded": true }),
+        ),
+        task_started(
+            "t-test",
+            "local_bash",
+            "npm test",
+            &json!({ "is_backgrounded": false }),
+        ),
+        task_started("t-dream", "local_agent", "Dreaming", &json!({})),
+        system(
+            "background_tasks_changed",
+            &json!({ "tasks": [
+                listed("t-server", "local_bash", "npm run dev"),
+                { "task_id": "t-dream", "task_type": "local_agent", "description": "Dreaming", "ambient": true },
+            ] }),
+        ),
+        success("Started."),
+        asks_for_context(),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let events = told(&store);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Start the server");
+
+    scripted.assert_followed();
+    let work = store.background_work(&session).expect("the session");
+    assert_eq!(running(&work), server_running());
+    assert!(work.finished.is_empty());
+    let events = events.lock().expect("the events");
+    assert!(
+        events.iter().any(|event| matches!(
+            event,
+            SessionEvent::BackgroundWorkChanged { session_id, work: told }
+                if session_id == &session && told == &work
+        )),
+        "{events:#?}"
+    );
+}
+
+#[test]
+fn a_foreground_command_moved_to_the_background_is_background_work_from_then_on() {
+    let mut script = handshake();
+    script.extend([
+        message("Build it"),
+        task_started(
+            "t-build",
+            "local_bash",
+            "npm run build",
+            &json!({ "is_backgrounded": false }),
+        ),
+        system(
+            "task_updated",
+            &json!({ "task_id": "t-build", "patch": { "is_backgrounded": true } }),
+        ),
+        system(
+            "background_tasks_changed",
+            &json!({ "tasks": [listed("t-build", "local_bash", "npm run build")] }),
+        ),
+        success("It builds in the background."),
+        asks_for_context(),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Build it");
+
+    scripted.assert_followed();
+    let work = store.background_work(&session).expect("the session");
+    assert_eq!(
+        running(&work),
+        [(
+            "t-build".to_owned(),
+            TaskKind::Command,
+            "npm run build".to_owned()
+        )]
+    );
+}
+
+/// Claude Code says a task ended, as `status` says, with its summary.
+fn task_ended(id: &str, status: &str, summary: &str) -> [Step; 2] {
+    let updated_status = if status == "stopped" {
+        "killed"
+    } else {
+        status
+    };
+    [
+        system(
+            "task_updated",
+            &json!({ "task_id": id, "patch": { "status": updated_status, "end_time": 1 } }),
+        ),
+        system(
+            "task_notification",
+            &json!({ "task_id": id, "status": status, "summary": summary }),
+        ),
+    ]
+}
+
+#[test]
+fn what_ended_is_kept_newest_first_with_its_summary_and_how_it_ended() {
+    let mut script = handshake();
+    script.extend([
+        message("Check everything"),
+        task_started("t-lint", "local_bash", "npm run lint", &json!({})),
+        task_started("t-review", "local_agent", "Review the diff", &json!({})),
+        task_started("t-flow", "local_workflow", "Release checks", &json!({})),
+        task_started(
+            "t-test",
+            "local_bash",
+            "npm test",
+            &json!({ "is_backgrounded": false }),
+        ),
+        system(
+            "background_tasks_changed",
+            &json!({ "tasks": [
+                listed("t-lint", "local_bash", "npm run lint"),
+                listed("t-review", "local_agent", "Review the diff"),
+                listed("t-flow", "local_workflow", "Release checks"),
+            ] }),
+        ),
+    ]);
+    script.extend(task_ended("t-lint", "completed", "Lint passed."));
+    script.extend(task_ended("t-test", "completed", "12 tests passed."));
+    script.extend(task_ended("t-review", "failed", "The review hit an error."));
+    script.extend(task_ended("t-flow", "stopped", "Release checks stopped."));
+    script.extend([
+        system("background_tasks_changed", &json!({ "tasks": [] })),
+        system(
+            "task_notification",
+            &json!({ "task_id": "t-dream", "status": "completed", "summary": "Dreamt.", "ambient": true }),
+        ),
+        success("Checked."),
+        asks_for_context(),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Check everything");
+
+    scripted.assert_followed();
+    let work = store.background_work(&session).expect("the session");
+    assert!(work.running.is_empty(), "{work:#?}");
+    assert_eq!(
+        work.finished,
+        [
+            FinishedTask {
+                id: "t-flow".into(),
+                description: "Release checks".into(),
+                kind: TaskKind::Workflow,
+                ended: TaskEnd::Stopped,
+                summary: "Release checks stopped.".into(),
+            },
+            FinishedTask {
+                id: "t-review".into(),
+                description: "Review the diff".into(),
+                kind: TaskKind::Subagent,
+                ended: TaskEnd::Failed,
+                summary: "The review hit an error.".into(),
+            },
+            FinishedTask {
+                id: "t-lint".into(),
+                description: "npm run lint".into(),
+                kind: TaskKind::Command,
+                ended: TaskEnd::Completed,
+                summary: "Lint passed.".into(),
+            },
+        ]
+    );
+}
+
+/// Waits until the session's background work is as `ready` says, and answers it.
+fn until_work(
+    store: &SessionStore,
+    session: &str,
+    ready: impl Fn(&BackgroundWork) -> bool,
+) -> BackgroundWork {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let work = store.background_work(session).expect("the session");
+        if ready(&work) {
+            return work;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the background work never came to that: {work:#?}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// A session whose Claude Code runs the dev server in the background, once its reply has ended.
+fn runs_the_server() -> Vec<Step> {
+    let mut script = handshake();
+    script.extend([
+        message("Start the server"),
+        task_started("t-server", "local_bash", "npm run dev", &json!({})),
+        system(
+            "background_tasks_changed",
+            &json!({ "tasks": [listed("t-server", "local_bash", "npm run dev")] }),
+        ),
+        success("Started."),
+        asks_for_context(),
+    ]);
+    script
+}
+
+#[test]
+fn stop_sends_claude_code_the_documented_stop_task_and_the_task_ends_as_stopped() {
+    let mut script = runs_the_server();
+    script.extend([
+        Step::Expect(json!({
+            "type": "control_request",
+            "request": { "subtype": "stop_task", "task_id": "t-server" }
+        })),
+        Step::Answer(json!({ "type": "control_response", "response": { "subtype": "success" } })),
+    ]);
+    script.extend(task_ended(
+        "t-server",
+        "stopped",
+        "The dev server was stopped.",
+    ));
+    script.push(system("background_tasks_changed", &json!({ "tasks": [] })));
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Start the server");
+
+    store
+        .stop_background_task(&session, "t-server")
+        .expect("asked");
+
+    let work = until_work(&store, &session, |work| !work.finished.is_empty());
+    scripted.assert_followed();
+    assert!(work.running.is_empty(), "{work:#?}");
+    assert_eq!(work.finished[0].ended, TaskEnd::Stopped);
+    assert_eq!(work.finished[0].summary, "The dev server was stopped.");
+}
+
+#[test]
+fn background_work_is_asked_of_a_session_that_is_there() {
+    let (_, driver) = claude(vec![]);
+    let store = store(&driver);
+
+    assert_eq!(
+        store.background_work("nope"),
+        Err(StoreError::UnknownSession)
+    );
+    assert_eq!(
+        store.stop_background_task("nope", "t1"),
+        Err(StoreError::UnknownSession)
+    );
+    let session = claude_session(&store);
+    assert_eq!(
+        store.background_work(&session),
+        Ok(BackgroundWork::default())
+    );
+}
+
+#[test]
+fn what_ran_ends_with_claude_code_and_the_work_starts_empty_when_it_starts_again() {
+    let mut first = handshake();
+    first.extend([
+        message("Start the server"),
+        task_started("t-lint", "local_bash", "npm run lint", &json!({})),
+        task_started("t-server", "local_bash", "npm run dev", &json!({})),
+        system(
+            "background_tasks_changed",
+            &json!({ "tasks": [
+                listed("t-lint", "local_bash", "npm run lint"),
+                listed("t-server", "local_bash", "npm run dev"),
+            ] }),
+        ),
+    ]);
+    first.extend(task_ended("t-lint", "completed", "Lint passed."));
+    first.extend([
+        system(
+            "background_tasks_changed",
+            &json!({ "tasks": [listed("t-server", "local_bash", "npm run dev")] }),
+        ),
+        success("Started."),
+        asks_for_context(),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(first), Ok(answers("Hello", "Hi."))]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Start the server");
+    assert_eq!(
+        running(&store.background_work(&session).expect("the session")),
+        server_running()
+    );
+
+    store.restart_agent(&session).expect("restarted");
+
+    let ended = store.background_work(&session).expect("the session");
+    assert!(ended.running.is_empty(), "{ended:#?}");
+    assert_eq!(ended.finished.len(), 1, "what finished stays: {ended:#?}");
+    send(&store, &session, "Hello");
+    scripted.assert_followed();
+    assert_eq!(
+        store.background_work(&session),
+        Ok(BackgroundWork::default())
     );
 }

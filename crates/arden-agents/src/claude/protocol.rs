@@ -70,9 +70,31 @@ pub enum Frame {
     Status { permission_mode: Option<String> },
     /// Claude Code started a task (`system`, `task_started`): background work, or a command that
     /// runs in the foreground, which it marks `is_backgrounded: false` (ADR 0077).
-    TaskStarted { task_id: String, foreground: bool },
-    /// A task ended (`system`, `task_notification`), with a line that sums it up (ADR 0077).
-    TaskNotification { task_id: String, summary: String },
+    TaskStarted {
+        task_id: String,
+        foreground: bool,
+        /// Claude Code's `task_type`, such as `local_bash`.
+        task_type: Option<String>,
+        description: String,
+    },
+    /// A task changed (`system`, `task_updated`): whether it now runs in the background, when it
+    /// moved, and whether it ended (ADR 0077).
+    TaskUpdated {
+        task_id: String,
+        backgrounded: Option<bool>,
+        ended: bool,
+    },
+    /// A task ended (`system`, `task_notification`), with a line that sums it up and Claude Code's
+    /// `status`, and whether it was Claude Code's own ambient work (ADR 0077).
+    TaskNotification {
+        task_id: String,
+        summary: String,
+        status: Option<String>,
+        ambient: bool,
+    },
+    /// The whole set of tasks running in the background (`system`, `background_tasks_changed`),
+    /// to replace the one before (ADR 0077).
+    BackgroundTasksChanged { tasks: Vec<ListedTask> },
     /// Background work that finished, handed to Claude inside a reply as a message (`user` with
     /// `isReplay` and the `task-notification` origin): not the person's, so never the one a rewind
     /// goes back before (ADR 0077).
@@ -102,6 +124,16 @@ pub enum Block {
         input: Value,
     },
     Other,
+}
+
+/// A task as `background_tasks_changed` lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedTask {
+    pub task_id: String,
+    pub task_type: Option<String>,
+    pub description: String,
+    /// Whether it is work Claude Code does for itself.
+    pub ambient: bool,
 }
 
 /// What a tool answered.
@@ -136,6 +168,15 @@ pub struct Permission {
 
 fn text_of(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
+}
+
+fn listed_task(task: &Value) -> ListedTask {
+    ListedTask {
+        task_id: text_of(&task["task_id"]).unwrap_or_default(),
+        task_type: text_of(&task["task_type"]),
+        description: text_of(&task["description"]).unwrap_or_default(),
+        ambient: task["ambient"] == true,
+    }
 }
 
 /// Whether Claude Code sent a frame for background work that finished, not for the person's
@@ -271,11 +312,32 @@ pub fn parse(line: &str) -> Option<Frame> {
         Some("system") if frame["subtype"] == "task_started" => Frame::TaskStarted {
             task_id: text_of(&frame["task_id"]).unwrap_or_default(),
             foreground: frame["is_backgrounded"] == false,
+            task_type: text_of(&frame["task_type"]),
+            description: text_of(&frame["description"]).unwrap_or_default(),
+        },
+        // The changes come in a `patch`, as Claude Code documents them.
+        Some("system") if frame["subtype"] == "task_updated" => Frame::TaskUpdated {
+            task_id: text_of(&frame["task_id"]).unwrap_or_default(),
+            backgrounded: frame["patch"]["is_backgrounded"].as_bool(),
+            ended: matches!(
+                frame["patch"]["status"].as_str(),
+                Some("completed" | "failed" | "killed")
+            ),
         },
         Some("system") if frame["subtype"] == "task_notification" => Frame::TaskNotification {
             task_id: text_of(&frame["task_id"]).unwrap_or_default(),
             summary: text_of(&frame["summary"]).unwrap_or_default(),
+            status: text_of(&frame["status"]),
+            ambient: frame["ambient"] == true,
         },
+        Some("system") if frame["subtype"] == "background_tasks_changed" => {
+            Frame::BackgroundTasksChanged {
+                tasks: frame["tasks"]
+                    .as_array()
+                    .map(|tasks| tasks.iter().map(listed_task).collect())
+                    .unwrap_or_default(),
+            }
+        }
         Some("stream_event") => Frame::Stream {
             event: stream_event(&frame["event"]),
             subagent: subagent(&frame),
@@ -435,6 +497,13 @@ pub fn rewind_files(id: &str, user_message_id: &str, dry_run: bool) -> String {
 #[must_use]
 pub fn interrupt(id: &str) -> String {
     control_request(id, &json!({ "subtype": "interrupt" }))
+}
+
+/// Stops one task, such as a command running in the background, by its id: the Agent SDK's
+/// documented `stopTask` (ADR 0077).
+#[must_use]
+pub fn stop_task(id: &str, task_id: &str) -> String {
+    control_request(id, &json!({ "subtype": "stop_task", "task_id": task_id }))
 }
 
 /// The person's message. It waits for any turn running, such as one Claude Code started by
@@ -760,18 +829,42 @@ mod tests {
     fn reads_the_start_and_end_of_background_work_and_its_hand_over_inside_a_reply() {
         assert_eq!(
             parse(
-                r#"{"type":"system","subtype":"task_started","task_id":"b1","is_backgrounded":false}"#
+                r#"{"type":"system","subtype":"task_started","task_id":"b1","task_type":"local_bash","description":"npm test","is_backgrounded":false}"#
             ),
             Some(Frame::TaskStarted {
                 task_id: "b1".into(),
-                foreground: true
+                foreground: true,
+                task_type: Some("local_bash".into()),
+                description: "npm test".into()
             })
         );
         assert_eq!(
             parse(r#"{"type":"system","subtype":"task_started","task_id":"a1"}"#),
             Some(Frame::TaskStarted {
                 task_id: "a1".into(),
-                foreground: false
+                foreground: false,
+                task_type: None,
+                description: String::new()
+            })
+        );
+        assert_eq!(
+            parse(
+                r#"{"type":"system","subtype":"task_updated","task_id":"b1","patch":{"is_backgrounded":true}}"#
+            ),
+            Some(Frame::TaskUpdated {
+                task_id: "b1".into(),
+                backgrounded: Some(true),
+                ended: false
+            })
+        );
+        assert_eq!(
+            parse(
+                r#"{"type":"system","subtype":"task_updated","task_id":"b1","patch":{"status":"killed","end_time":1}}"#
+            ),
+            Some(Frame::TaskUpdated {
+                task_id: "b1".into(),
+                backgrounded: None,
+                ended: true
             })
         );
         assert_eq!(
@@ -780,7 +873,30 @@ mod tests {
             ),
             Some(Frame::TaskNotification {
                 task_id: "a1".into(),
-                summary: "Found three files.".into()
+                summary: "Found three files.".into(),
+                status: Some("completed".into()),
+                ambient: false
+            })
+        );
+        assert_eq!(
+            parse(
+                r#"{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b1","task_type":"local_bash","description":"npm run dev"},{"task_id":"d1","task_type":"local_agent","description":"Dreaming","ambient":true}]}"#
+            ),
+            Some(Frame::BackgroundTasksChanged {
+                tasks: vec![
+                    ListedTask {
+                        task_id: "b1".into(),
+                        task_type: Some("local_bash".into()),
+                        description: "npm run dev".into(),
+                        ambient: false
+                    },
+                    ListedTask {
+                        task_id: "d1".into(),
+                        task_type: Some("local_agent".into()),
+                        description: "Dreaming".into(),
+                        ambient: true
+                    }
+                ]
             })
         );
         assert_eq!(

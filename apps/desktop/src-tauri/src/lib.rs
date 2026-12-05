@@ -99,6 +99,8 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
         sessions::ask_side_question,
         sessions::stop_side_question,
         sessions::restart_agent,
+        sessions::background_work,
+        sessions::stop_background_task,
         sessions::resolve_folder,
         sessions::add_folder,
         sessions::move_to_folder,
@@ -193,6 +195,8 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
         sessions::ask_side_question,
         sessions::stop_side_question,
         sessions::restart_agent,
+        sessions::background_work,
+        sessions::stop_background_task,
         sessions::resolve_folder,
         sessions::add_folder,
         sessions::move_to_folder,
@@ -252,7 +256,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         sessions::SessionChanged,
         sessions::SessionNamed,
         sessions::TurnStartedByItself,
-        sessions::TurnChangedByItself
+        sessions::TurnChangedByItself,
+        sessions::BackgroundWorkChanged
     ])
 }
 
