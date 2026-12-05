@@ -36,9 +36,10 @@ Probed on Claude Code 2.1.334:
 - **The Claude Code page,** shaped like the Plugins page: Back, a search and the tabs Memory, Permissions, Hooks and
   Skills in the sidebar, and a project menu at the top, the message box's, with the Playground. It opens from a
   sidebar row under Plugins, from the palette's **Open Claude Code page**, and from `/memory`, `/permissions`,
-  `/hooks`, `/skills` and `/skill-doctor`, which open their tab on the session's project, are listed with Arden Code's
-  own commands, and are never sent to Claude Code. With no session open, the menu starts at the latest session's
-  project.
+  `/hooks`, `/skills` and `/skill-doctor`, which open their tab on the session's project (`/skill-doctor` sorted by
+  tokens), are listed with Arden Code's own commands, and are never sent to Claude Code. With no session open, the
+  menu starts at the latest session's project. In the app it is a `/claude` route laid out like `/plugins`, with a
+  child route per tab and one component per tab.
 - **A scope is a file:**
   - User: `~/.claude/settings.json`, or under `CLAUDE_CONFIG_DIR`.
   - Project: `.claude/settings.json` in the project folder. A shared file.
