@@ -82,7 +82,10 @@ export function SessionFolders() {
   return dialog;
 }
 
-/** Takes an added folder away from a session, by its full path (ADR 0074). */
+/**
+ * Takes an added folder away from a session, by its full path (ADR 0074), and answers whether it
+ * did.
+ */
 export function useRemoveFolder() {
   const { t } = useTranslation();
   const refresh = useRefresh();
@@ -92,8 +95,10 @@ export function useRemoveFolder() {
       await commands.removeFolder(sessionId, folder);
       await refresh(sessionId);
       toast.success(t("sessions.folders.removed", { folder }));
+      return true;
     } catch (error) {
       showErrorToast(toAppError(error));
+      return false;
     }
   };
 }

@@ -11,25 +11,33 @@ interface AddedFoldersProps {
   sessionId: string;
   /** The session's added folders, by their full paths. */
   folders: readonly string[];
-  /** Takes one away, by its full path. */
-  onRemove: (folder: string) => void;
+  /** Takes one away, by its full path, settling once it did or the person kept it. */
+  onRemove: (folder: string) => Promise<unknown>;
 }
 
 /**
  * "+2 folders" in a session's header, after its project, opening to the added folders, each with
- * Remove, and marked when it is not there (ADR 0074). Nothing for a session with none.
+ * Remove, and marked when it is not there (ADR 0074). Nothing for a session with none. The list
+ * stays open while a Remove waits for an answer, such as whether to stop background work, so that
+ * Cancel brings the person back to the folder (ADR 0080).
  */
 export function AddedFolders({ sessionId, folders, onRemove }: AddedFoldersProps) {
   const { t } = useTranslation();
   const listId = useId();
   const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
   // Whether each is there is asked each time the list opens, as a drive can come and go.
   const { data: states = [] } = useQuery({ ...addedFoldersQuery(sessionId), enabled: open });
   if (folders.length === 0) return null;
   const found = (folder: string) => states.find((state) => state.path === folder)?.found ?? true;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next || !removing) setOpen(next);
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
@@ -55,7 +63,10 @@ export function AddedFolders({ sessionId, folders, onRemove }: AddedFoldersProps
                 size="icon-xs"
                 aria-label={t("sessions.folders.remove", { folder })}
                 onClick={() => {
-                  onRemove(folder);
+                  setRemoving(true);
+                  void onRemove(folder).finally(() => {
+                    setRemoving(false);
+                  });
                 }}
               >
                 <XIcon aria-hidden className="size-3.5" strokeWidth={1.5} />

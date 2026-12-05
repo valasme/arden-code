@@ -377,9 +377,8 @@ export function SessionView({ id }: { id: string }) {
         <AddedFolders
           sessionId={id}
           folders={session.addedFolders ?? []}
-          onRemove={(folder) => {
-            void removeFolder(id, folder);
-          }}
+          // Removing a folder ends the session's Claude Code, which stops its background work.
+          onRemove={(folder) => keepWork(() => removeFolder(id, folder))}
         />
         <SessionMenu sessionId={id}>
           <Button
