@@ -714,7 +714,8 @@ Every row is measured by CI on the release build, and the ones that can fail the
 - **Redaction:** logs strip the user folder path, tokens and email addresses.
 - **Usage limits:** when Arden Code asks Claude Code for the person's usage limits, Claude Code asks Anthropic with its own sign-in. Arden Code reads only the percentages and reset times, keeps them in memory, and never sees a token. Show usage limits turns this off.
 - **Context window:** Claude Code answers from its own figures, with no call to Anthropic. Arden Code keeps the token counts and the breakdown's category names with the session, never the names of skills, memory files or tools.
-- **Claude Code keeps its own transcripts** in its own folder. Arden Code never reads or changes Claude Code's files, settings or credentials, and Claude Code's standard output (the conversation) is not copied to the logs.
+- **Claude Code keeps its own transcripts** in its own folder. Arden Code never reads or changes Claude Code's credentials, transcripts or `~/.claude.json`, and Claude Code's standard output (the conversation) is not copied to the logs.
+- **The Claude Code page** reads Claude Code's memory files and settings files, and changes them only at the person's action: it creates a memory file to open it, and writes a settings file's permission rules and skill overrides, keeping every other key (ADR 0079). Managed files are only read. Nothing on the page is kept or logged.
 - **Plugins:** Arden Code changes Claude's plugins only by running Claude Code's own `claude plugin` commands, which write Claude Code's files themselves. Opening the Plugins page, installing, updating and adding a marketplace are the person's actions; Claude Code then reaches the marketplace's host, such as GitHub. Nothing runs in the background.
 - **File mentions:** the `@` list reads the names of the project's files, never their contents; the agent reads a mentioned file.
 

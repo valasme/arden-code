@@ -60,7 +60,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0050](0050-claude-names-its-sessions.md) | Claude names its sessions | Accepted |
 | [0051](0051-transcript-views.md) | Transcript views | Accepted |
 | [0052](0052-several-slash-commands-and-file-mentions.md) | Several slash commands and file mentions in a message | Accepted |
-| [0053](0053-plugins-through-the-agent-cli.md) | Plugins through the agent CLI | Accepted |
+| [0053](0053-plugins-through-the-agent-cli.md) | Plugins through the agent CLI | Accepted; its line "Arden Code writes none of them" is superseded by [0079](0079-claude-codes-configuration-on-a-page-of-its-own.md) |
 | [0054](0054-what-moves-and-how.md) | What moves, and how | Accepted |
 | [0055](0055-the-warm-start-gate-is-on-the-pages-share.md) | The warm start's gate is on the page's share | Accepted |
 | [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) | The stock theme and a lighter accessibility bar | Accepted, accessibility superseded by 0067 |
@@ -84,3 +84,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0076](0076-copying-a-session.md) | Copying a session | Accepted |
 | [0077](0077-background-work.md) | Background work | Accepted |
 | [0078](0078-allow-and-add-the-folder.md) | Allow and add the folder | Accepted |
+| [0079](0079-claude-codes-configuration-on-a-page-of-its-own.md) | Claude Code's configuration on a page of its own | Accepted |

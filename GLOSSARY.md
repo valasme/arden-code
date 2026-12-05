@@ -115,9 +115,21 @@ _Avoid_: quota, rate limit, usage (alone)
 How freely an agent may act in a session before it asks the person: Manual, Accept edits, Plan, Auto or Bypass permissions.
 _Avoid_: approval mode, autonomy level, mode (alone)
 
+**Permission rule**:
+A standing answer to an agent's approval requests for one tool, or one use of it: allow, ask or deny. The agent CLI keeps it in a settings file of one scope; Always allow saves one.
+_Avoid_: permission (alone), allowlist entry, approval rule
+
 **Context window**:
 How much of a session's conversation the agent can take in at once, and how full it is, as the agent CLI reports it.
 _Avoid_: context (alone), memory, token budget
+
+**Memory file**:
+A file of instructions the agent CLI puts in every session's context window, such as `CLAUDE.md`. Its kind says whose it is: User, Project, Local, Managed, or Auto memory, the notes the agent keeps itself.
+_Avoid_: memory (alone), instructions file, rules file
+
+**Scope**:
+Who a piece of the agent CLI's own configuration reaches, by the file that holds it: User (the person, in every project), Project (everyone in the project, a shared file), Local (the person, in this project only) or Managed (set by the person's organization).
+_Avoid_: level, layer, source
 
 **Agent CLI**:
 A vendor's own command-line program through which Arden Code runs an agent: Claude Code (`claude`) for Claude, Codex (`codex`) for Codex. It owns the user's sign-in.
@@ -178,6 +190,10 @@ _Avoid_: diff, working tree, source control
 **Rewind**:
 Taking a session back to just before one of the user's messages: its turns since, with its agent conversation, the files Claude edited since, or both.
 _Avoid_: undo, revert, checkpoint, restore. ("File checkpointing" names only Claude Code's own setting, which a rewind of the files needs.)
+
+**Claude Code page**:
+The page where the person sees and changes, one project at a time, Claude Code's own configuration: its memory files, permission rules, hooks and skills. Not Settings, which are Arden Code's own.
+_Avoid_: settings page, Claude page, configuration dialog
 
 **Welcome state**:
 What the session view shows when no session is open.

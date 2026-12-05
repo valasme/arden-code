@@ -1,6 +1,6 @@
 # 0053. Plugins through the agent CLI
 
-- Status: Accepted
+- Status: Accepted; its line "Arden Code writes none of them" is superseded by [0079](0079-claude-codes-configuration-on-a-page-of-its-own.md)
 - Date: 2026-10-11
 - Changes the line on Claude Code's files in plan section 13 and [0042](0042-slash-commands-and-exact-models.md), and
   plan sections 5.8, 6.1 and 6.4; adds plan section 6.13.
