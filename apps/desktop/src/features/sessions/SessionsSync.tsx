@@ -1,19 +1,22 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { isTauri } from "@tauri-apps/api/core";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 
-import { commands, events } from "@/ipc/bindings";
+import { commands, events, type TurnEvent } from "@/ipc/bindings";
 import { agentsQuery, newSessionKey, sessionListQuery, sessionQuery } from "@/ipc/queries";
 import { showNoticeToast } from "@/lib/errorToasts";
 import { useTauriListener } from "@/lib/useTauriListener";
+
+import { applyTurnEvent, hasTurn } from "./turnEvents";
 
 /**
  * Keeps the page in step with what Rust did with the sessions on its own. It shows the session Rust
  * made for a folder that was opened, for example by the `arden-code` terminal command: the one that
  * was waiting when the page came up, and any that come later. It also shows the notice for a
- * sessions file that could not be used, or a reply that could not be saved in it (ADR 0035), and the
- * name an agent gives a session (ADR 0050). Draws nothing.
+ * sessions file that could not be used, or a reply that could not be saved in it (ADR 0035), the
+ * name an agent gives a session (ADR 0050), and a turn Claude Code starts by itself (ADR 0077).
+ * Draws nothing.
  */
 export function SessionsSync() {
   const queryClient = useQueryClient();
@@ -61,6 +64,39 @@ export function SessionsSync() {
         session ? { ...session, title: payload.title } : session,
       );
       queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey }).catch(() => {});
+    }),
+  );
+
+  // Claude Code started a turn by itself, as background work finished (ADR 0077). Rust gives the
+  // session as it is then, and the turn's events follow; a read of the session still on its way is
+  // older, so it is dropped first, and the events that come meanwhile wait.
+  const waitingEvents = useRef(new Map<string, TurnEvent[]>());
+  const applyToSession = (sessionId: string, event: TurnEvent) => {
+    queryClient.setQueryData(sessionQuery(sessionId).queryKey, (session) =>
+      session && hasTurn(session, event) ? applyTurnEvent(session, event) : session,
+    );
+  };
+  useTauriListener(() =>
+    events.turnStartedByItself.listen(({ payload }) => {
+      const key = sessionQuery(payload.sessionId).queryKey;
+      waitingEvents.current.set(payload.sessionId, []);
+      queryClient
+        .cancelQueries({ queryKey: key, exact: true })
+        .then(() => {
+          queryClient.setQueryData(key, payload.session);
+          const waited = waitingEvents.current.get(payload.sessionId) ?? [];
+          waitingEvents.current.delete(payload.sessionId);
+          for (const event of waited) applyToSession(payload.sessionId, event);
+          return queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
+        })
+        .catch(() => {});
+    }),
+  );
+  useTauriListener(() =>
+    events.turnChangedByItself.listen(({ payload }) => {
+      const waiting = waitingEvents.current.get(payload.sessionId);
+      if (waiting) waiting.push(payload.event);
+      else applyToSession(payload.sessionId, payload.event);
     }),
   );
 

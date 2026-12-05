@@ -1,6 +1,7 @@
 //! The file the sessions are kept in between starts (ADR 0035): a SQLite database in the app's local
 //! folder. The store keeps the sessions in memory while the app runs, and writes each change here.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::path::Path;
 
@@ -8,11 +9,14 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::model::{Item, Project, RewindIds, Session, Turn, TurnStatus};
+use crate::model::{Item, Project, RewindIds, Session, Turn, TurnOrigin, TurnStatus};
 
 /// The version of the tables, kept in SQLite's `user_version`. Each later version comes with the
 /// migration that brings the file up to it from the one before.
-const VERSION: i64 = 9;
+const VERSION: i64 = 12;
+/// The version files kept while versions 10 and 11 were added and the version did not move: such a
+/// file holds the columns of version 9, 10 or 11, and they say which.
+const STUCK_VERSION: i64 = 9;
 
 /// The tables of version 1, which every file starts from.
 pub(crate) const TABLES: &str = "
@@ -86,6 +90,9 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // Version 11: whether each session's agent conversation is the one of the session it was copied
     // from, which the agent carries on in a copy of, until it has answered there (ADR 0076).
     "ALTER TABLE sessions ADD COLUMN copied INTEGER NOT NULL DEFAULT 0;",
+    // Version 12: what started each turn, as JSON, none for the person's message: a turn the agent
+    // started by itself keeps the summaries of the background work that finished (ADR 0077).
+    "ALTER TABLE turns ADD COLUMN origin TEXT;",
 ];
 
 /// What went wrong with the file, in words for the logs.
@@ -259,8 +266,8 @@ fn put_turn(
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
     transaction.execute(
         "INSERT INTO turns (id, session_id, position, prompt, started_at, status, items,
-             message_id, last_entry_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             message_id, last_entry_id, origin)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
          ON CONFLICT (id) DO UPDATE SET status = excluded.status, items = excluded.items,
              message_id = excluded.message_id, last_entry_id = excluded.last_entry_id",
         params![
@@ -273,6 +280,9 @@ fn put_turn(
             items,
             turn.rewind.message,
             turn.rewind.last_entry,
+            (turn.origin != TurnOrigin::Message)
+                .then(|| json_of(&turn.origin))
+                .transpose()?,
         ],
     )?;
     Ok(())
@@ -329,6 +339,11 @@ impl Database {
         let version: i64 = self
             .connection
             .pragma_query_value(None, "user_version", |row| row.get(0))?;
+        let version = if version == STUCK_VERSION {
+            self.version_by_columns()?
+        } else {
+            version
+        };
         if version > VERSION {
             return Err(DatabaseError(format!(
                 "the file is version {version}, made by a newer Arden Code; this one reads version {VERSION}"
@@ -348,6 +363,23 @@ impl Database {
         transaction.pragma_update(None, "user_version", VERSION)?;
         transaction.commit()?;
         Ok(())
+    }
+
+    /// The version a file marked as [`STUCK_VERSION`] is at, by the columns its sessions have.
+    fn version_by_columns(&self) -> rusqlite::Result<i64> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT name FROM pragma_table_info('sessions')")?;
+        let columns = statement
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<rusqlite::Result<HashSet<_>>>()?;
+        Ok(if columns.contains("copied") {
+            11
+        } else if columns.contains("added_folders") {
+            10
+        } else {
+            STUCK_VERSION
+        })
     }
 
     /// Reads what the file holds, apart from the turns. The Playground is written with its folder of
@@ -474,7 +506,7 @@ impl Database {
     /// When they cannot be read.
     pub fn turns(&self, session_id: &str) -> Result<Vec<Turn>, DatabaseError> {
         let mut statement = self.connection.prepare(
-            "SELECT id, prompt, started_at, status, items, message_id, last_entry_id
+            "SELECT id, prompt, started_at, status, items, message_id, last_entry_id, origin
              FROM turns WHERE session_id = ?1 ORDER BY position",
         )?;
         let rows = statement
@@ -489,14 +521,20 @@ impl Database {
                         message: row.get(5)?,
                         last_entry: row.get(6)?,
                     },
+                    row.get::<_, Option<String>>(7)?,
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         rows.into_iter()
-            .map(|(id, prompt, started_at, status, items, rewind)| {
+            .map(|(id, prompt, started_at, status, items, rewind, origin)| {
                 let mut turn = Turn {
                     id,
                     prompt,
+                    // An origin the file cannot give back is read as a message's: the turn shows
+                    // with no message, and without what finished.
+                    origin: origin
+                        .and_then(|text| serde_json::from_str(&text).ok())
+                        .unwrap_or_default(),
                     started_at,
                     status,
                     items: serde_json::from_str::<Vec<Item>>(&items)?,

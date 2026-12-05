@@ -34,7 +34,7 @@ function refusalOf(
 export function RewindDialog({
   message,
   preview,
-  promptOf,
+  nameOf,
   onRewind,
   onClose,
   onCloseAutoFocus,
@@ -43,8 +43,9 @@ export function RewindDialog({
   message: string;
   /** What the dry run said; none while it runs. */
   preview: RewindPreview | undefined;
-  /** The text of a turn's message, by its id. */
-  promptOf: (turnId: string) => string | undefined;
+  /** How a turn that goes is named, by its id: by its message's first line, or as background work
+   * that finished (ADR 0077). */
+  nameOf: (turnId: string) => string | undefined;
   onRewind: (scope: RewindScope) => void;
   onClose: () => void;
   onCloseAutoFocus?: (event: Event) => void;
@@ -134,7 +135,7 @@ export function RewindDialog({
             >
               {preview.turnIds.map((turnId) => (
                 <li key={turnId} className="truncate">
-                  {firstLine(promptOf(turnId) ?? "")}
+                  {nameOf(turnId) ?? ""}
                 </li>
               ))}
             </ul>

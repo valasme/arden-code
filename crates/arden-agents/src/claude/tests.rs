@@ -19,10 +19,10 @@ use crate::driver::{
 use crate::model::{
     AgentKind, ApprovalAction, ApprovalState, Effort, FileChangeKind, Item, Model, PermissionMode,
     PlanState, Question, QuestionAnswer, QuestionOption, QuestionState, RewindIds, StatusKind,
-    ToolStatus, Turn, TurnEvent, TurnStatus,
+    ToolStatus, Turn, TurnEvent, TurnOrigin, TurnStatus,
 };
 use crate::playground;
-use crate::store::{SessionStore, StoreError};
+use crate::store::{SessionEvent, SessionStore, StoreError};
 use crate::usage::{UsageReport, UsageStatus, UsageWindow, UsageWindowKind};
 
 const FOLDER: &str = r"C:\Projects\demo";
@@ -4214,18 +4214,75 @@ fn a_fork_finishes_and_claude_says_so(found: &str) -> Vec<Step> {
             json!({ "task_id": "t1", "summary": found }),
         ),
         assistant("msg_self", &json!([{ "type": "text", "text": found }])),
-        success(found),
+        notification_result(found),
     ]
 }
 
-#[test]
-fn a_turn_claude_code_starts_by_itself_between_replies_stays_out_of_the_next_reply() {
+/// Waits until the session's turn at `number` is there and `ready` says it has come far enough,
+/// and answers it.
+fn until_turn(
+    store: &SessionStore,
+    session: &str,
+    number: usize,
+    ready: impl Fn(&Turn) -> bool,
+) -> Turn {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let found = store
+            .session(session)
+            .expect("the session")
+            .turns
+            .get(number)
+            .filter(|turn| ready(turn))
+            .cloned();
+        if let Some(turn) = found {
+            return turn;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "turn {number} never came that far"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn over(turn: &Turn) -> bool {
+    turn.status != TurnStatus::Running
+}
+
+fn background_work(summaries: &[&str]) -> TurnOrigin {
+    TurnOrigin::BackgroundWork {
+        summaries: summaries
+            .iter()
+            .map(|&summary| summary.to_owned())
+            .collect(),
+    }
+}
+
+/// What the store tells about its sessions, as it tells it.
+fn told(store: &SessionStore) -> Arc<std::sync::Mutex<Vec<SessionEvent>>> {
+    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let hearing = Arc::clone(&events);
+    store.on_events(Arc::new(move |event| {
+        hearing.lock().expect("the events").push(event);
+    }));
+    events
+}
+
+/// The start of a session in which Claude forks work into the background and its first reply ends.
+fn forks_the_search() -> Vec<Step> {
     let mut script = handshake();
     script.extend([
         message("Fork the search"),
         success("Started."),
         asks_for_context(),
     ]);
+    script
+}
+
+#[test]
+fn a_turn_claude_code_starts_by_itself_shows_in_the_session_with_the_summary_of_what_finished() {
+    let mut script = forks_the_search();
     script.extend(a_fork_finishes_and_claude_says_so(
         "The fork found three files.",
     ));
@@ -4236,37 +4293,85 @@ fn a_turn_claude_code_starts_by_itself_between_replies_stays_out_of_the_next_rep
     ]);
     let (scripted, driver) = claude(vec![Ok(script)]);
     let store = store(&driver);
+    let events = told(&store);
     let session = claude_session(&store);
 
     send(&store, &session, "Fork the search");
-    std::thread::sleep(Duration::from_millis(100));
+    let own = until_turn(&store, &session, 1, over);
     send(&store, &session, "Second");
 
     scripted.assert_followed();
-    let second = turn(&store, &session, 1);
+    assert_eq!(own.prompt, "");
+    assert_eq!(
+        own.origin,
+        background_work(&["The fork found three files."])
+    );
+    assert_eq!(own.status, TurnStatus::Done);
+    assert_eq!(
+        texts(&own),
+        [("text", "The fork found three files.".to_owned())]
+    );
+    assert!(!own.can_rewind());
+    let second = turn(&store, &session, 2);
     assert_eq!(second.status, TurnStatus::Done);
+    assert_eq!(second.origin, TurnOrigin::Message);
     assert_eq!(texts(&second), [("text", "Two.".to_owned())]);
+    let events = events.lock().expect("the events");
+    let Some(SessionEvent::TurnStarted {
+        session_id,
+        session: told,
+    }) = events
+        .iter()
+        .find(|event| matches!(event, SessionEvent::TurnStarted { .. }))
+    else {
+        panic!("the turn is told: {events:#?}");
+    };
+    assert_eq!(session_id, &session);
+    let started = told
+        .turns
+        .last()
+        .expect("the session as it starts, with the turn last");
+    assert_eq!(told.turns.len(), 2, "the turn before it, and the turn");
+    assert_eq!(started.id, own.id);
+    assert_eq!(started.status, TurnStatus::Running);
+    assert_eq!(started.origin, own.origin);
+    let streamed: Vec<&TurnEvent> = events
+        .iter()
+        .filter_map(|event| match event {
+            SessionEvent::TurnChanged {
+                session_id, event, ..
+            } if session_id == &session => Some(event),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        streamed.iter().any(
+            |event| matches!(event, TurnEvent::ItemAdded { turn_id, .. } if turn_id == &own.id)
+        ),
+        "{streamed:#?}"
+    );
+    assert_eq!(
+        streamed.last(),
+        Some(&&TurnEvent::Finished {
+            turn_id: own.id.clone()
+        })
+    );
 }
 
 #[test]
-fn a_turn_claude_code_started_by_itself_ends_before_the_reply_to_a_message_sent_meanwhile() {
-    let mut script = handshake();
+fn no_turn_shows_for_an_empty_result_claude_code_sends_by_itself() {
+    let mut script = forks_the_search();
     script.extend([
-        message("Fork the search"),
-        success("Started."),
-        asks_for_context(),
-    ]);
-    script.push(assistant(
-        "msg_self",
-        &json!([{ "type": "text", "text": "The fork found" }]),
-    ));
-    script.extend([
+        Step::Play(json!({
+            "type": "system",
+            "subtype": "task_notification",
+            "task_id": "t1",
+            "status": "completed",
+            "summary": "Answered with a later one.",
+            "session_id": "c1"
+        })),
+        notification_result(""),
         message("Second"),
-        assistant(
-            "msg_self",
-            &json!([{ "type": "text", "text": " three files." }]),
-        ),
-        success("The fork found three files."),
         assistant("msg_2", &json!([{ "type": "text", "text": "Two." }])),
         success("Two."),
     ]);
@@ -4275,24 +4380,52 @@ fn a_turn_claude_code_started_by_itself_ends_before_the_reply_to_a_message_sent_
     let session = claude_session(&store);
 
     send(&store, &session, "Fork the search");
-    std::thread::sleep(Duration::from_millis(100));
     send(&store, &session, "Second");
 
     scripted.assert_followed();
-    let second = turn(&store, &session, 1);
+    let turns = store.session(&session).expect("the session").turns;
+    assert_eq!(turns.len(), 2, "{turns:#?}");
+    assert_eq!(texts(&turns[1]), [("text", "Two.".to_owned())]);
+}
+
+#[test]
+fn a_message_sent_while_claude_code_runs_a_turn_by_itself_waits_for_it_and_gets_a_turn_of_its_own()
+{
+    let mut script = forks_the_search();
+    script.extend([
+        assistant(
+            "msg_self",
+            &json!([{ "type": "text", "text": "The fork found three files." }]),
+        ),
+        message("Second"),
+        notification_result("The fork found three files."),
+        assistant("msg_2", &json!([{ "type": "text", "text": "Two." }])),
+        success("Two."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Fork the search");
+    until_turn(&store, &session, 1, |own| !texts(own).is_empty());
+    send(&store, &session, "Second");
+    let own = until_turn(&store, &session, 1, over);
+
+    scripted.assert_followed();
+    assert_eq!(own.status, TurnStatus::Done);
+    assert_eq!(
+        texts(&own),
+        [("text", "The fork found three files.".to_owned())]
+    );
+    let second = turn(&store, &session, 2);
+    assert_eq!(second.prompt, "Second");
     assert_eq!(second.status, TurnStatus::Done);
     assert_eq!(texts(&second), [("text", "Two.".to_owned())]);
 }
 
-#[test]
-fn a_turn_claude_code_starts_by_itself_is_told_no_when_it_asks_for_a_tool() {
-    let mut script = handshake();
-    script.extend([
-        message("Fork the search"),
-        success("Started."),
-        asks_for_context(),
-    ]);
-    script.extend([
+/// Claude Code's request to run the tests, in a turn it started by itself.
+fn asks_to_run_the_tests_by_itself() -> Vec<Step> {
+    vec![
         assistant(
             "msg_self",
             &json!([{ "type": "tool_use", "id": "toolu_self", "name": "Bash", "input": { "command": "npm test" } }]),
@@ -4308,12 +4441,162 @@ fn a_turn_claude_code_starts_by_itself_is_told_no_when_it_asks_for_a_tool() {
                 "permission_suggestions": []
             }
         })),
+    ]
+}
+
+fn waiting_approval(turn: &Turn) -> Option<String> {
+    turn.items.iter().find_map(|item| match item {
+        Item::Approval {
+            id,
+            state: ApprovalState::Waiting,
+            ..
+        } => Some(id.clone()),
+        _ => None,
+    })
+}
+
+#[test]
+fn an_approval_request_in_a_turn_claude_code_starts_by_itself_waits_for_the_person() {
+    let mut script = forks_the_search();
+    script.extend(asks_to_run_the_tests_by_itself());
+    script.extend([
         Step::Expect(json!({
             "type": "control_response",
-            "response": { "request_id": "r-self", "response": { "behavior": "deny" } }
+            "response": { "request_id": "r-self", "response": { "behavior": "allow" } }
         })),
-        success("The fork found three files."),
-        message("Second"),
+        tool_result("toolu_self", "All 12 tests passed.", false),
+        assistant(
+            "msg_self_2",
+            &json!([{ "type": "text", "text": "The tests pass." }]),
+        ),
+        notification_result("The tests pass."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Fork the search");
+    let waiting = until_turn(&store, &session, 1, |own| waiting_approval(own).is_some());
+    let item = waiting_approval(&waiting).expect("a request that waits");
+    store
+        .answer(&session, &item, Answer::Allow)
+        .expect("answered");
+    let own = until_turn(&store, &session, 1, over);
+
+    scripted.assert_followed();
+    assert_eq!(own.status, TurnStatus::Done);
+    assert!(
+        matches!(
+            approval_of(&own),
+            Item::Approval {
+                state: ApprovalState::Allowed,
+                ..
+            }
+        ),
+        "{:#?}",
+        own.items
+    );
+    assert_eq!(texts(&own), [("text", "The tests pass.".to_owned())]);
+}
+
+#[test]
+fn questions_in_a_turn_claude_code_starts_by_itself_wait_for_the_person() {
+    let mut script = forks_the_search();
+    script.extend([
+        assistant(
+            "msg_self",
+            &json!([{ "type": "tool_use", "id": "toolu_self_q", "name": "AskUserQuestion", "input": two_questions() }]),
+        ),
+        Step::Play(json!({
+            "type": "control_request",
+            "request_id": "r-self-q",
+            "request": { "subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": two_questions(), "tool_use_id": "toolu_self_q" }
+        })),
+        Step::Expect(json!({
+            "type": "control_response",
+            "response": {
+                "request_id": "r-self-q",
+                "response": {
+                    "behavior": "allow",
+                    "updatedInput": {
+                        "questions": two_questions()["questions"],
+                        "answers": {
+                            "Which library should the app use?": "React",
+                            "Which checks should run?": "Tests"
+                        }
+                    }
+                }
+            }
+        })),
+        tool_result("toolu_self_q", "The person answered.", false),
+        assistant("msg_self_2", &json!([{ "type": "text", "text": "React it is." }])),
+        notification_result("React it is."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    let waiting_questions = |turn: &Turn| {
+        turn.items.iter().find_map(|item| match item {
+            Item::Questions {
+                id,
+                state: QuestionState::Waiting,
+                ..
+            } => Some(id.clone()),
+            _ => None,
+        })
+    };
+
+    send(&store, &session, "Fork the search");
+    let waiting = until_turn(&store, &session, 1, |own| waiting_questions(own).is_some());
+    let item = waiting_questions(&waiting).expect("questions that wait");
+    store
+        .answer_questions(
+            &session,
+            &item,
+            vec![
+                answer("Which library should the app use?", "React"),
+                answer("Which checks should run?", "Tests"),
+            ],
+        )
+        .expect("answered");
+    let own = until_turn(&store, &session, 1, over);
+
+    scripted.assert_followed();
+    assert_eq!(own.status, TurnStatus::Done);
+    assert!(
+        own.items.iter().any(|item| matches!(
+            item,
+            Item::Questions {
+                state: QuestionState::Answered,
+                ..
+            }
+        )),
+        "{:#?}",
+        own.items
+    );
+    assert_eq!(texts(&own), [("text", "React it is.".to_owned())]);
+}
+
+#[test]
+fn stop_stops_a_turn_claude_code_starts_by_itself_and_the_next_message_is_answered() {
+    let mut script = forks_the_search();
+    script.extend([
+        stream(&json!({ "type": "message_start", "message": { "id": "msg_self" } })),
+        stream(&json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } })),
+        stream(&json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": "The fork " } })),
+        Step::Expect(json!({ "type": "control_request", "request": { "subtype": "interrupt" } })),
+        Step::Answer(json!({ "type": "control_response", "response": { "subtype": "success", "response": { "still_queued": [] } } })),
+        stream(&json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": "found" } })),
+        Step::Play(json!({
+            "type": "result",
+            "subtype": "error_during_execution",
+            "is_error": true,
+            "result": "",
+            "origin": { "kind": "task-notification", "runId": "run-1" },
+            "session_id": "c1"
+        })),
+        message("Next"),
+        assistant("msg_2", &json!([{ "type": "text", "text": "Two." }])),
         success("Two."),
     ]);
     let (scripted, driver) = claude(vec![Ok(script)]);
@@ -4321,19 +4604,173 @@ fn a_turn_claude_code_starts_by_itself_is_told_no_when_it_asks_for_a_tool() {
     let session = claude_session(&store);
 
     send(&store, &session, "Fork the search");
-    std::thread::sleep(Duration::from_millis(100));
-    send(&store, &session, "Second");
+    until_turn(&store, &session, 1, |own| !texts(own).is_empty());
+    store.stop_turn(&session).expect("stopped");
+    let stopped = until_turn(&store, &session, 1, over);
+    send(&store, &session, "Next");
 
     scripted.assert_followed();
-    let second = turn(&store, &session, 1);
-    assert_eq!(second.status, TurnStatus::Done);
+    assert_eq!(stopped.status, TurnStatus::Stopped);
+    assert_eq!(
+        texts(&turn(&store, &session, 1)),
+        [("text", "The fork ".to_owned())],
+        "the stopped turn's late frames changed nothing"
+    );
+    let next = turn(&store, &session, 2);
+    assert_eq!(next.status, TurnStatus::Done);
+    assert_eq!(texts(&next), [("text", "Two.".to_owned())]);
+    assert_eq!(scripted.starts.lock().expect("starts").len(), 1);
+}
+
+#[test]
+fn a_turn_claude_code_started_by_itself_shows_only_what_finished_in_the_background_since_the_last()
+{
+    let system = |frame: Value| Step::Play(frame);
+    let mut script = handshake();
+    script.extend([
+        message("Run the tests"),
+        // Claude Code calls a command run in the foreground a task too.
+        system(json!({
+            "type": "system", "subtype": "task_started", "task_id": "t-fg",
+            "is_backgrounded": false, "session_id": "c1"
+        })),
+        system(json!({
+            "type": "system", "subtype": "task_notification", "task_id": "t-fg",
+            "status": "completed", "summary": "Ran npm test", "session_id": "c1"
+        })),
+        // Work that finishes during a reply joins it.
+        system(json!({
+            "type": "system", "subtype": "task_notification", "task_id": "t-joined",
+            "status": "completed", "summary": "Joined the reply", "session_id": "c1"
+        })),
+        Step::Play(json!({
+            "type": "user",
+            "message": { "role": "user", "content": "<task-notification>done</task-notification>" },
+            "parent_tool_use_id": null,
+            "session_id": "c1",
+            "uuid": "notification-1",
+            "isReplay": true,
+            "origin": { "kind": "task-notification", "runId": "run-1" }
+        })),
+        success("Ran."),
+        asks_for_context(),
+    ]);
+    script.extend(a_fork_finishes_and_claude_says_so(
+        "The fork found three files.",
+    ));
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Run the tests");
+    let own = until_turn(&store, &session, 1, over);
+
+    scripted.assert_followed();
+    assert_eq!(
+        own.origin,
+        background_work(&["The fork found three files."])
+    );
+}
+
+#[test]
+fn a_turn_claude_code_started_by_itself_cannot_be_rewound_to_and_one_after_it_resumes_at_its_end() {
+    let mut script = handshake();
+    script.extend([
+        message("Fork the search"),
+        replayed("Fork the search", "user-a"),
+        entry(
+            "msg_1",
+            &json!([{ "type": "text", "text": "Started." }]),
+            "entry-a1",
+        ),
+        success("Started."),
+        asks_for_context(),
+        entry(
+            "msg_self",
+            &json!([{ "type": "text", "text": "Found three files." }]),
+            "entry-self",
+        ),
+        notification_result("Found three files."),
+        message("Again"),
+        replayed("Again", "user-b"),
+        entry(
+            "msg_2",
+            &json!([{ "type": "text", "text": "Hi again." }]),
+            "entry-b1",
+        ),
+        success("Hi again."),
+        asks_for_context(),
+    ]);
+    let mut resumed = handshake();
+    resumed.extend([message("Once more"), success("Once more.")]);
+    let (scripted, driver) = claude(vec![Ok(script), Ok(resumed)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Fork the search");
+    let own = until_turn(&store, &session, 1, over);
+    send(&store, &session, "Again");
+    let again = turn(&store, &session, 2).id;
+
+    let refused = store.preview_rewind(&session, &own.id);
+    store
+        .rewind(&session, &again, crate::rewind::RewindScope::TurnsOnly)
+        .expect("rewound");
+    send(&store, &session, "Once more");
+
+    scripted.assert_followed();
     assert!(
-        second
-            .items
-            .iter()
-            .all(|item| !matches!(item, Item::Approval { .. })),
-        "{:?}",
-        second.items
+        matches!(refused, Err(StoreError::NotRewindable(_))),
+        "{refused:?}"
+    );
+    assert_eq!(own.rewind.last_entry.as_deref(), Some("entry-self"));
+    let starts = scripted.starts.lock().expect("starts");
+    let Conversation::New(id) = &starts[0].conversation else {
+        panic!("a new conversation first: {:?}", starts[0].conversation);
+    };
+    assert_eq!(
+        starts[1].conversation,
+        Conversation::ResumeAt {
+            id: id.clone(),
+            entry: "entry-self".into()
+        }
+    );
+}
+
+#[test]
+fn a_turn_claude_code_started_by_itself_is_saved_like_any_turn() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = folder.path().join("sessions.db");
+    let mut script = forks_the_search();
+    script.extend(a_fork_finishes_and_claude_says_so(
+        "The fork found three files.",
+    ));
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let playground = playground::describe(Path::new(FOLDER));
+    let agents = Agents {
+        demo: Arc::new(DemoDriver::instant()),
+        claude: driver.clone(),
+    };
+    let session = {
+        let store = SessionStore::open(&file, &playground, &agents).store;
+        let session = claude_session(&store);
+        send(&store, &session, "Fork the search");
+        until_turn(&store, &session, 1, over);
+        session
+    };
+
+    let again = SessionStore::open(&file, &playground, &agents).store;
+
+    scripted.assert_followed();
+    let own = turn(&again, &session, 1);
+    assert_eq!(own.prompt, "");
+    assert_eq!(own.status, TurnStatus::Done);
+    assert_eq!(
+        own.origin,
+        background_work(&["The fork found three files."])
+    );
+    assert_eq!(
+        texts(&own),
+        [("text", "The fork found three files.".to_owned())]
     );
 }
 

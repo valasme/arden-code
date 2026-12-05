@@ -16,6 +16,7 @@ const session: Session = {
     {
       id: "turn-2",
       prompt: "Hello",
+      origin: { kind: "message" },
       startedAt: "2026-09-30T14:05:10Z",
       status: "running",
       canRewind: false,
@@ -134,6 +135,21 @@ describe("Applying how full the context window is (ADR 0044)", () => {
     const rewindable = applyTurnEvent(session, { type: "rewindable", turnId: "turn-2" });
 
     expect(rewindable.turns[0]).toEqual({ ...session.turns[0], canRewind: true });
+  });
+
+  it("never marks a turn the agent started by itself: it has no message to go back before", () => {
+    const byItself: Session = {
+      ...session,
+      turns: session.turns.map((turn) => ({
+        ...turn,
+        prompt: "",
+        origin: { kind: "backgroundWork", summaries: ["The tests passed."] },
+      })),
+    };
+
+    const rewindable = applyTurnEvent(byItself, { type: "rewindable", turnId: "turn-2" });
+
+    expect(rewindable.turns[0]?.canRewind).toBe(false);
   });
 });
 

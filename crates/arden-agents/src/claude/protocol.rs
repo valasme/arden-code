@@ -68,6 +68,15 @@ pub enum Frame {
     /// Claude Code says what state it is in (`system`, `status`): the permission mode it applies,
     /// by Claude Code's own name, after every change of it (ADR 0044).
     Status { permission_mode: Option<String> },
+    /// Claude Code started a task (`system`, `task_started`): background work, or a command that
+    /// runs in the foreground, which it marks `is_backgrounded: false` (ADR 0077).
+    TaskStarted { task_id: String, foreground: bool },
+    /// A task ended (`system`, `task_notification`), with a line that sums it up (ADR 0077).
+    TaskNotification { task_id: String, summary: String },
+    /// Background work that finished, handed to Claude inside a reply as a message (`user` with
+    /// `isReplay` and the `task-notification` origin): not the person's, so never the one a rewind
+    /// goes back before (ADR 0077).
+    NotificationReplayed,
     /// A frame the driver does not use.
     Other,
 }
@@ -259,6 +268,14 @@ pub fn parse(line: &str) -> Option<Frame> {
         Some("system") if frame["subtype"] == "status" => Frame::Status {
             permission_mode: text_of(&frame["permissionMode"]),
         },
+        Some("system") if frame["subtype"] == "task_started" => Frame::TaskStarted {
+            task_id: text_of(&frame["task_id"]).unwrap_or_default(),
+            foreground: frame["is_backgrounded"] == false,
+        },
+        Some("system") if frame["subtype"] == "task_notification" => Frame::TaskNotification {
+            task_id: text_of(&frame["task_id"]).unwrap_or_default(),
+            summary: text_of(&frame["summary"]).unwrap_or_default(),
+        },
         Some("stream_event") => Frame::Stream {
             event: stream_event(&frame["event"]),
             subagent: subagent(&frame),
@@ -273,9 +290,9 @@ pub fn parse(line: &str) -> Option<Frame> {
             subagent: subagent(&frame),
             entry_id: text_of(&frame["uuid"]),
         },
-        // Background work that finished, handed to Claude as a message inside a reply: not the
-        // person's, so never the one a rewind goes back before (ADR 0077).
-        Some("user") if frame["isReplay"] == true && by_notification(&frame) => Frame::Other,
+        Some("user") if frame["isReplay"] == true && by_notification(&frame) => {
+            Frame::NotificationReplayed
+        }
         Some("user") if frame["isReplay"] == true && !subagent(&frame) => Frame::UserMessage {
             id: text_of(&frame["uuid"]).unwrap_or_default(),
         },
@@ -736,6 +753,41 @@ mod tests {
                 error: Some("no turn to interrupt".into()),
                 answer: Value::Null
             })
+        );
+    }
+
+    #[test]
+    fn reads_the_start_and_end_of_background_work_and_its_hand_over_inside_a_reply() {
+        assert_eq!(
+            parse(
+                r#"{"type":"system","subtype":"task_started","task_id":"b1","is_backgrounded":false}"#
+            ),
+            Some(Frame::TaskStarted {
+                task_id: "b1".into(),
+                foreground: true
+            })
+        );
+        assert_eq!(
+            parse(r#"{"type":"system","subtype":"task_started","task_id":"a1"}"#),
+            Some(Frame::TaskStarted {
+                task_id: "a1".into(),
+                foreground: false
+            })
+        );
+        assert_eq!(
+            parse(
+                r#"{"type":"system","subtype":"task_notification","task_id":"a1","status":"completed","summary":"Found three files."}"#
+            ),
+            Some(Frame::TaskNotification {
+                task_id: "a1".into(),
+                summary: "Found three files.".into()
+            })
+        );
+        assert_eq!(
+            parse(
+                r#"{"type":"user","message":{"role":"user","content":"<task-notification>done</task-notification>"},"isReplay":true,"uuid":"n1","origin":{"kind":"task-notification"}}"#
+            ),
+            Some(Frame::NotificationReplayed)
         );
     }
 

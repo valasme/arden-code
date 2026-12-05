@@ -21,6 +21,7 @@ function turn(n: number, prompt: string, extra: Partial<Turn> = {}): Turn {
   return {
     id: `turn-${n}`,
     prompt,
+    origin: { kind: "message" },
     startedAt: `2026-10-03T09:0${n}:00Z`,
     status: "done",
     items: [{ type: "text", id: `turn-${n}-text`, text: `Reply ${n}.` }],

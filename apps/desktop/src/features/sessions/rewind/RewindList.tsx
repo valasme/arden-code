@@ -38,7 +38,10 @@ export function RewindList({
   const formatters = useFormatters();
   const [search, setSearch] = useState("");
   const wanted = search.trim().toLowerCase();
-  const shown = turns.toReversed().filter((turn) => turn.prompt.toLowerCase().includes(wanted));
+  // A turn the agent started by itself has no message to go back before (ADR 0077).
+  const shown = turns
+    .toReversed()
+    .filter((turn) => turn.origin.kind === "message" && turn.prompt.toLowerCase().includes(wanted));
 
   return (
     <Dialog

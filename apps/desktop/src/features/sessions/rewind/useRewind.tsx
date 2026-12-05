@@ -13,6 +13,7 @@ import { useDraftsStore } from "@/state/drafts";
 
 import { RewindDialog, withFiles, withTurns } from "./RewindDialog";
 import { RewindList } from "./RewindList";
+import { firstLine } from "./rewindBlock";
 
 const noTurns: Session["turns"] = [];
 
@@ -115,7 +116,12 @@ export function useRewind(session: Session | undefined) {
           key={turn.id}
           message={turn.prompt}
           preview={preview}
-          promptOf={(turnId) => turns.find((candidate) => candidate.id === turnId)?.prompt}
+          nameOf={(turnId) => {
+            const going = turns.find((candidate) => candidate.id === turnId);
+            if (going?.origin.kind === "backgroundWork")
+              return t("sessions.backgroundWork.finished");
+            return going && firstLine(going.prompt);
+          }}
           onRewind={(scope) => {
             rewind(turn.id, scope);
           }}

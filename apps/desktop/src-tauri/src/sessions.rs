@@ -348,7 +348,56 @@ pub fn report_events_to(app: &tauri::AppHandle, sessions: &SessionStore) {
         SessionEvent::Named { session_id, title } => {
             let _ = SessionNamed { session_id, title }.emit(&page);
         }
+        SessionEvent::TurnStarted {
+            session_id,
+            session,
+        } => {
+            let _ = TurnStartedByItself {
+                session_id,
+                session,
+            }
+            .emit(&page);
+        }
+        SessionEvent::TurnChanged {
+            session_id,
+            agent,
+            event,
+        } => {
+            if let Some(body) = waiting_notice(agent, &event) {
+                crate::notifications::notify_when_away(&page, arden_core::APP_NAME, &body);
+            }
+            let _ = TurnChangedByItself { session_id, event }.emit(&page);
+        }
+        SessionEvent::ReplyNotSaved { session_id, error } => {
+            let error = app_error(error);
+            tracing::error!(
+                code = error.code.as_str(),
+                details = error.details.as_deref().unwrap_or_default(),
+                session = %session_id,
+                "a turn the agent started by itself could not be saved"
+            );
+            let _ = ReplyNotSaved { notice: error }.emit(&page);
+        }
     }));
+}
+
+/// Tells the page that a session's agent started a turn by itself, when background work finished
+/// (ADR 0077): the session as it is then, with the turn last. Its events follow as
+/// [`TurnChangedByItself`].
+#[derive(Debug, Clone, serde::Serialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnStartedByItself {
+    pub session_id: String,
+    pub session: Session,
+}
+
+/// An event of a turn a session's agent started by itself, as a reply's come to whoever sent the
+/// message.
+#[derive(Debug, Clone, serde::Serialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnChangedByItself {
+    pub session_id: String,
+    pub event: TurnEvent,
 }
 
 /// Lets Bypass permissions be chosen while Settings → Agents allows it (ADR 0044), from now on.

@@ -90,6 +90,10 @@ pub struct ReplyRequest<'a> {
     pub names: bool,
     /// Remembers the agent's own conversation for the session, once it has answered in it.
     pub remember: &'a dyn Fn(&str),
+    /// The driver's id for a turn the agent started by itself, which this reply streams: no
+    /// message is sent, and the prompt is empty (ADR 0077). None for a reply to the person's
+    /// message.
+    pub by_itself: Option<&'a str>,
     /// What the person does while the reply runs. It closes when the reply has ended.
     pub controls: Receiver<Control>,
 }
@@ -175,6 +179,14 @@ pub enum SessionChange {
     },
     /// The name the agent suggests for the session, from its first message (ADR 0050).
     Named(String),
+    /// The agent started a turn by itself, when background work finished, with the summary of each
+    /// piece of it that finished (ADR 0077). The session opens a turn for it, and has the driver
+    /// stream it as a reply, by this id.
+    TurnStartedByItself {
+        /// The driver's id for the turn, which the reply that streams it gives back.
+        id: String,
+        summaries: Vec<String>,
+    },
 }
 
 /// Hears what an agent says about a session, by the session's id, from whichever thread hears it.

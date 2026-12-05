@@ -32,6 +32,7 @@ function longSession(count: number): Session {
     turns: Array.from({ length: count }, (_, index) => ({
       id: `turn-${index + 1}`,
       prompt: `Message number ${index + 1}`,
+      origin: { kind: "message" },
       startedAt: "2026-09-30T14:05:10Z",
       status: "done",
       canRewind: false,
@@ -64,6 +65,7 @@ function startRust(session: Session) {
         session.turns.push({
           id: `turn-${session.turns.length + 1}`,
           prompt: text,
+          origin: { kind: "message" },
           startedAt: "2026-09-30T14:05:10Z",
           status: "running",
           canRewind: false,

@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useOwnMenu } from "@/features/contextMenu/ownMenus";
@@ -13,9 +13,48 @@ import { rewindBlock, type SessionBlock } from "./rewind/rewindBlock";
 import { TurnMenu } from "./rewind/TurnMenu";
 
 /**
+ * What heads a turn the agent started by itself, in place of the person's message (ADR 0077): a
+ * line that says background work finished, and what each piece of it found.
+ */
+function BackgroundWorkFinished({
+  summaries,
+  time,
+}: {
+  summaries: readonly string[];
+  time: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const heading = useId();
+
+  return (
+    <div className="flex flex-col gap-1">
+      <h3 id={heading} className="flex items-center gap-3 text-xs text-muted-foreground">
+        <span aria-hidden className="h-px flex-1 bg-border" />
+        {t("sessions.backgroundWork.finished")}
+        <span aria-hidden className="h-px flex-1 bg-border" />
+      </h3>
+      {summaries.length > 0 ? (
+        <ul
+          aria-labelledby={heading}
+          className="flex flex-col gap-0.5 text-sm break-words whitespace-pre-wrap text-muted-foreground"
+        >
+          {summaries.map((summary, index) => (
+            // The same summary can come twice; the order never changes.
+            // oxlint-disable-next-line react/no-array-index-key
+            <li key={index}>{summary}</li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="flex justify-end">{time}</div>
+    </div>
+  );
+}
+
+/**
  * One message and the reply to it (ADR 0032): the person's message is a filled block at the end of
  * the line, and the reply follows under the agent's name, with no box around it. In a Claude
- * session, the message has a menu with Rewind to here… (ADR 0071).
+ * session, the message has a menu with Rewind to here… (ADR 0071). A turn the agent started by
+ * itself has, in place of a message, a line that says background work finished (ADR 0077).
  */
 export const TurnView = memo(function TurnView({
   turn,
@@ -40,39 +79,48 @@ export const TurnView = memo(function TurnView({
   const formatters = useFormatters();
   const time = new Date(turn.startedAt);
   const [menuOpen, setMenuOpen] = useState(false);
+  // A turn the agent started by itself has no message to go back before (ADR 0077).
+  const rewindTo = turn.origin.kind === "message" ? onRewind : undefined;
   // A right click on the message, or Shift+F10 while the focus is in it, opens its menu (#237).
   const ownMenu = useOwnMenu(
-    onRewind
+    rewindTo
       ? () => {
           setMenuOpen(true);
         }
       : undefined,
   );
+  const startTime = (
+    <time dateTime={turn.startedAt} className="text-2xs text-muted-foreground">
+      {formatters.dateTime(time)}
+    </time>
+  );
 
   return (
     <div className="flex flex-col gap-3 py-5">
-      <div ref={ownMenu} className="group/turn flex flex-col items-end gap-1">
-        <h3 className="sr-only">{t("sessions.you")}</h3>
-        <p className="max-w-[85%] rounded-xl bg-muted px-3 py-2 text-base break-words whitespace-pre-wrap">
-          {turn.prompt}
-        </p>
-        <div className="flex items-center gap-1">
-          {onRewind ? (
-            <TurnMenu
-              prompt={turn.prompt}
-              blocked={rewindBlock(rewindBlocked, turn)}
-              open={menuOpen}
-              onOpenChange={setMenuOpen}
-              onRewind={() => {
-                onRewind(turn.id);
-              }}
-            />
-          ) : null}
-          <time dateTime={turn.startedAt} className="text-2xs text-muted-foreground">
-            {formatters.dateTime(time)}
-          </time>
+      {turn.origin.kind === "backgroundWork" ? (
+        <BackgroundWorkFinished summaries={turn.origin.summaries} time={startTime} />
+      ) : (
+        <div ref={ownMenu} className="group/turn flex flex-col items-end gap-1">
+          <h3 className="sr-only">{t("sessions.you")}</h3>
+          <p className="max-w-[85%] rounded-xl bg-muted px-3 py-2 text-base break-words whitespace-pre-wrap">
+            {turn.prompt}
+          </p>
+          <div className="flex items-center gap-1">
+            {rewindTo ? (
+              <TurnMenu
+                prompt={turn.prompt}
+                blocked={rewindBlock(rewindBlocked, turn)}
+                open={menuOpen}
+                onOpenChange={setMenuOpen}
+                onRewind={() => {
+                  rewindTo(turn.id);
+                }}
+              />
+            ) : null}
+            {startTime}
+          </div>
         </div>
-      </div>
+      )}
       <div className="flex flex-col">
         <h3 className="mb-1 text-xs font-medium text-muted-foreground">
           {t(`agents.${agent}.name`)}

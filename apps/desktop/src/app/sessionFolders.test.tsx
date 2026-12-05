@@ -28,6 +28,7 @@ function claudeSession(addedFolders: string[] = []): Session {
       {
         id: "turn-1",
         prompt: "Fix the build",
+        origin: { kind: "message" },
         startedAt: "2026-10-03T09:00:00Z",
         status: "done",
         canRewind: false,

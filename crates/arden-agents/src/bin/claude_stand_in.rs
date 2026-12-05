@@ -40,13 +40,18 @@
 //! `rewind_files` (with `dry_run`) as Claude Code does, and `--resume-session-at` drops the entries
 //! after the one named, as Claude Code does (ADR 0071). With `fileCheckpointing` false in
 //! `stand-in.json`, its file checkpoints are off, as Claude Code's own setting turns them off.
+//!
+//! Asked to work "in the background", it starts background work in its reply, and a moment after
+//! the reply ends it finishes it and starts a turn by itself to say what the work found, ending in
+//! a `result` whose `origin` is `task-notification`, as Claude Code does (ADR 0077). A message
+//! sent meanwhile waits for that turn.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -605,6 +610,16 @@ struct Conversation {
     /// What it keeps of the conversation between starts: its `entries`, how many `ids` it has given
     /// each kind of entry, and its file `checkpoints` (ADR 0071).
     kept: Value,
+    /// Whether its last reply started background work, finished once the reply is over (ADR 0077).
+    background: bool,
+}
+
+/// The text of a message Arden Code sends.
+fn text_of(frame: &Value) -> String {
+    frame["message"]["content"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// Where the stand-in keeps its conversations between starts.
@@ -662,6 +677,7 @@ impl Conversation {
             bypass_launched,
             replays: std::env::args().any(|argument| argument == "--replay-user-messages"),
             kept,
+            background: false,
         }
     }
 
@@ -848,49 +864,40 @@ impl Conversation {
         Some(serde_json::from_str(&line).unwrap_or(Value::Null))
     }
 
+    /// Answers a request Arden Code sends.
+    fn control(&mut self, frame: &Value) {
+        match frame["request"]["subtype"].as_str() {
+            Some("initialize") => {
+                let mut answer = listing();
+                answer["current_permission_mode"] = json!(self.mode);
+                respond(frame, &answer);
+            }
+            Some("get_usage") => respond(frame, &self.settings.usage),
+            Some("get_context_usage") => respond(frame, &self.settings.context),
+            Some("set_permission_mode") => self.set_permission_mode(frame),
+            Some("rewind_files") => self.rewind_files(frame),
+            // A name for the session (ADR 0050): "Named:" and the first four words asked.
+            Some("generate_session_title") => {
+                let words: Vec<&str> = frame["request"]["description"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .split_whitespace()
+                    .take(4)
+                    .collect();
+                respond(
+                    frame,
+                    &json!({ "title": format!("Named: {}", words.join(" ")) }),
+                );
+            }
+            _ => respond(frame, &json!({})),
+        }
+    }
+
     fn run(&mut self) {
         while let Some(frame) = self.next() {
             match frame["type"].as_str() {
-                Some("control_request") if frame["request"]["subtype"] == "initialize" => {
-                    let mut answer = listing();
-                    answer["current_permission_mode"] = json!(self.mode);
-                    respond(&frame, &answer);
-                }
-                Some("control_request") if frame["request"]["subtype"] == "get_usage" => {
-                    respond(&frame, &self.settings.usage);
-                }
-                Some("control_request") if frame["request"]["subtype"] == "get_context_usage" => {
-                    respond(&frame, &self.settings.context);
-                }
-                Some("control_request") if frame["request"]["subtype"] == "set_permission_mode" => {
-                    self.set_permission_mode(&frame);
-                }
-                Some("control_request") if frame["request"]["subtype"] == "rewind_files" => {
-                    self.rewind_files(&frame);
-                }
-                // A name for the session (ADR 0050): "Named:" and the first four words asked.
-                Some("control_request")
-                    if frame["request"]["subtype"] == "generate_session_title" =>
-                {
-                    let words: Vec<&str> = frame["request"]["description"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .split_whitespace()
-                        .take(4)
-                        .collect();
-                    respond(
-                        &frame,
-                        &json!({ "title": format!("Named: {}", words.join(" ")) }),
-                    );
-                }
-                Some("control_request") => respond(&frame, &json!({})),
-                Some("user") => {
-                    let text = frame["message"]["content"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_owned();
-                    self.answer(&text);
-                }
+                Some("control_request") => self.control(&frame),
+                Some("user") => self.answer(&text_of(&frame)),
                 _ => {}
             }
         }
@@ -982,6 +989,44 @@ impl Conversation {
     fn answer(&mut self, text: &str) {
         self.reply(text);
         self.keep();
+        if std::mem::take(&mut self.background) {
+            self.finish_background_work();
+        }
+    }
+
+    /// Finishes the background work the last reply started, a moment after it, and starts a turn
+    /// by itself to say what it found (ADR 0077). What Arden Code asks meanwhile is answered, and a
+    /// message it sends waits for that turn.
+    fn finish_background_work(&mut self) {
+        let deadline = Instant::now() + Duration::from_millis(500);
+        let mut waiting = Vec::new();
+        while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+            let Ok(line) = self.lines.recv_timeout(left) else {
+                break;
+            };
+            log(&self.settings, &format!("read {line}"));
+            let frame: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+            match frame["type"].as_str() {
+                Some("control_request") => self.control(&frame),
+                Some("user") => waiting.push(text_of(&frame)),
+                _ => {}
+            }
+        }
+        send(&json!({
+            "type": "system", "subtype": "task_notification", "task_id": "task_1",
+            "status": "completed", "summary": "The search found three files.", "session_id": self.session
+        }));
+        self.say("The search found three files: a.rs, b.rs and c.rs.");
+        let uuid = self.next_id("result");
+        send(&json!({
+            "type": "result", "subtype": "success", "is_error": false,
+            "result": "The search found three files: a.rs, b.rs and c.rs.",
+            "origin": { "kind": "task-notification" }, "session_id": self.session, "uuid": uuid
+        }));
+        self.keep();
+        for text in waiting {
+            self.answer(&text);
+        }
     }
 
     fn reply(&mut self, text: &str) {
@@ -1030,6 +1075,14 @@ impl Conversation {
             let said = format!("Your messages: {}", messages.join(" | "));
             self.say(&said);
             self.result(&said, false);
+        } else if asked.contains("in the background") {
+            send(&json!({
+                "type": "system", "subtype": "task_started", "task_id": "task_1",
+                "session_id": self.session
+            }));
+            self.say("Started the search in the background.");
+            self.result("Started the search in the background.", false);
+            self.background = true;
         } else if asked.contains("crash") {
             self.say("Starting");
             std::process::exit(3);

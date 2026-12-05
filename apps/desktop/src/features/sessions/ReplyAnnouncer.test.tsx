@@ -9,6 +9,7 @@ function turnWith(text: string, status: Turn["status"] = "running"): Turn {
   return {
     id: "turn-1",
     prompt: "hi",
+    origin: { kind: "message" },
     startedAt: "2026-09-30T14:05:10Z",
     status,
     canRewind: false,
@@ -157,6 +158,39 @@ describe("Announcing a reply to screen readers", () => {
     render(<ReplyAnnouncer agent="claude" turn={turnWith("Old reply.", "done")} />);
 
     await wait(ANNOUNCE_INTERVAL_MS * 3);
+
+    expect(region()).toHaveTextContent("");
+  });
+});
+
+describe("Announcing a turn the agent started by itself (ADR 0077)", () => {
+  const started: Turn = {
+    id: "turn-2",
+    prompt: "",
+    origin: { kind: "backgroundWork", summaries: ["The tests passed."] },
+    startedAt: "2026-09-30T14:06:00Z",
+    status: "running",
+    canRewind: false,
+    items: [],
+  };
+
+  it("says at once that background work finished and the agent replies", () => {
+    const { rerender } = render(<ReplyAnnouncer agent="claude" turn={turnWith("Done.", "done")} />);
+    expect(region()).toHaveTextContent("");
+
+    rerender(<ReplyAnnouncer agent="claude" turn={started} />);
+
+    expect(region()).toHaveTextContent("Background work finished. Claude is replying.");
+  });
+
+  it("says nothing of the start of a reply to the person's message", () => {
+    render(<ReplyAnnouncer agent="claude" turn={turnWith("")} />);
+
+    expect(region()).toHaveTextContent("");
+  });
+
+  it("says nothing of a turn the agent started by itself that had ended when the session opened", () => {
+    render(<ReplyAnnouncer agent="claude" turn={{ ...started, status: "done" }} />);
 
     expect(region()).toHaveTextContent("");
   });

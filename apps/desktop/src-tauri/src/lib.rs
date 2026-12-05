@@ -250,7 +250,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
         agents::AgentsDetected,
         agents::UsageLimitsChanged,
         sessions::SessionChanged,
-        sessions::SessionNamed
+        sessions::SessionNamed,
+        sessions::TurnStartedByItself,
+        sessions::TurnChangedByItself
     ])
 }
 
