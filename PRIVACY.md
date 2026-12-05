@@ -7,6 +7,9 @@
 - **Everything else is your action,** such as opening a link in your browser.
 - **Plugins.** When you open the Plugins page, install, update or add a marketplace, Arden Code runs Claude Code's own
   plugin commands, and Claude Code reaches the marketplace's host, such as GitHub. Arden Code itself sends nothing.
+- **The Claude Code page** reads Claude Code's memory files and settings files on your computer, and changes them only
+  when you do: creating a memory file you open, or adding or removing a permission rule or turning a skill off. It
+  never touches Claude Code's credentials.
 - **Your data stays on your machine.** Settings live in `%APPDATA%\io.github.valasme.arden`, and your
   sessions and logs in `%LOCALAPPDATA%\io.github.valasme.arden`. Sessions are never part of a diagnostics
   bundle.

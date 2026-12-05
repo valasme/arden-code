@@ -84,3 +84,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0076](0076-copying-a-session.md) | Copying a session | Accepted |
 | [0077](0077-background-work.md) | Background work | Accepted |
 | [0078](0078-allow-and-add-the-folder.md) | Allow and add the folder | Accepted |
+| [0079](0079-claude-codes-configuration-on-a-page-of-its-own.md) | Claude Code's configuration on a page of its own | Accepted |
