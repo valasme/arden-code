@@ -110,7 +110,7 @@ export function Welcome() {
   const runHandled = useHandledSlashCommands();
   const slashCommands = useSlashCommands(catalog);
 
-  const start = async (text: string) => {
+  const start = async (text: string, instruction?: string) => {
     // One call, so a session is made as the menus show it or not at all. Only Claude shows the
     // model, effort and permission mode; another agent starts as it inherits.
     // Read when sending, not from this render: /plan may have just chosen Plan mode (#214).
@@ -121,7 +121,7 @@ export function Welcome() {
       agent === "claude" ? { agent, model, effort, permissionMode } : { ...inherited, agent },
     );
     if (id === undefined) return false;
-    await send(id, text);
+    await send(id, text, instruction);
     // The next session starts from what it inherits again.
     forgetWelcomeChoices();
     return true;
@@ -200,9 +200,10 @@ export function Welcome() {
               agent,
             });
           if (handled === true || handled instanceof Promise) return handled;
-          // /plan leaves its task to send, which starts the session (#214).
-          const message = handled === false ? text : handled.send;
-          return gate(agent, project, () => start(message));
+          // /plan leaves its task to send, which starts the session (#214), and /subtask itself,
+          // with what Claude is told in its place (ADR 0077).
+          const { send: message, instruction } = handled === false ? { send: text } : handled;
+          return gate(agent, project, () => start(message, instruction));
         })}
         onStop={() => {}}
       />

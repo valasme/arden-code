@@ -162,7 +162,10 @@ describe("parseHandledSlashCommand", () => {
     "/voice",
     "/remote-control",
     "/rc",
-  ])("leaves %s, which Arden Code leaves out, to Claude Code (ADR 0072)", (text) => {
+    "/background",
+    "/bg",
+    "/stop",
+  ])("leaves %s, which Arden Code leaves out, to Claude Code (ADR 0072, ADR 0077)", (text) => {
     expect(parseHandledSlashCommand(text)).toBeNull();
   });
 
@@ -244,7 +247,11 @@ const listed = (name: string, aliases: string[] = []): SlashCommand => ({
 
 describe("withArdenSlashCommands (#214)", () => {
   it("adds Arden Code's own commands after Claude Code's, as built-in commands", () => {
-    const all = withArdenSlashCommands([listed("compact")], (name) => `About ${name}`);
+    const all = withArdenSlashCommands(
+      [listed("compact")],
+      (name) => `About ${name}`,
+      (name) => `<${name}>`,
+    );
 
     expect(all[0]?.name).toBe("compact");
     expect(all.find((entry) => entry.name === "plan")).toEqual({
@@ -254,11 +261,14 @@ describe("withArdenSlashCommands (#214)", () => {
       aliases: [],
       builtin: true,
     });
+    // Only one that needs what follows it has a hint, so Enter fills it in (ADR 0077).
+    expect(all.find((entry) => entry.name === "subtask")?.argumentHint).toBe("<subtask>");
   });
 
   it("never lists a command twice once Claude Code reports it, by name or by alias", () => {
     const all = withArdenSlashCommands(
       [listed("plan"), listed("settings", ["theme"])],
+      (name) => name,
       (name) => name,
     );
 

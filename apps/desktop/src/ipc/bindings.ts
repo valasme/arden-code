@@ -433,14 +433,15 @@ export const commands = {
 	getSession: (id: string) => __TAURI_INVOKE<Session>("get_session", { id }),
 	/**
 	 *  Sends a message. The session, with the new turn still running, is returned at once; the reply
-	 *  streams through `on_event` from another thread.
+	 *  streams through `on_event` from another thread. With an `instruction`, the agent is told that
+	 *  in place of the message, which the turn keeps as typed, as for `/subtask` (ADR 0077).
 	 * 
 	 *  # Errors
 	 * 
 	 *  Returns an error when there is no such session, its agent is still answering, or the message
 	 *  cannot be saved.
 	 */
-	sendMessage: (sessionId: string, text: string, onEvent: Channel<TurnEvent>) => __TAURI_INVOKE<Session>("send_message", { sessionId, text, onEvent }),
+	sendMessage: (sessionId: string, text: string, instruction: string | null, onEvent: Channel<TurnEvent>) => __TAURI_INVOKE<Session>("send_message", { sessionId, text, instruction, onEvent }),
 	/**
 	 *  Stops the reply that is running in a session. The turn ends as stopped, and the reply's channel
 	 *  is told.

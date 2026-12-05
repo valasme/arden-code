@@ -69,7 +69,8 @@ pub enum Control {
 pub struct ReplyRequest<'a> {
     pub session_id: &'a str,
     pub turn_id: &'a str,
-    /// What the person wrote.
+    /// What the person wrote, or what Arden Code tells the agent in its place, such as the
+    /// instruction `/subtask` stands for (ADR 0077).
     pub prompt: &'a str,
     /// The project's folder, where the agent works.
     pub folder: &'a Path,

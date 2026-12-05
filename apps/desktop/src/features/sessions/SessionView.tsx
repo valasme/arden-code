@@ -513,12 +513,13 @@ export function SessionView({ id }: { id: string }) {
                 agent,
               });
             if (handled === true || handled instanceof Promise) return handled;
-            // /plan leaves its task to send, as any message is (#214).
-            const message = handled === false ? text : handled.send;
+            // /plan leaves its task to send, as any message is (#214), and /subtask itself, with
+            // what Claude is told in its place (ADR 0077).
+            const { send: message, instruction } = handled === false ? { send: text } : handled;
             stuck.current = true;
             setAtEnd(true);
             return gate(agent, project, () => {
-              void send(id, message);
+              void send(id, message, instruction);
               return true;
             });
           })}

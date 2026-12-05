@@ -101,6 +101,7 @@ export const ardenSlashCommands = [
   "btw",
   "branch",
   "fork",
+  "subtask",
 ] as const;
 
 /** The other names of Arden Code's own commands, as Claude Code gives them (ADR 0071, ADR 0072). */
@@ -110,6 +111,26 @@ const ardenAliases: Partial<Record<ArdenSlashCommand, string[]>> = {
 };
 
 export type ArdenSlashCommand = (typeof ardenSlashCommands)[number];
+
+/**
+ * Arden Code's own commands that need what follows them, so that Enter fills them in rather than
+ * sending them alone (ADR 0077).
+ */
+const ardenArgumentCommands = ["subtask"] as const satisfies readonly ArdenSlashCommand[];
+
+export type ArdenArgumentCommand = (typeof ardenArgumentCommands)[number];
+
+function takesArgument(name: ArdenSlashCommand): name is ArdenArgumentCommand {
+  return (ardenArgumentCommands as readonly string[]).includes(name);
+}
+
+/**
+ * What Claude is told for `/subtask {task}`, while the session shows it as typed: Claude Code
+ * starts a forked subagent only from its own terminal, so Claude is asked to start one (ADR 0077).
+ */
+export function subtaskInstruction(task: string): string {
+  return `Start a forked subagent in the background (the Agent tool with \`subagent_type: "fork"\` and \`run_in_background: true\`) to do this task, and don't wait for it: ${task}`;
+}
 
 /**
  * What a notice says after "run it in a terminal": nothing more, that Arden Code's sessions use
@@ -139,8 +160,6 @@ export const terminalSlashCommands = {
   "install-github-app": "none",
   "install-slack-app": "none",
   "remote-env": "none",
-  // A forked subagent reports back in a turn Claude Code starts by itself, which waits for #220.
-  subtask: "none",
 } as const satisfies Record<string, TerminalEnding>;
 
 export type TerminalSlashCommand = keyof typeof terminalSlashCommands;
@@ -178,11 +197,13 @@ const local: Record<string, HandledSlashCommand["kind"]> = {
 
 /**
  * Claude Code's commands, then the ones Arden Code runs itself that it does not list already, with
- * the descriptions `describe` gives them.
+ * the descriptions `describe` gives them, and for those that need what follows them, the hint
+ * `hint` gives.
  */
 export function withArdenSlashCommands(
   commands: readonly SlashCommand[],
   describe: (name: ArdenSlashCommand) => string,
+  hint: (name: ArdenArgumentCommand) => string,
 ): SlashCommand[] {
   const listed = new Set(commands.flatMap((command) => [command.name, ...command.aliases]));
   const own = ardenSlashCommands
@@ -191,7 +212,7 @@ export function withArdenSlashCommands(
       name,
       description: describe(name),
       // What follows /plan and /copy is optional, so the command alone is sent with Enter.
-      argumentHint: "",
+      argumentHint: takesArgument(name) ? hint(name) : "",
       aliases: ardenAliases[name] ?? [],
       builtin: true,
     }));

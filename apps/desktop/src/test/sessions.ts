@@ -701,6 +701,7 @@ export function startSessionsRust({
             .object({
               sessionId: z.string(),
               text: z.string(),
+              instruction: z.string().nullable(),
               onEvent: z.custom<Channel<TurnEvent>>(),
             })
             .parse(payload);

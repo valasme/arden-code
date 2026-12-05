@@ -10,6 +10,7 @@ import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 
 import {
+  type ArdenArgumentCommand,
   type ArdenSlashCommand,
   isTerminalSlashCommand,
   parseHandledSlashCommand,
@@ -17,6 +18,7 @@ import {
   terminalSlashCommands,
   resolveEffort,
   resolveModel,
+  subtaskInstruction,
   withArdenSlashCommands,
 } from "./slashCommands";
 import { type CopyOptions, sayNothingToCopy } from "./useCopySession";
@@ -79,11 +81,12 @@ export interface HandledActions {
 
 /**
  * What a message was: not one of Arden Code's commands (`false`), one it ran (`true`), one it ran
- * that leaves a message to send as usual, such as the task after `/plan` (`{ send }`), or one it is
- * running, which says once done whether it ran, so that the command stays in the box when it did
- * not, such as `/add-dir` for a folder the person did not trust (ADR 0074).
+ * that leaves a message to send as usual, such as the task after `/plan` (`{ send }`), with what
+ * the agent is told in its place when that differs, as for `/subtask` (`{ send, instruction }`,
+ * ADR 0077), or one it is running, which says once done whether it ran, so that the command stays
+ * in the box when it did not, such as `/add-dir` for a folder the person did not trust (ADR 0074).
  */
-export type Handled = boolean | { send: string } | Promise<boolean>;
+export type Handled = boolean | { send: string; instruction?: string } | Promise<boolean>;
 
 /** Opens a page in the browser; a failure is said in a notice. */
 function openLink(url: string) {
@@ -112,8 +115,10 @@ function replyOf(turn: Turn): string {
 /** The slash commands of the message box: Claude Code's, then Arden Code's own (#214). */
 export function useSlashCommands(catalog: Catalog): SlashCommand[] {
   const { t } = useTranslation();
-  return withArdenSlashCommands(catalog.commands, (name: ArdenSlashCommand) =>
-    t(`sessions.slash.own.${name}`),
+  return withArdenSlashCommands(
+    catalog.commands,
+    (name: ArdenSlashCommand) => t(`sessions.slash.own.${name}`),
+    (name: ArdenArgumentCommand) => t(`sessions.slash.hint.${name}`),
   );
 }
 
@@ -234,6 +239,12 @@ export function useHandledSlashCommands() {
         return command.kind === "branch"
           ? actions.copySession({ name: command.argument, open: true })
           : actions.copySession({ prompt: command.argument, open: false });
+      }
+      case "subtask": {
+        // With no task there is nothing to ask for: the command stays in the box (ADR 0077).
+        if (command.argument === "") return Promise.resolve(false);
+        // The session shows the command as typed; Claude is told what it stands for.
+        return { send: text, instruction: subtaskInstruction(command.argument) };
       }
       case "help": {
         run("shortcuts.show");
