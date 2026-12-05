@@ -305,6 +305,7 @@ mod tests {
             permission_mode: crate::model::PermissionMode::default(),
             names: false,
             remember: &|_| {},
+            by_itself: None,
             controls,
         }
     }
@@ -323,6 +324,7 @@ mod tests {
         let mut turn = Turn {
             id: "turn-1".into(),
             prompt: "hello".into(),
+            origin: crate::model::TurnOrigin::Message,
             started_at: String::new(),
             status: TurnStatus::Running,
             items: Vec::new(),

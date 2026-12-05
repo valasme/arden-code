@@ -25,6 +25,7 @@ function usedSession(id: string, title: string): Session {
       {
         id: `${id}-turn`,
         prompt: title,
+        origin: { kind: "message" },
         startedAt: minutesAgo(5),
         status: "done",
         canRewind: false,

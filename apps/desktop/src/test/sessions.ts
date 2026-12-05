@@ -1,4 +1,5 @@
 import type { Channel } from "@tauri-apps/api/core";
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { z } from "zod";
 
@@ -24,6 +25,7 @@ import type {
   SessionSummary,
   SideAnswerEvent,
   TranscriptView,
+  Turn,
   TurnEvent,
   UsageLimits,
 } from "@/ipc/bindings";
@@ -710,6 +712,7 @@ export function startSessionsRust({
           session.turns.push({
             id: `turn-${session.turns.length + 1}`,
             prompt: text,
+            origin: { kind: "message" },
             startedAt: "2026-09-30T14:05:10Z",
             status: "running",
             canRewind: false,
@@ -763,6 +766,32 @@ export function startSessionsRust({
       const session = sessions.find((candidate) => candidate.id === replying);
       if (session) Object.assign(session, applyTurnEvent(session, event));
       channel.onmessage(event);
+    },
+    /**
+     * Starts a turn in a session as Rust does when its agent starts one by itself, as background
+     * work finished (ADR 0077), and tells the page, with the session as it is then. Answers the
+     * turn's id.
+     */
+    async startTurnByItself(sessionId: string, summaries: string[]): Promise<string> {
+      const session = find(sessionId);
+      const turn: Turn = {
+        id: `turn-${session.turns.length + 1}`,
+        prompt: "",
+        origin: { kind: "backgroundWork", summaries },
+        startedAt: "2026-09-30T14:06:00Z",
+        status: "running",
+        canRewind: false,
+        items: [],
+      };
+      session.turns.push(turn);
+      await emit("turn-started-by-itself", { sessionId, session: structuredClone(session) });
+      return turn.id;
+    },
+    /** Streams an event of a turn a session's agent started by itself, as Rust would. */
+    async emitByItself(sessionId: string, event: TurnEvent) {
+      const session = find(sessionId);
+      Object.assign(session, applyTurnEvent(session, event));
+      await emit("turn-changed-by-itself", { sessionId, event });
     },
   };
 }

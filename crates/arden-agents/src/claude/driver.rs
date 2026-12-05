@@ -88,7 +88,8 @@ const EARLIER_SIDE_QUESTIONS: usize = 20;
 /// What Claude is told when its questions cannot be read, so they cannot be shown.
 const UNREADABLE_QUESTIONS: &str =
     "Arden Code could not read these questions, so the person did not see them.";
-/// What Claude is told when a turn Claude Code started by itself asks for a tool (ADR 0077).
+/// What Claude is told about a request of a turn Claude Code started by itself that no one shows
+/// the person (ADR 0077).
 const UNASKED: &str = "The person was not asked: they did not send a message for this turn.";
 /// What Claude is told when the person denies a request.
 const DENIED: &str = "The person denied this.";
@@ -131,38 +132,95 @@ fn kind_of(frame: &Frame) -> &'static str {
         Frame::ConversationReset { .. } => "conversation reset",
         Frame::RateLimit(_) => "rate limit",
         Frame::Status { .. } => "status",
+        Frame::TaskStarted { .. } => "task started",
+        Frame::TaskNotification { .. } => "task notification",
+        Frame::NotificationReplayed => "notification replayed",
         Frame::Other => "other",
     }
 }
 
+/// Where the reader takes a frame.
+#[derive(Debug, PartialEq, Eq)]
+enum Route {
+    /// To the reply to the person's message, or whoever reads the session's events next.
+    Reply,
+    /// To the turn Claude Code started by itself; `starts` when the frame is its first.
+    ItsOwn { starts: bool },
+    /// Nowhere: no reply asked for it, as a background subagent's frame between replies.
+    Aside,
+}
+
 /// Tells the frames of the turns the person asked for from those of a turn Claude Code starts by
-/// itself, as when background work Claude started finishes (ADR 0077). The reader keeps it.
+/// itself, as when background work Claude started finishes, and keeps what finished for the turn
+/// it starts (ADR 0077). The reader keeps it.
 struct Turns {
     /// How many of the person's messages were sent whose turn has not ended.
     asked: Arc<AtomicUsize>,
     /// Whether a turn Claude Code started by itself is running.
     its_own_running: bool,
+    /// The summary of each piece of background work that finished since Claude Code last started
+    /// a turn by itself, for the next one it starts.
+    finished: Vec<String>,
+    /// The ids of what Claude Code calls tasks running in the foreground, whose end is no
+    /// background work's.
+    foreground: HashSet<String>,
 }
 
 impl Turns {
-    /// Whether a frame belongs to work no reply asked for: a turn Claude Code started by itself,
-    /// up to its result, or a background subagent's frame while no message waits for its turn.
-    /// Such frames are not the next reply's.
-    fn set_aside(&mut self, frame: &Frame) -> bool {
+    /// Where a frame goes: to the reply, to a turn Claude Code started by itself, up to its result,
+    /// or nowhere, as a background subagent's frame while no message waits for its turn.
+    fn route(&mut self, frame: &Frame) -> Route {
         let asked = self.asked.load(Ordering::Acquire);
         match frame {
-            // A result Claude Code marks as its own never ends a turn the person asked for, even
-            // one whose frames came first.
-            Frame::Result { by_itself, .. } if *by_itself || self.its_own_running => {
-                self.its_own_running = false;
-                true
+            Frame::TaskStarted {
+                task_id,
+                foreground: true,
+            } => {
+                self.foreground.insert(task_id.clone());
+                Route::Aside
             }
-            Frame::Result { .. } if asked == 0 => true,
+            Frame::TaskNotification { task_id, summary } => {
+                if !self.foreground.remove(task_id) && !summary.is_empty() {
+                    self.finished.push(summary.clone());
+                }
+                Route::Aside
+            }
+            // A result Claude Code marks as its own never ends a turn the person asked for, even
+            // one whose frames came first. One with no turn before it shows nothing.
+            Frame::Result { .. } if self.its_own_running => {
+                self.its_own_running = false;
+                Route::ItsOwn { starts: false }
+            }
+            Frame::TaskStarted { .. }
+            | Frame::Result {
+                by_itself: true, ..
+            } => Route::Aside,
+            Frame::Result { .. } if asked == 0 => Route::Aside,
             Frame::Result { .. } => {
                 self.asked.fetch_sub(1, Ordering::AcqRel);
-                false
+                Route::Reply
             }
-            _ if self.its_own_running => true,
+            // What finished joined the turn that runs: the next turn Claude Code starts is for
+            // what finishes after.
+            Frame::NotificationReplayed => {
+                self.finished.clear();
+                if self.its_own_running {
+                    Route::ItsOwn { starts: false }
+                } else {
+                    Route::Reply
+                }
+            }
+            Frame::Stream { .. }
+            | Frame::Assistant { .. }
+            | Frame::ToolResults { .. }
+            | Frame::UserMessage { .. }
+            | Frame::Request { .. }
+            | Frame::Cancel { .. }
+            | Frame::ConversationReset { .. }
+                if self.its_own_running =>
+            {
+                Route::ItsOwn { starts: false }
+            }
             Frame::Stream {
                 subagent: false, ..
             }
@@ -176,13 +234,117 @@ impl Turns {
                 if asked == 0 =>
             {
                 self.its_own_running = true;
-                true
+                Route::ItsOwn { starts: true }
             }
-            Frame::Stream { .. } | Frame::Assistant { .. } | Frame::ToolResults { .. } => {
-                asked == 0
+            Frame::Stream { .. } | Frame::Assistant { .. } | Frame::ToolResults { .. }
+                if asked == 0 =>
+            {
+                Route::Aside
             }
-            _ => false,
+            _ => Route::Reply,
         }
+    }
+}
+
+/// A turn Claude Code started by itself, waiting for the reply that streams it (ADR 0077): its
+/// frames, and the way the person's doing reaches it.
+struct ItsOwn {
+    events: Receiver<Event>,
+    sender: Sender<Event>,
+}
+
+/// The turns a session's Claude Code started by itself whose reply has not begun, by the driver's
+/// id for each.
+type Unclaimed = Arc<Mutex<HashMap<String, ItsOwn>>>;
+
+/// What the reader does with the frames of the turn Claude Code started by itself that runs.
+struct ItsOwnTurns {
+    session: String,
+    listening: Option<Listening>,
+    unclaimed: Unclaimed,
+    /// Where the running one's frames go: none when no one shows it.
+    running: Option<Sender<Event>>,
+}
+
+impl ItsOwnTurns {
+    /// Opens a turn Claude Code started by itself, for the session to show, with what finished.
+    /// With no one to show it, it is set aside.
+    fn open(&mut self, finished: Vec<String>) {
+        self.running = None;
+        let Some(listener) = self
+            .listening
+            .as_ref()
+            .and_then(|listening| lock(listening).clone())
+        else {
+            return;
+        };
+        let (sender, events) = mpsc::channel();
+        let id = uuid::Uuid::new_v4().to_string();
+        lock(&self.unclaimed).insert(
+            id.clone(),
+            ItsOwn {
+                events,
+                sender: sender.clone(),
+            },
+        );
+        self.running = Some(sender);
+        listener(
+            &self.session,
+            SessionChange::TurnStartedByItself {
+                id,
+                summaries: finished,
+            },
+        );
+    }
+
+    /// Passes a frame to the running turn. One that cannot take it, as it was stopped or no one
+    /// shows it, has each request answered no, so that Claude Code does not wait.
+    fn pass(&self, frame: Frame, input: &Input) {
+        let event = Event::Frame(frame);
+        let undelivered = match &self.running {
+            Some(sender) => sender.send(event).err().map(|error| (error.0, STOPPED)),
+            None => Some((event, UNASKED)),
+        };
+        if let Some((Event::Frame(Frame::Request { id, request }), why)) = undelivered {
+            let _ = write_to(input, &unheard(&id, &request, why));
+        }
+    }
+}
+
+/// Where the reader takes each frame that is not heard at once.
+struct Sorting {
+    turns: Turns,
+    its_own: ItsOwnTurns,
+    /// To the reply to the person's message.
+    reply: Sender<Event>,
+    input: Input,
+}
+
+impl Sorting {
+    /// Takes a frame where it goes. Answers false when the replies are gone, as the driver is.
+    fn sort(&mut self, frame: Frame) -> bool {
+        match self.turns.route(&frame) {
+            Route::Reply => return self.reply.send(Event::Frame(frame)).is_ok(),
+            Route::ItsOwn { starts } => {
+                if starts {
+                    tracing::debug!(session = %self.its_own.session, "Claude Code started a turn by itself");
+                    self.its_own.open(std::mem::take(&mut self.turns.finished));
+                }
+                self.its_own.pass(frame, &self.input);
+            }
+            Route::Aside => {
+                tracing::debug!(session = %self.its_own.session, frame = kind_of(&frame), "a frame no reply asked for is set aside");
+            }
+        }
+        true
+    }
+
+    /// Tells the replies Claude Code ended.
+    fn ended(&self) {
+        if let Some(running) = &self.its_own.running {
+            let _ = running.send(Event::Ended);
+        }
+        let _ = self.reply.send(Event::Ended);
     }
 }
 
@@ -308,8 +470,11 @@ struct Live {
     asked: Arc<AtomicUsize>,
     /// When Claude Code last wrote, or a reply last ended.
     heard: Arc<Mutex<Instant>>,
-    /// Whether a reply is using it, which keeps it however long the reply takes.
-    busy: AtomicBool,
+    /// How many replies are using it, which keeps it however long they take: a turn it started
+    /// by itself, and the reply to a message sent meanwhile (ADR 0077).
+    busy: AtomicUsize,
+    /// The turns it started by itself whose reply has not begun (ADR 0077).
+    unclaimed: Unclaimed,
     modes: Arc<Modes>,
     /// Whether it was started so that Bypass permissions can be chosen in it (ADR 0044).
     bypass_launched: bool,
@@ -412,11 +577,9 @@ impl Live {
     ) -> Self {
         let conversation = &start.conversation;
         let (sender, events) = mpsc::channel();
-        let reader = sender.clone();
         let session = session_id.to_owned();
         let output = connection.output;
         let input: Input = Arc::new(Mutex::new(connection.input));
-        let answering = Arc::clone(&input);
         let heard = Arc::new(Mutex::new(Instant::now()));
         let hearing = Arc::clone(&heard);
         let modes = Arc::new(Modes {
@@ -425,9 +588,22 @@ impl Live {
             asked: Mutex::new(HashMap::new()),
         });
         let asked = Arc::new(AtomicUsize::new(0));
-        let mut turns = Turns {
-            asked: Arc::clone(&asked),
-            its_own_running: false,
+        let unclaimed: Unclaimed = Arc::new(Mutex::new(HashMap::new()));
+        let mut sorting = Sorting {
+            turns: Turns {
+                asked: Arc::clone(&asked),
+                its_own_running: false,
+                finished: Vec::new(),
+                foreground: HashSet::new(),
+            },
+            its_own: ItsOwnTurns {
+                session: session.clone(),
+                listening: listening.clone(),
+                unclaimed: Arc::clone(&unclaimed),
+                running: None,
+            },
+            reply: sender.clone(),
+            input: Arc::clone(&input),
         };
         let at_once = Hearing {
             session: session.clone(),
@@ -444,18 +620,7 @@ impl Live {
                 match protocol::parse(&line) {
                     Some(frame) => {
                         tracing::debug!(%session, frame = kind_of(&frame), "a frame from Claude Code");
-                        if at_once.heard(&frame) {
-                            continue;
-                        }
-                        if turns.set_aside(&frame) {
-                            tracing::debug!(%session, frame = kind_of(&frame), "a frame no reply asked for is set aside");
-                            // No one asks the person: Claude Code is told no, so it does not wait.
-                            if let Frame::Request { id, request } = &frame {
-                                let _ = write_to(&answering, &unasked(id, request));
-                            }
-                            continue;
-                        }
-                        if reader.send(Event::Frame(frame)).is_err() {
+                        if !at_once.heard(&frame) && !sorting.sort(frame) {
                             return;
                         }
                     }
@@ -465,7 +630,7 @@ impl Live {
                     }
                 }
             }
-            let _ = reader.send(Event::Ended);
+            sorting.ended();
         });
         Self {
             input,
@@ -491,7 +656,8 @@ impl Live {
             }),
             asked,
             heard,
-            busy: AtomicBool::new(false),
+            busy: AtomicUsize::new(0),
+            unclaimed,
             modes,
             bypass_launched: start.allow_bypass,
         }
@@ -517,9 +683,19 @@ impl Live {
         }
     }
 
+    /// Whether a reply is using it.
+    fn busy(&self) -> bool {
+        self.busy.load(Ordering::Acquire) > 0
+    }
+
+    /// Marks it as used by one more reply, until that reply's [`Busy`] goes.
+    fn take_up(&self) {
+        self.busy.fetch_add(1, Ordering::AcqRel);
+    }
+
     /// Whether it has had nothing to do for `idle`.
     fn idle_for(&self, idle: Duration) -> bool {
-        !self.busy.load(Ordering::Acquire) && lock(&self.heard).elapsed() >= idle
+        !self.busy() && lock(&self.heard).elapsed() >= idle
     }
 
     /// Sends the person's message. Its turn is counted first, so the reader knows its frames.
@@ -545,10 +721,10 @@ fn write_to(input: &Input, frame: &str) -> io::Result<()> {
     input.flush()
 }
 
-/// The answer to a request of a turn Claude Code started by itself, which no one shows the person.
-fn unasked(id: &str, request: &Request) -> String {
+/// The answer to a request no one shows the person, saying why.
+fn unheard(id: &str, request: &Request, why: &str) -> String {
     match request {
-        Request::CanUseTool(_) => protocol::deny(id, UNASKED, false),
+        Request::CanUseTool(_) => protocol::deny(id, why, false),
         Request::Other(subtype) => protocol::not_served(id, subtype),
     }
 }
@@ -670,7 +846,7 @@ struct Busy<'a>(&'a Live);
 impl Drop for Busy<'_> {
     fn drop(&mut self) {
         *lock(&self.0.heard) = Instant::now();
-        self.0.busy.store(false, Ordering::Release);
+        self.0.busy.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -840,7 +1016,7 @@ impl ClaudeDriver {
         }
         let idle = lock(&self.live)
             .values()
-            .find(|live| !live.busy.load(Ordering::Acquire))
+            .find(|live| !live.busy())
             .map(Arc::clone);
         if let Some(live) = idle {
             let _ = live.write(&protocol::get_usage(&self.next_usage_request()));
@@ -966,7 +1142,7 @@ impl ClaudeDriver {
         let running = lock(&self.live).get(session_id).map(Arc::clone);
         if let Some(live) = running {
             if *lock(&live.choices) == choices && live.can_apply(mode) {
-                live.busy.store(true, Ordering::Release);
+                live.take_up();
                 // The mode changes without a new Claude Code (ADR 0044).
                 self.ask_for_mode(&live, mode);
                 return Ok((live, false));
@@ -1078,7 +1254,7 @@ impl ClaudeDriver {
                 }
             }
         }
-        live.busy.store(true, Ordering::Release);
+        live.take_up();
         lock(&self.live).insert(session_id.to_owned(), Arc::clone(&live));
         Ok(live)
     }
@@ -1088,10 +1264,14 @@ impl ClaudeDriver {
         lock(&self.live).remove(session_id);
     }
 
-    /// Stops the turn that is running. Its result is still to come, after the frames it had sent.
-    fn interrupt(&self, live: &Live) {
+    /// Stops the turn that is running. Its result is still to come, after the frames it had sent:
+    /// a reply's is `owed` to the next reply, which reads it first, while a turn Claude Code
+    /// started by itself has its own frames (ADR 0077).
+    fn interrupt(&self, live: &Live, owed: bool) {
         let _ = live.write(&protocol::interrupt(&self.next_request()));
-        live.owed.fetch_add(1, Ordering::AcqRel);
+        if owed {
+            live.owed.fetch_add(1, Ordering::AcqRel);
+        }
     }
 
     /// The Claude Code of a session, ready for a message: the late frames of any reply that was
@@ -1149,8 +1329,9 @@ impl ClaudeDriver {
 }
 
 /// Hands the person's answer to a request back to Claude Code, and says what became of it. A
-/// denial stops the turn: its result is still to come.
-fn hand_back(live: &Live, answered: &Pending, answer: Answer) -> ApprovalState {
+/// denial stops the turn: its result is still to come, `owed` to the next reply as an interrupted
+/// one's is.
+fn hand_back(live: &Live, answered: &Pending, answer: Answer, owed: bool) -> ApprovalState {
     let allow_once = || {
         let _ = live.write(&protocol::allow(&answered.request_id, &answered.input, &[]));
         ApprovalState::Allowed
@@ -1158,7 +1339,9 @@ fn hand_back(live: &Live, answered: &Pending, answer: Answer) -> ApprovalState {
     match answer {
         Answer::Deny => {
             let _ = live.write(&protocol::deny(&answered.request_id, DENIED, true));
-            live.owed.fetch_add(1, Ordering::AcqRel);
+            if owed {
+                live.owed.fetch_add(1, Ordering::AcqRel);
+            }
             ApprovalState::Denied
         }
         Answer::AlwaysAllow if answered.rule.is_some() => {
@@ -1225,6 +1408,9 @@ struct Answering<'a> {
     pending: Vec<Pending>,
     /// Remembers the conversation for the session, once Claude has answered in it.
     remember: &'a dyn Fn(&str),
+    /// Whether it is a turn Claude Code started by itself, whose late frames, once stopped, go to
+    /// no reply (ADR 0077).
+    by_itself: bool,
 }
 
 /// Whether a reply goes on after something it heard.
@@ -1256,7 +1442,7 @@ impl Answering<'_> {
     /// Stops the reply: each request that waits is answered no, then Claude Code is interrupted.
     fn stop(&mut self) {
         self.deny_waiting();
-        self.driver.interrupt(self.live);
+        self.driver.interrupt(self.live, !self.by_itself);
     }
 
     /// Answers no to each request that still waits, as the reply is over.
@@ -1397,7 +1583,7 @@ impl Answering<'_> {
             return Next::Continue;
         };
         let answered = self.pending.remove(at);
-        let state = hand_back(self.live, &answered, answer);
+        let state = hand_back(self.live, &answered, answer, !self.by_itself);
         let event = self.added(approval::with_state(&answered.item, state));
         if state != ApprovalState::Denied {
             return self.show(event, emit);
@@ -1621,6 +1807,85 @@ impl SideAnswer {
     }
 }
 
+/// Hands what the person does during a turn to the events it reads, as it happens, until the turn
+/// has ended.
+fn forward_controls(controls: Receiver<Control>, to: Sender<Event>, turn_id: &str) {
+    let turn = turn_id.to_owned();
+    thread::spawn(move || {
+        while let Ok(control) = controls.recv() {
+            let event = Event::Control {
+                turn: turn.clone(),
+                control,
+            };
+            if to.send(event).is_err() {
+                break;
+            }
+        }
+    });
+}
+
+impl ClaudeDriver {
+    /// Streams a turn the session's Claude Code started by itself, as a reply: its frames, and the
+    /// person's answers and stop (ADR 0077). It sends no message and asks for no name.
+    fn stream_its_own(
+        &self,
+        id: &str,
+        request: ReplyRequest<'_>,
+        emit: &mut dyn FnMut(TurnEvent) -> Flow,
+    ) {
+        let (session_id, turn_id) = (request.session_id, request.turn_id);
+        let live = lock(&self.live).get(session_id).map(Arc::clone);
+        let claimed = live
+            .as_ref()
+            .and_then(|live| lock(&live.unclaimed).remove(id));
+        let (Some(live), Some(ItsOwn { events, sender })) = (live, claimed) else {
+            fail(
+                turn_id,
+                &Problem::Stopped("Claude Code ended before the reply did".into()),
+                emit,
+            );
+            return;
+        };
+        live.take_up();
+        let _busy = Busy(&live);
+        forward_controls(request.controls, sender, turn_id);
+        let mut turn = Answering {
+            driver: self,
+            live: &live,
+            session_id,
+            turn_id,
+            folder: request.folder,
+            reply: Reply::by_itself(turn_id, request.folder),
+            pending: Vec::new(),
+            remember: request.remember,
+            by_itself: true,
+        };
+        loop {
+            // With no one left to send its frames, the reader is gone, as Claude Code is.
+            let event = events.recv().unwrap_or(Event::Ended);
+            match turn.on(event, emit) {
+                Next::Continue => {}
+                Next::Over => {
+                    // It used some of the person's usage limits (ADR 0043).
+                    if self.usage.may_ask(self.usage_floor, Duration::ZERO) {
+                        let _ = live.write(&protocol::get_usage(&self.next_usage_request()));
+                    }
+                    return;
+                }
+                Next::Ended => {
+                    self.forget(session_id);
+                    fail(
+                        turn_id,
+                        &Problem::Stopped("Claude Code ended before the reply did".into()),
+                        emit,
+                    );
+                    return;
+                }
+            }
+        }
+    }
+}
+
 /// Ends a side question that could not reach Claude, with what to do.
 fn side_failed(problem: &Problem, emit: &mut dyn FnMut(SideAnswerEvent) -> Flow) {
     let _ = emit(SideAnswerEvent::Failed {
@@ -1733,6 +1998,10 @@ impl AgentDriver for ClaudeDriver {
     }
 
     fn reply(&self, request: ReplyRequest<'_>, emit: &mut dyn FnMut(TurnEvent) -> Flow) {
+        if let Some(id) = request.by_itself {
+            self.stream_its_own(id, request, emit);
+            return;
+        }
         let (session_id, turn_id) = (request.session_id, request.turn_id);
         let settled = self.settled(
             session_id,
@@ -1764,20 +2033,7 @@ impl AgentDriver for ClaudeDriver {
         if matches!(request.controls.try_recv(), Ok(Control::Stop)) {
             return;
         }
-        let forward = live.sender.clone();
-        let controls = request.controls;
-        let turn = turn_id.to_owned();
-        thread::spawn(move || {
-            while let Ok(control) = controls.recv() {
-                let event = Event::Control {
-                    turn: turn.clone(),
-                    control,
-                };
-                if forward.send(event).is_err() {
-                    break;
-                }
-            }
-        });
+        forward_controls(request.controls, live.sender.clone(), turn_id);
         if let Err(error) = live.send_message(request.prompt) {
             self.forget(session_id);
             fail(
@@ -1804,6 +2060,7 @@ impl AgentDriver for ClaudeDriver {
             reply: Reply::new(turn_id, request.folder),
             pending: Vec::new(),
             remember: request.remember,
+            by_itself: false,
         };
         let events = lock(&live.events);
         loop {
@@ -1849,7 +2106,7 @@ impl AgentDriver for ClaudeDriver {
         let Some(live) = running else { return };
         if live.can_apply(mode) {
             self.ask_for_mode(&live, mode);
-        } else if !live.busy.load(Ordering::Acquire) {
+        } else if !live.busy() {
             // Claude Code would refuse it: the next message starts one that takes it, carrying on
             // the conversation, and this one has nothing left to do.
             self.forget(session_id);

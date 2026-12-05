@@ -16,8 +16,9 @@ import { waitingRequest } from "./waiting";
 type ReplyState = "replying" | "waiting" | null;
 
 /**
- * What the page knows of a session's reply. A reply is only ever started from the page, which keeps
- * the session as it streams, so a session it has not loaded has none running. Never fetched here.
+ * What the page knows of a session's reply. A reply is started from the page, or by the agent by
+ * itself, which Rust tells the page with the session (ADR 0077); the page keeps the session as it
+ * streams, so a session it has not loaded has none running. Never fetched here.
  */
 function useReplyState(sessionId: string): ReplyState {
   const { data } = useQuery({ ...sessionQuery(sessionId), enabled: false });

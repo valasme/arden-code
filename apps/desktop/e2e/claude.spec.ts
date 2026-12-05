@@ -105,6 +105,37 @@ test.describe("Claude in the real app", () => {
     }
   });
 
+  test("background work that finishes shows as a turn Claude Code starts by itself, and the next message is answered (ADR 0077)", async () => {
+    const claude = claudeOnPath();
+    const app = await launchApp({ env: claude.env });
+    try {
+      const { page } = app;
+      const session = await claudeSession(page);
+      await say(page, "Search the code in the background");
+      await expect(session.getByText("Started the search in the background.")).toBeVisible({
+        timeout: 30_000,
+      });
+
+      await expect(
+        session.getByRole("heading", { level: 3, name: "Background work finished" }),
+      ).toBeVisible({ timeout: 30_000 });
+      await expect(session.getByRole("list", { name: "Background work finished" })).toHaveText(
+        "The search found three files.",
+      );
+      await expect(
+        session.getByText("The search found three files: a.rs, b.rs and c.rs."),
+      ).toBeVisible();
+      await expect(session.getByText("Claude is replying…")).toBeHidden();
+
+      await say(page, "Hello again");
+      await expect(session.getByText("You said: Hello again")).toBeVisible({ timeout: 30_000 });
+      await expect(session.getByRole("article")).toHaveCount(3);
+    } finally {
+      app.kill();
+      claude.remove();
+    }
+  });
+
   test("Claude asks before it runs a command, and goes on once allowed", async () => {
     const claude = claudeOnPath();
     const app = await launchApp({ env: claude.env });

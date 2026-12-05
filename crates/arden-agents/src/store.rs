@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::thread;
 
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -17,7 +18,7 @@ use crate::driver::{
 use crate::model::{
     AgentKind, ApprovalState, Choices, Effort, FolderChange, Item, Model, NewSession,
     PermissionMode, PlanState, Project, ProjectKind, ProjectListing, QuestionAnswer, QuestionState,
-    RewindIds, Session, SessionList, SessionSummary, Turn, TurnEvent, TurnStatus,
+    RewindIds, Session, SessionList, SessionSummary, Turn, TurnEvent, TurnOrigin, TurnStatus,
 };
 use crate::rewind::{
     self, FilesRefusal, FilesRewind, Landing, RewindPreview, RewindScope, Rewound, TurnsRefusal,
@@ -494,6 +495,47 @@ impl Inner {
         Ok(true)
     }
 
+    /// Opens a turn the session's agent started by itself, when background work finished, with the
+    /// summary of each piece of it that finished (ADR 0077). It has no message, and is written at
+    /// once, as a turn the person starts is; one that cannot be written is kept in memory all the
+    /// same. Answers the session as it is then, with the turn last.
+    fn open_by_itself(
+        &mut self,
+        session_id: &str,
+        summaries: Vec<String>,
+    ) -> Result<(Session, Turn), StoreError> {
+        let turn_id = self.next_id("turn");
+        let last_id = self.last_id;
+        let Self {
+            sessions, database, ..
+        } = self;
+        let entry = find(sessions, session_id)?;
+        entry.load(database)?;
+        if entry.session.archived_at.is_some() {
+            return Err(StoreError::Archived);
+        }
+        let turn = Turn {
+            id: turn_id,
+            prompt: String::new(),
+            origin: TurnOrigin::BackgroundWork { summaries },
+            started_at: now_utc(),
+            status: TurnStatus::Running,
+            items: Vec::new(),
+            rewind: RewindIds::default(),
+        };
+        let mut header = entry.header();
+        header.updated_at.clone_from(&turn.started_at);
+        let position = entry.session.turns.len();
+        if let Err(error) =
+            database.save_session_and_turns(&header, entry.order, &[(position, &turn)], last_id)
+        {
+            tracing::warn!(session = %session_id, error = %error.0, "a turn the agent started by itself could not be written yet");
+        }
+        entry.session.updated_at = header.updated_at;
+        entry.session.turns.push(turn.clone());
+        Ok((entry.session.clone(), turn))
+    }
+
     /// Gives a session the name its agent suggested for its first message (ADR 0050), trimmed, but
     /// only while its name is still the one its first message gave it: a session the person named,
     /// before or after that message, keeps their name. Answers the name it took, if it took one.
@@ -748,6 +790,26 @@ pub enum SessionEvent {
     },
     /// The session's agent named it from its first message (ADR 0050).
     Named { session_id: String, title: String },
+    /// The session's agent started a turn by itself, when background work finished (ADR 0077).
+    /// `session` is as it is then, with the turn last; its events follow as
+    /// [`SessionEvent::TurnChanged`].
+    TurnStarted {
+        session_id: String,
+        session: Session,
+    },
+    /// An event of a turn the session's agent started by itself, as a reply's go to whoever sent
+    /// the message.
+    TurnChanged {
+        session_id: String,
+        agent: AgentKind,
+        event: TurnEvent,
+    },
+    /// A turn the session's agent started by itself could not be written when it ended. It is
+    /// kept in memory all the same.
+    ReplyNotSaved {
+        session_id: String,
+        error: StoreError,
+    },
 }
 
 /// Hears what the store tells about its sessions, from whichever thread it happens on.
@@ -757,6 +819,8 @@ pub type SessionEventListener = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 struct Shared {
     inner: Mutex<Inner>,
     listener: Mutex<Option<SessionEventListener>>,
+    /// The driver of each agent, which the store hands each session's work to.
+    agents: Agents,
 }
 
 impl Shared {
@@ -779,8 +843,34 @@ impl Shared {
     }
 
     /// Keeps what an agent says about a session, and tells the listener what changed.
-    fn hear(&self, session_id: &str, change: SessionChange) {
+    fn hear(self: &Arc<Self>, session_id: &str, change: SessionChange) {
         let event = match change {
+            SessionChange::TurnStartedByItself { id, summaries } => {
+                let opened = self.lock().open_by_itself(session_id, summaries);
+                let (session, turn) = match opened {
+                    Ok(opened) => opened,
+                    Err(error) => {
+                        // No session shows it: its agent has nothing left to do for the session.
+                        tracing::warn!(session = %session_id, ?error, "a turn the agent started by itself has no session to show it, so the agent is ended");
+                        for agent in self.agents.all() {
+                            agent.end(session_id);
+                        }
+                        return;
+                    }
+                };
+                let agent = session.agent;
+                // Told before any of its events.
+                self.tell(SessionEvent::TurnStarted {
+                    session_id: session_id.to_owned(),
+                    session,
+                });
+                let store = SessionStore {
+                    shared: Arc::clone(self),
+                };
+                let session_id = session_id.to_owned();
+                thread::spawn(move || store.stream_by_itself(&session_id, agent, &turn, &id));
+                return;
+            }
             SessionChange::Named(name) => match self.lock().name_from_agent(session_id, &name) {
                 Ok(Some(title)) => SessionEvent::Named {
                     session_id: session_id.to_owned(),
@@ -830,8 +920,6 @@ impl Shared {
 /// its time, holds nothing up.
 pub struct SessionStore {
     shared: Arc<Shared>,
-    /// The driver of each agent, which the store hands each session's work to.
-    agents: Agents,
 }
 
 impl SessionStore {
@@ -875,9 +963,10 @@ impl SessionStore {
                 database,
             }),
             listener: Mutex::new(None),
+            agents,
         });
         // An agent outliving the store tells nobody.
-        for agent in agents.all() {
+        for agent in shared.agents.all() {
             let shared: Weak<Shared> = Arc::downgrade(&shared);
             agent.on_session_changes(Arc::new(move |session_id: &str, change: SessionChange| {
                 if let Some(shared) = shared.upgrade() {
@@ -885,7 +974,12 @@ impl SessionStore {
                 }
             }));
         }
-        Self { shared, agents }
+        Self { shared }
+    }
+
+    /// The driver of each agent.
+    fn agents(&self) -> &Agents {
+        &self.shared.agents
     }
 
     /// Has `listener` hear what the store tells about its sessions, in place of whoever heard it
@@ -1142,7 +1236,7 @@ impl SessionStore {
         }
         drop(inner);
         for (session_id, agent) in &removed {
-            self.agents.of(*agent).end(session_id);
+            self.agents().of(*agent).end(session_id);
         }
         Ok(removed
             .into_iter()
@@ -1296,7 +1390,7 @@ impl SessionStore {
         drop(inner);
         // An archived session needs no agent running until it is used again (ADR 0039).
         if archived {
-            self.agents.of(agent).end(session_id);
+            self.agents().of(agent).end(session_id);
         }
         Ok(())
     }
@@ -1332,7 +1426,7 @@ impl SessionStore {
             }
             session.agent
         };
-        self.agents.of(agent).end(session_id);
+        self.agents().of(agent).end(session_id);
         Ok(())
     }
 
@@ -1371,7 +1465,7 @@ impl SessionStore {
             entry.session.folder_changes = header.folder_changes;
             answer
         };
-        self.agents.of(AgentKind::Claude).end(session_id);
+        self.agents().of(AgentKind::Claude).end(session_id);
         Ok(answer)
     }
 
@@ -1495,7 +1589,7 @@ impl SessionStore {
             inner.last_open = None;
         }
         drop(inner);
-        self.agents.of(entry.session.agent).end(session_id);
+        self.agents().of(entry.session.agent).end(session_id);
         Ok(())
     }
 
@@ -1581,7 +1675,9 @@ impl SessionStore {
         inner.keep_permission_mode(session_id, mode)?;
         drop(inner);
         // A running agent takes it at once, and says what became of it.
-        self.agents.of(agent).set_permission_mode(session_id, mode);
+        self.agents()
+            .of(agent)
+            .set_permission_mode(session_id, mode);
         Ok(())
     }
 
@@ -1610,11 +1706,11 @@ impl SessionStore {
             })
             .collect();
         drop(inner);
-        for agent in self.agents.all() {
+        for agent in self.agents().all() {
             agent.allow_bypass_permissions(allowed);
         }
         for (session_id, agent) in moved {
-            self.agents
+            self.agents()
                 .of(agent)
                 .set_permission_mode(&session_id, PermissionMode::Manual);
             tracing::info!(session = %session_id, "Bypass permissions was turned off, so the session is in Manual");
@@ -1849,6 +1945,7 @@ impl SessionStore {
 
     /// Adds the person's message to a session as a turn that is still running. The session takes
     /// its title from the first message, unless it has one, and becomes the most recently used.
+    /// While the agent runs a turn it started by itself, the message waits for it (ADR 0077).
     ///
     /// # Errors
     ///
@@ -1880,12 +1977,12 @@ impl SessionStore {
         if entry.session.agent == AgentKind::Claude && !trusted {
             return Err(StoreError::NotTrusted);
         }
+        // A message sent while the agent runs a turn it started by itself waits for it, and gets
+        // a turn of its own (ADR 0077).
         if rewinding.contains(session_id)
-            || entry
-                .session
-                .turns
-                .iter()
-                .any(|turn| turn.status == TurnStatus::Running)
+            || entry.session.turns.iter().any(|turn| {
+                turn.status == TurnStatus::Running && turn.origin == TurnOrigin::Message
+            })
         {
             return Err(StoreError::TurnRunning);
         }
@@ -1894,6 +1991,7 @@ impl SessionStore {
             items: folder_items(&turn_id, &entry.session),
             id: turn_id,
             prompt: prompt.to_owned(),
+            origin: TurnOrigin::Message,
             started_at: now.clone(),
             status: TurnStatus::Running,
             rewind: RewindIds::default(),
@@ -1987,6 +2085,7 @@ impl SessionStore {
             turns.push(Turn {
                 id: inner.next_id("turn"),
                 prompt,
+                origin: TurnOrigin::Message,
                 started_at: now.clone(),
                 status: TurnStatus::Done,
                 items,
@@ -2265,6 +2364,38 @@ impl SessionStore {
         &self,
         session_id: &str,
         turn: &Turn,
+        on_event: impl FnMut(&TurnEvent) -> bool,
+    ) -> Result<(), StoreError> {
+        self.stream(session_id, turn, None, on_event)
+    }
+
+    /// Streams a turn the session's agent started by itself (ADR 0077), by the driver's id for it,
+    /// as a reply, telling each event as [`SessionEvent::TurnChanged`].
+    fn stream_by_itself(&self, session_id: &str, agent: AgentKind, turn: &Turn, id: &str) {
+        let saved = self.stream(session_id, turn, Some(id), |event| {
+            self.shared.tell(SessionEvent::TurnChanged {
+                session_id: session_id.to_owned(),
+                agent,
+                event: event.clone(),
+            });
+            true
+        });
+        // Whoever hears it says so, as for a reply that could not be saved.
+        if let Err(error) = saved {
+            self.shared.tell(SessionEvent::ReplyNotSaved {
+                session_id: session_id.to_owned(),
+                error,
+            });
+        }
+    }
+
+    /// [`Self::stream_reply`], for a turn the agent started by itself too, by the driver's id for
+    /// it.
+    fn stream(
+        &self,
+        session_id: &str,
+        turn: &Turn,
+        by_itself: Option<&str>,
         mut on_event: impl FnMut(&TurnEvent) -> bool,
     ) -> Result<(), StoreError> {
         let mut ended = false;
@@ -2299,10 +2430,11 @@ impl SessionStore {
                     .map(|entry| entry.session.permission_mode)
                     .unwrap_or_default(),
                 // The first message, while the session's name is still the one it gave.
-                entry.is_some_and(|entry| {
-                    entry.session.turns.first().map(|first| &first.id) == Some(&turn.id)
-                        && entry.session.title == title_of(&turn.prompt)
-                }),
+                by_itself.is_none()
+                    && entry.is_some_and(|entry| {
+                        entry.session.turns.first().map(|first| &first.id) == Some(&turn.id)
+                            && entry.session.title == title_of(&turn.prompt)
+                    }),
             );
             inner.controls.insert(turn.id.clone(), sender);
             chosen
@@ -2324,9 +2456,10 @@ impl SessionStore {
             permission_mode,
             names,
             remember: &remember,
+            by_itself,
             controls,
         };
-        self.agents.of(agent).reply(request, &mut |event| {
+        self.agents().of(agent).reply(request, &mut |event| {
             if self.is_stopping(&turn.id) {
                 return Flow::Stop;
             }
@@ -2428,7 +2561,7 @@ impl SessionStore {
             earlier,
             stopped: &stopped,
         };
-        self.agents
+        self.agents()
             .of(AgentKind::Claude)
             .side_question(request, &mut |event| {
                 if !stopped() && on_event(&event) {
@@ -2554,7 +2687,7 @@ impl SessionStore {
                     other => other,
                 })?;
             // Its agent conversation goes on from elsewhere, in the next one started.
-            self.agents.of(AgentKind::Claude).end(session_id);
+            self.agents().of(AgentKind::Claude).end(session_id);
         }
         tracing::info!(session = %session_id, turn = %turn_id, ?scope, "the session was rewound");
         Ok(Rewound {
@@ -2565,7 +2698,7 @@ impl SessionStore {
     /// Has the session's Claude rewind the files it edited since the target's message, or say what
     /// that would change.
     fn rewind_files(&self, session_id: &str, target: &RewindTarget, dry_run: bool) -> FilesRewind {
-        self.agents
+        self.agents()
             .of(AgentKind::Claude)
             .rewind_files(FilesRewindRequest {
                 session_id,
@@ -4144,7 +4277,54 @@ mod tests {
         let version: i64 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("the version");
-        assert_eq!(version, 9);
+        assert_eq!(version, 12);
+    }
+
+    /// A file at `version` that says it is version 9, as Arden Code kept it while versions 10 and
+    /// 11 were added and the version it wrote did not move.
+    fn a_file_marked_9_at(file: &Path, version: usize) {
+        let connection = rusqlite::Connection::open(file).expect("the file");
+        connection
+            .execute_batch(crate::database::TABLES)
+            .expect("the first version's tables");
+        for migration in &crate::database::MIGRATIONS[..version - 1] {
+            connection.execute_batch(migration).expect("a migration");
+        }
+        connection
+            .execute_batch(
+                "INSERT INTO projects (id, kind, name, path, position)
+                 VALUES ('playground', 'playground', 'Playground', 'C:\\Playground', 0);
+                 INSERT INTO sessions (id, project_id, agent, title, created_at, updated_at, used)
+                 VALUES ('session-1', 'playground', 'claude', 'Kept', '2026-10-01T09:00:00Z', '2026-10-01T09:00:00Z', 1);
+                 PRAGMA user_version = 9;",
+            )
+            .expect("a session");
+    }
+
+    #[test]
+    fn a_file_marked_9_is_brought_up_to_date_from_the_columns_it_has() {
+        for version in [9, 10, 11] {
+            let folder = tempfile::tempdir().expect("a temporary folder");
+            let file = folder.path().join("sessions.db");
+            a_file_marked_9_at(&file, version);
+
+            let store = store_in_with(&file, &with_claude(Arc::new(Conversing::default())));
+
+            assert_eq!(
+                store.session("session-1").expect("kept").title.as_deref(),
+                Some("Kept"),
+                "version {version}"
+            );
+            let turn = store.start_turn("session-1", "Hello").expect("a turn");
+            store
+                .stream_reply("session-1", &turn, |_| true)
+                .expect("the turn is saved in every column");
+            let connection = rusqlite::Connection::open(&file).expect("the file");
+            let marked: i64 = connection
+                .pragma_query_value(None, "user_version", |row| row.get(0))
+                .expect("the version");
+            assert_eq!(marked, 12, "version {version}");
+        }
     }
 
     /// An agent that gives the ids a rewind needs as it replies, as Claude does (ADR 0071).

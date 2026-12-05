@@ -23,6 +23,7 @@ function withTurn(session: Session): Session {
       {
         id: `${session.id}-turn-1`,
         prompt: session.title ?? "Hello",
+        origin: { kind: "message" },
         startedAt: "2026-10-03T09:00:00Z",
         status: "done",
         canRewind: false,

@@ -500,13 +500,28 @@ fn can_rewind<S: serde::Serializer>(ids: &RewindIds, serializer: S) -> Result<S:
     serializer.serialize_bool(ids.message.is_some())
 }
 
-/// The person's message and the agent's reply to it.
+/// What started a turn (ADR 0077).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum TurnOrigin {
+    /// The person's message.
+    #[default]
+    Message,
+    /// The agent started it by itself, when background work finished: the summary of each piece
+    /// of it that finished, in the order they did.
+    BackgroundWork { summaries: Vec<String> },
+}
+
+/// The person's message and the agent's reply to it, or a turn the agent started by itself, when
+/// background work finished (ADR 0077).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Turn {
     pub id: String,
-    /// What the person wrote.
+    /// What the person wrote: nothing in a turn the agent started by itself.
     pub prompt: String,
+    /// What started the turn.
+    pub origin: TurnOrigin,
     /// When the message was sent, in UTC, as `2026-09-30T14:05:09Z`.
     pub started_at: String,
     pub status: TurnStatus,
@@ -772,6 +787,7 @@ mod tests {
         Turn {
             id: "turn-1".into(),
             prompt: "hi".into(),
+            origin: TurnOrigin::Message,
             started_at: String::new(),
             status: TurnStatus::Running,
             items: Vec::new(),

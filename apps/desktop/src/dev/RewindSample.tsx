@@ -39,7 +39,7 @@ export function RewindSample() {
         <RewindDialog
           message={prompts["turn-2"] ?? ""}
           preview={preview}
-          promptOf={(turnId) => prompts[turnId]}
+          nameOf={(turnId) => prompts[turnId]}
           onRewind={() => {}}
           onClose={() => {
             setOpen(false);

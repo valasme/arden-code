@@ -665,6 +665,7 @@
       "notInstalled": "Not installed"
     },
     "announce": {
+      "backgroundWork": "Background work finished. {{agent}} is replying.",
       "done": "Reply finished.",
       "failed": "Reply failed.",
       "stopped": "Reply stopped."
@@ -678,6 +679,9 @@
       "title": "Archived sessions",
       "unarchive": "Unarchive",
       "undo": "Undo"
+    },
+    "backgroundWork": {
+      "finished": "Background work finished"
     },
     "choiceMenu": {
       "default": "Default",

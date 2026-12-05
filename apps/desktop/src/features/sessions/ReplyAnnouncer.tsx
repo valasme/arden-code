@@ -16,7 +16,8 @@ function spokenText(turn: Turn): string {
  * it changes with every word, and a screen reader would talk over itself. Instead this says the
  * complete sentences that arrived, at most once every few seconds, politely (it waits for the
  * screen reader to finish what it is saying), and says when the reply is over. An approval request
- * is said at once, as the agent waits for it (ADR 0039).
+ * is said at once, as the agent waits for it (ADR 0039), and so is a turn the agent started by
+ * itself (ADR 0077).
  */
 export function ReplyAnnouncer({ turn, agent }: { turn: Turn | undefined; agent: AgentKind }) {
   const { t } = useTranslation();
@@ -47,6 +48,17 @@ export function ReplyAnnouncer({ turn, agent }: { turn: Turn | undefined; agent:
       clearInterval(timer);
     };
   }, [running, turnId]);
+
+  // A turn the agent started by itself is said at once: no message of the person's started it
+  // (ADR 0077).
+  const byItself = running && turn?.origin.kind === "backgroundWork";
+  useEffect(() => {
+    if (byItself) {
+      setMessage(t("sessions.announce.backgroundWork", { agent: t(`agents.${agent}.name`) }));
+    }
+    // Said once, when the turn starts.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [byItself, turnId]);
 
   // A request or questions that start waiting are said at once: the agent can do nothing until
   // they are answered.

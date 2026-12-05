@@ -873,6 +873,8 @@ export const events = {
 	sessionRequested: makeEvent<SessionRequested>("session-requested"),
 	settingsChanged: makeEvent<SettingsChanged>("settings-changed"),
 	systemPreferencesChanged: makeEvent<SystemPreferencesChanged>("system-preferences-changed"),
+	turnChangedByItself: makeEvent<TurnChangedByItself>("turn-changed-by-itself"),
+	turnStartedByItself: makeEvent<TurnStartedByItself>("turn-started-by-itself"),
 	updateStatusChanged: makeEvent<UpdateStatusChanged>("update-status-changed"),
 	usageLimitsChanged: makeEvent<UsageLimitsChanged>("usage-limits-changed"),
 };
@@ -2013,11 +2015,16 @@ export type TranscriptView =
 /**  Everything: thinking, and each tool call's input and output in full. */
 "verbose";
 
-/**  The person's message and the agent's reply to it. */
+/**
+ *  The person's message and the agent's reply to it, or a turn the agent started by itself, when
+ *  background work finished (ADR 0077).
+ */
 export type Turn = {
 	id: string,
-	/**  What the person wrote. */
+	/**  What the person wrote: nothing in a turn the agent started by itself. */
 	prompt: string,
+	/**  What started the turn. */
+	origin: TurnOrigin,
 	/**  When the message was sent, in UTC, as `2026-09-30T14:05:09Z`. */
 	startedAt: string,
 	status: TurnStatus,
@@ -2027,6 +2034,15 @@ export type Turn = {
 	 *  to, as `canRewind`.
 	 */
 	canRewind: boolean,
+};
+
+/**
+ *  An event of a turn a session's agent started by itself, as a reply's come to whoever sent the
+ *  message.
+ */
+export type TurnChangedByItself = {
+	sessionId: string,
+	event: TurnEvent,
 };
 
 /**
@@ -2057,6 +2073,26 @@ export type TurnEvent =
  *  turn.
  */
 { type: "rewindable"; turnId: string };
+
+/**  What started a turn (ADR 0077). */
+export type TurnOrigin = 
+/**  The person's message. */
+{ kind: "message" } | 
+/**
+ *  The agent started it by itself, when background work finished: the summary of each piece
+ *  of it that finished, in the order they did.
+ */
+{ kind: "backgroundWork"; summaries: string[] };
+
+/**
+ *  Tells the page that a session's agent started a turn by itself, when background work finished
+ *  (ADR 0077): the session as it is then, with the turn last. Its events follow as
+ *  [`TurnChangedByItself`].
+ */
+export type TurnStartedByItself = {
+	sessionId: string,
+	session: Session,
+};
 
 /**  How far a turn has come. */
 export type TurnStatus = 

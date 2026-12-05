@@ -219,6 +219,8 @@ pub struct Reply {
     ended: bool,
     /// The ids a rewind needs, as far as they have come (ADR 0071).
     ids: RewindIds,
+    /// Whether it is a turn Claude Code started by itself, which has no message (ADR 0077).
+    by_itself: bool,
 }
 
 /// The code for an error Claude Code reports with a message.
@@ -242,6 +244,16 @@ impl Reply {
             failed: false,
             ended: false,
             ids: RewindIds::default(),
+            by_itself: false,
+        }
+    }
+
+    /// A turn Claude Code started by itself, with no message (ADR 0077): it cannot be rewound to,
+    /// but its last assistant entry is kept, for a rewind to a later turn to resume at.
+    pub fn by_itself(turn_id: &str, folder: &Path) -> Self {
+        Self {
+            by_itself: true,
+            ..Self::new(turn_id, folder)
         }
     }
 
@@ -252,9 +264,10 @@ impl Reply {
 
     /// The ids a rewind needs, each time one comes, once the message's own is known: the turn
     /// can be rewound to from then on (ADR 0071). Each assistant entry is the reply's last so far,
-    /// so a reply stopped at any point keeps the last one Arden Code saw.
+    /// so a reply stopped at any point keeps the last one Arden Code saw. A turn Claude Code
+    /// started by itself keeps its entries without a message.
     fn rewindable(&self) -> Option<TurnEvent> {
-        self.ids.message.is_some().then(|| TurnEvent::Rewindable {
+        (self.ids.message.is_some() || self.by_itself).then(|| TurnEvent::Rewindable {
             turn_id: self.turn_id.clone(),
             ids: self.ids.clone(),
         })

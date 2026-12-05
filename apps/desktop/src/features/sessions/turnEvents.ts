@@ -65,9 +65,10 @@ function applyToTurn(turn: Turn, event: TurnEvent): Turn {
       };
     case "stopped":
       return stopped(turn);
-    // The agent gave what a rewind needs (ADR 0071).
+    // The agent gave what a rewind needs (ADR 0071). A turn it started by itself has no message to
+    // go back before (ADR 0077).
     case "rewindable":
-      return { ...turn, canRewind: true };
+      return turn.origin.kind === "message" ? { ...turn, canRewind: true } : turn;
     // About the session, not the turn.
     case "contextWindowChanged":
       return turn;
