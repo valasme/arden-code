@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use specta::Type;
 
+use super::configuration::same_path;
 use super::launch::HOST_VARIABLES;
 use super::locate::{self, Missing, PLUGINS_MINIMUM_VERSION, VersionCache};
 use crate::model::AgentKind;
@@ -77,6 +78,14 @@ pub struct InstalledPlugin {
     pub enabled: bool,
     /// What went wrong when it was loaded.
     pub errors: Vec<String>,
+}
+
+/// An installed plugin Claude Code loads in a folder, by its name, with the folder it is installed
+/// in, where its hooks are (ADR 0079).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnabledPlugin {
+    pub name: String,
+    pub folder: PathBuf,
 }
 
 /// A plugin a marketplace offers, with only what the page shows (ADR 0053).
@@ -283,18 +292,19 @@ struct ListedInstall {
     #[serde(default)]
     enabled: bool,
     project_path: Option<String>,
+    install_path: Option<String>,
     #[serde(default)]
     errors: Vec<Value>,
 }
 
 impl ListedInstall {
+    /// The plugin's name and its marketplace's, from its id, `name@marketplace`.
+    fn name_and_marketplace(&self) -> (&str, &str) {
+        self.id.split_once('@').unwrap_or((self.id.as_str(), ""))
+    }
+
     fn shown(self) -> InstalledPlugin {
-        let (name, marketplace) = self
-            .id
-            .split_once('@')
-            .map_or((self.id.as_str(), ""), |(name, marketplace)| {
-                (name, marketplace)
-            });
+        let (name, marketplace) = self.name_and_marketplace();
         InstalledPlugin {
             agent: AgentKind::Claude,
             name: name.to_owned(),
@@ -441,6 +451,43 @@ impl ClaudePlugins {
         let listed: Vec<ListedInstall> =
             serde_json::from_str(&output).map_err(|_| PluginError::NotUnderstood)?;
         Ok(listed.into_iter().map(ListedInstall::shown).collect())
+    }
+
+    /// The installed plugins Claude Code loads in `folder` (ADR 0079): those it says are on there,
+    /// installed for every project or for that folder, each with the folder it is installed in.
+    /// Claude Code says whether a plugin is on for the folder it runs in, so it runs there.
+    ///
+    /// # Errors
+    ///
+    /// Says why they could not be read.
+    pub fn enabled_in(&self, folder: &Path) -> Result<Vec<EnabledPlugin>, PluginError> {
+        let output = self.run(
+            folder,
+            &[
+                Arg::Literal("plugin"),
+                Arg::Literal("list"),
+                Arg::Literal("--json"),
+            ],
+        )?;
+        let listed: Vec<ListedInstall> =
+            serde_json::from_str(&output).map_err(|_| PluginError::NotUnderstood)?;
+        let here = folder.display().to_string();
+        Ok(listed
+            .into_iter()
+            .filter(|plugin| {
+                plugin.enabled
+                    && plugin
+                        .project_path
+                        .as_deref()
+                        .is_none_or(|project| same_path(project, &here))
+            })
+            .filter_map(|plugin| {
+                Some(EnabledPlugin {
+                    name: plugin.name_and_marketplace().0.to_owned(),
+                    folder: PathBuf::from(plugin.install_path?),
+                })
+            })
+            .collect())
     }
 
     /// Every plugin the person's marketplaces offer: read from Claude Code the first time it is

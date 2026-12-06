@@ -51,6 +51,34 @@
   "claudeCode": {
     "back": "Back",
     "description": "Claude Code's own configuration for a project: what it reads and remembers.",
+    "hooks": {
+      "broken": "Broken settings files",
+      "empty": "No hooks run in this project.",
+      "eventLabel": "{{event}} hooks",
+      "matches": "Matches {{matcher}}",
+      "mcpTool": "{{tool}} on {{server}}",
+      "noMatch": "No hook matches the search.",
+      "notInstalled": "Install Claude Code to see the hooks of installed plugins. Settings → Agents shows how.",
+      "notListed": "The hooks of installed plugins aren't shown: Claude Code could not say which plugins it loads.",
+      "openFile": "Open file",
+      "openFileLabel": "Open file {{path}}",
+      "plugin": "Plugin {{name}}",
+      "reading": "Reading the hooks…",
+      "readOnly": "Read only. To change a hook, open its settings file: Claude Code applies the change by itself.",
+      "scopes": {
+        "local": "Local",
+        "managed": "Managed",
+        "project": "Project",
+        "user": "User"
+      },
+      "types": {
+        "agent": "Agent",
+        "command": "Command",
+        "http": "HTTP",
+        "mcpTool": "MCP tool",
+        "prompt": "Prompt"
+      }
+    },
     "memory": {
       "agentsMd": {
         "confirm": "Create and open",
@@ -83,6 +111,7 @@
       "placeholder": "Search Claude Code"
     },
     "tabs": {
+      "hooks": "Hooks",
       "memory": "Memory"
     },
     "tabsLabel": "Claude Code tabs",
@@ -319,6 +348,16 @@
       "action": "Check that the folder exists and that you can write to it, then try again.",
       "what": "The file could not be opened.",
       "why": "Arden Code could not create it, or no program on this computer opened it."
+    },
+    "ARD-AGT-036": {
+      "action": "Open the file and correct it. Claude Code reads it again once it parses.",
+      "what": "This settings file isn't valid JSON.",
+      "why": "Claude Code skips a settings file it can't parse, with every hook and rule in it."
+    },
+    "ARD-AGT-037": {
+      "action": "Check that a program on this computer opens JSON files, then try again.",
+      "what": "The settings file could not be opened.",
+      "why": "It is not one of the project's settings files any more, or no program on this computer opened it."
     },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
@@ -970,6 +1009,7 @@
         "export": "Copy the whole session as text",
         "fork": "Copy this session to a linked session and stay here",
         "help": "Show the keyboard shortcuts",
+        "hooks": "Show the hooks Claude Code runs in this project",
         "keybindings": "Change the keyboard shortcuts",
         "memory": "Open the memory files Claude Code reads in this project",
         "plan": "Switch to Plan mode, and plan what follows",

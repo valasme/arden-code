@@ -83,7 +83,10 @@ export interface HandledActions {
   turns?: readonly Turn[];
   /** The agent the session works with, named in /export. */
   agent: AgentKind;
-  /** The project the session works in, or the one it would start in: /memory opens its Memory. */
+  /**
+   * The project the session works in, or the one it would start in: /memory and /hooks open its
+   * tab of the Claude Code page.
+   */
   projectId: string;
 }
 
@@ -263,11 +266,12 @@ export function useHandledSlashCommands() {
         if (!actions.showBackgroundWork?.()) toast.info(t("sessions.backgroundWork.nothing"));
         return true;
       }
-      case "memory": {
-        // The Claude Code page's Memory tab, on the session's project (ADR 0079).
+      case "memory":
+      case "hooks": {
+        // The Claude Code page's tab of that name, on the session's project (ADR 0079).
         void navigate({
           to: "/claude/$tab",
-          params: { tab: "memory" },
+          params: { tab: command.kind },
           search: { project: actions.projectId },
         });
         return true;

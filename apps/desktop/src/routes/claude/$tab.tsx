@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 
+import { HooksTab } from "@/features/claudeCode/HooksTab";
 import { MemoryTab } from "@/features/claudeCode/MemoryTab";
 import { isClaudeCodeTab } from "@/features/claudeCode/tabs";
 
@@ -18,6 +19,9 @@ function ClaudeCodeTabPage() {
   switch (tab) {
     case "memory": {
       return <MemoryTab />;
+    }
+    case "hooks": {
+      return <HooksTab />;
     }
   }
   return null;

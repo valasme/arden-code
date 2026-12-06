@@ -14,6 +14,7 @@ import type {
   FileMatch,
   InstalledPlugin,
   Marketplace,
+  Hooks,
   Memory,
   NewSession,
   PermissionMode,
@@ -178,6 +179,8 @@ interface Options {
    * by default.
    */
   memory?: (projectId: string) => Memory | Promise<Memory>;
+  /** The hooks of each project, as Rust reads them for the Claude Code page (ADR 0079). None by default. */
+  hooks?: (projectId: string) => Hooks | Promise<Hooks>;
 }
 
 /**
@@ -218,6 +221,7 @@ export function startSessionsRust({
   missingFolders = [],
   backgroundWork: initialWork = {},
   memory = () => ({ files: [], counted: false, autoMemoryFolder: null, agentsMd: false }),
+  hooks = () => ({ hooks: [], broken: [], pluginsListed: true }),
 }: Options = {}) {
   const folders: Project[] = structuredClone(opened);
   let missing = [...missingFolders];
@@ -687,6 +691,10 @@ export function startSessionsRust({
         case "memory_files": {
           return memory(z.object({ projectId: z.string() }).parse(payload).projectId);
         }
+        case "claude_hooks": {
+          return hooks(z.object({ projectId: z.string() }).parse(payload).projectId);
+        }
+        case "open_claude_settings_file":
         case "open_memory_file":
         case "open_auto_memory_folder": {
           return null;

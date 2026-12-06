@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -40,6 +40,18 @@ function rowOf(page: Page, ending: string) {
     .getByRole("list", { name: "Memory files" })
     .getByRole("listitem")
     .filter({ hasText: ending });
+}
+
+/** Writes `text` to `file`, creating its folder. */
+function write(file: string, text: string) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+}
+
+/** A settings file's event map with one command hook at `event`, narrowed by `matcher`. */
+function command(event: string, matcher: string | null, run: string) {
+  const group = matcher === null ? {} : { matcher };
+  return { [event]: [{ ...group, hooks: [{ type: "command", command: run }] }] };
 }
 
 test.describe("The Claude Code page in the real app (ADR 0079)", () => {
@@ -95,6 +107,92 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
       app.kill();
       claude.remove();
       for (const folder of [project, configuration]) {
+        rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      }
+    }
+  });
+
+  test("/hooks opens Hooks with the hooks of every settings file and installed plugin, and a broken file as broken", async () => {
+    const project = folderFor("project");
+    const configuration = folderFor("claude-config");
+    const plugin = folderFor("plugin");
+    write(
+      path.join(configuration, "settings.json"),
+      JSON.stringify({ hooks: command("Stop", null, "notify-send done") }),
+    );
+    write(
+      path.join(project, ".claude", "settings.json"),
+      JSON.stringify({ hooks: command("PreToolUse", "Bash", "./scripts/check.sh") }),
+    );
+    const local = path.join(project, ".claude", "settings.local.json");
+    write(local, '{ "hooks": ');
+    write(
+      path.join(plugin, "hooks", "hooks.json"),
+      JSON.stringify({ hooks: command("PostToolUse", "Write|Edit", "${CLAUDE_PLUGIN_ROOT}/fmt") }),
+    );
+    const claude = claudeOnPath({
+      plugins: {
+        installed: [
+          {
+            id: "formatter@tools",
+            version: "1.0.0",
+            scope: "user",
+            enabled: true,
+            installPath: plugin,
+          },
+        ],
+      },
+    });
+    const app = await launchApp({
+      env: {
+        ...claude.env,
+        ARDEN_CODE_FOLDER_DIALOG_ANSWER: project,
+        CLAUDE_CONFIG_DIR: configuration,
+      },
+    });
+    try {
+      const { page } = app;
+      await openFolder(page, project);
+      const session = page.getByRole("main", { name: "Session" });
+      const box = page.getByRole("textbox", { name: "Message" });
+      await box.fill("Hello in the project");
+      await box.press("Enter");
+      const name = path.basename(project);
+      const question = page.getByRole("alertdialog", { name: `Trust “${name}”?` });
+      await question.getByRole("button", { name: "Trust folder" }).click();
+      await expect(session.getByText("You said: Hello in the project")).toBeVisible({
+        timeout: 30_000,
+      });
+
+      await box.fill("/hooks");
+      await box.press("Enter");
+
+      await expect(page.getByRole("heading", { level: 1, name: "Claude Code" })).toBeVisible();
+      await expect(page.getByRole("button", { name: `Project: ${name}` })).toBeVisible();
+      const hooksOf = (event: string) =>
+        page.getByRole("list", { name: `${event} hooks` }).getByRole("listitem");
+      await expect(hooksOf("PreToolUse").filter({ hasText: "./scripts/check.sh" })).toContainText(
+        "Matches Bash",
+      );
+      await expect(hooksOf("PreToolUse").filter({ hasText: "./scripts/check.sh" })).toContainText(
+        "Project",
+      );
+      await expect(hooksOf("Stop").filter({ hasText: "notify-send done" })).toContainText("User");
+      // The installed plugin's hooks, as Claude Code loads it in the project.
+      await expect(
+        hooksOf("PostToolUse").filter({ hasText: "${CLAUDE_PLUGIN_ROOT}/fmt" }),
+      ).toContainText("Plugin formatter", { timeout: 30_000 });
+      // The local file does not parse: it is listed as broken, with Open file.
+      const broken = page.getByRole("list", { name: "Broken settings files" });
+      await expect(broken).toContainText(local);
+      await expect(broken).toContainText("This settings file isn't valid JSON.");
+      await expect(broken.getByRole("button", { name: `Open file ${local}` })).toBeVisible();
+      // Nothing was sent to Claude Code.
+      await expect(page.getByText("You said: /hooks", { exact: true })).toHaveCount(0);
+    } finally {
+      app.kill();
+      claude.remove();
+      for (const folder of [project, configuration, plugin]) {
         rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       }
     }

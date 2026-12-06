@@ -255,3 +255,17 @@ export async function readAgain<T>(
     client.setQueryData(queryKey, answer);
   }
 }
+
+/**
+ * The hooks Claude Code runs in a project (ADR 0079), read each time the Hooks tab asks: the person
+ * edits the settings files in their own editor, and Claude Code says which plugins it loads.
+ */
+export const claudeHooksQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["claude-code", "hooks", projectId],
+    queryFn: () => commands.claudeHooks(projectId),
+    staleTime: 0,
+    retry: false,
+    // The tab reads again on window focus itself (ADR 0079).
+    refetchOnWindowFocus: false,
+  });

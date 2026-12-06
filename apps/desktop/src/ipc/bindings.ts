@@ -890,6 +890,27 @@ export const commands = {
 	 */
 	openAutoMemoryFolder: (projectId: string, folder: string) => __TAURI_INVOKE<null>("open_auto_memory_folder", { projectId, folder }),
 	/**
+	 *  The hooks Claude Code runs in a project (ADR 0079), read only: those of the user, project,
+	 *  local and managed settings files, and of the installed plugins it loads there, which Claude
+	 *  Code lists in a trusted project's folder, else in the Playground. A settings file that does not
+	 *  parse is listed as broken. Arden Code's own hook is in no file, and never among them.
+	 * 
+	 *  # Errors
+	 * 
+	 *  `ARD-AGT-001` for a project that does not exist.
+	 */
+	claudeHooks: (projectId: string) => __TAURI_INVOKE<Hooks>("claude_hooks", { projectId }),
+	/**
+	 *  Opens one of a project's settings files in the program the system uses for it (ADR 0079), a
+	 *  broken one too.
+	 * 
+	 *  # Errors
+	 * 
+	 *  `ARD-AGT-001` for a project that does not exist, and `ARD-AGT-037` for a file that is not one of
+	 *  its settings files or is not there, or that could not be opened.
+	 */
+	openClaudeSettingsFile: (projectId: string, path: string) => __TAURI_INVOKE<null>("open_claude_settings_file", { projectId, path }),
+	/**
 	 *  Makes a session with `count` finished turns, to test long conversations. Debug builds only.
 	 * 
 	 *  # Errors
@@ -1121,6 +1142,14 @@ export type BackgroundWork = {
 export type BackgroundWorkChanged = {
 	sessionId: string,
 	work: BackgroundWork,
+};
+
+/**  A settings file that is there and does not parse, which Claude Code skips. */
+export type BrokenSettingsFile = {
+	scope: SettingsScope,
+	path: string,
+	/**  Why, as the parser says. */
+	why: string,
 };
 
 /**  The slash commands and models of the person's Claude Code, as it last said them. */
@@ -1366,6 +1395,13 @@ export type ErrorCode =
 "ARD-AGT-034" | 
 /**  A memory file or the auto memory folder could not be created or opened (ADR 0079). */
 "ARD-AGT-035" | 
+/**
+ *  A settings file of Claude Code is there and does not parse, so Claude Code skips it
+ *  (ADR 0079).
+ */
+"ARD-AGT-036" | 
+/**  A settings file of Claude Code could not be opened (ADR 0079). */
+"ARD-AGT-037" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */
@@ -1468,6 +1504,55 @@ export type GitCliDetection = {
 	signedIn: boolean | null,
 	/**  Where to install it. */
 	installUrl: string,
+};
+
+/**
+ *  One hook: the event it runs at, the matcher that narrows it, what it runs and where it comes
+ *  from.
+ */
+export type Hook = {
+	event: string,
+	/**  None when it matches everything: absent, empty or `*`. */
+	matcher: string | null,
+	handler: HookHandler,
+	origin: HookOrigin,
+};
+
+/**  What a hook runs. */
+export type HookHandler = 
+/**  A command in a shell. */
+{ type: "command"; command: string } | 
+/**  A request to an address. */
+{ type: "http"; url: string } | 
+/**  A tool of an MCP server. */
+{ type: "mcpTool"; server: string; tool: string } | 
+/**  A prompt a model answers. */
+{ type: "prompt"; prompt: string } | 
+/**  A subagent given a prompt. */
+{ type: "agent"; prompt: string } | 
+/**  A kind Arden Code does not know, by the name the file gives it. */
+{ type: "other"; name: string };
+
+/**  Where a hook comes from. */
+export type HookOrigin = 
+/**  A settings file of one scope, which Open file opens. */
+{ kind: "settingsFile"; scope: SettingsScope; path: string } | 
+/**  An installed plugin, by its name. */
+{ kind: "plugin"; name: string };
+
+/**  What the Hooks tab shows for a project. */
+export type Hooks = {
+	/**
+	 *  By event, in the order Claude Code's documentation lists them; within one, the user,
+	 *  project, local and managed files', then the plugins', each in the order its file gives.
+	 */
+	hooks: Hook[],
+	broken: BrokenSettingsFile[],
+	/**
+	 *  Whether the installed plugins' hooks are among them: not when Claude Code could not say
+	 *  which plugins it loads.
+	 */
+	pluginsListed: boolean,
 };
 
 /**  One run of changed lines with the lines around them. */
@@ -2059,6 +2144,17 @@ export type SettingsChanged = {
 	/**  Set when the file could not be used and the defaults took over (`ARD-SET-002`). */
 	notice: AppError | null,
 };
+
+/**  Who a settings file reaches, by where it is. */
+export type SettingsScope = 
+/**  The person, in every project. */
+"user" | 
+/**  Everyone in the project: a shared file. */
+"project" | 
+/**  The person, in this project only. */
+"local" | 
+/**  The person's organization. Never written. */
+"managed";
 
 /**
  *  A command a marketplace declares for a plugin, as Claude Code showed it, to be read in full
