@@ -35,6 +35,7 @@ import {
   type CommandId,
 } from "./registry";
 import { matchesShortcut, parseShortcut } from "./shortcuts";
+import { firstClaudeCodeTab } from "@/features/claudeCode/tabs";
 import { firstPluginsTab } from "@/features/plugins/tabs";
 
 /** A command as the app can use it: its definition, and whether it can run right now. */
@@ -213,6 +214,9 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       "archived.open": { run: () => void navigate({ to: "/archived" }) },
       "plugins.open": {
         run: () => void navigate({ to: "/plugins/$tab", params: { tab: firstPluginsTab } }),
+      },
+      "claudeCode.open": {
+        run: () => void navigate({ to: "/claude/$tab", params: { tab: firstClaudeCodeTab } }),
       },
       "settings.open": {
         run: () => void navigate({ to: "/settings/$tab", params: { tab: "general" } }),

@@ -5,7 +5,9 @@
 //! Its settings are in `stand-in.json` beside it, when there is one: the `version` it says, whether
 //! it is `signedIn`, the `usage` it answers `get_usage` with (ADR 0043), the `context` it answers
 //! `get_context_usage` with (ADR 0044), and a `log` file where it writes how it was started (its
-//! arguments and its folder) and every line it reads.
+//! arguments and its folder) and every line it reads. Unless `context` has `memoryFiles`,
+//! `get_context_usage` reports the user `CLAUDE.md` and its folder's `CLAUDE.md` and
+//! `CLAUDE.local.md` that are there, with no skills (ADR 0079).
 //!
 //! It names a session when asked (`generate_session_title`, ADR 0050): "Named:" and the first four
 //! words of what it is given.
@@ -48,7 +50,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -64,7 +66,8 @@ struct Settings {
     signed_in: bool,
     /// The answer to `get_usage`: by default, no plan limits, as for an API key.
     usage: Value,
-    /// The answer to `get_context_usage`: by default, a window of 200,000 tokens, 13% full.
+    /// The answer to `get_context_usage`: by default, a window of 200,000 tokens, 13% full. Without
+    /// `memoryFiles`, it reports those of its folder (ADR 0079).
     context: Value,
     log: Option<PathBuf>,
     /// What it answers `plugin` commands with (ADR 0053).
@@ -112,6 +115,48 @@ fn settings() -> Settings {
         plugins: written["plugins"].clone(),
         checkpoints: written["fileCheckpointing"].as_bool().unwrap_or(true),
     }
+}
+
+/// The memory files Claude Code loads in `folder`, as `get_context_usage` reports them (ADR 0079):
+/// the user `CLAUDE.md`, under `CLAUDE_CONFIG_DIR` or `~/.claude`, and the folder's `CLAUDE.md`
+/// and `CLAUDE.local.md`, those that are there, each a token for every four bytes and one more.
+fn memory_files(folder: &Path) -> Value {
+    let configuration = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .filter(|folder| !folder.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|home| home.join(".claude")));
+    let candidates = [
+        configuration.map(|folder| (folder.join("CLAUDE.md"), "User")),
+        Some((folder.join("CLAUDE.md"), "Project")),
+        Some((folder.join("CLAUDE.local.md"), "Local")),
+    ];
+    candidates
+        .into_iter()
+        .flatten()
+        .filter_map(|(path, kind)| {
+            let size = std::fs::metadata(&path).ok()?.len();
+            Some(
+                json!({ "path": path.display().to_string(), "type": kind, "tokens": size / 4 + 1 }),
+            )
+        })
+        .collect()
+}
+
+/// The answer to `get_context_usage`: the one `stand-in.json` gives, with the memory files of the
+/// folder it runs in and no skills when it gives none (ADR 0079).
+fn context(settings: &Settings) -> Value {
+    let mut context = settings.context.clone();
+    if let Some(answer) = context.as_object_mut()
+        && !answer.contains_key("memoryFiles")
+    {
+        let folder = std::env::current_dir().unwrap_or_default();
+        answer.insert("memoryFiles".to_owned(), memory_files(&folder));
+        answer.insert(
+            "skills".to_owned(),
+            json!({ "totalSkills": 0, "includedSkills": 0, "tokens": 0, "skillFrontmatter": [] }),
+        );
+    }
+    context
 }
 
 fn log(settings: &Settings, line: &str) {
@@ -873,7 +918,7 @@ impl Conversation {
                 respond(frame, &answer);
             }
             Some("get_usage") => respond(frame, &self.settings.usage),
-            Some("get_context_usage") => respond(frame, &self.settings.context),
+            Some("get_context_usage") => respond(frame, &context(&self.settings)),
             Some("set_permission_mode") => self.set_permission_mode(frame),
             Some("rewind_files") => self.rewind_files(frame),
             // A name for the session (ADR 0050): "Named:" and the first four words asked.

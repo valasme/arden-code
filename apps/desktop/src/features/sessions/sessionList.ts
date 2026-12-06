@@ -18,6 +18,15 @@ export function findSession(list: SessionList, id: string): SessionSummary | und
   return allSessions(list).find((session) => session.id === id);
 }
 
+/**
+ * The project of the session a page's address opens, if it opens one: where Settings, Plugins and
+ * the Claude Code page go Back to, for the project the person came from.
+ */
+export function projectOfSessionAt(list: SessionList, href: string): string | undefined {
+  const id = /^\/session\/([^/?#]+)/u.exec(href)?.[1];
+  return id === undefined ? undefined : findSession(list, id)?.projectId;
+}
+
 /** The id of the session whose row in the sidebar has the focus, if one has. */
 export function focusedSessionId(): string | undefined {
   const focused = document.activeElement;

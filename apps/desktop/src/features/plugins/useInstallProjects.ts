@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { projectsByUse } from "@/features/sessions/sessionList";
+import { projectOfSessionAt, projectsByUse } from "@/features/sessions/sessionList";
 import type { Project } from "@/ipc/bindings";
 import { sessionListQuery } from "@/ipc/queries";
 import { useSettingsPageStore } from "@/state/settingsPage";
@@ -13,10 +13,7 @@ export function useInstallProjects(): Project[] {
   const list = useQuery(sessionListQuery).data;
   const returnTo = useSettingsPageStore((state) => state.returnTo);
   if (!list) return [];
-  const openSession = /^\/session\/([^/?#]+)/u.exec(returnTo)?.[1];
-  const openProject = [...list.pinned, ...list.projects.flatMap(({ sessions }) => sessions)].find(
-    (session) => session.id === openSession,
-  )?.projectId;
+  const openProject = projectOfSessionAt(list, returnTo);
   const folders = projectsByUse(list).filter((project) => project.kind === "folder");
   return [
     ...folders.filter((project) => project.id === openProject),

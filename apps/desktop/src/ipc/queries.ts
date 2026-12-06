@@ -45,6 +45,20 @@ export const marketplacesQuery = queryOptions({
   retry: false,
 });
 
+/**
+ * A project's memory files and what each costs in tokens (ADR 0079), read each time the Memory tab
+ * asks: the person edits them in their own editor, and Claude Code may have to start to count them.
+ */
+export const memoryFilesQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["claude-code", "memory", projectId],
+    queryFn: () => commands.memoryFiles(projectId),
+    staleTime: 0,
+    retry: false,
+    // The tab reads again on window focus itself (ADR 0079).
+    refetchOnWindowFocus: false,
+  });
+
 /** The product name and version. They never change while the app runs. */
 export const appInfoQuery = queryOptions({
   queryKey: ["app-info"],

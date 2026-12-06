@@ -14,6 +14,7 @@ import type {
   FileMatch,
   InstalledPlugin,
   Marketplace,
+  Memory,
   NewSession,
   PermissionMode,
   PluginChange,
@@ -172,6 +173,11 @@ interface Options {
   missingFolders?: string[];
   /** Each session's background work, as Rust last heard it (ADR 0077). None by default. */
   backgroundWork?: Record<string, BackgroundWork>;
+  /**
+   * The memory files of each project, as Rust reads them for the Claude Code page (ADR 0079). None
+   * by default.
+   */
+  memory?: (projectId: string) => Memory | Promise<Memory>;
 }
 
 /**
@@ -211,6 +217,7 @@ export function startSessionsRust({
   typedFolders = {},
   missingFolders = [],
   backgroundWork: initialWork = {},
+  memory = () => ({ files: [], counted: false, autoMemoryFolder: null, agentsMd: false }),
 }: Options = {}) {
   const folders: Project[] = structuredClone(opened);
   let missing = [...missingFolders];
@@ -676,6 +683,13 @@ export function startSessionsRust({
           const answer = pluginChange(command, payload);
           if ("code" in answer) throw failure(answer.code, answer.details);
           return answer;
+        }
+        case "memory_files": {
+          return memory(z.object({ projectId: z.string() }).parse(payload).projectId);
+        }
+        case "open_memory_file":
+        case "open_auto_memory_folder": {
+          return null;
         }
         case "find_files": {
           const { projectId, query } = z

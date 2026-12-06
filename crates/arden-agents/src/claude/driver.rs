@@ -16,7 +16,7 @@ use arden_core::error::ErrorCode;
 use super::approval;
 use super::background::Tasks;
 use super::catalog::Catalog;
-use super::context::{self, CONTEXT_REQUEST};
+use super::context::{self, CONTEXT_REQUEST, Loaded};
 use super::launch::{Connection, Conversation, LaunchError, Launcher, Start};
 use super::locate::MINIMUM_VERSION;
 use super::plan;
@@ -68,6 +68,11 @@ const TITLE_REQUEST: &str = "arden-title-";
 const RELOAD_REQUEST: &str = "arden-reload-";
 /// How long the running Claude Codes have to answer a reload of their plugins.
 const RELOAD_PATIENCE: Duration = Duration::from_secs(30);
+/// The start of the ids of requests for what a Claude Code loaded, for the Claude Code page
+/// (ADR 0079).
+const LOADED_REQUEST: &str = "arden-loaded-";
+/// How long a Claude Code has to say what it loaded.
+const LOADED_PATIENCE: Duration = Duration::from_secs(20);
 /// The start of the ids of requests to rewind files (ADR 0071).
 const REWIND_REQUEST: &str = "arden-rewind-";
 /// The start of the ids of requests to stop a task (ADR 0077).
@@ -503,22 +508,31 @@ pub struct Reloaded {
     pub waiting: bool,
 }
 
-/// The answers to requests to reload plugins, as the readers hear them: whether each was held.
-#[derive(Default)]
-struct Reloads {
-    answers: Mutex<HashMap<String, bool>>,
+/// The answers to one kind of request that no reply hears, as the readers hear them, for whoever
+/// waits for them.
+struct Awaited<T> {
+    answers: Mutex<HashMap<String, T>>,
     heard: Condvar,
 }
 
-impl Reloads {
-    fn answer(&self, id: &str, held: bool) {
-        lock(&self.answers).insert(id.to_owned(), held);
+impl<T> Default for Awaited<T> {
+    fn default() -> Self {
+        Self {
+            answers: Mutex::new(HashMap::new()),
+            heard: Condvar::new(),
+        }
+    }
+}
+
+impl<T> Awaited<T> {
+    fn answer(&self, id: &str, answer: T) {
+        lock(&self.answers).insert(id.to_owned(), answer);
         self.heard.notify_all();
     }
 
-    /// Waits up to `patience` for the answers to `ids`, and says whether any was held or did not
-    /// come.
-    fn any_held(&self, ids: &[String], patience: Duration) -> bool {
+    /// Waits up to `patience` for the answers to `ids`, and takes each out, so none is left
+    /// behind: nothing for one that did not come.
+    fn take(&self, ids: &[String], patience: Duration) -> Vec<Option<T>> {
         let deadline = Instant::now() + patience;
         let mut answers = lock(&self.answers);
         while !ids.iter().all(|id| answers.contains_key(id)) {
@@ -532,12 +546,26 @@ impl Reloads {
                 .unwrap_or_else(PoisonError::into_inner)
                 .0;
         }
-        // Every answer is taken out, so none is left behind.
-        let held: Vec<bool> = ids
-            .iter()
-            .map(|id| answers.remove(id).unwrap_or(true))
-            .collect();
-        held.contains(&true)
+        ids.iter().map(|id| answers.remove(id)).collect()
+    }
+}
+
+/// The answers to requests that no reply hears: whether each reload of plugins was held
+/// (ADR 0053), and what a Claude Code said it loaded (ADR 0079).
+#[derive(Default)]
+struct Awaiting {
+    reloads: Awaited<bool>,
+    loads: Awaited<Option<Loaded>>,
+}
+
+impl Awaiting {
+    /// Waits up to `patience` for the answers to the reloads `ids`, and says whether any was held
+    /// or did not come.
+    fn any_held(&self, ids: &[String], patience: Duration) -> bool {
+        self.reloads
+            .take(ids, patience)
+            .into_iter()
+            .any(|held| held.unwrap_or(true))
     }
 }
 
@@ -569,6 +597,8 @@ struct Live {
     bypass_launched: bool,
     /// Its background work, for a Claude Code that runs for a session (ADR 0077).
     background: Option<Arc<Background>>,
+    /// The folder it was started in, whose memory files and skills it loaded (ADR 0079).
+    folder: PathBuf,
 }
 
 impl Live {
@@ -587,7 +617,7 @@ struct Hearing {
     usage: Arc<Usage>,
     listening: Option<Listening>,
     modes: Arc<Modes>,
-    reloads: Arc<Reloads>,
+    awaiting: Arc<Awaiting>,
     background: Option<Arc<Background>>,
 }
 
@@ -615,7 +645,14 @@ impl Hearing {
                 if !held && let Some(catalog) = &self.catalog {
                     lock(catalog).absorb_initialize(answer);
                 }
-                self.reloads.answer(id, held);
+                self.awaiting.reloads.answer(id, held);
+                true
+            }
+            // What it loaded, for the Claude Code page, which waits for it (ADR 0079).
+            Frame::Response { id, error, answer } if id.starts_with(LOADED_REQUEST) => {
+                self.awaiting
+                    .loads
+                    .answer(id, context::loaded_in(error.as_deref(), answer));
                 true
             }
             // One a Claude Code could not give changes nothing.
@@ -691,7 +728,7 @@ impl Live {
         catalog: Option<Arc<Mutex<Catalog>>>,
         usage: Arc<Usage>,
         listening: Option<Listening>,
-        reloads: Arc<Reloads>,
+        awaiting: Arc<Awaiting>,
     ) -> Self {
         let conversation = &start.conversation;
         let (sender, events) = mpsc::channel();
@@ -732,7 +769,7 @@ impl Live {
             usage,
             listening,
             modes: Arc::clone(&modes),
-            reloads,
+            awaiting,
             background: background.clone(),
         };
         let ending = background.clone();
@@ -787,6 +824,7 @@ impl Live {
             modes,
             bypass_launched: start.allow_bypass,
             background,
+            folder: start.folder.clone(),
         }
     }
 
@@ -983,7 +1021,7 @@ pub struct ClaudeDriver {
     /// can be chosen in it (ADR 0044).
     bypass_allowed: AtomicBool,
     /// The answers to requests to reload plugins (ADR 0053).
-    reloads: Arc<Reloads>,
+    awaiting: Arc<Awaiting>,
     /// How long a side question's Claude Code may say nothing (ADR 0075).
     side_silence: Duration,
 }
@@ -1022,7 +1060,7 @@ impl ClaudeDriver {
             context_patience: CONTEXT_PATIENCE,
             listening: Arc::new(Mutex::new(None)),
             bypass_allowed: AtomicBool::new(false),
-            reloads: Arc::new(Reloads::default()),
+            awaiting: Arc::new(Awaiting::default()),
             side_silence: SIDE_SILENCE,
         }
     }
@@ -1110,12 +1148,44 @@ impl ClaudeDriver {
             hears_lists.then(|| Arc::clone(&self.catalog)),
             Arc::clone(&self.usage),
             None,
-            Arc::clone(&self.reloads),
+            Arc::clone(&self.awaiting),
         );
         let id = self.next_request();
         live.write(&protocol::initialize(&id)).ok()?;
         live.wait_for_answer(&id, HANDSHAKE_PATIENCE)
             .then_some(live)
+    }
+
+    /// What Claude Code loads in `folder`: its memory files and skills, with their tokens
+    /// (ADR 0079). A session's Claude Code running there is asked, one with nothing to do first;
+    /// with none, one is started there with no conversation and no message, so no call to the
+    /// model, asked, and ended, as the listing is (ADR 0042). Nothing when it cannot start or does
+    /// not say. Blocks while it asks, so the app calls it on a thread of its own.
+    pub fn loaded(&self, folder: &Path) -> Option<Loaded> {
+        let running = lock(&self.live)
+            .values()
+            .filter(|live| live.folder == folder)
+            .min_by_key(|live| live.busy())
+            .map(Arc::clone);
+        let started;
+        let live: &Live = if let Some(live) = &running {
+            live
+        } else {
+            started = self.listen(folder, false)?;
+            &started
+        };
+        let id = format!(
+            "{LOADED_REQUEST}{}",
+            self.requests.fetch_add(1, Ordering::Relaxed) + 1
+        );
+        live.write(&protocol::get_context_usage(&id)).ok()?;
+        self.awaiting
+            .loads
+            .take(&[id], LOADED_PATIENCE)
+            .into_iter()
+            .next()
+            .flatten()
+            .flatten()
     }
 
     /// Whether Arden Code asks Claude Code for the person's usage limits: Show usage limits
@@ -1206,7 +1276,8 @@ impl ClaudeDriver {
                 live.write(&protocol::reload_plugins(&id)).ok().map(|()| id)
             })
             .collect();
-        let waiting = asked.len() < running.len() || self.reloads.any_held(&asked, RELOAD_PATIENCE);
+        let waiting =
+            asked.len() < running.len() || self.awaiting.any_held(&asked, RELOAD_PATIENCE);
         Reloaded { waiting }
     }
 
@@ -1358,7 +1429,7 @@ impl ClaudeDriver {
             Some(Arc::clone(&self.catalog)),
             Arc::clone(&self.usage),
             Some(Arc::clone(&self.listening)),
-            Arc::clone(&self.reloads),
+            Arc::clone(&self.awaiting),
         ));
         let id = self.next_request();
         live.write(&protocol::initialize(&id)).map_err(|error| {
@@ -2084,7 +2155,7 @@ impl ClaudeDriver {
             None,
             Arc::clone(&self.usage),
             None,
-            Arc::clone(&self.reloads),
+            Arc::clone(&self.awaiting),
         );
         let id = self.next_request();
         let greeted = live

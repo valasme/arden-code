@@ -154,6 +154,9 @@ pub enum ErrorCode {
     /// A session was to be copied before Claude has answered a message in it (ADR 0076).
     #[serde(rename = "ARD-AGT-034")]
     CopyTooSoon,
+    /// A memory file or the auto memory folder could not be created or opened (ADR 0079).
+    #[serde(rename = "ARD-AGT-035")]
+    MemoryFileNotOpened,
     /// Programs cannot be started and supervised on this computer.
     #[serde(rename = "ARD-PROC-001")]
     ProcessSupervisor,
@@ -220,6 +223,7 @@ impl ErrorCode {
             Self::NetworkFolder => "ARD-AGT-032",
             Self::SideQuestionTooSoon => "ARD-AGT-033",
             Self::CopyTooSoon => "ARD-AGT-034",
+            Self::MemoryFileNotOpened => "ARD-AGT-035",
             Self::ProcessSupervisor => "ARD-PROC-001",
             Self::UpdateInstall => "ARD-UPD-001",
             Self::WindowsSystemMenu => "ARD-WIN-001",
