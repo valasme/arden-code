@@ -8,7 +8,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use arden_agents::claude::plugins::{
-    ClaudePlugins, MarketplaceAction, PluginAction, PluginError, PluginScope, ShownCommand,
+    ClaudePlugins, EnabledPlugin, MarketplaceAction, PluginAction, PluginError, PluginScope,
+    ShownCommand,
 };
 use arden_process::supervisor::Supervisor;
 use serde_json::{Value, json};
@@ -1047,4 +1048,49 @@ fn an_update_that_declares_a_command_is_shown_and_accepting_it_updates() {
         Err(PluginError::InvalidId),
         "only an install or an update accepts a command"
     );
+}
+
+#[test]
+fn the_plugins_claude_code_loads_in_a_folder_are_read_there_with_their_install_folders() {
+    let playground = tempfile::tempdir().expect("a folder");
+    let project = tempfile::tempdir().expect("a folder");
+    let logs = tempfile::tempdir().expect("a folder");
+    let log = playground.path().join("stand-in.log");
+    let here = project.path().display().to_string();
+    let installed = json!([
+        { "id": "formatter@acme", "version": "1.0.0", "scope": "user", "enabled": true,
+          "installPath": "/cache/formatter/1.0.0" },
+        { "id": "off@acme", "version": "1.0.0", "scope": "user", "enabled": false,
+          "installPath": "/cache/off/1.0.0" },
+        { "id": "deploy@acme", "version": "0.9.2", "scope": "local", "enabled": true,
+          "installPath": "/cache/deploy/0.9.2", "projectPath": here },
+        { "id": "elsewhere@acme", "version": "1.0.0", "scope": "project", "enabled": true,
+          "installPath": "/cache/elsewhere/1.0.0", "projectPath": "/work/other" },
+        { "id": "cc-plugin-verbs@builtin", "version": "unknown", "scope": "user", "enabled": true }
+    ]);
+    let bin = claude_on_path(&json!({ "log": log, "plugins": { "installed": installed } }));
+
+    let enabled = plugins(bin.path(), playground.path(), logs.path())
+        .enabled_in(project.path())
+        .expect("the list");
+
+    assert_eq!(
+        enabled,
+        [
+            EnabledPlugin {
+                name: "formatter".into(),
+                folder: "/cache/formatter/1.0.0".into()
+            },
+            EnabledPlugin {
+                name: "deploy".into(),
+                folder: "/cache/deploy/0.9.2".into()
+            },
+        ]
+    );
+    let starts = plugin_starts(&log);
+    assert_eq!(starts[0]["args"], json!(["plugin", "list", "--json"]));
+    assert!(same_folder(
+        starts[0]["folder"].as_str().unwrap_or_default(),
+        project.path()
+    ));
 }

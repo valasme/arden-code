@@ -105,6 +105,7 @@ export const ardenSlashCommands = [
   "tasks",
   "workflows",
   "memory",
+  "hooks",
 ] as const;
 
 /**

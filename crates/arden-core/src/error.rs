@@ -157,6 +157,13 @@ pub enum ErrorCode {
     /// A memory file or the auto memory folder could not be created or opened (ADR 0079).
     #[serde(rename = "ARD-AGT-035")]
     MemoryFileNotOpened,
+    /// A settings file of Claude Code is there and does not parse, so Claude Code skips it
+    /// (ADR 0079).
+    #[serde(rename = "ARD-AGT-036")]
+    SettingsFileBroken,
+    /// A settings file of Claude Code could not be opened (ADR 0079).
+    #[serde(rename = "ARD-AGT-037")]
+    SettingsFileNotOpened,
     /// Programs cannot be started and supervised on this computer.
     #[serde(rename = "ARD-PROC-001")]
     ProcessSupervisor,
@@ -224,6 +231,8 @@ impl ErrorCode {
             Self::SideQuestionTooSoon => "ARD-AGT-033",
             Self::CopyTooSoon => "ARD-AGT-034",
             Self::MemoryFileNotOpened => "ARD-AGT-035",
+            Self::SettingsFileBroken => "ARD-AGT-036",
+            Self::SettingsFileNotOpened => "ARD-AGT-037",
             Self::ProcessSupervisor => "ARD-PROC-001",
             Self::UpdateInstall => "ARD-UPD-001",
             Self::WindowsSystemMenu => "ARD-WIN-001",

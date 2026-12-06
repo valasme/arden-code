@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use specta::Type;
 
-use super::{ClaudeConfiguration, same_path};
+use super::{ClaudeConfiguration, repository_root, same_path};
 use crate::claude::context::{LoadedMemoryFile, MemoryKind};
 
 /// A memory file of the project, as the Memory tab lists it.
@@ -71,15 +71,6 @@ fn rank(kind: MemoryKind) -> u8 {
     }
 }
 
-/// The folder whose `.git` makes it a repository, from `project` up; the project itself outside
-/// git.
-fn repository_root(project: &Path) -> &Path {
-    project
-        .ancestors()
-        .find(|folder| folder.join(".git").exists())
-        .unwrap_or(project)
-}
-
 /// A path as Claude Code names the folder of a project's notes: every character but ASCII letters
 /// and digits made `-`.
 fn folder_name(path: &Path) -> String {
@@ -100,7 +91,7 @@ impl ClaudeConfiguration {
     fn default_auto_memory_folder(&self, project: &Path) -> PathBuf {
         self.folder
             .join("projects")
-            .join(folder_name(repository_root(project)))
+            .join(folder_name(repository_root(project).unwrap_or(project)))
             .join("memory")
     }
 

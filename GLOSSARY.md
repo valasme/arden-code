@@ -127,6 +127,14 @@ _Avoid_: context (alone), memory, token budget
 A file of instructions the agent CLI puts in every session's context window, such as `CLAUDE.md`. Its kind says whose it is: User, Project, Local, Managed, or Auto memory, the notes the agent keeps itself.
 _Avoid_: memory (alone), instructions file, rules file
 
+**Settings file**:
+A JSON file of the agent CLI's own configuration for one scope, such as Claude Code's `.claude/settings.json`: its permission rules, hooks and other settings. Not Settings, which are Arden Code's own.
+_Avoid_: config file, settings (alone), preferences
+
+**Hook**:
+A command, address, MCP tool, prompt or agent the agent CLI runs by itself at a point of a session, its event, such as before a tool runs. It comes from a settings file or a plugin.
+_Avoid_: trigger, callback, script
+
 **Scope**:
 Who a piece of the agent CLI's own configuration reaches, by the file that holds it: User (the person, in every project), Project (everyone in the project, a shared file), Local (the person, in this project only) or Managed (set by the person's organization).
 _Avoid_: level, layer, source

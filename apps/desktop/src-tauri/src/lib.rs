@@ -140,6 +140,8 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
         claude_code::memory_files,
         claude_code::open_memory_file,
         claude_code::open_auto_memory_folder,
+        claude_code::claude_hooks,
+        claude_code::open_claude_settings_file,
         sessions::debug_fill_session,
         agents::debug_spawn_sleeper,
         diagnostics::debug_fail,
@@ -240,6 +242,8 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
         claude_code::memory_files,
         claude_code::open_memory_file,
         claude_code::open_auto_memory_folder,
+        claude_code::claude_hooks,
+        claude_code::open_claude_settings_file,
     ]
 }
 

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderOpenIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -16,23 +16,11 @@ import { matchesSearch } from "@/lib/search";
 import { useClaudeCodePageStore } from "@/state/claudeCodePage";
 
 import { useClaudeCodeProject } from "./useClaudeCodeProject";
+import { useReadOnFocus } from "./useReadOnFocus";
 
 /** The name of a file, after the last slash of either kind. */
 function fileName(path: string): string {
   return path.split(/[\\/]/u).at(-1) ?? path;
-}
-
-/** Reads again each time the window gets the focus back: the person may have edited a file. */
-function useReadOnFocus(refetch: () => Promise<unknown>) {
-  useEffect(() => {
-    const readAgain = () => {
-      void refetch();
-    };
-    globalThis.addEventListener("focus", readAgain);
-    return () => {
-      globalThis.removeEventListener("focus", readAgain);
-    };
-  }, [refetch]);
 }
 
 /** The name of a memory file's kind, as the tab shows it and its search finds it. */
