@@ -7,7 +7,7 @@ import type { ReduceMotion, Session } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
-import { animationsDone, motionDone } from "@/test/animations";
+import { animationsDone, catchDisclosureMoves, motionDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
@@ -259,7 +259,10 @@ describe("With reduced motion", () => {
     await user.click(await shownItem(/^Pin/));
     expect(await lastingAnimations(), "a row").toEqual([]);
 
+    // A disclosure's move is not among the page's animations, so it is caught as it starts.
+    const moves = await catchDisclosureMoves();
     await user.click(await screen.findByText("Thinking"));
-    expect(await lastingAnimations(), "a disclosure").toEqual([]);
+    const opening = await moves.next();
+    expect(opening.duration, "a disclosure").toBeLessThan(1);
   });
 });
