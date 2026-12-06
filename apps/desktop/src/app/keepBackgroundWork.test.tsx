@@ -161,6 +161,48 @@ describe("Background work is not stopped by accident (ADR 0077)", () => {
     expect(rust.sent()).toHaveLength(0);
   });
 
+  it("removing an added folder asks first; Cancel keeps the folder", async () => {
+    const { rust, user } = await open({
+      sessions: [{ ...claudeSession(), addedFolders: ["C:\\Work\\shared"] }],
+    });
+    await user.click(await screen.findByRole("button", { name: "+1 folder" }));
+    const list = await screen.findByRole("list", { name: "Added folders" });
+    const remove = within(list).getByRole("button", { name: "Remove C:\\Work\\shared" });
+
+    await user.click(remove);
+    const dialog = await stopsDialog();
+    expect(dialog).toHaveAccessibleDescription("This stops 2 background tasks.");
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await animationsDone(dialog);
+    await expectNoAccessibilityViolations(document.body);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+    // The folder stays where it was, and so does the person.
+    expect(rust.callsTo("remove_folder")).toEqual([]);
+    expect(list).toBeInTheDocument();
+    await waitFor(() => {
+      expect(remove).toHaveFocus();
+    });
+
+    await user.click(remove);
+    await user.click(within(await stopsDialog()).getByRole("button", { name: "Continue" }));
+
+    expect(
+      await screen.findByText(
+        "Removed C:\\Work\\shared. Claude works without it from your next message.",
+      ),
+    ).toBeInTheDocument();
+    expect(rust.callsTo("remove_folder")).toEqual([
+      { sessionId: "session-1", folder: "C:\\Work\\shared" },
+    ]);
+    expect(rust.callsTo("live_background_tasks")).toContainEqual({
+      sessionId: "session-1",
+      nextMessage: false,
+    });
+  });
+
   it("a rewind of the turns asks first; one of the files only does not", async () => {
     const { rust, user } = await open();
     const rewindDialog = async () => {

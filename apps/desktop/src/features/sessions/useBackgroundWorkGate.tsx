@@ -36,7 +36,8 @@ function StopsBackgroundWorkDialog({
 }) {
   const { t } = useTranslation();
   const answered = useRef(false);
-  // The message box had the focus, and gets it back: the dialog has no trigger of its own.
+  // What had the focus, such as the message box or a folder's Remove, gets it back: the dialog has
+  // no trigger of its own.
   const [returnFocusTo] = useState(() => document.activeElement);
   const answer = (go: boolean) => {
     if (answered.current) return;
