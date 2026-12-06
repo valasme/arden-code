@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { userEvent as browserUser } from "vitest/browser";
 
 import type { Item, TranscriptView } from "@/ipc/bindings";
+import { catchDisclosureMoves } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 
 import type { AnswerHandler } from "./ApprovalItem";
@@ -365,6 +366,8 @@ describe("A disclosure", () => {
   it("opens to its height in 160ms and closes in 120ms when the person opens and closes it", async () => {
     renderItem({ type: "thinking", id: "t", text: "First I will read the file." });
     const note = thinkingNote();
+    // Each move is ended here, not waited for: a busy machine can draw it later than a set wait.
+    const moves = await catchDisclosureMoves();
 
     expect(drawnHeight(note), "folded, it has no height").toBe(0);
     // Clicked in this task, so what is drawn next is the move's first frame.
@@ -374,7 +377,10 @@ describe("A disclosure", () => {
     expect(distinct(opening.transitionDuration)).toEqual(["0.16s"]);
     expect(distinct(opening.transitionTimingFunction)).toEqual(["cubic-bezier(0, 0, 0, 1)"]);
     expect(drawnHeight(note), "it starts from nothing").toBe(0);
-    const height = await settledHeight(note);
+    const growing = await moves.next();
+    expect(growing.duration).toBe(160);
+    await growing.end();
+    const height = drawnHeight(note);
     expect(height, "and grows to its content").toBeGreaterThan(0);
     await expectNoAccessibilityViolations(document.body);
 
@@ -384,7 +390,10 @@ describe("A disclosure", () => {
     expect(distinct(closing.transitionDuration)).toEqual(["0.12s"]);
     expect(distinct(closing.transitionTimingFunction)).toEqual(["cubic-bezier(0.8, 0, 0.78, 1)"]);
     expect(drawnHeight(note), "it starts from its height").toBe(height);
-    expect(await settledHeight(note), "and folds away").toBe(0);
+    const folding = await moves.next();
+    expect(folding.duration).toBe(120);
+    await folding.end();
+    expect(drawnHeight(note), "and folds away").toBe(0);
   });
 
   it("moves when opened with Enter and closed with Space", async () => {
