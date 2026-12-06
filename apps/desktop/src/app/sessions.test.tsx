@@ -7,7 +7,7 @@ import { page } from "vitest/browser";
 import type { Item, Session, TurnEvent } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
-import { animationsDone } from "@/test/animations";
+import { animationsDone, motionDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { sessionNamed, startSessionsRust } from "@/test/sessions";
 
@@ -612,6 +612,10 @@ describe("Sending a message", () => {
     await screen.findByText("The Demo agent is replying…");
     rust.emit(delta("A reply."));
     await screen.findByText("A reply.");
+    // The session's row fades in once it is listed (ADR 0054); axe reads it once it is drawn in
+    // full, not at the low opacity of its first frames.
+    await within(sidebar()).findByRole("link", { name: "hello" });
+    await motionDone(sidebar());
 
     await expectNoAccessibilityViolations(document.body);
   });

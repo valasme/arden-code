@@ -355,6 +355,8 @@ describe("Pinning a session", () => {
     await waitFor(() => {
       expect(listedUnder("Pinned")).toEqual(["Fix the build"]);
     });
+    // The row is still sliding up to Pinned, and its old place fading out (ADR 0054).
+    await motionDone(sidebar());
 
     await expectNoAccessibilityViolations(document.body);
   });
