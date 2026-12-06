@@ -2,6 +2,7 @@
 
 mod agents;
 mod changes;
+mod claude_code;
 mod commands;
 mod diagnostics;
 mod git_clis;
@@ -136,6 +137,9 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
         plugins::marketplaces,
         plugins::add_marketplace,
         plugins::change_marketplace,
+        claude_code::memory_files,
+        claude_code::open_memory_file,
+        claude_code::open_auto_memory_folder,
         sessions::debug_fill_session,
         agents::debug_spawn_sleeper,
         diagnostics::debug_fail,
@@ -233,6 +237,9 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
         plugins::marketplaces,
         plugins::add_marketplace,
         plugins::change_marketplace,
+        claude_code::memory_files,
+        claude_code::open_memory_file,
+        claude_code::open_auto_memory_folder,
     ]
 }
 
@@ -448,6 +455,9 @@ fn manage_programs(app: &tauri::App, supervisor: Option<Arc<Supervisor>>, claude
             )))
         },
     )));
+    app.manage(claude_code::Configuration(
+        arden_agents::claude::configuration::ClaudeConfiguration::of_this_person().map(Arc::new),
+    ));
     app.manage(agents::Programs(supervisor));
     app.manage(agents::Detections::default());
     agents::detect_after_start(app.handle());

@@ -535,6 +535,7 @@ export function SessionView({ id }: { id: string }) {
                 },
                 turns,
                 agent,
+                projectId: session.projectId,
               });
             if (handled === true || handled instanceof Promise) return handled;
             // /plan leaves its task to send, as any message is (#214), and /subtask itself, with

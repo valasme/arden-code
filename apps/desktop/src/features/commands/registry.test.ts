@@ -132,6 +132,7 @@ describe("the groups", () => {
     "messageBox.focus": "session",
     "palette.open": "goTo",
     "plugins.open": "goTo",
+    "claudeCode.open": "goTo",
     "settings.open": "goTo",
     "shortcuts.show": "goTo",
     "navigate.back": "goTo",

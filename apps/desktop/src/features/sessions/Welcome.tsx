@@ -198,6 +198,7 @@ export function Welcome() {
                 setChosenMode("plan");
               },
               agent,
+              projectId,
             });
           if (handled === true || handled instanceof Promise) return handled;
           // /plan leaves its task to send, which starts the session (#214), and /subtask itself,

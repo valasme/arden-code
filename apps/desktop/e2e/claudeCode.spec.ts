@@ -1,0 +1,145 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import type { Page } from "@playwright/test";
+import { z } from "zod";
+
+import { claudeOnPath, expect, launchApp, test } from "./fixtures";
+
+/** A folder for the test, removed with the others at the end. */
+function folderFor(name: string) {
+  return mkdtempSync(path.join(tmpdir(), `arden-e2e-${name}-`));
+}
+
+/** The folders the stand-in was started in, from its log. */
+function startedIn(log: string): string[] {
+  if (!existsSync(log)) return [];
+  return readFileSync(log, "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("start "))
+    .map((line) => z.object({ folder: z.string() }).parse(JSON.parse(line.slice(6))).folder)
+    .map((folder) => folder.toLowerCase());
+}
+
+/** Opens `folder` with Ctrl+O, which starts a session there, and makes Claude its agent. */
+async function openFolder(page: Page, folder: string) {
+  await expect(page.getByRole("main")).toBeVisible();
+  await page.keyboard.press("Control+O");
+  await expect(
+    page.getByRole("button", { name: `Project: ${path.basename(folder)}` }),
+  ).toBeVisible();
+  await expect(page.getByRole("main", { name: "Session" })).toBeVisible();
+  await page.getByRole("button", { name: /^Agent: / }).click();
+  await page.getByRole("menuitemradio", { name: "Claude" }).click();
+}
+
+/** The row of the Memory tab whose path ends with `ending`. */
+function rowOf(page: Page, ending: string) {
+  return page
+    .getByRole("list", { name: "Memory files" })
+    .getByRole("listitem")
+    .filter({ hasText: ending });
+}
+
+test.describe("The Claude Code page in the real app (ADR 0079)", () => {
+  test("/memory opens Memory with the files Claude Code loads in the project and their tokens", async () => {
+    const project = folderFor("project");
+    const configuration = folderFor("claude-config");
+    writeFileSync(path.join(project, "CLAUDE.md"), "# Billing API\n\nRun the tests with pnpm.\n");
+    writeFileSync(path.join(configuration, "CLAUDE.md"), "Answer in British English.\n");
+    const claude = claudeOnPath();
+    const app = await launchApp({
+      env: {
+        ...claude.env,
+        ARDEN_CODE_FOLDER_DIALOG_ANSWER: project,
+        CLAUDE_CONFIG_DIR: configuration,
+      },
+    });
+    try {
+      const { page } = app;
+      await openFolder(page, project);
+      const session = page.getByRole("main", { name: "Session" });
+      const box = page.getByRole("textbox", { name: "Message" });
+      await box.fill("Hello in the project");
+      await box.press("Enter");
+      const name = path.basename(project);
+      const question = page.getByRole("alertdialog", { name: `Trust “${name}”?` });
+      await question.getByRole("button", { name: "Trust folder" }).click();
+      await expect(session.getByText("You said: Hello in the project")).toBeVisible({
+        timeout: 30_000,
+      });
+
+      await box.fill("/memory");
+      await box.press("Enter");
+
+      await expect(page.getByRole("heading", { level: 1, name: "Claude Code" })).toBeVisible();
+      await expect(page.getByRole("button", { name: `Project: ${name}` })).toBeVisible();
+      // The session's own Claude Code says what it loaded: a token for every four bytes and one.
+      await expect(rowOf(page, path.join(path.basename(project), "CLAUDE.md"))).toContainText(
+        "Project",
+      );
+      await expect(rowOf(page, path.join(path.basename(project), "CLAUDE.md"))).toContainText(
+        "11 tokens",
+        {
+          timeout: 30_000,
+        },
+      );
+      await expect(rowOf(page, path.join(path.basename(configuration), "CLAUDE.md"))).toContainText(
+        "7 tokens",
+      );
+      await expect(rowOf(page, "CLAUDE.local.md")).toContainText("Not created");
+      // Nothing was sent to Claude Code.
+      await expect(page.getByText("You said: /memory", { exact: true })).toHaveCount(0);
+    } finally {
+      app.kill();
+      claude.remove();
+      for (const folder of [project, configuration]) {
+        rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      }
+    }
+  });
+
+  test("a project not trusted starts no Claude Code, and shows only the person's own files", async () => {
+    const project = folderFor("untrusted");
+    const configuration = folderFor("claude-config");
+    const log = path.join(project, "..", `${path.basename(project)}-claude.log`);
+    writeFileSync(path.join(project, "CLAUDE.md"), "Never read before trust.\n");
+    writeFileSync(path.join(configuration, "CLAUDE.md"), "Answer in British English.\n");
+    const claude = claudeOnPath({ log });
+    const app = await launchApp({
+      env: {
+        ...claude.env,
+        ARDEN_CODE_FOLDER_DIALOG_ANSWER: project,
+        CLAUDE_CONFIG_DIR: configuration,
+      },
+    });
+    try {
+      const { page } = app;
+      await openFolder(page, project);
+
+      await page
+        .getByRole("complementary", { name: "Sidebar" })
+        .getByRole("link", { name: "Claude Code" })
+        .click();
+
+      await expect(
+        page.getByRole("button", { name: `Project: ${path.basename(project)}` }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Claude Code reads this project's own memory files once you trust the"),
+      ).toBeVisible();
+      const rows = page.getByRole("list", { name: "Memory files" }).getByRole("listitem");
+      await expect(rows).toHaveCount(1);
+      await expect(rows).toContainText(path.join(path.basename(configuration), "CLAUDE.md"));
+      expect(startedIn(log)).not.toContain(project.toLowerCase());
+    } finally {
+      app.kill();
+      claude.remove();
+      for (const folder of [project, configuration]) {
+        rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      }
+      rmSync(log, { force: true });
+    }
+  });
+});

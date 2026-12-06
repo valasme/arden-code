@@ -857,6 +857,39 @@ export const commands = {
 	 */
 	changeMarketplace: (action: MarketplaceAction, name: string) => __TAURI_INVOKE<PluginChange>("change_marketplace", { action, name }),
 	/**
+	 *  The memory files of a project (ADR 0079), with the tokens Claude Code says each costs: a
+	 *  session's Claude Code running in the project is asked, or else one started there with no
+	 *  message. A project not trusted starts none and shows the person's own files; the Playground
+	 *  shows them with their tokens.
+	 * 
+	 *  # Errors
+	 * 
+	 *  `ARD-AGT-001` for a project that does not exist.
+	 */
+	memoryFiles: (projectId: string) => __TAURI_INVOKE<Memory>("memory_files", { projectId }),
+	/**
+	 *  Opens one of a project's memory files in the program the system uses for it, creating it empty
+	 *  first, with its folder, when it is the user `CLAUDE.md`, the project's `CLAUDE.md` or its
+	 *  `CLAUDE.local.md` and not there yet (ADR 0079).
+	 * 
+	 *  # Errors
+	 * 
+	 *  `ARD-AGT-001` for a project that does not exist, and `ARD-AGT-035` for a file that is not one of
+	 *  its memory files, or that could not be created or opened.
+	 */
+	openMemoryFile: (projectId: string, path: string) => __TAURI_INVOKE<null>("open_memory_file", { projectId, path }),
+	/**
+	 *  Opens the folder where Claude keeps its notes for a trusted project, creating it when it is not
+	 *  there yet (ADR 0079).
+	 * 
+	 *  # Errors
+	 * 
+	 *  `ARD-AGT-001` for a project that does not exist, `ARD-AGT-016` for one not trusted, and
+	 *  `ARD-AGT-035` for a folder that is not its auto memory folder, or that could not be created or
+	 *  opened.
+	 */
+	openAutoMemoryFolder: (projectId: string, folder: string) => __TAURI_INVOKE<null>("open_auto_memory_folder", { projectId, folder }),
+	/**
 	 *  Makes a session with `count` finished turns, to test long conversations. Debug builds only.
 	 * 
 	 *  # Errors
@@ -1331,6 +1364,8 @@ export type ErrorCode =
 "ARD-AGT-033" | 
 /**  A session was to be copied before Claude has answered a message in it (ADR 0076). */
 "ARD-AGT-034" | 
+/**  A memory file or the auto memory folder could not be created or opened (ADR 0079). */
+"ARD-AGT-035" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */
@@ -1596,6 +1631,49 @@ export type MaximizeButtonChanged = {
 
 /**  How the Maximize button should look while the pointer is on it or presses it. */
 export type MaximizeButtonLook = "normal" | "hover" | "pressed";
+
+/**  What the Memory tab shows for a project. */
+export type Memory = {
+	/**  Whose first: managed, the person's, the project's, the person's in the project, the notes. */
+	files: MemoryFile[],
+	/**  Whether the tokens come from Claude Code: none when it was not asked or did not answer. */
+	counted: boolean,
+	/**  Where Claude keeps its notes for the project. None with no project. */
+	autoMemoryFolder: string | null,
+	/**
+	 *  Whether the project has an `AGENTS.md`, which Claude Code stops reading once a `CLAUDE.md`
+	 *  or `CLAUDE.local.md` is there.
+	 */
+	agentsMd: boolean,
+};
+
+/**  A memory file of the project, as the Memory tab lists it. */
+export type MemoryFile = {
+	kind: MemoryKind,
+	path: string,
+	/**  Whether it is there: one that is not is Not created, and Open creates it. */
+	exists: boolean,
+	/**  What it costs in the context window, when Claude Code said. */
+	tokens: number | null,
+};
+
+/**  Whose a memory file is, as Claude Code says (ADR 0079). */
+export type MemoryKind = 
+/**  The person's own, for every project: `CLAUDE.md` in Claude Code's configuration folder. */
+"user" | 
+/**
+ *  The project's, shared with everyone in it: its `CLAUDE.md`, `.claude/CLAUDE.md`, a file in
+ *  `.claude/rules/`, or a `CLAUDE.md` in a folder above it.
+ */
+"project" | 
+/**  The person's own in the project: `CLAUDE.local.md`. */
+"local" | 
+/**  The notes Claude keeps itself for the project, its `MEMORY.md`. */
+"autoMemory" | 
+/**  The organization's, which the person cannot change. */
+"managed" | 
+/**  A kind Claude Code added after this version of Arden Code. */
+"other";
 
 /**
  *  The model Claude works with in a session: the value Claude Code lists for it, an alias such as

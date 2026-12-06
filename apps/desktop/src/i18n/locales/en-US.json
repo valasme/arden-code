@@ -48,6 +48,46 @@
     "shortcut": "Shortcut",
     "title": "Keyboard shortcuts"
   },
+  "claudeCode": {
+    "back": "Back",
+    "description": "Claude Code's own configuration for a project: what it reads and remembers.",
+    "memory": {
+      "agentsMd": {
+        "confirm": "Create and open",
+        "description": "Claude Code stops reading this project's AGENTS.md once it is there. To keep using AGENTS.md, write @AGENTS.md in the new file.",
+        "title": "Create {{name}}?"
+      },
+      "kinds": {
+        "autoMemory": "Auto memory",
+        "local": "Local",
+        "managed": "Managed",
+        "other": "Other",
+        "project": "Project",
+        "user": "User"
+      },
+      "label": "Memory files",
+      "noMatch": "No memory file matches the search.",
+      "notCounted": "No tokens are shown: Claude Code could not be asked what it loads.",
+      "notCreated": "Not created",
+      "notInstalled": "Install Claude Code to see what each file costs in tokens. Settings → Agents shows how.",
+      "open": "Open",
+      "openFolder": "Open auto memory folder",
+      "openLabel": "Open {{path}}",
+      "reading": "Reading the memory files…",
+      "tokens": "{{tokens}} tokens",
+      "untrusted": "Claude Code reads this project's own memory files once you trust the project. Until then only your own are shown.",
+      "whenRead": "Edits reach a session when its Claude Code next starts, or after /restart."
+    },
+    "search": {
+      "label": "Search Claude Code",
+      "placeholder": "Search Claude Code"
+    },
+    "tabs": {
+      "memory": "Memory"
+    },
+    "tabsLabel": "Claude Code tabs",
+    "title": "Claude Code"
+  },
   "commandGroups": {
     "goTo": "Go to",
     "session": "Session",
@@ -56,6 +96,7 @@
   "commands": {
     "archivedOpen": "Archived sessions",
     "changesShow": "Show changes",
+    "claudeCodeOpen": "Open Claude Code page",
     "focusNext": "Move to the next area",
     "focusPrevious": "Move to the previous area",
     "folderOpen": "Open folder…",
@@ -273,6 +314,11 @@
       "action": "Send a message first.",
       "what": "Nothing to copy yet.",
       "why": "A copy carries on Claude's conversation, which starts once Claude has answered a message."
+    },
+    "ARD-AGT-035": {
+      "action": "Check that the folder exists and that you can write to it, then try again.",
+      "what": "The file could not be opened.",
+      "why": "Arden Code could not create it, or no program on this computer opened it."
     },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
@@ -925,6 +971,7 @@
         "fork": "Copy this session to a linked session and stay here",
         "help": "Show the keyboard shortcuts",
         "keybindings": "Change the keyboard shortcuts",
+        "memory": "Open the memory files Claude Code reads in this project",
         "plan": "Switch to Plan mode, and plan what follows",
         "plugin": "Open Plugins",
         "privacy-settings": "Open your privacy settings on claude.ai",
@@ -1287,6 +1334,7 @@
   },
   "sidebar": {
     "archived": "Archived",
+    "claudeCode": "Claude Code",
     "navigation": "Main navigation",
     "noSessions": "No sessions yet.",
     "pinned": "Pinned",

@@ -18,6 +18,7 @@ import { useRememberedLayout } from "@/features/settings/useRememberedLayout";
 import { useSettings } from "@/features/settings/useSettings";
 import { useOverlayStore } from "@/state/overlays";
 import { useLayoutStore } from "@/state/layout";
+import { isClaudeCodePage } from "@/state/claudeCodePage";
 import { isPluginsPage } from "@/state/pluginsPage";
 import { isSettingsPage, useSettingsPageStore } from "@/state/settingsPage";
 
@@ -60,13 +61,15 @@ function usePanelOpen(open: boolean, remembered: number) {
 }
 
 /**
- * Remembers the last page outside Settings and Plugins, where Back in their sidebars returns to.
+ * Remembers the last page outside Settings, Plugins and the Claude Code page, where Back in their
+ * sidebars returns to.
  */
 function useReturnFromSettings() {
   const location = useRouterState({ select: (state) => state.location });
   const setReturnTo = useSettingsPageStore((state) => state.setReturnTo);
   useEffect(() => {
-    if (!isSettingsPage(location.pathname) && !isPluginsPage(location.pathname)) {
+    const { pathname } = location;
+    if (!isSettingsPage(pathname) && !isPluginsPage(pathname) && !isClaudeCodePage(pathname)) {
       setReturnTo(location.href);
     }
   }, [location, setReturnTo]);

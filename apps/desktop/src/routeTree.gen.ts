@@ -11,9 +11,12 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ArchivedRouteImport } from './routes/archived'
+import { Route as ClaudeRouteImport } from './routes/claude'
 import { Route as LogsRouteImport } from './routes/logs'
 import { Route as PluginsRouteImport } from './routes/plugins'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as ClaudeIndexRouteImport } from './routes/claude/index'
+import { Route as ClaudeTabRouteImport } from './routes/claude/$tab'
 import { Route as DevDesignSystemRouteImport } from './routes/dev/design-system'
 import { Route as DevErrorsRouteImport } from './routes/dev/errors'
 import { Route as PluginsIndexRouteImport } from './routes/plugins/index'
@@ -32,6 +35,11 @@ const ArchivedRoute = ArchivedRouteImport.update({
   path: '/archived',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ClaudeRoute = ClaudeRouteImport.update({
+  id: '/claude',
+  path: '/claude',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LogsRoute = LogsRouteImport.update({
   id: '/logs',
   path: '/logs',
@@ -46,6 +54,16 @@ const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ClaudeIndexRoute = ClaudeIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ClaudeRoute,
+} as any)
+const ClaudeTabRoute = ClaudeTabRouteImport.update({
+  id: '/$tab',
+  path: '/$tab',
+  getParentRoute: () => ClaudeRoute,
 } as any)
 const DevDesignSystemRoute = DevDesignSystemRouteImport.update({
   id: '/dev/design-system',
@@ -86,14 +104,17 @@ const SettingsTabRoute = SettingsTabRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/archived': typeof ArchivedRoute
+  '/claude': typeof ClaudeRouteWithChildren
   '/logs': typeof LogsRoute
   '/plugins': typeof PluginsRouteWithChildren
   '/settings': typeof SettingsRouteWithChildren
+  '/claude/$tab': typeof ClaudeTabRoute
   '/dev/design-system': typeof DevDesignSystemRoute
   '/dev/errors': typeof DevErrorsRoute
   '/plugins/$tab': typeof PluginsTabRoute
   '/session/$id': typeof SessionIdRoute
   '/settings/$tab': typeof SettingsTabRoute
+  '/claude/': typeof ClaudeIndexRoute
   '/plugins/': typeof PluginsIndexRoute
   '/settings/': typeof SettingsIndexRoute
 }
@@ -101,11 +122,13 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/archived': typeof ArchivedRoute
   '/logs': typeof LogsRoute
+  '/claude/$tab': typeof ClaudeTabRoute
   '/dev/design-system': typeof DevDesignSystemRoute
   '/dev/errors': typeof DevErrorsRoute
   '/plugins/$tab': typeof PluginsTabRoute
   '/session/$id': typeof SessionIdRoute
   '/settings/$tab': typeof SettingsTabRoute
+  '/claude': typeof ClaudeIndexRoute
   '/plugins': typeof PluginsIndexRoute
   '/settings': typeof SettingsIndexRoute
 }
@@ -113,14 +136,17 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/archived': typeof ArchivedRoute
+  '/claude': typeof ClaudeRouteWithChildren
   '/logs': typeof LogsRoute
   '/plugins': typeof PluginsRouteWithChildren
   '/settings': typeof SettingsRouteWithChildren
+  '/claude/$tab': typeof ClaudeTabRoute
   '/dev/design-system': typeof DevDesignSystemRoute
   '/dev/errors': typeof DevErrorsRoute
   '/plugins/$tab': typeof PluginsTabRoute
   '/session/$id': typeof SessionIdRoute
   '/settings/$tab': typeof SettingsTabRoute
+  '/claude/': typeof ClaudeIndexRoute
   '/plugins/': typeof PluginsIndexRoute
   '/settings/': typeof SettingsIndexRoute
 }
@@ -129,14 +155,17 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/archived'
+    | '/claude'
     | '/logs'
     | '/plugins'
     | '/settings'
+    | '/claude/$tab'
     | '/dev/design-system'
     | '/dev/errors'
     | '/plugins/$tab'
     | '/session/$id'
     | '/settings/$tab'
+    | '/claude/'
     | '/plugins/'
     | '/settings/'
   fileRoutesByTo: FileRoutesByTo
@@ -144,25 +173,30 @@ export interface FileRouteTypes {
     | '/'
     | '/archived'
     | '/logs'
+    | '/claude/$tab'
     | '/dev/design-system'
     | '/dev/errors'
     | '/plugins/$tab'
     | '/session/$id'
     | '/settings/$tab'
+    | '/claude'
     | '/plugins'
     | '/settings'
   id:
     | '__root__'
     | '/'
     | '/archived'
+    | '/claude'
     | '/logs'
     | '/plugins'
     | '/settings'
+    | '/claude/$tab'
     | '/dev/design-system'
     | '/dev/errors'
     | '/plugins/$tab'
     | '/session/$id'
     | '/settings/$tab'
+    | '/claude/'
     | '/plugins/'
     | '/settings/'
   fileRoutesById: FileRoutesById
@@ -170,6 +204,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ArchivedRoute: typeof ArchivedRoute
+  ClaudeRoute: typeof ClaudeRouteWithChildren
   LogsRoute: typeof LogsRoute
   PluginsRoute: typeof PluginsRouteWithChildren
   SettingsRoute: typeof SettingsRouteWithChildren
@@ -194,6 +229,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ArchivedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/claude': {
+      id: '/claude'
+      path: '/claude'
+      fullPath: '/claude'
+      preLoaderRoute: typeof ClaudeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/logs': {
       id: '/logs'
       path: '/logs'
@@ -214,6 +256,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/claude/': {
+      id: '/claude/'
+      path: '/'
+      fullPath: '/claude/'
+      preLoaderRoute: typeof ClaudeIndexRouteImport
+      parentRoute: typeof ClaudeRoute
+    }
+    '/claude/$tab': {
+      id: '/claude/$tab'
+      path: '/$tab'
+      fullPath: '/claude/$tab'
+      preLoaderRoute: typeof ClaudeTabRouteImport
+      parentRoute: typeof ClaudeRoute
     }
     '/dev/design-system': {
       id: '/dev/design-system'
@@ -267,6 +323,19 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ClaudeRouteChildren {
+  ClaudeTabRoute: typeof ClaudeTabRoute
+  ClaudeIndexRoute: typeof ClaudeIndexRoute
+}
+
+const ClaudeRouteChildren: ClaudeRouteChildren = {
+  ClaudeTabRoute: ClaudeTabRoute,
+  ClaudeIndexRoute: ClaudeIndexRoute,
+}
+
+const ClaudeRouteWithChildren =
+  ClaudeRoute._addFileChildren(ClaudeRouteChildren)
+
 interface PluginsRouteChildren {
   PluginsTabRoute: typeof PluginsTabRoute
   PluginsIndexRoute: typeof PluginsIndexRoute
@@ -297,6 +366,7 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ArchivedRoute: ArchivedRoute,
+  ClaudeRoute: ClaudeRouteWithChildren,
   LogsRoute: LogsRoute,
   PluginsRoute: PluginsRouteWithChildren,
   SettingsRoute: SettingsRouteWithChildren,
