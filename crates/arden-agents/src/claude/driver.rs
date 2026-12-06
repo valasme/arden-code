@@ -421,6 +421,16 @@ impl Background {
         reported.current = false;
     }
 
+    /// How many pieces of background work run, while the Claude Code is the session's.
+    fn live(&self) -> usize {
+        let reported = lock(&self.reported);
+        if reported.current {
+            reported.tasks.work().running.len()
+        } else {
+            0
+        }
+    }
+
     fn tell(&self, work: &BackgroundWork) {
         tell(
             Some(&self.listening),
@@ -785,6 +795,12 @@ impl Live {
         mode != PermissionMode::BypassPermissions || self.bypass_launched
     }
 
+    /// Whether it can answer a message with these choices and permission mode: others need another
+    /// Claude Code (ADR 0041, ADR 0044).
+    fn answers_with(&self, choices: &Choices, mode: PermissionMode) -> bool {
+        *lock(&self.choices) == *choices && self.can_apply(mode)
+    }
+
     /// Waits for Claude Code's answer to the request `id`, and says whether it came.
     fn wait_for_answer(&self, id: &str, patience: Duration) -> bool {
         let deadline = Instant::now() + patience;
@@ -810,9 +826,22 @@ impl Live {
         self.busy.fetch_add(1, Ordering::AcqRel);
     }
 
+    /// How many pieces of background work it runs (ADR 0077).
+    fn live_tasks(&self) -> usize {
+        self.background
+            .as_ref()
+            .map_or(0, |background| background.live())
+    }
+
+    /// Whether it has nothing to do: no reply uses it, and no background work runs in it, which
+    /// ending it would stop (ADR 0077).
+    fn idle(&self) -> bool {
+        !self.busy() && self.live_tasks() == 0
+    }
+
     /// Whether it has had nothing to do for `idle`.
     fn idle_for(&self, idle: Duration) -> bool {
-        !self.busy() && lock(&self.heard).elapsed() >= idle
+        self.idle() && lock(&self.heard).elapsed() >= idle
     }
 
     /// Sends the person's message. Its turn is counted first, so the reader knows its frames.
@@ -1260,7 +1289,7 @@ impl ClaudeDriver {
     ) -> Result<(Arc<Live>, bool), Problem> {
         let running = lock(&self.live).get(session_id).map(Arc::clone);
         if let Some(live) = running {
-            if *lock(&live.choices) == choices && live.can_apply(mode) {
+            if live.answers_with(&choices, mode) {
                 live.take_up();
                 // The mode changes without a new Claude Code (ADR 0044).
                 self.ask_for_mode(&live, mode);
@@ -2229,13 +2258,14 @@ impl AgentDriver for ClaudeDriver {
     }
 
     /// Asks a session's running Claude Code to apply a permission mode at once. One that would
-    /// refuse it, and is not answering, is ended: the next message starts one that takes it.
+    /// refuse it, and has nothing to do, is ended: the next message starts one that takes it. One
+    /// that runs background work keeps it until then (ADR 0077).
     fn set_permission_mode(&self, session_id: &str, mode: PermissionMode) {
         let running = lock(&self.live).get(session_id).map(Arc::clone);
         let Some(live) = running else { return };
         if live.can_apply(mode) {
             self.ask_for_mode(&live, mode);
-        } else if !live.busy() {
+        } else if live.idle() {
             // Claude Code would refuse it: the next message starts one that takes it, carrying on
             // the conversation, and this one has nothing left to do.
             self.forget(session_id);
@@ -2264,6 +2294,21 @@ impl AgentDriver for ClaudeDriver {
         );
         if let Err(error) = live.write(&protocol::stop_task(&id, task_id)) {
             tracing::warn!(session = %session_id, %error, "Claude Code could not be asked to stop a task");
+        }
+    }
+
+    /// The background work of the session's running Claude Code, which a message with other
+    /// choices, or a mode it cannot apply, ends with it (ADR 0077).
+    fn live_background_tasks(
+        &self,
+        session_id: &str,
+        next: Option<(&Choices, PermissionMode)>,
+    ) -> usize {
+        let running = lock(&self.live).get(session_id).map(Arc::clone);
+        let Some(live) = running else { return 0 };
+        match next {
+            Some((choices, mode)) if live.answers_with(choices, mode) => 0,
+            _ => live.live_tasks(),
         }
     }
 

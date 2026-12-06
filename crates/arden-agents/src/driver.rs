@@ -226,6 +226,19 @@ pub trait AgentDriver: Send + Sync {
     /// running, nothing runs to stop.
     fn stop_task(&self, _session_id: &str, _task_id: &str) {}
 
+    /// How many pieces of a session's background work run in its agent, which starting the agent
+    /// again stops (ADR 0077): none while no agent runs. With the choices and permission mode the
+    /// session's next message is sent with, only when that message would start it again, as for
+    /// another model or effort (ADR 0041), or Bypass permissions in an agent not started for it
+    /// (ADR 0044).
+    fn live_background_tasks(
+        &self,
+        _session_id: &str,
+        _next: Option<(&Choices, PermissionMode)>,
+    ) -> usize {
+        0
+    }
+
     /// Rewinds the files the agent edited since one of the person's messages, or says what that
     /// would change (ADR 0071). Only Claude can: another agent keeps no checkpoint of them.
     fn rewind_files(&self, _request: FilesRewindRequest<'_>) -> FilesRewind {

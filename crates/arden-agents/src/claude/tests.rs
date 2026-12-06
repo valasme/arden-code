@@ -5218,3 +5218,187 @@ fn what_ran_ends_with_claude_code_and_the_work_starts_empty_when_it_starts_again
         Ok(BackgroundWork::default())
     );
 }
+
+/// A driver that ends a session's Claude Code after a short time with nothing to do.
+fn claude_with_idle_end(
+    scripts: Vec<Result<Vec<Step>, LaunchError>>,
+) -> (Arc<Scripted>, Arc<ClaudeDriver>) {
+    let scripted = Arc::new(Scripted::new(scripts));
+    let driver = ClaudeDriver::with_idle_end(scripted.clone(), Duration::from_millis(40))
+        .with_context_patience(Duration::from_millis(20));
+    (scripted, Arc::new(driver))
+}
+
+#[test]
+fn a_claude_code_with_background_work_running_is_never_idle() {
+    let mut script = runs_the_server();
+    script.extend([message("Is it up?"), success("It is.")]);
+    let (scripted, driver) = claude_with_idle_end(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Start the server");
+
+    // Long after the idle end, the server still runs, in the same Claude Code.
+    std::thread::sleep(Duration::from_millis(400));
+    send(&store, &session, "Is it up?");
+
+    scripted.assert_followed();
+    assert_eq!(scripted.starts.lock().expect("starts").len(), 1);
+    assert_eq!(
+        running(&store.background_work(&session).expect("the session")),
+        server_running()
+    );
+}
+
+#[test]
+fn a_claude_code_whose_background_work_ended_is_ended_once_idle() {
+    let mut first = runs_the_server();
+    first.extend([
+        Step::Expect(json!({
+            "type": "control_request",
+            "request": { "subtype": "stop_task", "task_id": "t-server" }
+        })),
+        Step::Answer(json!({ "type": "control_response", "response": { "subtype": "success" } })),
+    ]);
+    first.extend(task_ended(
+        "t-server",
+        "stopped",
+        "The dev server was stopped.",
+    ));
+    first.push(system("background_tasks_changed", &json!({ "tasks": [] })));
+    let (scripted, driver) = claude_with_idle_end(vec![Ok(first), Ok(answers("Hello", "Hi."))]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Start the server");
+    std::thread::sleep(Duration::from_millis(400));
+
+    // The server's Claude Code is still there to stop it.
+    store
+        .stop_background_task(&session, "t-server")
+        .expect("asked");
+    until_work(&store, &session, |work| work.running.is_empty());
+    std::thread::sleep(Duration::from_millis(400));
+    send(&store, &session, "Hello");
+
+    scripted.assert_followed();
+    assert!(matches!(
+        &conversations(&scripted)[..],
+        [Conversation::New(_), Conversation::Resume(_)]
+    ));
+}
+
+#[test]
+fn a_claude_code_running_only_its_own_ambient_work_is_ended_once_idle() {
+    let mut first = handshake();
+    first.extend([
+        message("Hello"),
+        task_started("t-dream", "local_agent", "Dreaming", &json!({})),
+        system(
+            "background_tasks_changed",
+            &json!({ "tasks": [
+                { "task_id": "t-dream", "task_type": "local_agent", "description": "Dreaming", "ambient": true },
+            ] }),
+        ),
+        success("Hi."),
+        asks_for_context(),
+    ]);
+    let (scripted, driver) =
+        claude_with_idle_end(vec![Ok(first), Ok(answers("Again", "Hi again."))]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Hello");
+    assert_eq!(store.live_background_tasks(&session, false), Ok(0));
+
+    std::thread::sleep(Duration::from_millis(400));
+    send(&store, &session, "Again");
+
+    scripted.assert_followed();
+    assert!(matches!(
+        &conversations(&scripted)[..],
+        [Conversation::New(_), Conversation::Resume(_)]
+    ));
+}
+
+#[test]
+fn bypass_permissions_leaves_claude_code_s_background_work_running_until_the_next_message() {
+    let mut second = handshake();
+    second.extend([message("Second"), success("Two.")]);
+    let (scripted, driver) = claude(vec![Ok(runs_the_server()), Ok(second)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Start the server");
+    store.allow_bypass_permissions(true);
+
+    store
+        .set_permission_mode(&session, PermissionMode::BypassPermissions)
+        .expect("allowed");
+
+    assert_eq!(
+        running(&store.background_work(&session).expect("the session")),
+        server_running()
+    );
+    send(&store, &session, "Second");
+    scripted.assert_followed();
+    let starts = scripted.starts.lock().expect("starts");
+    assert_eq!(starts.len(), 2);
+    assert!(starts[1].allow_bypass);
+    assert!(
+        store
+            .background_work(&session)
+            .expect("the session")
+            .running
+            .is_empty()
+    );
+}
+
+#[test]
+fn the_session_says_how_much_background_work_starting_claude_code_again_would_stop() {
+    let (_, driver) = claude(vec![Ok(runs_the_server())]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    assert_eq!(
+        store.live_background_tasks("nope", false),
+        Err(StoreError::UnknownSession)
+    );
+    assert_eq!(store.live_background_tasks(&session, false), Ok(0));
+    send(&store, &session, "Start the server");
+
+    assert_eq!(store.live_background_tasks(&session, false), Ok(1));
+    // The next message carries on in the same Claude Code, until it needs another.
+    assert_eq!(store.live_background_tasks(&session, true), Ok(0));
+    store
+        .set_model(&session, Some(Model::new("opus")))
+        .expect("set");
+    assert_eq!(store.live_background_tasks(&session, true), Ok(1));
+    store.set_model(&session, None).expect("set");
+    assert_eq!(store.live_background_tasks(&session, true), Ok(0));
+    store.set_effort(&session, Some(Effort::Max)).expect("set");
+    assert_eq!(store.live_background_tasks(&session, true), Ok(1));
+    store.set_effort(&session, None).expect("set");
+    store.allow_bypass_permissions(true);
+    store
+        .set_permission_mode(&session, PermissionMode::BypassPermissions)
+        .expect("allowed");
+    assert_eq!(store.live_background_tasks(&session, true), Ok(1));
+}
+
+#[test]
+fn archiving_or_deleting_a_session_still_ends_its_background_work() {
+    let (scripted, driver) = claude(vec![Ok(runs_the_server()), Ok(runs_the_server())]);
+    let store = store(&driver);
+    let archived = claude_session(&store);
+    let deleted = claude_session(&store);
+    send(&store, &archived, "Start the server");
+    send(&store, &deleted, "Start the server");
+    assert_eq!(driver.live_background_tasks(&archived, None), 1);
+    assert_eq!(driver.live_background_tasks(&deleted, None), 1);
+
+    store.set_archived(&archived, true).expect("archived");
+    store.delete(&deleted).expect("deleted");
+
+    scripted.assert_followed();
+    assert_eq!(driver.live_background_tasks(&archived, None), 0);
+    assert_eq!(driver.live_background_tasks(&deleted, None), 0);
+    let work = store.background_work(&archived).expect("the session");
+    assert!(work.running.is_empty(), "{work:#?}");
+}

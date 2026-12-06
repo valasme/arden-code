@@ -704,6 +704,12 @@
       "nothingRuns": "Nothing runs in the background now.",
       "stop": "Stop {{description}}",
       "stopping": "Stopping…",
+      "stops": {
+        "confirm": "Continue",
+        "description_one": "This stops {{count}} background task.",
+        "description_other": "This stops {{count}} background tasks.",
+        "title": "Start Claude Code again?"
+      },
       "stopShort": "Stop",
       "title": "Background work"
     },

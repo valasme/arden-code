@@ -50,10 +50,11 @@ export interface HandledActions {
   /** Lists the person's messages to rewind to (ADR 0071). None where there is no session yet. */
   rewind?: () => void;
   /**
-   * Ends the session's Claude Code, for its next message to start again (ADR 0072). None where
-   * there is no session yet.
+   * Ends the session's Claude Code, for its next message to start again (ADR 0072). Answers
+   * whether it was ended, so the command stays in the box when the person kept the background work
+   * running instead (ADR 0077). None where there is no session yet.
    */
-  restart?: () => Promise<unknown>;
+  restart?: () => Promise<boolean>;
   /**
    * Adds the folder typed, or chosen in the folder dialog when none is, to the session (ADR 0074).
    * Answers whether it was added, so the command stays in the box when it was not. None where
@@ -207,17 +208,20 @@ export function useHandledSlashCommands() {
       }
       case "restart": {
         const restarted = () => toast.info(t("sessions.slash.restarted"));
-        if (actions.restart) {
-          actions
-            .restart()
-            .then(restarted)
-            .catch((error: unknown) => {
-              showErrorToast(toAppError(error));
-            });
-        } else {
+        if (!actions.restart) {
           restarted();
+          return true;
         }
-        return true;
+        return actions.restart().then(
+          (ended) => {
+            if (ended) restarted();
+            return ended;
+          },
+          (error: unknown) => {
+            showErrorToast(toAppError(error));
+            return true;
+          },
+        );
       }
       case "add-dir": {
         if (actions.addFolder) return actions.addFolder(command.argument);

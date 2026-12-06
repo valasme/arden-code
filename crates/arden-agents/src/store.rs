@@ -2185,6 +2185,32 @@ impl SessionStore {
             .unwrap_or_default())
     }
 
+    /// How many pieces of the session's background work run in its agent, which starting the agent
+    /// again would stop (ADR 0077), as `/restart` does. With `next_message`, only when the
+    /// session's next message would start it again: after a change of model or effort, or of
+    /// Bypass permissions in an agent not started for it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::UnknownSession`] when there is no such session.
+    pub fn live_background_tasks(
+        &self,
+        session_id: &str,
+        next_message: bool,
+    ) -> Result<usize, StoreError> {
+        let (agent, next) = {
+            let mut inner = self.lock();
+            let entry = find(&mut inner.sessions, session_id)?;
+            let next = next_message.then(|| (entry.choices(), entry.session.permission_mode));
+            (entry.session.agent, next)
+        };
+        let next = next.as_ref().map(|(choices, mode)| (choices, *mode));
+        Ok(self
+            .agents()
+            .of(agent)
+            .live_background_tasks(session_id, next))
+    }
+
     /// Asks the session's agent to stop a piece of its background work, by the agent's id for it
     /// (ADR 0077). What becomes of it is told as [`SessionEvent::BackgroundWorkChanged`].
     ///

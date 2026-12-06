@@ -489,6 +489,16 @@ export const commands = {
 	 */
 	backgroundWork: (sessionId: string) => __TAURI_INVOKE<BackgroundWork>("background_work", { sessionId }),
 	/**
+	 *  How many pieces of a session's background work run in its agent, which starting the agent again
+	 *  would stop (ADR 0077), as `/restart` does. With `next_message`, only when the session's next
+	 *  message would start it again, after a change of model, effort or Bypass permissions.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such session.
+	 */
+	liveBackgroundTasks: (sessionId: string, nextMessage: boolean) => __TAURI_INVOKE<number>("live_background_tasks", { sessionId, nextMessage }),
+	/**
 	 *  Asks a session's agent to stop one piece of its background work (ADR 0077). Its end comes as
 	 *  [`BackgroundWorkChanged`].
 	 * 
