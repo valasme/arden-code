@@ -1078,10 +1078,12 @@ fn the_plugins_claude_code_loads_in_a_folder_are_read_there_with_their_install_f
         enabled,
         [
             EnabledPlugin {
+                id: "formatter@acme".into(),
                 name: "formatter".into(),
                 folder: "/cache/formatter/1.0.0".into()
             },
             EnabledPlugin {
+                id: "deploy@acme".into(),
                 name: "deploy".into(),
                 folder: "/cache/deploy/0.9.2".into()
             },

@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use specta::Type;
 
 use super::ClaudeConfiguration;
@@ -50,6 +50,39 @@ pub struct Hook {
     pub matcher: Option<String>,
     pub handler: HookHandler,
     pub origin: HookOrigin,
+    /// Whether Claude Code runs it: not when a setting of `Hooks::stops` stops it.
+    pub runs: bool,
+}
+
+/// A setting that stops hooks from running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum HooksSetting {
+    /// `disableAllHooks`, set to `true`.
+    DisableAllHooks,
+    /// `allowManagedHooksOnly`, set to `true` in managed settings.
+    AllowManagedHooksOnly,
+}
+
+/// Which hooks a setting stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum StoppedHooks {
+    /// Every hook, the managed ones included.
+    All,
+    /// The user, project, local and plugin hooks. Managed hooks, and those of plugins managed
+    /// settings turn on, still run.
+    AllButManaged,
+}
+
+/// A setting that stops hooks, with the settings file whose value applies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HooksStop {
+    pub setting: HooksSetting,
+    pub stops: StoppedHooks,
+    pub scope: SettingsScope,
+    pub path: String,
 }
 
 /// A settings file that is there and does not parse, which Claude Code skips.
@@ -73,6 +106,92 @@ pub struct Hooks {
     /// Whether the installed plugins' hooks are among them: not when Claude Code could not say
     /// which plugins it loads.
     pub plugins_listed: bool,
+    /// The settings that stop hooks; none when every hook listed runs.
+    pub stops: Vec<HooksStop>,
+}
+
+/// A settings file that is there and parses, with its settings.
+struct ReadFile {
+    scope: SettingsScope,
+    path: String,
+    settings: Map<String, Value>,
+}
+
+/// The values `files` of `scope` give the boolean setting at `key` (a key, then one inside it),
+/// each with its file, in order. A value that is not a boolean is none, as Claude Code drops it.
+fn boolean_values<'a>(
+    files: &'a [ReadFile],
+    scope: SettingsScope,
+    key: &[&str],
+) -> impl Iterator<Item = (&'a ReadFile, bool)> {
+    files
+        .iter()
+        .filter(move |file| file.scope == scope)
+        .filter_map(move |file| {
+            let (first, inside) = key.split_first()?;
+            let value = inside
+                .iter()
+                .try_fold(file.settings.get(*first)?, |value, key| value.get(key))?;
+            value.as_bool().map(|value| (file, value))
+        })
+}
+
+/// The managed value of the boolean setting at `key`, with its file: the last managed file's that
+/// sets it, as Claude Code merges them in order.
+fn managed_value<'a>(files: &'a [ReadFile], key: &[&str]) -> Option<(&'a ReadFile, bool)> {
+    boolean_values(files, SettingsScope::Managed, key).last()
+}
+
+/// The value of the boolean setting `key` that applies, with its file, as Claude Code takes it:
+/// the managed value; else the first local file's, then the project's, then the user's.
+fn applied<'a>(files: &'a [ReadFile], key: &str) -> Option<(&'a ReadFile, bool)> {
+    managed_value(files, &[key]).or_else(|| {
+        [
+            SettingsScope::Local,
+            SettingsScope::Project,
+            SettingsScope::User,
+        ]
+        .into_iter()
+        .find_map(|scope| boolean_values(files, scope, &[key]).next())
+    })
+}
+
+/// Whether managed settings turn on the plugin `id` in `enabledPlugins`, which keeps its hooks
+/// running where only the organization's run.
+fn turned_on_by_managed(files: &[ReadFile], id: &str) -> bool {
+    managed_value(files, &["enabledPlugins", id]).is_some_and(|(_, on)| on)
+}
+
+/// A setting that stops hooks, in `file`.
+fn stop(setting: HooksSetting, stops: StoppedHooks, file: &ReadFile) -> HooksStop {
+    HooksStop {
+        setting,
+        stops,
+        scope: file.scope,
+        path: file.path.clone(),
+    }
+}
+
+/// The settings among `files` that stop hooks: `disableAllHooks`, then `allowManagedHooksOnly`,
+/// which counts only in managed settings.
+fn stops(files: &[ReadFile]) -> Vec<HooksStop> {
+    let mut stops = Vec::new();
+    if let Some((file, true)) = applied(files, "disableAllHooks") {
+        let reach = if file.scope == SettingsScope::Managed {
+            StoppedHooks::All
+        } else {
+            StoppedHooks::AllButManaged
+        };
+        stops.push(stop(HooksSetting::DisableAllHooks, reach, file));
+    }
+    if let Some((file, true)) = managed_value(files, &["allowManagedHooksOnly"]) {
+        stops.push(stop(
+            HooksSetting::AllowManagedHooksOnly,
+            StoppedHooks::AllButManaged,
+            file,
+        ));
+    }
+    stops
 }
 
 /// Claude Code's hook events, in the order its documentation lists them, from a session's start
@@ -148,8 +267,8 @@ fn handler(value: &Value) -> Option<HookHandler> {
 }
 
 /// The hooks of an event map, `{ "PreToolUse": [{ "matcher": …, "hooks": [handler, …] }] }`, as
-/// coming from `origin`. What is not in that shape is skipped.
-fn hooks_of(events: &Value, origin: &HookOrigin) -> Vec<Hook> {
+/// coming from `origin`, and run or not. What is not in that shape is skipped.
+fn hooks_of(events: &Value, origin: &HookOrigin, runs: bool) -> Vec<Hook> {
     let Some(events) = events.as_object() else {
         return Vec::new();
     };
@@ -167,6 +286,7 @@ fn hooks_of(events: &Value, origin: &HookOrigin) -> Vec<Hook> {
                     matcher: matcher.map(str::to_owned),
                     handler,
                     origin: origin.clone(),
+                    runs,
                 });
             }
         }
@@ -217,27 +337,41 @@ impl ClaudeConfiguration {
     /// those of the user, project, local and managed settings files, and of the `plugins` it
     /// loads there, when it said which. A settings file that does not parse is listed as broken,
     /// and the others' hooks still are. Where two local files both have `hooks`, the first's,
-    /// the repository root's, apply.
+    /// the repository root's, apply. A hook that `disableAllHooks` or `allowManagedHooksOnly`
+    /// stops is still listed, as one Claude Code does not run, and the setting with its file is
+    /// named.
     #[must_use]
     pub fn hooks(&self, project: Option<&Path>, plugins: Option<&[EnabledPlugin]>) -> Hooks {
-        let mut hooks = Vec::new();
+        let mut files = Vec::new();
         let mut broken = Vec::new();
-        let mut local_hooks = false;
         for file in self.settings_files(project) {
             let path = file.path.display().to_string();
-            let settings = match file.read() {
-                SettingsContent::Missing => continue,
-                SettingsContent::Broken(why) => {
-                    broken.push(BrokenSettingsFile {
-                        scope: file.scope,
-                        path,
-                        why,
-                    });
-                    continue;
-                }
-                SettingsContent::Read(settings) => settings,
-            };
-            let Some(events) = settings.get("hooks") else {
+            match file.read() {
+                SettingsContent::Missing => {}
+                SettingsContent::Broken(why) => broken.push(BrokenSettingsFile {
+                    scope: file.scope,
+                    path,
+                    why,
+                }),
+                SettingsContent::Read(settings) => files.push(ReadFile {
+                    scope: file.scope,
+                    path,
+                    settings,
+                }),
+            }
+        }
+        let stops = stops(&files);
+        // Whether a hook runs, by whether it is the organization's: a managed one, or one of a
+        // plugin managed settings turn on.
+        let runs = |organizations: bool| {
+            stops
+                .iter()
+                .all(|stop| stop.stops == StoppedHooks::AllButManaged && organizations)
+        };
+        let mut hooks = Vec::new();
+        let mut local_hooks = false;
+        for file in &files {
+            let Some(events) = file.settings.get("hooks") else {
                 continue;
             };
             if file.scope == SettingsScope::Local {
@@ -248,16 +382,24 @@ impl ClaudeConfiguration {
             }
             let origin = HookOrigin::SettingsFile {
                 scope: file.scope,
-                path,
+                path: file.path.clone(),
             };
-            hooks.extend(hooks_of(events, &origin));
+            hooks.extend(hooks_of(
+                events,
+                &origin,
+                runs(file.scope == SettingsScope::Managed),
+            ));
         }
         for plugin in plugins.unwrap_or_default() {
             let origin = HookOrigin::Plugin {
                 name: plugin.name.clone(),
             };
             for events in plugin_event_maps(&plugin.folder) {
-                hooks.extend(hooks_of(&events, &origin));
+                hooks.extend(hooks_of(
+                    &events,
+                    &origin,
+                    runs(turned_on_by_managed(&files, &plugin.id)),
+                ));
             }
         }
         hooks.sort_by_cached_key(|hook| event_order(&hook.event));
@@ -265,6 +407,7 @@ impl ClaudeConfiguration {
             hooks,
             broken,
             plugins_listed: plugins.is_some(),
+            stops,
         }
     }
 }

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { page } from "vitest/browser";
 
-import type { Hook, Hooks, Session } from "@/ipc/bindings";
+import type { Hook, Hooks, HooksStop, Session } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone } from "@/test/animations";
@@ -30,40 +30,64 @@ const billingHooks: Hook[] = [
     matcher: "startup",
     handler: { type: "prompt", prompt: "Say what changed since yesterday." },
     origin: fromFile("project", projectFile),
+    runs: true,
   },
   {
     event: "PreToolUse",
     matcher: "Bash",
     handler: { type: "command", command: "./scripts/check.sh" },
     origin: fromFile("project", projectFile),
+    runs: true,
   },
   {
     event: "PreToolUse",
     matcher: null,
     handler: { type: "mcpTool", server: "scanner", tool: "scan" },
     origin: fromFile("local", localFile),
+    runs: true,
   },
   {
     event: "PreToolUse",
     matcher: "Write|Edit",
     handler: { type: "http", url: "https://hooks.example.com/pre" },
     origin: fromFile("managed", managedFile),
+    runs: true,
   },
   {
     event: "PostToolUse",
     matcher: "Write|Edit",
     handler: { type: "command", command: "${CLAUDE_PLUGIN_ROOT}/fmt" },
     origin: { kind: "plugin", name: "formatter" },
+    runs: true,
   },
   {
     event: "Stop",
     matcher: null,
     handler: { type: "command", command: "notify-send done" },
     origin: fromFile("user", userFile),
+    runs: true,
   },
 ];
 
-const allListed: Hooks = { hooks: billingHooks, broken: [], pluginsListed: true };
+const allListed: Hooks = { hooks: billingHooks, broken: [], pluginsListed: true, stops: [] };
+
+/** The billing-api hooks with only the managed ones run, as a setting stopping the others leaves them. */
+const onlyManagedRun: Hook[] = billingHooks.map((hook) => ({
+  ...hook,
+  runs: hook.origin.kind === "settingsFile" && hook.origin.scope === "managed",
+}));
+
+const stoppedBy = (stops: HooksStop[], hooks = onlyManagedRun): Hooks => ({
+  hooks,
+  broken: [],
+  pluginsListed: true,
+  stops,
+});
+
+const stopsList = () => screen.findByRole("list", { name: "Settings that stop hooks" });
+
+const allButManaged =
+  "stops the user, project, local and plugin hooks. Managed hooks, and those of plugins your organization turns on, still run.";
 
 function claudeSession(): Session {
   return sessionNamed("session-1", "Fix the build", billing.id, "claude");
@@ -177,6 +201,63 @@ describe("The Hooks tab of the Claude Code page (ADR 0079)", () => {
       "Plugin formatter",
     );
     expect(await rowOf("Stop", "notify-send done")).toHaveTextContent("User");
+    expect(screen.queryByRole("list", { name: "Settings that stop hooks" })).toBeNull();
+    expect(screen.queryByText("Not run")).toBeNull();
+  });
+
+  it("names the setting that stops hooks and its file, and marks each hook Claude Code does not run", async () => {
+    const { rust, user } = await openApp({
+      hooks: () =>
+        stoppedBy([
+          {
+            setting: "disableAllHooks",
+            stops: "allButManaged",
+            scope: "project",
+            path: projectFile,
+          },
+        ]),
+    });
+    await openHooks(user);
+
+    const stops = await stopsList();
+    expect(stops).toHaveTextContent(`disableAllHooks ${allButManaged}`);
+    expect(stops).toHaveTextContent(`Project · ${projectFile}`);
+    expect(await rowOf("Stop", "notify-send done")).toHaveTextContent("Not run");
+    expect(await rowOf("PostToolUse", "fmt")).toHaveTextContent("Not run");
+    expect(await rowOf("PreToolUse", "https://hooks.example.com/pre")).not.toHaveTextContent(
+      "Not run",
+    );
+
+    await user.click(within(stops).getByRole("button", { name: `Open file ${projectFile}` }));
+    expect(rust.callsTo("open_claude_settings_file")).toEqual([
+      { projectId: billing.id, path: projectFile },
+    ]);
+  });
+
+  it("says when managed settings stop every hook, and each setting that stops hooks", async () => {
+    const { user } = await openApp({
+      hooks: () =>
+        stoppedBy(
+          [
+            { setting: "disableAllHooks", stops: "all", scope: "managed", path: managedFile },
+            {
+              setting: "allowManagedHooksOnly",
+              stops: "allButManaged",
+              scope: "managed",
+              path: managedFile,
+            },
+          ],
+          billingHooks.map((hook) => ({ ...hook, runs: false })),
+        ),
+    });
+    await openHooks(user);
+
+    const stops = within(await stopsList()).getAllByRole("listitem");
+    expect(stops).toHaveLength(2);
+    expect(stops[0]).toHaveTextContent("disableAllHooks stops every hook, the managed ones too.");
+    expect(stops[0]).toHaveTextContent(`Managed · ${managedFile}`);
+    expect(stops[1]).toHaveTextContent(`allowManagedHooksOnly ${allButManaged}`);
+    expect(await rowOf("PreToolUse", "https://hooks.example.com/pre")).toHaveTextContent("Not run");
   });
 
   it("Open file opens the settings file a hook comes from; a plugin's hook has none", async () => {
@@ -207,6 +288,7 @@ describe("The Hooks tab of the Claude Code page (ADR 0079)", () => {
           { scope: "project", path: projectFile, why: "expected value at line 1 column 23" },
         ],
         pluginsListed: true,
+        stops: [],
       }),
     });
     await openHooks(user);
@@ -247,6 +329,7 @@ describe("The Hooks tab of the Claude Code page (ADR 0079)", () => {
         hooks: billingHooks.filter((hook) => hook.origin.kind === "settingsFile"),
         broken: [],
         pluginsListed: false,
+        stops: [],
       }),
     });
     await openHooks(user);
@@ -260,7 +343,7 @@ describe("The Hooks tab of the Claude Code page (ADR 0079)", () => {
 
   it("says when no hook runs in the project", async () => {
     const { user } = await openApp({
-      hooks: () => ({ hooks: [], broken: [], pluginsListed: true }),
+      hooks: () => ({ hooks: [], broken: [], pluginsListed: true, stops: [] }),
     });
     await user.click(within(sidebar()).getByRole("link", { name: "Claude Code" }));
     const tabs = within(sidebar()).getByRole("navigation", { name: "Claude Code tabs" });
@@ -311,7 +394,9 @@ describe("The Hooks tab of the Claude Code page (ADR 0079)", () => {
   it("has no accessibility violations", async () => {
     const { user } = await openApp({
       hooks: () => ({
-        ...allListed,
+        ...stoppedBy([
+          { setting: "disableAllHooks", stops: "allButManaged", scope: "user", path: userFile },
+        ]),
         broken: [{ scope: "local", path: localFile, why: "EOF while parsing" }],
       }),
     });

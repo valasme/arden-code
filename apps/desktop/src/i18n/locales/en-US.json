@@ -60,6 +60,7 @@
       "noMatch": "No hook matches the search.",
       "notInstalled": "Install Claude Code to see the hooks of installed plugins. Settings → Agents shows how.",
       "notListed": "The hooks of installed plugins aren't shown: Claude Code could not say which plugins it loads.",
+      "notRun": "Not run",
       "openFile": "Open file",
       "openFileLabel": "Open file {{path}}",
       "plugin": "Plugin {{name}}",
@@ -71,6 +72,11 @@
         "project": "Project",
         "user": "User"
       },
+      "stops": {
+        "all": "{{setting}} stops every hook, the managed ones too.",
+        "allButManaged": "{{setting}} stops the user, project, local and plugin hooks. Managed hooks, and those of plugins your organization turns on, still run."
+      },
+      "stopsLabel": "Settings that stop hooks",
       "types": {
         "agent": "Agent",
         "command": "Command",

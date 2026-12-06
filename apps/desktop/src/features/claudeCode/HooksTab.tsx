@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { useUnavailableAgents } from "@/features/sessions/useUnavailableAgents";
-import { commands, type BrokenSettingsFile, type Hook } from "@/ipc/bindings";
+import { commands, type BrokenSettingsFile, type Hook, type HooksStop } from "@/ipc/bindings";
 import { claudeHooksQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
@@ -59,8 +59,12 @@ function OpenFile({ path, onOpen }: { path: string; onOpen: (path: string) => vo
   );
 }
 
-/** One hook: its kind and matcher, what it runs, where it comes from, and Open file for a file's. */
+/**
+ * One hook: its kind and matcher, Not run when a setting stops it, what it runs, where it comes
+ * from, and Open file for a file's.
+ */
 function HookRow({ hook, onOpen }: { hook: Hook; onOpen: (path: string) => void }) {
+  const { t } = useTranslation();
   const words = useHookWords()(hook);
   const { origin } = hook;
 
@@ -71,6 +75,11 @@ function HookRow({ hook, onOpen }: { hook: Hook; onOpen: (path: string) => void 
           <span className="font-medium">{words.kind}</span>
           {words.matches === null ? null : (
             <span className="text-xs text-muted-foreground">{words.matches}</span>
+          )}
+          {hook.runs ? null : (
+            <span className="rounded-sm border border-border px-1.5 text-xs text-muted-foreground">
+              {t("claudeCode.hooks.notRun")}
+            </span>
           )}
         </p>
         {words.runs === null ? null : <p className="font-mono text-xs break-all">{words.runs}</p>}
@@ -121,6 +130,36 @@ function EventHooks({
         ))}
       </ul>
     </section>
+  );
+}
+
+/** The settings that stop hooks, each saying which it stops, with its settings file and Open file. */
+function StoppingSettings({
+  stops,
+  onOpen,
+}: {
+  stops: HooksStop[];
+  onOpen: (path: string) => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <ul
+      aria-label={t("claudeCode.hooks.stopsLabel")}
+      className="divide-y divide-border rounded-lg border border-border"
+    >
+      {stops.map((stop) => (
+        <li key={stop.setting} className="flex items-start gap-3 px-4 py-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+            <p>{t(`claudeCode.hooks.stops.${stop.stops}`, { setting: stop.setting })}</p>
+            <p className="text-xs break-all text-muted-foreground">
+              {`${t(`claudeCode.hooks.scopes.${stop.scope}`)} · ${stop.path}`}
+            </p>
+          </div>
+          <OpenFile path={stop.path} onOpen={onOpen} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -176,7 +215,9 @@ function byEvent(hooks: Hook[]): { event: string; hooks: Hook[] }[] {
  * in the project, from the user, project, local and managed settings files and from the installed
  * plugins it loads, by event, each with its matcher, kind, what it runs and where it comes from. A
  * hook from a settings file has Open file; a settings file that does not parse is listed as broken,
- * with Open file. It reads again when it opens, on a project change and on window focus.
+ * with Open file. A setting that stops hooks, `disableAllHooks` or `allowManagedHooksOnly`, is
+ * named with its file and Open file, and each hook it stops says Not run. It reads again when it
+ * opens, on a project change and on window focus.
  */
 export function HooksTab() {
   const { t } = useTranslation();
@@ -214,6 +255,7 @@ export function HooksTab() {
         </p>
       ) : null}
       {hooks.isError ? <ErrorNote error={toAppError(hooks.error)} className="text-sm" /> : null}
+      {data && data.stops.length > 0 ? <StoppingSettings stops={data.stops} onOpen={open} /> : null}
       {data && data.broken.length > 0 ? <BrokenFiles files={data.broken} onOpen={open} /> : null}
       {data === undefined ? (
         hooks.isPending ? (
