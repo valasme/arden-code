@@ -129,7 +129,7 @@ fn folder_in_a_repository(at: &Places) -> (PathBuf, PathBuf) {
 
 #[test]
 #[cfg(windows)]
-fn on_windows_the_local_file_stays_with_the_project_file_in_a_repositorys_folder() {
+fn on_windows_the_local_file_stays_with_the_project_file_in_a_folder_of_a_repository() {
     let at = places();
     let (_, folder) = folder_in_a_repository(&at);
 
