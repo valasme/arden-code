@@ -1,10 +1,126 @@
 import { waitFor } from "@testing-library/react";
+import { onTestFinished } from "vitest";
+import { cdp } from "vitest/browser";
 
 /** Waits until an element and everything inside it has finished animating, so it can be measured. */
 export async function animationsDone(element: Element): Promise<void> {
   await Promise.all(
     element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})),
   );
+}
+
+/** Waits until the browser has drawn a frame with what changed before it. */
+async function frameDrawn(): Promise<void> {
+  // A frame's callbacks run before it is drawn, so the next frame's come after it has been.
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+}
+
+/** A disclosure's move (ADR 0054): its content's height and visibility, which run together. */
+export interface DisclosureMove {
+  /** How long the move runs, in milliseconds. */
+  readonly duration: number;
+  /** Draws the move as it is `ms` in, and waits until that frame has been drawn. */
+  drawAt: (ms: number) => Promise<void>;
+  /** Ends the move, and waits until its last frame has been drawn. */
+  end: () => Promise<void>;
+}
+
+/**
+ * Catches each disclosure move that starts from now on, held at its start, so a test draws the
+ * moments of it it chooses, each on a frame of its own, however slowly the machine draws frames.
+ * Counting the frames of a real move, or waiting a set time for it to end, fails on a busy machine.
+ *
+ * The browser keeps the move of a `::details-content` out of `getAnimations()` and sends no
+ * `transitionend` for it, so the move is caught as DevTools catches it: its Animation domain stops
+ * the page's animation clock until the test ends, says when a transition starts, and hands over the
+ * page's own transition.
+ */
+export async function catchDisclosureMoves(): Promise<{ next: () => Promise<DisclosureMove> }> {
+  const session = cdp();
+  const started: { id: string; property: string; node: number | undefined }[] = [];
+  const onStarted = ({
+    animation,
+  }: {
+    animation: { id: string; name: string; type: string; source?: { backendNodeId?: number } };
+  }) => {
+    if (animation.type === "CSSTransition") {
+      started.push({
+        id: animation.id,
+        property: animation.name,
+        node: animation.source?.backendNodeId,
+      });
+    }
+  };
+  // vitest opens its DevTools session on first use, and two calls at once can each open one: the
+  // first call is awaited, so the listener joins the session the domain was turned on in.
+  await session.send("Animation.enable");
+  session.on("Animation.animationStarted", onStarted);
+  // A move stays at its start until it is caught, however long that takes.
+  await session.send("Animation.setPlaybackRate", { playbackRate: 0 });
+  onTestFinished(async () => {
+    session.off("Animation.animationStarted", onStarted);
+    await session.send("Animation.setPlaybackRate", { playbackRate: 1 });
+    await session.send("Animation.disable");
+  });
+
+  /**
+   * The page's own transitions that DevTools knows by these ids, held still where they are. One at a
+   * time: DevTools lets go of the transition it handed over last when it hands over the next.
+   */
+  async function hold(ids: string[]): Promise<CSSTransition[]> {
+    const held: CSSTransition[] = [];
+    for (const id of ids) {
+      // oxlint-disable-next-line no-await-in-loop -- one at a time, as above
+      const { remoteObject } = await session.send("Animation.resolveAnimation", {
+        animationId: id,
+      });
+      if (!remoteObject.objectId) throw new Error(`DevTools did not hand over animation ${id}`);
+      // oxlint-disable-next-line no-await-in-loop -- one at a time, as above
+      await session.send("Runtime.callFunctionOn", {
+        objectId: remoteObject.objectId,
+        functionDeclaration: "function () { globalThis.caughtTransition = this; }",
+      });
+      const caught: unknown = Reflect.get(globalThis, "caughtTransition");
+      Reflect.deleteProperty(globalThis, "caughtTransition");
+      if (!(caught instanceof CSSTransition))
+        throw new Error(`animation ${id} is no CSSTransition`);
+      caught.pause();
+      held.push(caught);
+    }
+    return held;
+  }
+
+  return {
+    /** The next move to start, held at its start. */
+    async next() {
+      // A move is the two transitions of one `::details-content`, which start in the same frame.
+      const ids = await waitFor(() => {
+        const height = started.find((each) => each.property === "height");
+        const parts = started.filter((each) => height && each.node === height.node);
+        expect(
+          parts.map((each) => each.property).toSorted(),
+          "a disclosure starts to move",
+        ).toEqual(["content-visibility", "height"]);
+        return parts.map((each) => each.id);
+      });
+      started.splice(0, started.length, ...started.filter((each) => !ids.includes(each.id)));
+      const parts = await hold(ids);
+      return {
+        duration: Math.max(
+          ...parts.map((part) => Number(part.effect?.getComputedTiming().duration)),
+        ),
+        async drawAt(ms) {
+          for (const part of parts) part.currentTime = ms;
+          await frameDrawn();
+        },
+        async end() {
+          for (const part of parts) part.finish();
+          await frameDrawn();
+        },
+      };
+    },
+  };
 }
 
 /**

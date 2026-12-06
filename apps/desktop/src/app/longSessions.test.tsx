@@ -11,6 +11,7 @@ import { noSessions } from "@/ipc/queries";
 import type { Session, TurnEvent } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
+import { catchDisclosureMoves } from "@/test/animations";
 import { settingsWith } from "@/test/settings";
 
 import { App } from "./App";
@@ -254,6 +255,7 @@ describe("Following a disclosure as it opens (ADR 0054)", () => {
     await screen.findByText("Message number 50");
     const turn = [...rows()].at(-1);
     if (!turn) throw new Error("no turn");
+    const moves = await catchDisclosureMoves();
 
     const behind: number[] = [];
     const observer = new ResizeObserver(() => {
@@ -264,7 +266,14 @@ describe("Following a disclosure as it opens (ADR 0054)", () => {
       observer.disconnect();
     });
     screen.getByText("Thinking").click();
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    // The move is drawn 20ms at a time, each on a frame of its own: a busy machine draws a real
+    // 160ms move in too few frames to tell.
+    const opening = await moves.next();
+    for (let ms = 0; ms <= opening.duration; ms += 20) {
+      // oxlint-disable-next-line no-await-in-loop -- one frame after the other
+      await opening.drawAt(ms);
+    }
+    await opening.end();
 
     expect(screen.getByText(/Then I will run the tests/)).toBeVisible();
     expect(behind.length, "the turn grew over several frames").toBeGreaterThan(3);
