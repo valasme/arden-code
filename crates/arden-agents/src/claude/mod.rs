@@ -4,6 +4,7 @@
 mod approval;
 mod background;
 pub mod catalog;
+pub mod configuration;
 pub mod context;
 pub mod driver;
 pub mod launch;

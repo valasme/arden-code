@@ -27,6 +27,7 @@ import {
   SettingsIcon,
   SquareIcon,
   SquarePenIcon,
+  SquareTerminalIcon,
   Trash2Icon,
   TextCursorInputIcon,
   ZoomInIcon,
@@ -53,6 +54,7 @@ export type CommandId =
   | "session.delete"
   | "archived.open"
   | "plugins.open"
+  | "claudeCode.open"
   | "settings.open"
   | "sidebar.toggle"
   | "inspector.toggle"
@@ -96,6 +98,7 @@ export interface CommandDefinition {
     | "commands.sessionDelete"
     | "commands.archivedOpen"
     | "commands.pluginsOpen"
+    | "commands.claudeCodeOpen"
     | "commands.settingsOpen"
     | "commands.sidebarToggle"
     | "commands.inspectorToggle"
@@ -246,6 +249,13 @@ export const commandDefinitions = [
     icon: BlocksIcon,
     // No default: Ctrl with a key that edits text is refused, and VS Code's Ctrl+Shift+X uses X
     // (plan section 6.4). It can be bound.
+    shortcuts: [],
+  },
+  {
+    id: "claudeCode.open",
+    group: "goTo",
+    labelKey: "commands.claudeCodeOpen",
+    icon: SquareTerminalIcon,
     shortcuts: [],
   },
   {

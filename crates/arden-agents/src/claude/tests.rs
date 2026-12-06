@@ -3458,6 +3458,120 @@ fn with_no_claude_code_running_the_lists_are_heard_again_from_one_started_for_it
     assert!(written.iter().all(|frame| frame["type"] != "user"));
 }
 
+/// The real Claude Code 2.1.334's answer to `get_context_usage`, which names the memory files and
+/// skills it loaded (ADR 0079).
+fn loaded_answer() -> Step {
+    let recorded: Value =
+        serde_json::from_str(include_str!("fixtures/get-context-usage-2.1.334.json"))
+            .expect("the recorded answer");
+    Step::Answer(json!({
+        "type": "control_response",
+        "response": { "subtype": "success", "response": recorded["response"]["response"] }
+    }))
+}
+
+fn memory_paths(loaded: &super::context::Loaded) -> Vec<&str> {
+    loaded
+        .memory_files
+        .iter()
+        .map(|file| file.path.as_str())
+        .collect()
+}
+
+#[test]
+fn a_running_claude_code_of_the_folder_is_asked_what_it_loaded() {
+    let mut script = handshake_listing(&listed_commands(), &listed_models());
+    script.extend([
+        message("Hello"),
+        success("Hi."),
+        asks_for_context(),
+        context_answer(),
+        asks_for_context(),
+        loaded_answer(),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Hello");
+
+    let loaded = driver.loaded(Path::new(FOLDER)).expect("what it loaded");
+
+    scripted.assert_followed();
+    assert_eq!(memory_paths(&loaded).len(), 5);
+    assert_eq!(loaded.skills.map(|skills| skills.total), Some(15));
+    assert_eq!(
+        scripted.starts.lock().expect("starts").len(),
+        1,
+        "no Claude Code was started"
+    );
+}
+
+#[test]
+fn with_none_running_in_the_folder_one_is_started_with_no_message_asked_and_ended() {
+    let mut script = handshake();
+    script.extend([asks_for_context(), loaded_answer(), Step::End]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+
+    let loaded = driver
+        .loaded(Path::new(r"C:\Work\billing"))
+        .expect("what it loaded");
+
+    scripted.assert_followed();
+    assert_eq!(
+        memory_paths(&loaded)[0],
+        r"C:\Users\Public\arden-probe\config\CLAUDE.md"
+    );
+    let starts = scripted.starts.lock().expect("starts");
+    assert_eq!(starts.len(), 1);
+    assert_eq!(starts[0].conversation, Conversation::Listing);
+    assert_eq!(starts[0].folder, Path::new(r"C:\Work\billing"));
+    let written = scripted.written.lock().expect("written");
+    assert!(written.iter().all(|frame| frame["type"] != "user"));
+}
+
+#[test]
+fn a_claude_code_running_in_another_folder_is_not_asked() {
+    let mut running = handshake_listing(&listed_commands(), &listed_models());
+    running.extend([
+        message("Hello"),
+        success("Hi."),
+        asks_for_context(),
+        context_answer(),
+    ]);
+    let mut started = handshake();
+    started.extend([asks_for_context(), loaded_answer()]);
+    let (scripted, driver) = claude(vec![Ok(running), Ok(started)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Hello");
+
+    let loaded = driver.loaded(Path::new(r"C:\Work\billing"));
+
+    scripted.assert_followed();
+    assert!(loaded.is_some());
+    let starts = scripted.starts.lock().expect("starts");
+    assert_eq!(starts.len(), 2);
+    assert_eq!(starts[1].folder, Path::new(r"C:\Work\billing"));
+}
+
+#[test]
+fn nothing_is_loaded_when_claude_code_cannot_start_or_answer() {
+    let (_, driver) = claude(vec![Err(LaunchError::NotInstalled)]);
+    assert_eq!(driver.loaded(Path::new(FOLDER)), None);
+
+    let mut refusing = handshake();
+    refusing.extend([
+        asks_for_context(),
+        Step::Answer(json!({
+            "type": "control_response",
+            "response": { "subtype": "error", "error": "Unknown subtype: get_context_usage" }
+        })),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(refusing)]);
+    assert_eq!(driver.loaded(Path::new(FOLDER)), None);
+    scripted.assert_followed();
+}
+
 /// The person's message, as Claude Code sends it back with its id (ADR 0071).
 fn replayed(text: &str, id: &str) -> Step {
     Step::Play(json!({

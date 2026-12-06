@@ -60,6 +60,7 @@ do), and add a row here. Never reuse or renumber a code.
 | `ARD-AGT-032` | A typed folder is a network folder, which Claude Code does not take | `/add-dir`, `/cd` |
 | `ARD-AGT-033` | A side question was asked in a session Claude has not answered, or of another agent | `/btw` |
 | `ARD-AGT-034` | A session was to be copied before Claude answered a message in it | `/branch`, `/fork`, Copy to linked session |
+| `ARD-AGT-035` | A memory file or the auto memory folder could not be created or opened | The Claude Code page's Memory tab: Open, Open auto memory folder |
 | `ARD-PROC-001` | Programs cannot be started and supervised on this computer | Settings → Agents; starting an agent |
 | `ARD-UPD-001` | The update could not be installed | Choosing "Update ready: restart" |
 | `ARD-WIN-001` | Windows' window menu could not be opened | The title bar's Window menu button and Alt+Space |

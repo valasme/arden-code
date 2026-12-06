@@ -29,6 +29,7 @@ export default defineConfig({
       "commands.*",
       "items.*",
       "plugins.*",
+      "claudeCode.*",
       "sessions.announce.*",
       "sessions.actions.*",
       "settings.agents.names.*",
