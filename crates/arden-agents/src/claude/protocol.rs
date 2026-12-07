@@ -452,6 +452,14 @@ pub fn reload_plugins(id: &str) -> String {
     )
 }
 
+/// Asks Claude Code to load its skills again from disk, after a change to `skillOverrides`, which
+/// it also applies by itself (ADR 0079). It answers with its skills; its `commands_changed`
+/// brings the slash commands.
+#[must_use]
+pub fn reload_skills(id: &str) -> String {
+    control_request(id, &json!({ "subtype": "reload_skills" }))
+}
+
 /// Asks Claude Code to name a session from what the person asked, as Claude's own apps name theirs
 /// (ADR 0050). The name is not kept in Claude Code's conversation: Arden Code keeps it.
 #[must_use]

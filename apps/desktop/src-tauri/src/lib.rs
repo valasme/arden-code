@@ -48,6 +48,8 @@ use tauri_specta::{Builder, ErrorHandlingMode, collect_commands, collect_events}
 
 /// Every command the UI can call. A debug build also has the ones that make test data and
 /// failures on purpose.
+// One line for each command: the list grows with the app, and splitting it would hide one.
+#[allow(clippy::too_many_lines)]
 #[cfg(debug_assertions)]
 fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
     collect_commands![
@@ -145,6 +147,8 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
         claude_code::claude_permission_rules,
         claude_code::add_claude_permission_rule,
         claude_code::remove_claude_permission_rule,
+        claude_code::claude_skills,
+        claude_code::set_claude_skill_state,
         sessions::debug_fill_session,
         agents::debug_spawn_sleeper,
         diagnostics::debug_fail,
@@ -153,6 +157,8 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
 }
 
 /// Every command the UI can call.
+// One line for each command: the list grows with the app, and splitting it would hide one.
+#[allow(clippy::too_many_lines)]
 #[cfg(not(debug_assertions))]
 fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
     collect_commands![
@@ -250,6 +256,8 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
         claude_code::claude_permission_rules,
         claude_code::add_claude_permission_rule,
         claude_code::remove_claude_permission_rule,
+        claude_code::claude_skills,
+        claude_code::set_claude_skill_state,
     ]
 }
 

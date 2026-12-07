@@ -7,7 +7,8 @@
 //! `get_context_usage` with (ADR 0044), and a `log` file where it writes how it was started (its
 //! arguments and its folder) and every line it reads. Unless `context` has `memoryFiles`,
 //! `get_context_usage` reports the user `CLAUDE.md` and its folder's `CLAUDE.md` and
-//! `CLAUDE.local.md` that are there, with no skills (ADR 0079).
+//! `CLAUDE.local.md` that are there, with the `skills` listing `stand-in.json` gives, or none
+//! (ADR 0079). It answers `reload_skills`, as every request it does not know, with nothing.
 //!
 //! It names a session when asked (`generate_session_title`, ADR 0050): "Named:" and the first four
 //! words of what it is given.
@@ -69,6 +70,9 @@ struct Settings {
     /// The answer to `get_context_usage`: by default, a window of 200,000 tokens, 13% full. Without
     /// `memoryFiles`, it reports those of its folder (ADR 0079).
     context: Value,
+    /// The skill listing `get_context_usage` reports when `context` has no `memoryFiles`, as
+    /// Claude Code reports it: by default, none (ADR 0079).
+    skills: Value,
     log: Option<PathBuf>,
     /// What it answers `plugin` commands with (ADR 0053).
     plugins: Value,
@@ -111,6 +115,12 @@ fn settings() -> Settings {
             }),
             context => context.clone(),
         },
+        skills: match &written["skills"] {
+            Value::Null => {
+                json!({ "totalSkills": 0, "includedSkills": 0, "tokens": 0, "skillFrontmatter": [] })
+            }
+            skills => skills.clone(),
+        },
         log: written["log"].as_str().map(PathBuf::from),
         plugins: written["plugins"].clone(),
         checkpoints: written["fileCheckpointing"].as_bool().unwrap_or(true),
@@ -143,7 +153,7 @@ fn memory_files(folder: &Path) -> Value {
 }
 
 /// The answer to `get_context_usage`: the one `stand-in.json` gives, with the memory files of the
-/// folder it runs in and no skills when it gives none (ADR 0079).
+/// folder it runs in and its skill listing when it gives no memory files (ADR 0079).
 fn context(settings: &Settings) -> Value {
     let mut context = settings.context.clone();
     if let Some(answer) = context.as_object_mut()
@@ -151,10 +161,7 @@ fn context(settings: &Settings) -> Value {
     {
         let folder = std::env::current_dir().unwrap_or_default();
         answer.insert("memoryFiles".to_owned(), memory_files(&folder));
-        answer.insert(
-            "skills".to_owned(),
-            json!({ "totalSkills": 0, "includedSkills": 0, "tokens": 0, "skillFrontmatter": [] }),
-        );
+        answer.insert("skills".to_owned(), settings.skills.clone());
     }
     context
 }

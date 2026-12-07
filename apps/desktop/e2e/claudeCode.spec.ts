@@ -42,6 +42,15 @@ function rowOf(page: Page, ending: string) {
     .filter({ hasText: ending });
 }
 
+/** How many `reload_skills` requests the stand-ins read, from their log (ADR 0079). */
+function skillReloads(log: string): number {
+  if (!existsSync(log)) return 0;
+  return readFileSync(log, "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("read ") && line.includes('"subtype":"reload_skills"'))
+    .length;
+}
+
 /** Writes `text` to `file`, creating its folder. */
 function write(file: string, text: string) {
   mkdirSync(path.dirname(file), { recursive: true });
@@ -266,6 +275,90 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
       for (const folder of [project, configuration]) {
         rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       }
+    }
+  });
+
+  test("/skills opens Skills with each skill's source and tokens, and Off writes the local file and reloads the project's Claude Code", async () => {
+    const project = folderFor("project");
+    const configuration = folderFor("claude-config");
+    const log = path.join(project, "..", `${path.basename(project)}-claude.log`);
+    const local = path.join(project, ".claude", "settings.local.json");
+    const claude = claudeOnPath({
+      log,
+      skills: {
+        totalSkills: 4,
+        includedSkills: 3,
+        tokens: 64,
+        skillFrontmatter: [
+          { name: "tidy-notes", source: "userSettings", tokens: 19 },
+          { name: "release-check", source: "projectSettings", tokens: 12 },
+          { name: "greet:hello", source: "plugin", pluginName: "greet", tokens: 16 },
+          { name: "dataviz", source: "built-in", tokens: 17 },
+        ],
+      },
+    });
+    const app = await launchApp({
+      env: {
+        ...claude.env,
+        ARDEN_CODE_FOLDER_DIALOG_ANSWER: project,
+        CLAUDE_CONFIG_DIR: configuration,
+      },
+    });
+    try {
+      const { page } = app;
+      await openFolder(page, project);
+      const session = page.getByRole("main", { name: "Session" });
+      const box = page.getByRole("textbox", { name: "Message" });
+      await box.fill("Hello in the project");
+      await box.press("Enter");
+      const name = path.basename(project);
+      const question = page.getByRole("alertdialog", { name: `Trust “${name}”?` });
+      await question.getByRole("button", { name: "Trust folder" }).click();
+      await expect(session.getByText("You said: Hello in the project")).toBeVisible({
+        timeout: 30_000,
+      });
+
+      await box.fill("/skills");
+      await box.press("Enter");
+
+      await expect(page.getByRole("heading", { level: 1, name: "Claude Code" })).toBeVisible();
+      await expect(page.getByRole("button", { name: `Project: ${name}` })).toBeVisible();
+      const skillRow = (skill: string) =>
+        page.getByRole("list", { name: "Skills" }).getByRole("listitem").filter({ hasText: skill });
+      // The session's own Claude Code says what it lists, and what each skill costs.
+      await expect(skillRow("tidy-notes")).toContainText("Personal · 19 tokens", {
+        timeout: 30_000,
+      });
+      await expect(skillRow("release-check")).toContainText("Project · 12 tokens");
+      await expect(skillRow("dataviz")).toContainText("Built-in · 17 tokens");
+      const plugin = skillRow("greet:hello");
+      await expect(plugin).toContainText("Plugin greet · 16 tokens");
+      await expect(plugin.getByRole("radiogroup")).toHaveCount(0);
+      await expect(plugin.getByRole("link", { name: "Open Plugins for greet" })).toBeVisible();
+      await expect(
+        page.getByText("The skill listing costs 64 tokens on every turn."),
+      ).toBeVisible();
+      await expect(
+        page.getByText("1 of 4 skills is listed without its description."),
+      ).toBeVisible();
+
+      // Off goes in the local file, and the project's running Claude Code reloads its skills.
+      await skillRow("tidy-notes").getByRole("radio", { name: "Off" }).click();
+
+      await expect(skillRow("tidy-notes").getByRole("radio", { name: "Off" })).toBeChecked();
+      await expect
+        .poll(() => (existsSync(local) ? readFileSync(local, "utf8") : ""))
+        .toBe('{\n  "skillOverrides": {\n    "tidy-notes": "off"\n  }\n}\n');
+      await expect.poll(() => skillReloads(log)).toBe(1);
+      // Nothing was sent to Claude Code.
+      await expect(page.getByText("You said: /skills", { exact: true })).toHaveCount(0);
+    } finally {
+      app.kill();
+      claude.remove();
+      for (const folder of [project, configuration]) {
+        rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      }
+      rmSync(log, { force: true });
     }
   });
 

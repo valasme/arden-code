@@ -9,7 +9,10 @@ use serde_json::Value;
 use specta::Type;
 
 use super::ClaudeConfiguration;
-use super::settings::{BrokenSettingsFile, ReadSettingsFile, SettingsScope, without_dots};
+use super::settings::{
+    BrokenSettingsFile, ReadSettingsFile, SettingsScope, applied_setting, managed_setting,
+    without_dots,
+};
 use crate::claude::plugins::EnabledPlugin;
 
 /// What a hook runs.
@@ -100,52 +103,21 @@ pub struct Hooks {
     pub stops: Vec<HooksStop>,
 }
 
-/// The values `files` of `scope` give the boolean setting at `key` (a key, then one inside it),
-/// each with its file, in order. A value that is not a boolean is none, as Claude Code drops it.
-fn boolean_values<'a>(
-    files: &'a [ReadSettingsFile],
-    scope: SettingsScope,
-    key: &[&str],
-) -> impl Iterator<Item = (&'a ReadSettingsFile, bool)> {
-    files
+/// The boolean setting at `key` (a key, then one inside it) in `file`. A value that is not a
+/// boolean is none, as Claude Code drops it.
+fn boolean_in(file: &ReadSettingsFile, key: &[&str]) -> Option<bool> {
+    let (first, inside) = key.split_first()?;
+    inside
         .iter()
-        .filter(move |file| file.scope == scope)
-        .filter_map(move |file| {
-            let (first, inside) = key.split_first()?;
-            let value = inside
-                .iter()
-                .try_fold(file.settings.get(*first)?, |value, key| value.get(key))?;
-            value.as_bool().map(|value| (file, value))
-        })
-}
-
-/// The managed value of the boolean setting at `key`, with its file: the last managed file's that
-/// sets it, as Claude Code merges them in order.
-fn managed_value<'a>(
-    files: &'a [ReadSettingsFile],
-    key: &[&str],
-) -> Option<(&'a ReadSettingsFile, bool)> {
-    boolean_values(files, SettingsScope::Managed, key).last()
-}
-
-/// The value of the boolean setting `key` that applies, with its file, as Claude Code takes it:
-/// the managed value; else the first local file's, then the project's, then the user's.
-fn applied<'a>(files: &'a [ReadSettingsFile], key: &str) -> Option<(&'a ReadSettingsFile, bool)> {
-    managed_value(files, &[key]).or_else(|| {
-        [
-            SettingsScope::Local,
-            SettingsScope::Project,
-            SettingsScope::User,
-        ]
-        .into_iter()
-        .find_map(|scope| boolean_values(files, scope, &[key]).next())
-    })
+        .try_fold(file.settings.get(*first)?, |value, key| value.get(key))?
+        .as_bool()
 }
 
 /// Whether managed settings turn on the plugin `id` in `enabledPlugins`, which keeps its hooks
 /// running where only the organization's run.
 fn turned_on_by_managed(files: &[ReadSettingsFile], id: &str) -> bool {
-    managed_value(files, &["enabledPlugins", id]).is_some_and(|(_, on)| on)
+    managed_setting(files, |file| boolean_in(file, &["enabledPlugins", id]))
+        .is_some_and(|(_, on)| on)
 }
 
 /// A setting that stops hooks, in `file`.
@@ -162,7 +134,9 @@ fn stop(setting: HooksSetting, stops: StoppedHooks, file: &ReadSettingsFile) -> 
 /// which counts only in managed settings.
 fn stops(files: &[ReadSettingsFile]) -> Vec<HooksStop> {
     let mut stops = Vec::new();
-    if let Some((file, true)) = applied(files, "disableAllHooks") {
+    if let Some((file, true)) =
+        applied_setting(files, |file| boolean_in(file, &["disableAllHooks"]))
+    {
         let reach = if file.scope == SettingsScope::Managed {
             StoppedHooks::All
         } else {
@@ -170,7 +144,9 @@ fn stops(files: &[ReadSettingsFile]) -> Vec<HooksStop> {
         };
         stops.push(stop(HooksSetting::DisableAllHooks, reach, file));
     }
-    if let Some((file, true)) = managed_value(files, &["allowManagedHooksOnly"]) {
+    if let Some((file, true)) =
+        managed_setting(files, |file| boolean_in(file, &["allowManagedHooksOnly"]))
+    {
         stops.push(stop(
             HooksSetting::AllowManagedHooksOnly,
             StoppedHooks::AllButManaged,

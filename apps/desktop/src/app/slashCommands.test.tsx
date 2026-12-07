@@ -416,6 +416,7 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
       "/memory",
       "/permissions",
       "/hooks",
+      "/skills",
     ]);
     expect(screen.getByRole("option", { name: /^\/plan/ })).toHaveTextContent("Plan mode");
     expect(screen.getByRole("option", { name: /^\/restart/ })).toHaveTextContent(
@@ -423,6 +424,9 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
     );
     expect(screen.getByRole("option", { name: /^\/memory/ })).toHaveTextContent(
       "Open the memory files Claude Code reads in this project",
+    );
+    expect(screen.getByRole("option", { name: /^\/skills/ })).toHaveTextContent(
+      "Turn the skills Claude Code lists in this project on or off",
     );
     // What follows /subtask is its task (ADR 0077).
     expect(screen.getByRole("option", { name: /^\/subtask/ })).toHaveTextContent("<task>");

@@ -1,12 +1,12 @@
 //! The commands of the Claude Code page (ADR 0079): Claude Code's own configuration, one project at
-//! a time: its memory files, its hooks and its permission rules.
+//! a time: its memory files, its hooks, its permission rules and its skills.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arden_agents::claude::configuration::{
     ClaudeConfiguration, Hooks, Memory, MemoryError, PermissionBehavior, PermissionRules,
-    RuleAdded, SettingsScope, SettingsWriteError,
+    RuleAdded, SettingsScope, SettingsWriteError, SkillState, Skills,
 };
 use arden_agents::model::{Project, ProjectKind};
 use arden_core::error::{AppError, ErrorCode};
@@ -332,4 +332,68 @@ pub fn remove_claude_permission_rule(
     configuration
         .remove_permission_rule(folder.as_deref(), behavior, &rule, path)
         .map_err(not_written)
+}
+
+/// The skills of a project (ADR 0079): those Claude Code lists, with their source and what each
+/// costs, asked of a session's Claude Code running in the project or else of one started there
+/// with no message, and the state the settings files' `skillOverrides` give each. A project not
+/// trusted starts none, and lists none.
+///
+/// # Errors
+///
+/// `ARD-AGT-001` for a project that does not exist.
+#[tauri::command]
+#[specta::specta]
+pub async fn claude_skills(
+    project_id: String,
+    configuration: State<'_, Configuration>,
+    claude: State<'_, Claude>,
+    sessions: State<'_, Sessions>,
+) -> Result<Skills, AppError> {
+    let configuration = configuration.claude()?;
+    let project = project(&sessions, &project_id)?;
+    let driver = Arc::clone(&claude.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        let listed = asked_in(&project)
+            .and_then(|folder| driver.loaded(&folder))
+            .and_then(|loaded| loaded.skills);
+        configuration.skills(settings_folder(&project).as_deref(), listed.as_ref())
+    })
+    .await
+    .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))
+}
+
+/// Turns a skill On, Name only or Off (ADR 0079): its value in `skillOverrides` in the project's
+/// local settings file, which needs a trusted project, or in the Playground in the person's own
+/// file. Then each Claude Code running in the project reloads its skills, which Claude Code also
+/// does by itself.
+///
+/// # Errors
+///
+/// `ARD-AGT-001` for a project that does not exist, `ARD-AGT-016` for one not trusted,
+/// `ARD-AGT-036` for a file that does not parse, and `ARD-AGT-038` for a plugin's skill and a file
+/// that could not be written.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_claude_skill_state(
+    project_id: String,
+    name: String,
+    state: SkillState,
+    configuration: State<'_, Configuration>,
+    claude: State<'_, Claude>,
+    sessions: State<'_, Sessions>,
+) -> Result<(), AppError> {
+    let configuration = configuration.claude()?;
+    let project = project(&sessions, &project_id)?;
+    let folder = written_for(&project, SettingsScope::Local)?;
+    let driver = Arc::clone(&claude.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        configuration
+            .set_skill_state(folder.as_deref(), &name, state)
+            .map_err(not_written)?;
+        driver.reload_skills(Path::new(&project.path));
+        Ok(())
+    })
+    .await
+    .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))?
 }
