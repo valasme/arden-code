@@ -89,6 +89,10 @@ jobs:
       - name: End-to-end test against the real app
         run: pnpm test:e2e
 
+      # Temporary, for #265: a new end-to-end test runs 10 times before it merges (CLAUDE.md).
+      - name: The Skills end-to-end test, 10 times
+        run: pnpm --filter @arden/desktop exec playwright test e2e/claudeCode.spec.ts --grep "skills opens Skills" --repeat-each 10 --retries 0
+
       - name: Performance against the plan's targets, on the release build
         run: pnpm --filter @arden/desktop test:perf
 
