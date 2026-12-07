@@ -269,3 +269,13 @@ export const claudeHooksQuery = (projectId: string) =>
     // The tab reads again on window focus itself (ADR 0079).
     refetchOnWindowFocus: false,
   });
+
+export const claudePermissionRulesQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["claude-code", "permissions", projectId],
+    queryFn: () => commands.claudePermissionRules(projectId),
+    staleTime: 0,
+    retry: false,
+    // The tab reads again on window focus itself (ADR 0079).
+    refetchOnWindowFocus: false,
+  });

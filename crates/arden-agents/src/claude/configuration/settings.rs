@@ -3,14 +3,14 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use specta::Type;
 
 use super::{ClaudeConfiguration, repository_root, same_path};
 
 /// Who a settings file reaches, by where it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum SettingsScope {
     /// The person, in every project.
@@ -221,5 +221,145 @@ impl SettingsFile {
             Ok(_) => SettingsContent::Broken("the file does not hold a JSON object".to_owned()),
             Err(error) => SettingsContent::Broken(error.to_string()),
         }
+    }
+}
+
+/// A settings file that is there and does not parse, which Claude Code skips.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BrokenSettingsFile {
+    pub scope: SettingsScope,
+    pub path: String,
+    /// Why, as the parser says.
+    pub why: String,
+}
+
+/// A settings file that is there and parses, with its settings.
+pub(crate) struct ReadSettingsFile {
+    pub(crate) scope: SettingsScope,
+    pub(crate) path: String,
+    pub(crate) settings: Map<String, Value>,
+}
+
+impl ClaudeConfiguration {
+    /// The settings files of `project`, or with none of the person, read in their order: those
+    /// that parse, and those that are there and do not. One that is not there is in neither.
+    pub(crate) fn read_settings_files(
+        &self,
+        project: Option<&Path>,
+    ) -> (Vec<ReadSettingsFile>, Vec<BrokenSettingsFile>) {
+        let mut read = Vec::new();
+        let mut broken = Vec::new();
+        for file in self.settings_files(project) {
+            let path = file.path.display().to_string();
+            match file.read() {
+                SettingsContent::Missing => {}
+                SettingsContent::Broken(why) => broken.push(BrokenSettingsFile {
+                    scope: file.scope,
+                    path,
+                    why,
+                }),
+                SettingsContent::Read(settings) => read.push(ReadSettingsFile {
+                    scope: file.scope,
+                    path,
+                    settings,
+                }),
+            }
+        }
+        (read, broken)
+    }
+}
+
+/// Why a settings file was not written.
+#[derive(Debug)]
+pub enum SettingsWriteError {
+    /// It does not parse, or what was to change is not in the shape Claude Code reads: why. It is
+    /// left as it is.
+    Broken(String),
+    /// It, or its folder, could not be written: why.
+    NotWritten(String),
+}
+
+impl std::fmt::Display for SettingsWriteError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Broken(why) | Self::NotWritten(why) => formatter.write_str(why),
+        }
+    }
+}
+
+impl std::error::Error for SettingsWriteError {}
+
+impl SettingsFile {
+    /// Changes the file's settings with `change` and writes them back (ADR 0079): `change` says
+    /// whether it changed them, or why what it was to change is not in Claude Code's shape. Only
+    /// what `change` changes changes; every other key keeps its value and its place. The file is
+    /// written as two-space JSON to a temporary file beside it, renamed over it, and is created,
+    /// with its folder, when it is not there. A file that does not parse is never written, nor is
+    /// a managed one. Answers whether it was written.
+    pub(crate) fn change(
+        &self,
+        change: impl FnOnce(&mut Map<String, Value>) -> Result<bool, String>,
+    ) -> Result<bool, SettingsWriteError> {
+        if self.scope == SettingsScope::Managed {
+            return Err(SettingsWriteError::NotWritten(
+                "managed settings are never written".to_owned(),
+            ));
+        }
+        let mut settings = match self.read() {
+            SettingsContent::Missing => Map::new(),
+            SettingsContent::Broken(why) => return Err(SettingsWriteError::Broken(why)),
+            SettingsContent::Read(settings) => settings,
+        };
+        if !change(&mut settings).map_err(SettingsWriteError::Broken)? {
+            return Ok(false);
+        }
+        write_through_temporary(&self.path, &settings)
+            .map_err(|error| SettingsWriteError::NotWritten(error.to_string()))?;
+        Ok(true)
+    }
+}
+
+/// Writes `settings` to `path` as two-space JSON: to a temporary file in its folder, created
+/// first, then renamed over it, so that Claude Code never reads half a file.
+fn write_through_temporary(path: &Path, settings: &Map<String, Value>) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let folder = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("the file has no folder"))?;
+    std::fs::create_dir_all(folder)?;
+    let mut text = serde_json::to_string_pretty(settings)?;
+    text.push('\n');
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let temporary = folder.join(format!(".{name}.{}.tmp", uuid::Uuid::new_v4()));
+    let written = std::fs::File::create_new(&temporary)
+        .and_then(|mut file| {
+            file.write_all(text.as_bytes())?;
+            file.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&temporary, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    written
+}
+
+impl ClaudeConfiguration {
+    /// The settings file Arden Code writes for `scope` in `project`, or with none for the person:
+    /// the user, project or local file, there or not. None for managed settings, and for the
+    /// project and local files with no project.
+    #[must_use]
+    pub(crate) fn settings_file_for(
+        &self,
+        project: Option<&Path>,
+        scope: SettingsScope,
+    ) -> Option<SettingsFile> {
+        if scope == SettingsScope::Managed {
+            return None;
+        }
+        self.settings_files(project)
+            .into_iter()
+            .find(|file| file.scope == scope)
     }
 }

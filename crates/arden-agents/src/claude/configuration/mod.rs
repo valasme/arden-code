@@ -4,16 +4,20 @@
 
 mod hooks;
 mod memory;
+mod permissions;
 mod settings;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-pub use hooks::{
-    BrokenSettingsFile, Hook, HookHandler, HookOrigin, Hooks, HooksSetting, HooksStop, StoppedHooks,
-};
+pub use hooks::{Hook, HookHandler, HookOrigin, Hooks, HooksSetting, HooksStop, StoppedHooks};
 pub use memory::{Memory, MemoryError, MemoryFile};
-pub use settings::{SettingsContent, SettingsFile, SettingsScope};
+pub use permissions::{
+    PermissionBehavior, PermissionRule, PermissionRules, RuleAdded, RuleProblem,
+};
+pub use settings::{
+    BrokenSettingsFile, SettingsContent, SettingsFile, SettingsScope, SettingsWriteError,
+};
 
 /// Claude Code's configuration folder (ADR 0079): `CLAUDE_CONFIG_DIR` when it is set, else
 /// `.claude` in the person's home folder. With the home folder, for where the local settings file

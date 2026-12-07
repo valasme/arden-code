@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 
 import { HooksTab } from "@/features/claudeCode/HooksTab";
 import { MemoryTab } from "@/features/claudeCode/MemoryTab";
+import { PermissionsTab } from "@/features/claudeCode/PermissionsTab";
 import { isClaudeCodeTab } from "@/features/claudeCode/tabs";
 
 export const Route = createFileRoute("/claude/$tab")({
@@ -19,6 +20,9 @@ function ClaudeCodeTabPage() {
   switch (tab) {
     case "memory": {
       return <MemoryTab />;
+    }
+    case "permissions": {
+      return <PermissionsTab />;
     }
     case "hooks": {
       return <HooksTab />;

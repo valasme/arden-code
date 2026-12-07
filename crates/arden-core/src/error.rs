@@ -164,6 +164,10 @@ pub enum ErrorCode {
     /// A settings file of Claude Code could not be opened (ADR 0079).
     #[serde(rename = "ARD-AGT-037")]
     SettingsFileNotOpened,
+    /// A settings file of Claude Code could not be written, or is not one Arden Code writes
+    /// (ADR 0079).
+    #[serde(rename = "ARD-AGT-038")]
+    SettingsFileNotWritten,
     /// Programs cannot be started and supervised on this computer.
     #[serde(rename = "ARD-PROC-001")]
     ProcessSupervisor,
@@ -233,6 +237,7 @@ impl ErrorCode {
             Self::MemoryFileNotOpened => "ARD-AGT-035",
             Self::SettingsFileBroken => "ARD-AGT-036",
             Self::SettingsFileNotOpened => "ARD-AGT-037",
+            Self::SettingsFileNotWritten => "ARD-AGT-038",
             Self::ProcessSupervisor => "ARD-PROC-001",
             Self::UpdateInstall => "ARD-UPD-001",
             Self::WindowsSystemMenu => "ARD-WIN-001",
