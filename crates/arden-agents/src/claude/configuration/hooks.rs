@@ -5,11 +5,11 @@
 use std::path::Path;
 
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::Value;
 use specta::Type;
 
 use super::ClaudeConfiguration;
-use super::settings::{SettingsContent, SettingsScope, without_dots};
+use super::settings::{BrokenSettingsFile, ReadSettingsFile, SettingsScope, without_dots};
 use crate::claude::plugins::EnabledPlugin;
 
 /// What a hook runs.
@@ -85,16 +85,6 @@ pub struct HooksStop {
     pub path: String,
 }
 
-/// A settings file that is there and does not parse, which Claude Code skips.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct BrokenSettingsFile {
-    pub scope: SettingsScope,
-    pub path: String,
-    /// Why, as the parser says.
-    pub why: String,
-}
-
 /// What the Hooks tab shows for a project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -110,20 +100,13 @@ pub struct Hooks {
     pub stops: Vec<HooksStop>,
 }
 
-/// A settings file that is there and parses, with its settings.
-struct ReadFile {
-    scope: SettingsScope,
-    path: String,
-    settings: Map<String, Value>,
-}
-
 /// The values `files` of `scope` give the boolean setting at `key` (a key, then one inside it),
 /// each with its file, in order. A value that is not a boolean is none, as Claude Code drops it.
 fn boolean_values<'a>(
-    files: &'a [ReadFile],
+    files: &'a [ReadSettingsFile],
     scope: SettingsScope,
     key: &[&str],
-) -> impl Iterator<Item = (&'a ReadFile, bool)> {
+) -> impl Iterator<Item = (&'a ReadSettingsFile, bool)> {
     files
         .iter()
         .filter(move |file| file.scope == scope)
@@ -138,13 +121,16 @@ fn boolean_values<'a>(
 
 /// The managed value of the boolean setting at `key`, with its file: the last managed file's that
 /// sets it, as Claude Code merges them in order.
-fn managed_value<'a>(files: &'a [ReadFile], key: &[&str]) -> Option<(&'a ReadFile, bool)> {
+fn managed_value<'a>(
+    files: &'a [ReadSettingsFile],
+    key: &[&str],
+) -> Option<(&'a ReadSettingsFile, bool)> {
     boolean_values(files, SettingsScope::Managed, key).last()
 }
 
 /// The value of the boolean setting `key` that applies, with its file, as Claude Code takes it:
 /// the managed value; else the first local file's, then the project's, then the user's.
-fn applied<'a>(files: &'a [ReadFile], key: &str) -> Option<(&'a ReadFile, bool)> {
+fn applied<'a>(files: &'a [ReadSettingsFile], key: &str) -> Option<(&'a ReadSettingsFile, bool)> {
     managed_value(files, &[key]).or_else(|| {
         [
             SettingsScope::Local,
@@ -158,12 +144,12 @@ fn applied<'a>(files: &'a [ReadFile], key: &str) -> Option<(&'a ReadFile, bool)>
 
 /// Whether managed settings turn on the plugin `id` in `enabledPlugins`, which keeps its hooks
 /// running where only the organization's run.
-fn turned_on_by_managed(files: &[ReadFile], id: &str) -> bool {
+fn turned_on_by_managed(files: &[ReadSettingsFile], id: &str) -> bool {
     managed_value(files, &["enabledPlugins", id]).is_some_and(|(_, on)| on)
 }
 
 /// A setting that stops hooks, in `file`.
-fn stop(setting: HooksSetting, stops: StoppedHooks, file: &ReadFile) -> HooksStop {
+fn stop(setting: HooksSetting, stops: StoppedHooks, file: &ReadSettingsFile) -> HooksStop {
     HooksStop {
         setting,
         stops,
@@ -174,7 +160,7 @@ fn stop(setting: HooksSetting, stops: StoppedHooks, file: &ReadFile) -> HooksSto
 
 /// The settings among `files` that stop hooks: `disableAllHooks`, then `allowManagedHooksOnly`,
 /// which counts only in managed settings.
-fn stops(files: &[ReadFile]) -> Vec<HooksStop> {
+fn stops(files: &[ReadSettingsFile]) -> Vec<HooksStop> {
     let mut stops = Vec::new();
     if let Some((file, true)) = applied(files, "disableAllHooks") {
         let reach = if file.scope == SettingsScope::Managed {
@@ -342,24 +328,7 @@ impl ClaudeConfiguration {
     /// named.
     #[must_use]
     pub fn hooks(&self, project: Option<&Path>, plugins: Option<&[EnabledPlugin]>) -> Hooks {
-        let mut files = Vec::new();
-        let mut broken = Vec::new();
-        for file in self.settings_files(project) {
-            let path = file.path.display().to_string();
-            match file.read() {
-                SettingsContent::Missing => {}
-                SettingsContent::Broken(why) => broken.push(BrokenSettingsFile {
-                    scope: file.scope,
-                    path,
-                    why,
-                }),
-                SettingsContent::Read(settings) => files.push(ReadFile {
-                    scope: file.scope,
-                    path,
-                    settings,
-                }),
-            }
-        }
+        let (files, broken) = self.read_settings_files(project);
         let stops = stops(&files);
         // Whether a hook runs, by whether it is the organization's: a managed one, or one of a
         // plugin managed settings turn on.

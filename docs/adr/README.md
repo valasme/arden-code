@@ -84,5 +84,6 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0076](0076-copying-a-session.md) | Copying a session | Accepted |
 | [0077](0077-background-work.md) | Background work | Accepted; its list of actions that ask first is superseded by [0080](0080-removing-an-added-folder-asks-first-too.md) |
 | [0078](0078-allow-and-add-the-folder.md) | Allow and add the folder | Accepted |
-| [0079](0079-claude-codes-configuration-on-a-page-of-its-own.md) | Claude Code's configuration on a page of its own | Accepted |
+| [0079](0079-claude-codes-configuration-on-a-page-of-its-own.md) | Claude Code's configuration on a page of its own | Accepted; a rule's tool name superseded by [0081](0081-a-permission-rules-tool-name-may-have-a-hyphen.md) |
 | [0080](0080-removing-an-added-folder-asks-first-too.md) | Removing an added folder asks first too | Accepted |
+| [0081](0081-a-permission-rules-tool-name-may-have-a-hyphen.md) | A permission rule's tool name may have a hyphen | Accepted |

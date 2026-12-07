@@ -84,8 +84,8 @@ export interface HandledActions {
   /** The agent the session works with, named in /export. */
   agent: AgentKind;
   /**
-   * The project the session works in, or the one it would start in: /memory and /hooks open its
-   * tab of the Claude Code page.
+   * The project the session works in, or the one it would start in: /memory, /permissions and
+   * /hooks open its tab of the Claude Code page.
    */
   projectId: string;
 }
@@ -267,6 +267,7 @@ export function useHandledSlashCommands() {
         return true;
       }
       case "memory":
+      case "permissions":
       case "hooks": {
         // The Claude Code page's tab of that name, on the session's project (ADR 0079).
         void navigate({

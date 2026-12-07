@@ -911,6 +911,41 @@ export const commands = {
 	 */
 	openClaudeSettingsFile: (projectId: string, path: string) => __TAURI_INVOKE<null>("open_claude_settings_file", { projectId, path }),
 	/**
+	 *  The permission rules Claude Code reads in a project (ADR 0079): the allow, ask and deny lists of
+	 *  the user, project, local and managed settings files, each rule with its file. The Playground
+	 *  has only the user and managed files. A settings file that does not parse is listed as broken.
+	 * 
+	 *  # Errors
+	 * 
+	 *  `ARD-AGT-001` for a project that does not exist.
+	 */
+	claudePermissionRules: (projectId: string) => __TAURI_INVOKE<PermissionRules>("claude_permission_rules", { projectId }),
+	/**
+	 *  Adds a permission rule to the list for `behavior` in the settings file of `scope` (ADR 0079):
+	 *  the user file, or the project's project or local file, which needs a trusted project. A rule
+	 *  that is not `Tool` or `Tool(content)` is refused with why; one already in that list and file is
+	 *  not added twice. Claude Code applies the change to running sessions by itself.
+	 * 
+	 *  # Errors
+	 * 
+	 *  `ARD-AGT-001` for a project that does not exist, `ARD-AGT-016` for the project or local file of
+	 *  one not trusted, `ARD-AGT-036` for a file that does not parse, and `ARD-AGT-038` for managed
+	 *  settings, the Playground's project or local file, and a file that could not be written.
+	 */
+	addClaudePermissionRule: (projectId: string, behavior: PermissionBehavior, rule: string, scope: SettingsScope) => __TAURI_INVOKE<RuleAdded>("add_claude_permission_rule", { projectId, behavior, rule, scope }),
+	/**
+	 *  Takes a permission rule out of the list for `behavior` in the settings file at `path`, one of
+	 *  the project's that is not managed (ADR 0079); the project and local files need a trusted
+	 *  project. Claude Code applies the change to running sessions by itself.
+	 * 
+	 *  # Errors
+	 * 
+	 *  `ARD-AGT-001` for a project that does not exist, `ARD-AGT-016` for the project or local file of
+	 *  one not trusted, `ARD-AGT-036` for a file that does not parse, and `ARD-AGT-038` for a managed
+	 *  file, one that is not a settings file of the project, and one that could not be written.
+	 */
+	removeClaudePermissionRule: (projectId: string, behavior: PermissionBehavior, rule: string, path: string) => __TAURI_INVOKE<null>("remove_claude_permission_rule", { projectId, behavior, rule, path }),
+	/**
 	 *  Makes a session with `count` finished turns, to test long conversations. Debug builds only.
 	 * 
 	 *  # Errors
@@ -1402,6 +1437,11 @@ export type ErrorCode =
 "ARD-AGT-036" | 
 /**  A settings file of Claude Code could not be opened (ADR 0079). */
 "ARD-AGT-037" | 
+/**
+ *  A settings file of Claude Code could not be written, or is not one Arden Code writes
+ *  (ADR 0079).
+ */
+"ARD-AGT-038" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */
@@ -1833,6 +1873,15 @@ export type PagePoint = {
 	y: number | null,
 };
 
+/**  Which list a permission rule is in: what Claude Code does when a tool use matches it. */
+export type PermissionBehavior = 
+/**  It runs without asking. */
+"allow" | 
+/**  It asks first. */
+"ask" | 
+/**  It never runs. */
+"deny";
+
 /**
  *  How freely an agent may act in a session before it asks the person (ADR 0044). A session starts
  *  in Manual.
@@ -1848,6 +1897,25 @@ export type PermissionMode =
 "auto" | 
 /**  Never asks: every action runs. */
 "bypassPermissions";
+
+/**  One permission rule, in the list of its behavior in one settings file. */
+export type PermissionRule = {
+	behavior: PermissionBehavior,
+	/**  The rule as the file has it, such as `Bash(npm test)`. */
+	rule: string,
+	scope: SettingsScope,
+	path: string,
+};
+
+/**  What the Permissions tab shows for a project. */
+export type PermissionRules = {
+	/**
+	 *  The allow rules, then the ask and the deny ones; within each, the user, project, local and
+	 *  managed files', each in the order its file gives.
+	 */
+	rules: PermissionRule[],
+	broken: BrokenSettingsFile[],
+};
 
 /**  The person's answer to a plan the agent asks to start (ADR 0044). */
 export type PlanAnswer = 
@@ -2046,6 +2114,28 @@ export type RowDetail =
 "status" | 
 /**  The same, with its model, when it was last used and how many turns it has under them. */
 "details";
+
+/**  What became of a rule to add. */
+export type RuleAdded = 
+/**  It is in the list now. */
+{ kind: "added" } | 
+/**  It was in that list and file already, and is not added twice. */
+{ kind: "alreadyThere" } | 
+/**  It is not a rule Claude Code reads, and is not added. */
+{ kind: "refused"; problem: RuleProblem };
+
+/**  Why a rule is not one Claude Code reads (ADR 0079, ADR 0081). */
+export type RuleProblem = 
+/**  There is nothing but spaces. */
+"empty" | 
+/**  It starts with `(`, with no tool before it. */
+"noToolName" | 
+/**  The tool's name has something other than letters, digits, `_`, `-`, `:` and `*`. */
+"toolName" | 
+/**  It has a `(` and does not end with the `)` that closes it. */
+"notClosed" | 
+/**  Its brackets hold nothing. */
+"noContent";
 
 /**  A session: the turns with one agent, in one project. */
 export type Session = {

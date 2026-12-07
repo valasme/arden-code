@@ -1,17 +1,16 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ErrorNote } from "@/components/ErrorNote";
-import { Button } from "@/components/ui/button";
 import { useUnavailableAgents } from "@/features/sessions/useUnavailableAgents";
-import { commands, type BrokenSettingsFile, type Hook, type HooksStop } from "@/ipc/bindings";
+import type { Hook, HooksStop } from "@/ipc/bindings";
 import { claudeHooksQuery } from "@/ipc/queries";
-import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 import { matchesSearch } from "@/lib/search";
 import { useClaudeCodePageStore } from "@/state/claudeCodePage";
 
+import { BrokenSettingsFiles, OpenFile, useOpenSettingsFile } from "./SettingsFiles";
 import { useClaudeCodeProject } from "./useClaudeCodeProject";
 import { useReadOnFocus } from "./useReadOnFocus";
 
@@ -35,28 +34,11 @@ function useHookWords() {
     const from =
       origin.kind === "plugin"
         ? t("claudeCode.hooks.plugin", { name: origin.name })
-        : t(`claudeCode.hooks.scopes.${origin.scope}`);
+        : t(`claudeCode.scopes.${origin.scope}`);
     const matches =
       hook.matcher === null ? null : t("claudeCode.hooks.matches", { matcher: hook.matcher });
     return { kind, runs, from, matches };
   };
-}
-
-/** Open file, for the settings file at `path`. */
-function OpenFile({ path, onOpen }: { path: string; onOpen: (path: string) => void }) {
-  const { t } = useTranslation();
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      aria-label={t("claudeCode.hooks.openFileLabel", { path })}
-      onClick={() => {
-        onOpen(path);
-      }}
-    >
-      {t("claudeCode.hooks.openFile")}
-    </Button>
-  );
 }
 
 /**
@@ -153,46 +135,10 @@ function StoppingSettings({
           <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
             <p>{t(`claudeCode.hooks.stops.${stop.stops}`, { setting: stop.setting })}</p>
             <p className="text-xs break-all text-muted-foreground">
-              {`${t(`claudeCode.hooks.scopes.${stop.scope}`)} · ${stop.path}`}
+              {`${t(`claudeCode.scopes.${stop.scope}`)} · ${stop.path}`}
             </p>
           </div>
           <OpenFile path={stop.path} onOpen={onOpen} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** The settings files that do not parse, each with why and Open file. */
-function BrokenFiles({
-  files,
-  onOpen,
-}: {
-  files: BrokenSettingsFile[];
-  onOpen: (path: string) => void;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <ul
-      aria-label={t("claudeCode.hooks.broken")}
-      className="divide-y divide-border rounded-lg border border-destructive/40"
-    >
-      {files.map((file) => (
-        <li key={file.path} className="flex items-start gap-3 px-4 py-3">
-          <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
-            <p className="font-medium">{t(`claudeCode.hooks.scopes.${file.scope}`)}</p>
-            <p className="font-mono text-xs break-all text-muted-foreground">{file.path}</p>
-            <ErrorNote
-              error={{
-                code: "ARD-AGT-036",
-                messageKey: "errors.ARD-AGT-036",
-                details: file.why,
-              }}
-              ownWords={file.why}
-            />
-          </div>
-          <OpenFile path={file.path} onOpen={onOpen} />
         </li>
       ))}
     </ul>
@@ -228,15 +174,7 @@ export function HooksTab() {
   useReadOnFocus(hooks.refetch);
   const words = useHookWords();
 
-  const openFile = useMutation({
-    mutationFn: (path: string) => commands.openClaudeSettingsFile(projectId, path),
-    onError: (error) => {
-      showErrorToast(toAppError(error));
-    },
-  });
-  const open = (path: string) => {
-    openFile.mutate(path);
-  };
+  const open = useOpenSettingsFile(projectId);
 
   const data = hooks.data;
   const shown = (data?.hooks ?? []).filter((hook) => {
@@ -256,7 +194,9 @@ export function HooksTab() {
       ) : null}
       {hooks.isError ? <ErrorNote error={toAppError(hooks.error)} className="text-sm" /> : null}
       {data && data.stops.length > 0 ? <StoppingSettings stops={data.stops} onOpen={open} /> : null}
-      {data && data.broken.length > 0 ? <BrokenFiles files={data.broken} onOpen={open} /> : null}
+      {data && data.broken.length > 0 ? (
+        <BrokenSettingsFiles files={data.broken} onOpen={open} />
+      ) : null}
       {data === undefined ? (
         hooks.isPending ? (
           <p className="text-sm text-muted-foreground">{t("claudeCode.hooks.reading")}</p>

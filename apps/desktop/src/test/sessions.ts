@@ -18,11 +18,13 @@ import type {
   Memory,
   NewSession,
   PermissionMode,
+  PermissionRules,
   PluginChange,
   Project,
   ReduceMotion,
   RowDetail,
   RewindPreview,
+  RuleAdded,
   Session,
   SessionList,
   SessionSummary,
@@ -181,6 +183,13 @@ interface Options {
   memory?: (projectId: string) => Memory | Promise<Memory>;
   /** The hooks of each project, as Rust reads them for the Claude Code page (ADR 0079). None by default. */
   hooks?: (projectId: string) => Hooks | Promise<Hooks>;
+  /**
+   * The permission rules of each project, as Rust reads them for the Claude Code page (ADR 0079).
+   * None by default.
+   */
+  permissionRules?: (projectId: string) => PermissionRules | Promise<PermissionRules>;
+  /** What Rust answers to Add rule (ADR 0079): added, by default. */
+  ruleAdded?: (payload: unknown) => RuleAdded;
 }
 
 /**
@@ -222,6 +231,8 @@ export function startSessionsRust({
   backgroundWork: initialWork = {},
   memory = () => ({ files: [], counted: false, autoMemoryFolder: null, agentsMd: false }),
   hooks = () => ({ hooks: [], broken: [], pluginsListed: true, stops: [] }),
+  permissionRules = () => ({ rules: [], broken: [] }),
+  ruleAdded = () => ({ kind: "added" }),
 }: Options = {}) {
   const folders: Project[] = structuredClone(opened);
   let missing = [...missingFolders];
@@ -694,6 +705,13 @@ export function startSessionsRust({
         case "claude_hooks": {
           return hooks(z.object({ projectId: z.string() }).parse(payload).projectId);
         }
+        case "claude_permission_rules": {
+          return permissionRules(z.object({ projectId: z.string() }).parse(payload).projectId);
+        }
+        case "add_claude_permission_rule": {
+          return ruleAdded(payload);
+        }
+        case "remove_claude_permission_rule":
         case "open_claude_settings_file":
         case "open_memory_file":
         case "open_auto_memory_folder": {

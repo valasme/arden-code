@@ -52,7 +52,6 @@
     "back": "Back",
     "description": "Claude Code's own configuration for a project: what it reads and remembers.",
     "hooks": {
-      "broken": "Broken settings files",
       "empty": "No hooks run in this project.",
       "eventLabel": "{{event}} hooks",
       "matches": "Matches {{matcher}}",
@@ -61,17 +60,9 @@
       "notInstalled": "Install Claude Code to see the hooks of installed plugins. Settings → Agents shows how.",
       "notListed": "The hooks of installed plugins aren't shown: Claude Code could not say which plugins it loads.",
       "notRun": "Not run",
-      "openFile": "Open file",
-      "openFileLabel": "Open file {{path}}",
       "plugin": "Plugin {{name}}",
       "reading": "Reading the hooks…",
       "readOnly": "Read only. To change a hook, open its settings file: Claude Code applies the change by itself.",
-      "scopes": {
-        "local": "Local",
-        "managed": "Managed",
-        "project": "Project",
-        "user": "User"
-      },
       "stops": {
         "all": "{{setting}} stops every hook, the managed ones too.",
         "allButManaged": "{{setting}} stops the user, project, local and plugin hooks. Managed hooks, and those of plugins your organization turns on, still run."
@@ -112,13 +103,78 @@
       "untrusted": "Claude Code reads this project's own memory files once you trust the project. Until then only your own are shown.",
       "whenRead": "Edits reach a session when its Claude Code next starts, or after /restart."
     },
+    "permissions": {
+      "add": {
+        "added": "Added {{rule}}.",
+        "alreadyThere": "{{rule}} is already in that list and file.",
+        "label": "Add rule",
+        "list": "List",
+        "places": {
+          "local": "For you, in this project",
+          "localDetail": "Only you get it, in this project's .claude/settings.local.json.",
+          "project": "For everyone in this project",
+          "projectDetail": "Changes .claude/settings.json, a file shared with the project: everyone who works in it gets the rule.",
+          "user": "For you, in every project",
+          "userDetail": "In your own Claude Code settings.json, for every project you work in."
+        },
+        "problems": {
+          "empty": "Write a rule: a tool, such as Read, or a tool with what it applies to, such as Bash(npm test).",
+          "noContent": "Write what the tool applies to between the brackets, or leave the brackets out.",
+          "notClosed": "End the rule with the ) that closes what the tool applies to, such as Bash(npm test).",
+          "noToolName": "Start with the tool's name, such as Bash(npm test).",
+          "toolName": "A tool's name has only letters, digits and _ - : *."
+        },
+        "projectAllow": "Claude Code applies allow rules from this file once you trust the folder in claude in a terminal.",
+        "rule": "Rule",
+        "ruleHint": "A tool, such as Read, or a tool with what it applies to, such as Bash(npm test).",
+        "where": "Where"
+      },
+      "behaviors": {
+        "allow": {
+          "description": "Claude uses these tools without asking.",
+          "empty": "No allow rules.",
+          "label": "Allow rules",
+          "title": "Allow"
+        },
+        "ask": {
+          "description": "Claude asks you before it uses these.",
+          "empty": "No ask rules.",
+          "label": "Ask rules",
+          "title": "Ask"
+        },
+        "deny": {
+          "description": "Claude never uses these.",
+          "empty": "No deny rules.",
+          "label": "Deny rules",
+          "title": "Deny"
+        }
+      },
+      "intro": "The rules Claude Code follows before Claude uses a tool. Claude Code applies a change to running sessions by itself.",
+      "noMatch": "No rule matches the search.",
+      "projectAllow": "Applies once you trust the folder in claude in a terminal.",
+      "reading": "Reading the rules…",
+      "remove": "Remove",
+      "removeLabel": "Remove {{rule}} from {{scope}}"
+    },
+    "scopes": {
+      "local": "Local",
+      "managed": "Managed",
+      "project": "Project",
+      "user": "User"
+    },
     "search": {
       "label": "Search Claude Code",
       "placeholder": "Search Claude Code"
     },
+    "settingsFiles": {
+      "broken": "Broken settings files",
+      "openFile": "Open file",
+      "openFileLabel": "Open file {{path}}"
+    },
     "tabs": {
       "hooks": "Hooks",
-      "memory": "Memory"
+      "memory": "Memory",
+      "permissions": "Permissions"
     },
     "tabsLabel": "Claude Code tabs",
     "title": "Claude Code"
@@ -364,6 +420,11 @@
       "action": "Check that a program on this computer opens JSON files, then try again.",
       "what": "The settings file could not be opened.",
       "why": "It is not one of the project's settings files any more, or no program on this computer opened it."
+    },
+    "ARD-AGT-038": {
+      "action": "Check that you can write to the file and its folder, then try again.",
+      "what": "The settings file could not be changed.",
+      "why": "Arden Code could not write it or its folder, or it is your organization's, which only your organization changes."
     },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
@@ -1018,6 +1079,7 @@
         "hooks": "Show the hooks Claude Code runs in this project",
         "keybindings": "Change the keyboard shortcuts",
         "memory": "Open the memory files Claude Code reads in this project",
+        "permissions": "Allow, ask for or deny Claude's tools in this project",
         "plan": "Switch to Plan mode, and plan what follows",
         "plugin": "Open Plugins",
         "privacy-settings": "Open your privacy settings on claude.ai",

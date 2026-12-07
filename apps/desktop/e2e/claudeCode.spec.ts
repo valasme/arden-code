@@ -198,6 +198,77 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
     }
   });
 
+  test("/permissions opens Permissions with the rules of every settings file, and Add rule and Remove change only their list", async () => {
+    const project = folderFor("project");
+    const configuration = folderFor("claude-config");
+    const user = path.join(configuration, "settings.json");
+    write(user, JSON.stringify({ model: "opus", permissions: { deny: ["Read(./.env)"] } }));
+    write(
+      path.join(project, ".claude", "settings.json"),
+      JSON.stringify({ permissions: { allow: ["Bash(npm test)"] } }),
+    );
+    const local = path.join(project, ".claude", "settings.local.json");
+    const claude = claudeOnPath();
+    const app = await launchApp({
+      env: {
+        ...claude.env,
+        ARDEN_CODE_FOLDER_DIALOG_ANSWER: project,
+        CLAUDE_CONFIG_DIR: configuration,
+      },
+    });
+    try {
+      const { page } = app;
+      await openFolder(page, project);
+      const box = page.getByRole("textbox", { name: "Message" });
+
+      await box.fill("/permissions");
+      await box.press("Enter");
+
+      await expect(page.getByRole("heading", { level: 1, name: "Claude Code" })).toBeVisible();
+      const name = path.basename(project);
+      await expect(page.getByRole("button", { name: `Project: ${name}` })).toBeVisible();
+      const rulesOf = (list: string) =>
+        page.getByRole("list", { name: `${list} rules` }).getByRole("listitem");
+      const shared = rulesOf("Allow").filter({ hasText: "Bash(npm test)" });
+      await expect(shared).toContainText("Project");
+      await expect(shared).toContainText(
+        "Applies once you trust the folder in claude in a terminal.",
+      );
+      await expect(rulesOf("Deny").filter({ hasText: "Read(./.env)" })).toContainText("User");
+
+      // A rule for this project only goes in the local file, once the folder is trusted.
+      const form = page.getByRole("form", { name: "Add rule" });
+      await form.getByRole("textbox", { name: "Rule" }).fill("WebFetch(domain:example.com)");
+      await form.getByRole("radio", { name: "Ask" }).click();
+      await form.getByRole("button", { name: "Add rule" }).click();
+      const question = page.getByRole("alertdialog", { name: `Trust “${name}”?` });
+      await question.getByRole("button", { name: "Trust folder" }).click();
+
+      await expect(form.getByRole("status")).toHaveText("Added WebFetch(domain:example.com).");
+      await expect(
+        rulesOf("Ask").filter({ hasText: "WebFetch(domain:example.com)" }),
+      ).toContainText("Local");
+      expect(readFileSync(local, "utf8")).toBe(
+        '{\n  "permissions": {\n    "ask": [\n      "WebFetch(domain:example.com)"\n    ]\n  }\n}\n',
+      );
+
+      // Remove takes the rule out of its list, and keeps the file's other keys in their order.
+      await page.getByRole("button", { name: "Remove Read(./.env) from User" }).click();
+      await expect(page.getByText("No deny rules.")).toBeVisible();
+      expect(readFileSync(user, "utf8")).toBe(
+        '{\n  "model": "opus",\n  "permissions": {\n    "deny": []\n  }\n}\n',
+      );
+      // Nothing was sent to Claude Code.
+      await expect(page.getByText("You said: /permissions", { exact: true })).toHaveCount(0);
+    } finally {
+      app.kill();
+      claude.remove();
+      for (const folder of [project, configuration]) {
+        rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      }
+    }
+  });
+
   test("a project not trusted starts no Claude Code, and shows only the person's own files", async () => {
     const project = folderFor("untrusted");
     const configuration = folderFor("claude-config");

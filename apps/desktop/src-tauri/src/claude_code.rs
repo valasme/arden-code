@@ -1,10 +1,13 @@
 //! The commands of the Claude Code page (ADR 0079): Claude Code's own configuration, one project at
-//! a time. For now its memory files and its hooks.
+//! a time: its memory files, its hooks and its permission rules.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use arden_agents::claude::configuration::{ClaudeConfiguration, Hooks, Memory, MemoryError};
+use arden_agents::claude::configuration::{
+    ClaudeConfiguration, Hooks, Memory, MemoryError, PermissionBehavior, PermissionRules,
+    RuleAdded, SettingsScope, SettingsWriteError,
+};
 use arden_agents::model::{Project, ProjectKind};
 use arden_core::error::{AppError, ErrorCode};
 use tauri::{AppHandle, State};
@@ -218,4 +221,115 @@ pub fn open_claude_settings_file(
     app.opener()
         .open_path(known.path.to_string_lossy(), None::<&str>)
         .map_err(|error| not_opened(&error))
+}
+
+/// The permission rules Claude Code reads in a project (ADR 0079): the allow, ask and deny lists of
+/// the user, project, local and managed settings files, each rule with its file. The Playground
+/// has only the user and managed files. A settings file that does not parse is listed as broken.
+///
+/// # Errors
+///
+/// `ARD-AGT-001` for a project that does not exist.
+// Tauri hands commands their state by value.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+#[specta::specta]
+pub fn claude_permission_rules(
+    project_id: String,
+    configuration: State<'_, Configuration>,
+    sessions: State<'_, Sessions>,
+) -> Result<PermissionRules, AppError> {
+    let project = project(&sessions, &project_id)?;
+    Ok(configuration
+        .claude()?
+        .permission_rules(settings_folder(&project).as_deref()))
+}
+
+/// The folder whose settings files a change of `scope` writes: the project's, which must be a
+/// trusted folder project, for the project and local files; none for the person's own.
+fn written_for(project: &Project, scope: SettingsScope) -> Result<Option<PathBuf>, AppError> {
+    match scope {
+        SettingsScope::User | SettingsScope::Managed => Ok(None),
+        SettingsScope::Project | SettingsScope::Local => {
+            if project.kind == ProjectKind::Folder && !project.trusted {
+                return Err(AppError::new(ErrorCode::ProjectNotTrusted));
+            }
+            Ok(settings_folder(project))
+        }
+    }
+}
+
+/// What a settings file that was not written says.
+fn not_written(error: SettingsWriteError) -> AppError {
+    match error {
+        SettingsWriteError::Broken(why) => {
+            AppError::new(ErrorCode::SettingsFileBroken).with_details(why)
+        }
+        SettingsWriteError::NotWritten(why) => {
+            AppError::new(ErrorCode::SettingsFileNotWritten).with_details(why)
+        }
+    }
+}
+
+/// Adds a permission rule to the list for `behavior` in the settings file of `scope` (ADR 0079):
+/// the user file, or the project's project or local file, which needs a trusted project. A rule
+/// that is not `Tool` or `Tool(content)` is refused with why; one already in that list and file is
+/// not added twice. Claude Code applies the change to running sessions by itself.
+///
+/// # Errors
+///
+/// `ARD-AGT-001` for a project that does not exist, `ARD-AGT-016` for the project or local file of
+/// one not trusted, `ARD-AGT-036` for a file that does not parse, and `ARD-AGT-038` for managed
+/// settings, the Playground's project or local file, and a file that could not be written.
+// Tauri hands commands their state by value.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+#[specta::specta]
+pub fn add_claude_permission_rule(
+    project_id: String,
+    behavior: PermissionBehavior,
+    rule: String,
+    scope: SettingsScope,
+    configuration: State<'_, Configuration>,
+    sessions: State<'_, Sessions>,
+) -> Result<RuleAdded, AppError> {
+    let project = project(&sessions, &project_id)?;
+    let folder = written_for(&project, scope)?;
+    configuration
+        .claude()?
+        .add_permission_rule(folder.as_deref(), behavior, &rule, scope)
+        .map_err(not_written)
+}
+
+/// Takes a permission rule out of the list for `behavior` in the settings file at `path`, one of
+/// the project's that is not managed (ADR 0079); the project and local files need a trusted
+/// project. Claude Code applies the change to running sessions by itself.
+///
+/// # Errors
+///
+/// `ARD-AGT-001` for a project that does not exist, `ARD-AGT-016` for the project or local file of
+/// one not trusted, `ARD-AGT-036` for a file that does not parse, and `ARD-AGT-038` for a managed
+/// file, one that is not a settings file of the project, and one that could not be written.
+// Tauri hands commands their state by value.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+#[specta::specta]
+pub fn remove_claude_permission_rule(
+    project_id: String,
+    behavior: PermissionBehavior,
+    rule: String,
+    path: String,
+    configuration: State<'_, Configuration>,
+    sessions: State<'_, Sessions>,
+) -> Result<(), AppError> {
+    let project = project(&sessions, &project_id)?;
+    let configuration = configuration.claude()?;
+    let path = Path::new(&path);
+    let scope = configuration
+        .settings_file_at(settings_folder(&project).as_deref(), path)
+        .map_or(SettingsScope::User, |file| file.scope);
+    let folder = written_for(&project, scope)?;
+    configuration
+        .remove_permission_rule(folder.as_deref(), behavior, &rule, path)
+        .map_err(not_written)
 }
