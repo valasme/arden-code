@@ -946,6 +946,30 @@ export const commands = {
 	 */
 	removeClaudePermissionRule: (projectId: string, behavior: PermissionBehavior, rule: string, path: string) => __TAURI_INVOKE<null>("remove_claude_permission_rule", { projectId, behavior, rule, path }),
 	/**
+	 *  The skills of a project (ADR 0079): those Claude Code lists, with their source and what each
+	 *  costs, asked of a session's Claude Code running in the project or else of one started there
+	 *  with no message, and the state the settings files' `skillOverrides` give each. A project not
+	 *  trusted starts none, and lists none.
+	 * 
+	 *  # Errors
+	 * 
+	 *  `ARD-AGT-001` for a project that does not exist.
+	 */
+	claudeSkills: (projectId: string) => __TAURI_INVOKE<Skills>("claude_skills", { projectId }),
+	/**
+	 *  Turns a skill On, Name only or Off (ADR 0079): its value in `skillOverrides` in the project's
+	 *  local settings file, which needs a trusted project, or in the Playground in the person's own
+	 *  file. Then each Claude Code running in the project reloads its skills, which Claude Code also
+	 *  does by itself.
+	 * 
+	 *  # Errors
+	 * 
+	 *  `ARD-AGT-001` for a project that does not exist, `ARD-AGT-016` for one not trusted,
+	 *  `ARD-AGT-036` for a file that does not parse, and `ARD-AGT-038` for a plugin's skill and a file
+	 *  that could not be written.
+	 */
+	setClaudeSkillState: (projectId: string, name: string, state: SkillState) => __TAURI_INVOKE<null>("set_claude_skill_state", { projectId, name, state }),
+	/**
 	 *  Makes a session with `count` finished turns, to test long conversations. Debug builds only.
 	 * 
 	 *  # Errors
@@ -2291,6 +2315,67 @@ export type SideAnswerEvent =
 { type: "finished" } | 
 /**  The agent could not answer: what it said, or Arden Code's details, and Arden Code's code. */
 { type: "failed"; message: string; code: ErrorCode | null };
+
+/**  A skill of the project, as the Skills tab lists it. */
+export type Skill = {
+	name: string,
+	source: SkillSource,
+	/**  The plugin it comes with, for a plugin's skill, which goes with its plugin. */
+	plugin: string | null,
+	/**  What it costs in the listing, when Claude Code lists it. */
+	tokens: number | null,
+	state: SkillState,
+	/**  The settings file whose `skillOverrides` gives the state: none when none does. */
+	setIn: SettingsScope | null,
+};
+
+/**  What Claude Code's listing of skills holds and costs. */
+export type SkillListing = {
+	/**  How many skills it lists. */
+	total: number,
+	/**  How many fit it with their description: past its budget, the rest are listed without. */
+	included: number,
+	tokens: number,
+};
+
+/**  Where a skill comes from, as Claude Code says (ADR 0079). */
+export type SkillSource = 
+/**  The person's own, in Claude Code's configuration folder. */
+"personal" | 
+/**  The project's, in its `.claude/skills/`. */
+"project" | 
+/**  A plugin's. */
+"plugin" | 
+/**  Claude Code's own. */
+"builtIn" | 
+/**  A source Claude Code added after this version of Arden Code. */
+"other";
+
+/**  What Claude Code does with a skill, as `skillOverrides` says (ADR 0079). */
+export type SkillState = 
+/**
+ *  Listed to Claude with its description, and Claude may use it. With no override, a skill is
+ *  on.
+ */
+"on" | 
+/**  Listed to Claude by its name only, which costs less. */
+"nameOnly" | 
+/**
+ *  Not listed to Claude: only the person runs it, as a slash command. Claude Code's own
+ *  `/skills` says "user-only"; it is set from a terminal.
+ */
+"userInvocableOnly" | 
+/**  Neither listed nor run. */
+"off";
+
+/**  What the Skills tab shows for a project. */
+export type Skills = {
+	/**  By source, as Claude Code's own `/skills` groups them, and by name within one. */
+	skills: Skill[],
+	/**  None when Claude Code was not asked or did not say. */
+	listing: SkillListing | null,
+	broken: BrokenSettingsFile[],
+};
 
 /**  An action Claude Code runs when a message starts with a slash and its name. */
 export type SlashCommand = {

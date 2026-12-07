@@ -270,6 +270,20 @@ export const claudeHooksQuery = (projectId: string) =>
     refetchOnWindowFocus: false,
   });
 
+/**
+ * The skills of a project (ADR 0079), read each time the Skills tab asks: Claude Code says what it
+ * lists, and the person may change `skillOverrides` in their own editor or in a terminal.
+ */
+export const claudeSkillsQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["claude-code", "skills", projectId],
+    queryFn: () => commands.claudeSkills(projectId),
+    staleTime: 0,
+    retry: false,
+    // The tab reads again on window focus itself (ADR 0079).
+    refetchOnWindowFocus: false,
+  });
+
 export const claudePermissionRulesQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["claude-code", "permissions", projectId],

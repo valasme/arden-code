@@ -3,6 +3,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { HooksTab } from "@/features/claudeCode/HooksTab";
 import { MemoryTab } from "@/features/claudeCode/MemoryTab";
 import { PermissionsTab } from "@/features/claudeCode/PermissionsTab";
+import { SkillsTab } from "@/features/claudeCode/SkillsTab";
 import { isClaudeCodeTab } from "@/features/claudeCode/tabs";
 
 export const Route = createFileRoute("/claude/$tab")({
@@ -26,6 +27,9 @@ function ClaudeCodeTabPage() {
     }
     case "hooks": {
       return <HooksTab />;
+    }
+    case "skills": {
+      return <SkillsTab />;
     }
   }
   return null;

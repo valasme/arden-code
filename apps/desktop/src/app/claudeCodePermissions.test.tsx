@@ -117,7 +117,7 @@ describe("The Permissions tab of the Claude Code page (ADR 0079)", () => {
       within(tabs)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Memory", "Permissions", "Hooks"]);
+    ).toEqual(["Memory", "Permissions", "Hooks", "Skills"]);
     expect(history.location.pathname).toBe("/claude/permissions");
   });
 

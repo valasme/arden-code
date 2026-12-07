@@ -68,6 +68,10 @@ const TITLE_REQUEST: &str = "arden-title-";
 const RELOAD_REQUEST: &str = "arden-reload-";
 /// How long the running Claude Codes have to answer a reload of their plugins.
 const RELOAD_PATIENCE: Duration = Duration::from_secs(30);
+/// The start of the ids of requests to reload a Claude Code's skills (ADR 0079).
+const SKILLS_REQUEST: &str = "arden-skills-";
+/// How long the running Claude Codes have to answer a reload of their skills.
+const SKILLS_PATIENCE: Duration = Duration::from_secs(10);
 /// The start of the ids of requests for what a Claude Code loaded, for the Claude Code page
 /// (ADR 0079).
 const LOADED_REQUEST: &str = "arden-loaded-";
@@ -551,11 +555,12 @@ impl<T> Awaited<T> {
 }
 
 /// The answers to requests that no reply hears: whether each reload of plugins was held
-/// (ADR 0053), and what a Claude Code said it loaded (ADR 0079).
+/// (ADR 0053), what a Claude Code said it loaded, and that it reloaded its skills (ADR 0079).
 #[derive(Default)]
 struct Awaiting {
     reloads: Awaited<bool>,
     loads: Awaited<Option<Loaded>>,
+    skill_reloads: Awaited<()>,
 }
 
 impl Awaiting {
@@ -653,6 +658,15 @@ impl Hearing {
                 self.awaiting
                     .loads
                     .answer(id, context::loaded_in(error.as_deref(), answer));
+                true
+            }
+            // Its skills, reloaded after a change to their overrides (ADR 0079): the
+            // `commands_changed` that follows brings the slash commands.
+            Frame::Response { id, error, .. } if id.starts_with(SKILLS_REQUEST) => {
+                if let Some(error) = error {
+                    tracing::warn!(session = %self.session, %error, "Claude Code did not reload its skills");
+                }
+                self.awaiting.skill_reloads.answer(id, ());
                 true
             }
             // One a Claude Code could not give changes nothing.
@@ -1266,19 +1280,44 @@ impl ClaudeDriver {
             self.warm_with(folder, settle);
             return Reloaded { waiting: false };
         }
-        let asked: Vec<String> = running
-            .iter()
-            .filter_map(|live| {
-                let id = format!(
-                    "{RELOAD_REQUEST}{}",
-                    self.requests.fetch_add(1, Ordering::Relaxed) + 1
-                );
-                live.write(&protocol::reload_plugins(&id)).ok().map(|()| id)
-            })
-            .collect();
+        let asked = self.ask_each(&running, RELOAD_REQUEST, protocol::reload_plugins);
         let waiting =
             asked.len() < running.len() || self.awaiting.any_held(&asked, RELOAD_PATIENCE);
         Reloaded { waiting }
+    }
+
+    /// Asks each Claude Code running in `folder` to reload its skills, after a change to their
+    /// overrides (ADR 0079), and waits a while for their answers. Claude Code applies the change
+    /// by itself too; this makes sure. Blocks while it waits, so the app calls it on a thread of
+    /// its own.
+    pub fn reload_skills(&self, folder: &Path) {
+        let running: Vec<Arc<Live>> = lock(&self.live)
+            .values()
+            .filter(|live| live.folder == folder)
+            .map(Arc::clone)
+            .collect();
+        let asked = self.ask_each(&running, SKILLS_REQUEST, protocol::reload_skills);
+        self.awaiting.skill_reloads.take(&asked, SKILLS_PATIENCE);
+    }
+
+    /// Writes the request `request` makes to each of `running`, with an id of its own that starts
+    /// with `prefix`: the ids of those it reached.
+    fn ask_each(
+        &self,
+        running: &[Arc<Live>],
+        prefix: &str,
+        request: fn(&str) -> String,
+    ) -> Vec<String> {
+        running
+            .iter()
+            .filter_map(|live| {
+                let id = format!(
+                    "{prefix}{}",
+                    self.requests.fetch_add(1, Ordering::Relaxed) + 1
+                );
+                live.write(&request(&id)).ok().map(|()| id)
+            })
+            .collect()
     }
 
     /// A new id for a request for the usage limits, which the reader knows by its start.

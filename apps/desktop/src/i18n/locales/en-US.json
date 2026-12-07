@@ -171,10 +171,45 @@
       "openFile": "Open file",
       "openFileLabel": "Open file {{path}}"
     },
+    "skills": {
+      "empty": "Claude Code lists no skills in this project.",
+      "intro": "The skills Claude Code lists to Claude in this project, and what each costs on every turn. Claude Code applies a change to running sessions by itself.",
+      "label": "Skills",
+      "managed": "Set by your organization.",
+      "noMatch": "No skill matches the search.",
+      "notCounted": "No skills are shown: Claude Code could not be asked what it lists.",
+      "notFit_one": "{{count}} of {{total}} skills is listed without its description.",
+      "notFit_other": "{{count}} of {{total}} skills are listed without their description.",
+      "notListed": "Not listed",
+      "openPlugin": "Open Plugins",
+      "openPluginLabel": "Open Plugins for {{name}}",
+      "playground": "In the Playground, a change is saved in your own settings.json, for every project.",
+      "plugin": "Plugin {{name}}",
+      "reading": "Reading the skills…",
+      "sources": {
+        "builtIn": "Built-in",
+        "other": "Other",
+        "personal": "Personal",
+        "plugin": "Plugin",
+        "project": "Project"
+      },
+      "stateLabel": "Turn {{name}} on or off",
+      "states": {
+        "nameOnly": "Name only",
+        "off": "Off",
+        "on": "On"
+      },
+      "tokens": "{{tokens}} tokens",
+      "total": "The skill listing costs {{tokens}} tokens on every turn.",
+      "untrusted": "Claude Code lists this project's skills once you trust the project.",
+      "userOnly": "User only: Claude doesn't see it, and you can run it as /{{name}}.",
+      "withPlugin": "Turned on and off with its plugin, {{name}}."
+    },
     "tabs": {
       "hooks": "Hooks",
       "memory": "Memory",
-      "permissions": "Permissions"
+      "permissions": "Permissions",
+      "skills": "Skills"
     },
     "tabsLabel": "Claude Code tabs",
     "title": "Claude Code"
@@ -1088,6 +1123,7 @@
         "restart": "Restart Claude Code for this session",
         "resume": "Go back to a session",
         "rewind": "Rewind the session to one of your messages",
+        "skills": "Turn the skills Claude Code lists in this project on or off",
         "status": "Show Claude Code's version, sign-in and usage limits",
         "subtask": "Have a subagent do a task in the background while Claude carries on",
         "tasks": "Show the work running in the background",

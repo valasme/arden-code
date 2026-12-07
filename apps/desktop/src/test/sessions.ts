@@ -10,6 +10,7 @@ import type {
   BackgroundWork,
   Catalog,
   Changes,
+  Detection,
   ErrorCode,
   FileMatch,
   InstalledPlugin,
@@ -29,6 +30,7 @@ import type {
   SessionList,
   SessionSummary,
   SideAnswerEvent,
+  Skills,
   TranscriptView,
   Turn,
   TurnEvent,
@@ -190,6 +192,10 @@ interface Options {
   permissionRules?: (projectId: string) => PermissionRules | Promise<PermissionRules>;
   /** What Rust answers to Add rule (ADR 0079): added, by default. */
   ruleAdded?: (payload: unknown) => RuleAdded;
+  /** The skills of each project, as Rust reads them for the Claude Code page (ADR 0079). None by default. */
+  skills?: (projectId: string) => Skills | Promise<Skills>;
+  /** Which agent programs Rust found. None by default: Rust hasn't looked, so none is missing. */
+  detections?: Detection[];
 }
 
 /**
@@ -233,6 +239,8 @@ export function startSessionsRust({
   hooks = () => ({ hooks: [], broken: [], pluginsListed: true, stops: [] }),
   permissionRules = () => ({ rules: [], broken: [] }),
   ruleAdded = () => ({ kind: "added" }),
+  skills = () => ({ skills: [], listing: null, broken: [] }),
+  detections,
 }: Options = {}) {
   const folders: Project[] = structuredClone(opened);
   let missing = [...missingFolders];
@@ -711,6 +719,13 @@ export function startSessionsRust({
         case "add_claude_permission_rule": {
           return ruleAdded(payload);
         }
+        case "claude_skills": {
+          return skills(z.object({ projectId: z.string() }).parse(payload).projectId);
+        }
+        case "detect_agents": {
+          return detections ?? null;
+        }
+        case "set_claude_skill_state":
         case "remove_claude_permission_rule":
         case "open_claude_settings_file":
         case "open_memory_file":

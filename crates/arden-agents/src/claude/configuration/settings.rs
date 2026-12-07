@@ -241,6 +241,49 @@ pub(crate) struct ReadSettingsFile {
     pub(crate) settings: Map<String, Value>,
 }
 
+/// The values `files` of `scope` give a setting, each with its file, in their order. `value`
+/// reads the setting in one file: none when the file does not set it, or sets it to a value
+/// Claude Code drops.
+fn values_in<'a, T>(
+    files: &'a [ReadSettingsFile],
+    scope: SettingsScope,
+    value: &impl Fn(&ReadSettingsFile) -> Option<T>,
+) -> impl DoubleEndedIterator<Item = (&'a ReadSettingsFile, T)> {
+    files
+        .iter()
+        .filter(move |file| file.scope == scope)
+        .filter_map(move |file| value(file).map(|value| (file, value)))
+}
+
+/// The managed value of a setting, with its file: the last managed file's that sets it, as Claude
+/// Code merges them in order (ADR 0079). `value` reads the setting in one file, as for
+/// [`applied_setting`].
+pub(crate) fn managed_setting<T>(
+    files: &[ReadSettingsFile],
+    value: impl Fn(&ReadSettingsFile) -> Option<T>,
+) -> Option<(&ReadSettingsFile, T)> {
+    values_in(files, SettingsScope::Managed, &value).next_back()
+}
+
+/// The value of a setting that applies, with its file, as Claude Code merges the settings files
+/// (ADR 0079): the managed value; else the first local file's, then the project's, then the
+/// user's. `value` reads the setting in one file: none when the file does not set it, or sets it
+/// to a value Claude Code drops.
+pub(crate) fn applied_setting<T>(
+    files: &[ReadSettingsFile],
+    value: impl Fn(&ReadSettingsFile) -> Option<T>,
+) -> Option<(&ReadSettingsFile, T)> {
+    managed_setting(files, &value).or_else(|| {
+        [
+            SettingsScope::Local,
+            SettingsScope::Project,
+            SettingsScope::User,
+        ]
+        .into_iter()
+        .find_map(|scope| values_in(files, scope, &value).next())
+    })
+}
+
 impl ClaudeConfiguration {
     /// The settings files of `project`, or with none of the person, read in their order: those
     /// that parse, and those that are there and do not. One that is not there is in neither.

@@ -6,6 +6,7 @@ mod hooks;
 mod memory;
 mod permissions;
 mod settings;
+mod skills;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ pub use permissions::{
 pub use settings::{
     BrokenSettingsFile, SettingsContent, SettingsFile, SettingsScope, SettingsWriteError,
 };
+pub use skills::{Skill, SkillListing, SkillState, Skills};
 
 /// Claude Code's configuration folder (ADR 0079): `CLAUDE_CONFIG_DIR` when it is set, else
 /// `.claude` in the person's home folder. With the home folder, for where the local settings file
