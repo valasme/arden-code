@@ -1516,6 +1516,8 @@ export type Hook = {
 	matcher: string | null,
 	handler: HookHandler,
 	origin: HookOrigin,
+	/**  Whether Claude Code runs it: not when a setting of `Hooks::stops` stops it. */
+	runs: boolean,
 };
 
 /**  What a hook runs. */
@@ -1553,6 +1555,23 @@ export type Hooks = {
 	 *  which plugins it loads.
 	 */
 	pluginsListed: boolean,
+	/**  The settings that stop hooks; none when every hook listed runs. */
+	stops: HooksStop[],
+};
+
+/**  A setting that stops hooks from running. */
+export type HooksSetting = 
+/**  `disableAllHooks`, set to `true`. */
+"disableAllHooks" | 
+/**  `allowManagedHooksOnly`, set to `true` in managed settings. */
+"allowManagedHooksOnly";
+
+/**  A setting that stops hooks, with the settings file whose value applies. */
+export type HooksStop = {
+	setting: HooksSetting,
+	stops: StoppedHooks,
+	scope: SettingsScope,
+	path: string,
 };
 
 /**  One run of changed lines with the lines around them. */
@@ -2204,6 +2223,16 @@ export type StatusKind =
 "stopped" | 
 /**  The agent could not find the session's earlier conversation, so the reply starts a new one. */
 "newConversation";
+
+/**  Which hooks a setting stops. */
+export type StoppedHooks = 
+/**  Every hook, the managed ones included. */
+"all" | 
+/**
+ *  The user, project, local and plugin hooks. Managed hooks, and those of plugins managed
+ *  settings turn on, still run.
+ */
+"allButManaged";
 
 /**  What the About page shows besides the app's own version. */
 export type SystemInfo = {

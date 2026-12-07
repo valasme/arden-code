@@ -9,7 +9,9 @@ mod settings;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-pub use hooks::{BrokenSettingsFile, Hook, HookHandler, HookOrigin, Hooks};
+pub use hooks::{
+    BrokenSettingsFile, Hook, HookHandler, HookOrigin, Hooks, HooksSetting, HooksStop, StoppedHooks,
+};
 pub use memory::{Memory, MemoryError, MemoryFile};
 pub use settings::{SettingsContent, SettingsFile, SettingsScope};
 

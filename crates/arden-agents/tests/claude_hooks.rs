@@ -6,7 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use arden_agents::claude::configuration::{
-    ClaudeConfiguration, Hook, HookHandler, HookOrigin, SettingsScope,
+    ClaudeConfiguration, Hook, HookHandler, HookOrigin, Hooks, HooksSetting, HooksStop,
+    SettingsScope, StoppedHooks,
 };
 use arden_agents::claude::plugins::EnabledPlugin;
 use serde_json::{Value, json};
@@ -68,6 +69,16 @@ fn write_json(path: &Path, value: &Value) {
     write(path, &serde_json::to_string_pretty(value).expect("JSON"));
 }
 
+/// Sets `key` to `value` in the settings file at `path`, keeping what else it holds.
+fn set(path: &Path, key: &str, value: Value) {
+    let mut settings: Value = fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_else(|| json!({}));
+    settings[key] = value;
+    write_json(path, &settings);
+}
+
 /// Settings holding `hooks` for `event`: one matcher group with `matcher`, when given, and these
 /// handlers.
 fn hooks_for(event: &str, matcher: Option<&str>, handlers: &[Value]) -> Value {
@@ -95,6 +106,31 @@ fn hook(event: &str, matcher: Option<&str>, handler: HookHandler, origin: HookOr
         matcher: matcher.map(str::to_owned),
         handler,
         origin,
+        runs: true,
+    }
+}
+
+/// Where each hook Claude Code runs comes from, in the order they are listed.
+fn running(hooks: &Hooks) -> Vec<HookOrigin> {
+    hooks
+        .hooks
+        .iter()
+        .filter(|hook| hook.runs)
+        .map(|hook| hook.origin.clone())
+        .collect()
+}
+
+fn stop(
+    setting: HooksSetting,
+    stops: StoppedHooks,
+    scope: SettingsScope,
+    path: &Path,
+) -> HooksStop {
+    HooksStop {
+        setting,
+        stops,
+        scope,
+        path: path.display().to_string(),
     }
 }
 
@@ -217,6 +253,7 @@ fn lists_the_hooks_of_every_scopes_settings_file_by_event_with_where_each_comes_
     );
     assert!(hooks.broken.is_empty());
     assert!(hooks.plugins_listed);
+    assert!(hooks.stops.is_empty());
 }
 
 #[test]
@@ -297,7 +334,7 @@ fn skips_what_is_not_a_hook_and_names_a_kind_it_does_not_know() {
     assert!(!hooks.plugins_listed);
 }
 
-/// A plugin installed in `name` under the places' plugin folder, with `hooks/hooks.json` holding
+/// A plugin `name` of the marketplace `acme`, installed in `name` under the places' plugin folder, with `hooks/hooks.json` holding
 /// `default`, when given, and a manifest whose `hooks` is `declared`, when given.
 fn plugin(
     at: &Places,
@@ -322,6 +359,7 @@ fn plugin(
         &manifest,
     );
     EnabledPlugin {
+        id: format!("{name}@acme"),
         name: name.to_owned(),
         folder,
     }
@@ -480,5 +518,196 @@ fn of_two_local_files_the_repository_roots_hooks_apply_else_the_earlier_ones() {
             run("from before"),
             from_file(SettingsScope::Local, &earlier)
         )]
+    );
+}
+
+#[test]
+fn disable_all_hooks_in_a_project_file_stops_all_but_the_managed_hooks_which_still_list() {
+    let at = places();
+    let drop_in = a_hook_in_every_scope(&at);
+    set(&at.project_file(), "disableAllHooks", json!(true));
+
+    let hooks = at.configuration().hooks(Some(&at.project), Some(&[]));
+
+    assert_eq!(
+        hooks.stops,
+        [stop(
+            HooksSetting::DisableAllHooks,
+            StoppedHooks::AllButManaged,
+            SettingsScope::Project,
+            &at.project_file(),
+        )]
+    );
+    assert_eq!(hooks.hooks.len(), 7);
+    assert_eq!(
+        running(&hooks),
+        [
+            from_file(SettingsScope::Managed, &drop_in),
+            from_file(
+                SettingsScope::Managed,
+                &at.managed.join("managed-settings.json")
+            ),
+        ]
+    );
+}
+
+#[test]
+fn disable_all_hooks_in_managed_settings_stops_every_hook_the_managed_ones_too() {
+    let at = places();
+    a_hook_in_every_scope(&at);
+    let managed = at.managed.join("managed-settings.json");
+    set(&managed, "disableAllHooks", json!(true));
+
+    let hooks = at.configuration().hooks(Some(&at.project), Some(&[]));
+
+    assert_eq!(
+        hooks.stops,
+        [stop(
+            HooksSetting::DisableAllHooks,
+            StoppedHooks::All,
+            SettingsScope::Managed,
+            &managed,
+        )]
+    );
+    assert_eq!(hooks.hooks.len(), 7);
+    assert!(running(&hooks).is_empty());
+}
+
+#[test]
+fn the_disable_all_hooks_that_applies_is_the_highest_scopes_and_of_managed_files_the_last() {
+    let at = places();
+    let managed = at.managed.join("managed-settings.json");
+    let drop_in = at.managed.join("managed-settings.d").join("10-audit.json");
+    let stops = || at.configuration().hooks(Some(&at.project), Some(&[])).stops;
+    let disable = |stops: StoppedHooks, scope: SettingsScope, path: &Path| {
+        [stop(HooksSetting::DisableAllHooks, stops, scope, path)]
+    };
+
+    set(&at.user_file(), "disableAllHooks", json!(true));
+    set(&at.project_file(), "disableAllHooks", json!("yes"));
+    assert_eq!(
+        stops(),
+        disable(
+            StoppedHooks::AllButManaged,
+            SettingsScope::User,
+            &at.user_file()
+        ),
+        "a value that is not a boolean is none"
+    );
+
+    set(&at.project_file(), "disableAllHooks", json!(false));
+    assert_eq!(stops(), [], "the project's false is over the user's true");
+
+    set(&at.local_file(), "disableAllHooks", json!(true));
+    assert_eq!(
+        stops(),
+        disable(
+            StoppedHooks::AllButManaged,
+            SettingsScope::Local,
+            &at.local_file()
+        ),
+        "the local file's true is over the project's false"
+    );
+
+    set(&managed, "disableAllHooks", json!(true));
+    assert_eq!(
+        stops(),
+        disable(StoppedHooks::All, SettingsScope::Managed, &managed)
+    );
+
+    set(&drop_in, "disableAllHooks", json!(false));
+    assert_eq!(
+        stops(),
+        [],
+        "a drop-in's false is over managed-settings.json's true"
+    );
+}
+
+#[test]
+fn allow_managed_hooks_only_stops_all_but_the_managed_hooks_and_the_plugins_managed_settings_turn_on()
+ {
+    let at = places();
+    let drop_in = a_hook_in_every_scope(&at);
+    let managed = at.managed.join("managed-settings.json");
+    set(&managed, "allowManagedHooksOnly", json!(true));
+    set(
+        &managed,
+        "enabledPlugins",
+        json!({ "guard@acme": true, "formatter@elsewhere": true }),
+    );
+    let formatter = plugin(
+        &at,
+        "formatter",
+        Some(hooks_for("Stop", None, &[command("fmt --check")])),
+        None,
+    );
+    let guard = plugin(
+        &at,
+        "guard",
+        Some(hooks_for("Stop", None, &[command("guard check")])),
+        None,
+    );
+    let plugins = [formatter, guard];
+
+    let hooks = at.configuration().hooks(Some(&at.project), Some(&plugins));
+    set(&drop_in, "enabledPlugins", json!({ "guard@acme": false }));
+    let guard_off = at.configuration().hooks(Some(&at.project), Some(&plugins));
+
+    assert_eq!(
+        hooks.stops,
+        [stop(
+            HooksSetting::AllowManagedHooksOnly,
+            StoppedHooks::AllButManaged,
+            SettingsScope::Managed,
+            &managed,
+        )]
+    );
+    assert_eq!(hooks.hooks.len(), 9);
+    let managed_hooks = [
+        from_file(SettingsScope::Managed, &drop_in),
+        from_file(SettingsScope::Managed, &managed),
+    ];
+    let mut with_guard = managed_hooks.to_vec();
+    with_guard.push(HookOrigin::Plugin {
+        name: "guard".into(),
+    });
+    assert_eq!(running(&hooks), with_guard);
+    assert_eq!(
+        running(&guard_off),
+        managed_hooks,
+        "a later managed file's false for the plugin is over the earlier's true"
+    );
+}
+
+#[test]
+fn allow_managed_hooks_only_outside_managed_settings_stops_nothing_and_both_settings_are_named() {
+    let at = places();
+    a_hook_in_every_scope(&at);
+    let managed = at.managed.join("managed-settings.json");
+    set(&at.user_file(), "allowManagedHooksOnly", json!(true));
+
+    let in_the_users_file = at.configuration().hooks(Some(&at.project), Some(&[]));
+    set(&at.project_file(), "disableAllHooks", json!(true));
+    set(&managed, "allowManagedHooksOnly", json!(true));
+    let both = at.configuration().hooks(Some(&at.project), Some(&[]));
+
+    assert_eq!(in_the_users_file.stops, []);
+    assert!(in_the_users_file.hooks.iter().all(|hook| hook.runs));
+    assert_eq!(
+        both.stops,
+        [
+            stop(
+                HooksSetting::DisableAllHooks,
+                StoppedHooks::AllButManaged,
+                SettingsScope::Project,
+                &at.project_file(),
+            ),
+            stop(
+                HooksSetting::AllowManagedHooksOnly,
+                StoppedHooks::AllButManaged,
+                SettingsScope::Managed,
+                &managed,
+            ),
+        ]
     );
 }

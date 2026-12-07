@@ -149,6 +149,38 @@ Each entry is `{ path, type, tokens }`. The project's own files load whether or 
   subagent's frontmatter can hold hooks too. Arden Code's own hook for side questions is a session hook, passed in
   `initialize`, and is in no file.
 
+## Settings that stop hooks [DOCS]
+
+Read on 2026-12-06 in the settings reference (`disableAllHooks`, `allowManagedHooksOnly`, `enabledPlugins`), the hooks
+reference ("Disable or remove hooks"), the settings page ("Settings precedence") and the managed settings page. Not
+probed.
+
+- **`disableAllHooks: true` stops hooks, and how far depends on the file whose value applies.** Claude Code takes
+  the value left after settings precedence: managed, then `--settings`, then local, project and user. A `false` in a
+  project file overrides a user `true`, and a managed `false` overrides any other file's `true`: the key is not one of
+  the security keys whose strict value is honored from any scope.
+  - **From managed settings,** every hook of a settings file or a plugin stops, the managed ones and those of plugins
+    managed settings turn on included. Hooks the Agent SDK registers keep running.
+  - **From any other file,** user, project, local and plugin hooks stop. Managed hooks, the Agent SDK's, and those of
+    plugins managed settings turn on keep running. A user `disableAllHooks` does not stop managed hooks: only a
+    managed one can.
+- **`allowManagedHooksOnly: true`** counts only in managed settings; in another file it does nothing. User, project
+  and local hooks stop, and so do plugin hooks: they count with the person's own, unless managed settings turn the
+  plugin on. Managed hooks and the Agent SDK's keep running. Its reach is the same as a non-managed `disableAllHooks`.
+- **Managed settings turn a plugin on** by setting its full `plugin@marketplace` id to `true` in `enabledPlugins`. A
+  plugin of the same name from another marketplace stays stopped.
+- **Among managed files,** `managed-settings.json` merges first, then each drop-in by name. For a single value, such
+  as these two keys, the later file's replaces the earlier's; a block such as `enabledPlugins` merges key by key.
+- **A value that is not a boolean** fails Claude Code's schema check and is dropped, so it counts as not set.
+- Arden Code passes no `--settings`. Its own hook for side questions is passed in `initialize`, as the Agent SDK passes
+  its hooks, so neither key should stop it; not probed.
+- Both keys also narrow a custom status line and file suggestion command, and stop `/goal`. Claude Code's own
+  `/hooks` shows a notice instead of the hooks while they are off.
+- Under `allowManagedHooksOnly`, plugins with a `command` source are not loaded at all, unless
+  `disableCommandPluginSources` is `false`.
+- Managed settings from claude.ai, MDM or the registry rank above the files and by default replace them, so either
+  key can come from a place Arden Code cannot read.
+
 ## What this changes for #260
 
 - **Rules added "For everyone in this project" to the allow list do not apply** in Arden Code's sessions until the
@@ -161,3 +193,5 @@ Each entry is `{ path, type, tokens }`. The project's own files load whether or 
 - **Managed settings have drop-ins** in `managed-settings.d`, besides `managed-settings.json`.
 - **A fourth skill state,** `user-invocable-only`, can be set from a terminal, and the page has to show it.
 - **`reload_skills` after an override is a safety net,** not what applies it.
+- **The Hooks tab should say which hooks `disableAllHooks` or `allowManagedHooksOnly` stops,** and in which file,
+  since a hook it lists may not run. Managed hooks, and those of plugins managed settings turn on, may still run.

@@ -221,7 +221,7 @@ export function startSessionsRust({
   missingFolders = [],
   backgroundWork: initialWork = {},
   memory = () => ({ files: [], counted: false, autoMemoryFolder: null, agentsMd: false }),
-  hooks = () => ({ hooks: [], broken: [], pluginsListed: true }),
+  hooks = () => ({ hooks: [], broken: [], pluginsListed: true, stops: [] }),
 }: Options = {}) {
   const folders: Project[] = structuredClone(opened);
   let missing = [...missingFolders];

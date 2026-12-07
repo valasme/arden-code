@@ -80,10 +80,12 @@ pub struct InstalledPlugin {
     pub errors: Vec<String>,
 }
 
-/// An installed plugin Claude Code loads in a folder, by its name, with the folder it is installed
-/// in, where its hooks are (ADR 0079).
+/// An installed plugin Claude Code loads in a folder, by its id and name, with the folder it is
+/// installed in, where its hooks are (ADR 0079).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnabledPlugin {
+    /// Claude Code's own id for it: `name@marketplace`.
+    pub id: String,
     pub name: String,
     pub folder: PathBuf,
 }
@@ -482,9 +484,11 @@ impl ClaudePlugins {
                         .is_none_or(|project| same_path(project, &here))
             })
             .filter_map(|plugin| {
+                let name = plugin.name_and_marketplace().0.to_owned();
                 Some(EnabledPlugin {
-                    name: plugin.name_and_marketplace().0.to_owned(),
                     folder: PathBuf::from(plugin.install_path?),
+                    id: plugin.id,
+                    name,
                 })
             })
             .collect())
