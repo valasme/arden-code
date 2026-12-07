@@ -308,7 +308,8 @@ describe("Slash commands past the first word (ADR 0052)", () => {
     fireEvent.compositionStart(box);
     fireEvent.change(box, { target: { value: "/doc " } });
     fireEvent.keyDown(box, { key: "Enter", isComposing: true });
-    expect(optionNames()).toEqual(["/docx"]);
+    // /skill-doctor matches by its word "doctor".
+    expect(optionNames()).toEqual(["/docx", "/skill-doctor"]);
     expect(box).toHaveValue("/doc ");
     fireEvent.compositionEnd(box);
   });
@@ -417,6 +418,7 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
       "/permissions",
       "/hooks",
       "/skills",
+      "/skill-doctor",
     ]);
     expect(screen.getByRole("option", { name: /^\/plan/ })).toHaveTextContent("Plan mode");
     expect(screen.getByRole("option", { name: /^\/restart/ })).toHaveTextContent(
@@ -427,6 +429,9 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
     );
     expect(screen.getByRole("option", { name: /^\/skills/ })).toHaveTextContent(
       "Turn the skills Claude Code lists in this project on or off",
+    );
+    expect(screen.getByRole("option", { name: /^\/skill-doctor/ })).toHaveTextContent(
+      "Find the skills that cost the most tokens in this project",
     );
     // What follows /subtask is its task (ADR 0077).
     expect(screen.getByRole("option", { name: /^\/subtask/ })).toHaveTextContent("<task>");
@@ -523,6 +528,15 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
       expect(rust.sent()).toHaveLength(0);
     },
   );
+
+  it("/skill-doctor, which Claude Code would hand to Claude, opens the Claude Code page and is never sent (ADR 0079)", async () => {
+    const { rust, user, box } = await open();
+
+    await user.type(box, "/skill-doctor{Enter}");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Claude Code" })).toBeVisible();
+    expect(rust.sent()).toHaveLength(0);
+  });
 
   it("/resume opens the command palette, which lists the sessions (#214)", async () => {
     const { rust, user, box } = await open();

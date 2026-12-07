@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { ErrorNote } from "@/components/ErrorNote";
@@ -29,6 +29,14 @@ const choices = ["on", "nameOnly", "off"] as const satisfies readonly SkillState
 function pluginOf(skill: Skill): string | null {
   if (skill.source !== "plugin") return null;
   return skill.plugin ?? skill.name.split(":")[0] ?? skill.name;
+}
+
+/**
+ * The skills by what each costs in the listing, largest first. Those that aren't listed cost
+ * nothing, so they come last; skills that cost the same keep Claude Code's order.
+ */
+function byTokens(skills: readonly Skill[]): Skill[] {
+  return skills.toSorted((a, b) => (b.tokens ?? -1) - (a.tokens ?? -1));
 }
 
 /** Where a skill comes from, as the tab shows it: a plugin's by the plugin's name. */
@@ -158,6 +166,7 @@ function ProjectSkills() {
   const formatters = useFormatters();
   const { projectId, project } = useClaudeCodeProject();
   const search = useClaudeCodePageStore((state) => state.query);
+  const sort = useSearch({ from: "/claude", select: (params) => params.sort });
   const sourceName = useSourceName();
   const skills = useQuery(claudeSkillsQuery(projectId));
   useReadOnFocus(skills.refetch);
@@ -178,9 +187,10 @@ function ProjectSkills() {
   const listing = data?.listing ?? null;
   // Claude Code is started in a project only once it is trusted, since it runs its hooks.
   const untrusted = project?.kind === "folder" && !project.trusted;
-  const shown = (data?.skills ?? []).filter((skill) =>
+  const matching = (data?.skills ?? []).filter((skill) =>
     matchesSearch({ label: skill.name, description: sourceName(skill) }, search),
   );
+  const shown = sort === "tokens" ? byTokens(matching) : matching;
 
   return (
     <>
