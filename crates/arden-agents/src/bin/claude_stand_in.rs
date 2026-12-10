@@ -166,6 +166,8 @@ fn context(settings: &Settings) -> Value {
     context
 }
 
+/// Appends a line to the log in one write: several stand-ins share the log, and `writeln!` writes
+/// the text and its line end apart, so two at once could run their lines together.
 fn log(settings: &Settings, line: &str) {
     if let Some(file) = &settings.log
         && let Ok(mut file) = std::fs::OpenOptions::new()
@@ -173,7 +175,7 @@ fn log(settings: &Settings, line: &str) {
             .append(true)
             .open(file)
     {
-        let _ = writeln!(file, "{line}");
+        let _ = file.write_all(format!("{line}\n").as_bytes());
     }
 }
 
