@@ -47,11 +47,11 @@ pub enum ErrorCode {
     /// `settings.json` could not be opened.
     #[serde(rename = "ARD-SET-005")]
     SettingsOpen,
-    /// The settings file is left as it is and nothing is saved to it, because it could not be kept
+    /// `settings.json` is left as it is and nothing is saved to it, because it could not be kept
     /// aside or read.
     #[serde(rename = "ARD-SET-006")]
     SettingsReadOnly,
-    /// The settings file was made by a newer Arden Code, so it is left as it is and the defaults are
+    /// `settings.json` was made by a newer Arden Code, so it is left as it is and the defaults are
     /// in use without being saved.
     #[serde(rename = "ARD-SET-007")]
     SettingsNewer,

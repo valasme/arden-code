@@ -1377,12 +1377,12 @@ export type ErrorCode =
 /**  `settings.json` could not be opened. */
 "ARD-SET-005" | 
 /**
- *  The settings file is left as it is and nothing is saved to it, because it could not be kept
+ *  `settings.json` is left as it is and nothing is saved to it, because it could not be kept
  *  aside or read.
  */
 "ARD-SET-006" | 
 /**
- *  The settings file was made by a newer Arden Code, so it is left as it is and the defaults are
+ *  `settings.json` was made by a newer Arden Code, so it is left as it is and the defaults are
  *  in use without being saved.
  */
 "ARD-SET-007" | 

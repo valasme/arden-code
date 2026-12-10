@@ -115,12 +115,35 @@ impl Inner {
         }
     }
 
-    /// Makes a change to the settings, saves it and announces it. With `imported`, the settings are
-    /// those of a backup, saved with what a person added to it even when no setting changes.
-    fn modify(
+    /// Makes a change to the settings, saves it and announces it. A change that changes nothing is not
+    /// saved.
+    fn modify(&self, change: impl FnOnce(&mut Settings)) -> Result<Settings, AppError> {
+        self.commit(
+            |current| {
+                let mut next = current.clone();
+                change(&mut next);
+                (next != *current).then_some(next)
+            },
+            store::save,
+        )
+    }
+
+    /// Takes the settings of a backup, saved with what a person added to it even when no setting
+    /// changes, and announces them.
+    fn import(&self, imported: &store::Imported) -> Result<Settings, AppError> {
+        self.commit(
+            |_| Some(imported.settings.clone()),
+            |dir, _| store::save_imported(dir, imported),
+        )
+    }
+
+    /// Works out the next settings from the current ones with `next`, saves them with `save` and only
+    /// then takes them in, announcing them when they differ. `next` returning nothing leaves
+    /// everything as it is.
+    fn commit(
         &self,
-        change: impl FnOnce(&mut Settings),
-        imported: Option<&store::Imported>,
+        next: impl FnOnce(&Settings) -> Option<Settings>,
+        save: impl FnOnce(&Path, &Settings) -> Result<(), AppError>,
     ) -> Result<Settings, AppError> {
         let _writing = self.write();
         let current = {
@@ -130,16 +153,11 @@ impl Inner {
             }
             state.settings.clone()
         };
-        let mut next = current.clone();
-        change(&mut next);
-        if next == current && imported.is_none() {
-            return Ok(next);
-        }
+        let Some(next) = next(&current) else {
+            return Ok(current);
+        };
         // Saved before anyone sees it: a change that cannot be saved leaves the settings as they were.
-        match imported {
-            Some(imported) => store::save_imported(&self.dir, imported)?,
-            None => store::save(&self.dir, &next)?,
-        }
+        save(&self.dir, &next)?;
         self.state.lock().expect("settings lock").settings = next.clone();
         if next != current {
             self.announce(&next, None);
@@ -281,7 +299,7 @@ impl SettingsService {
     ///
     /// Panics only if another thread panicked while holding the settings, which nothing does.
     pub fn update(&self, change: SettingChange) -> Result<Settings, AppError> {
-        self.inner.modify(|settings| settings.apply(change), None)
+        self.inner.modify(|settings| settings.apply(change))
     }
 
     /// Puts one setting back to its default, saves it and announces it.
@@ -294,7 +312,7 @@ impl SettingsService {
     ///
     /// Panics only if another thread panicked while holding the settings, which nothing does.
     pub fn reset(&self, key: SettingKey) -> Result<Settings, AppError> {
-        self.inner.modify(|settings| settings.reset(key), None)
+        self.inner.modify(|settings| settings.reset(key))
     }
 
     /// Sets the shortcuts of one command, saves them and announces them.
@@ -308,7 +326,7 @@ impl SettingsService {
     /// Panics only if another thread panicked while holding the settings, which nothing does.
     pub fn set_shortcuts(&self, command: &str, shortcuts: &[String]) -> Result<Settings, AppError> {
         self.inner
-            .modify(|settings| settings.set_shortcuts(command, shortcuts), None)
+            .modify(|settings| settings.set_shortcuts(command, shortcuts))
     }
 
     /// Gives one command (or, with `None`, every command) its default shortcuts again.
@@ -322,7 +340,7 @@ impl SettingsService {
     /// Panics only if another thread panicked while holding the settings, which nothing does.
     pub fn reset_shortcuts(&self, command: Option<&str>) -> Result<Settings, AppError> {
         self.inner
-            .modify(|settings| settings.reset_shortcuts(command), None)
+            .modify(|settings| settings.reset_shortcuts(command))
     }
 
     /// Replaces the settings with the ones in a file, saves them and announces them. The file is
@@ -336,14 +354,11 @@ impl SettingsService {
     ///
     /// Panics only if another thread panicked while holding the settings, which nothing does.
     pub fn import_from(&self, path: &Path) -> Result<Settings, AppError> {
-        let imported = store::import_from(path)?;
-        let settings = imported.settings.clone();
-        self.inner
-            .modify(|current| *current = settings, Some(&imported))
+        self.inner.import(&store::import_from(path)?)
     }
 
     /// Writes a backup of the settings to a file of the person's choosing, with what a person added
-    /// to the settings file.
+    /// to `settings.json`.
     ///
     /// # Errors
     ///
@@ -359,7 +374,7 @@ impl SettingsService {
     /// `ARD-SET-001` when the file cannot be written. The settings then stay as they were.
     pub fn reset_all(&self) -> Result<Settings, AppError> {
         self.inner
-            .modify(|settings| *settings = Settings::default(), None)
+            .modify(|settings| *settings = Settings::default())
     }
 }
 
@@ -755,12 +770,9 @@ mod tests {
                 // The file as it was before the change below.
                 let before = store::load(folder.path());
                 change = Some(scope.spawn(|| {
-                    inner.modify(
-                        |settings| {
-                            settings.apply(SettingChange::AppearanceZoom(150));
-                        },
-                        None,
-                    )
+                    inner.modify(|settings| {
+                        settings.apply(SettingChange::AppearanceZoom(150));
+                    })
                 }));
                 // Time for the change to finish first, if nothing makes it wait.
                 std::thread::sleep(Duration::from_millis(300));

@@ -7,7 +7,7 @@
 
 use std::fmt;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -179,11 +179,7 @@ fn new_staging_name(config: &Path) -> String {
 
 /// Replaces the marker in one step, so a start that stops while writing it leaves the old one.
 fn write_marker(marker: &Path, phase: &str) -> io::Result<()> {
-    let mut next = marker.as_os_str().to_os_string();
-    next.push(".next");
-    let next = PathBuf::from(next);
-    fs::write(&next, phase)?;
-    fs::rename(&next, marker)
+    crate::files::replace(marker, |file| file.write_all(phase.as_bytes()))
 }
 
 /// Removes everything in `folder` but the entries named in `keep`.

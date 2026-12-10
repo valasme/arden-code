@@ -14,7 +14,6 @@
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use arden_core::error::{AppError, ErrorCode};
 use schemars::schema_for;
@@ -43,7 +42,7 @@ pub struct Loaded {
     pub read_only: bool,
 }
 
-/// Why a settings file cannot be used.
+/// Why `settings.json` cannot be used.
 enum Unusable {
     /// It was made by a newer Arden Code.
     Newer(String),
@@ -102,47 +101,10 @@ fn compose(mut base: Value, settings: &Settings) -> Result<Value, AppError> {
     Ok(base)
 }
 
-/// How many temporary files this run has made, so that each save has one of its own.
-static TEMPORARY: AtomicU64 = AtomicU64::new(0);
-
-/// Writes `text` to `path` through a temporary file of its own next to it, flushed to the disk before
-/// it takes the file's place, so a crash leaves the old file or the new one and never half of one.
+/// Writes `text` to `path` in one step, so a crash leaves the old file or the new one and never half
+/// of one.
 fn replace(path: &Path, text: &str) -> io::Result<()> {
-    let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let (temporary, mut file) = loop {
-        let number = TEMPORARY.fetch_add(1, Ordering::Relaxed);
-        let candidate = dir.join(format!("{name}.{}-{number}.tmp", std::process::id()));
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
-            Ok(file) => break (candidate, file),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
-        }
-    };
-    let written = file
-        .write_all(text.as_bytes())
-        .and_then(|()| file.sync_all())
-        .and_then(|()| {
-            drop(file);
-            fs::rename(&temporary, path)
-        });
-    if written.is_err() {
-        let _ = fs::remove_file(&temporary);
-    }
-    written?;
-    // The rename itself is kept by flushing the folder, where the system allows it.
-    #[cfg(unix)]
-    if let Ok(folder) = fs::File::open(dir) {
-        let _ = folder.sync_all();
-    }
-    Ok(())
+    arden_core::files::replace(path, |file| file.write_all(text.as_bytes()))
 }
 
 /// Writes the settings on top of `base` (which holds anything a person added), atomically.
@@ -193,7 +155,7 @@ pub struct Imported {
 }
 
 /// Saves settings read from a backup, with what a person had added to it. What the person added to
-/// the settings file now stays too, unless the backup has something else under the same name.
+/// `settings.json` now stays too, unless the backup has something else under the same name.
 ///
 /// # Errors
 ///
@@ -220,7 +182,7 @@ pub fn export_text(settings: &Settings) -> String {
 }
 
 /// Writes a backup of the settings to a file of the person's choosing: the settings, with what a
-/// person added to the settings file in `dir`, so that importing the backup brings both back.
+/// person added to `settings.json` in `dir`, so that importing the backup brings both back.
 ///
 /// # Errors
 ///
@@ -424,7 +386,7 @@ fn left_as_it_is(code: ErrorCode, reason: &str) -> Loaded {
     tracing::warn!(
         code = code.as_str(),
         reason,
-        "the settings file is left as it is; the defaults are in use and nothing is saved"
+        "settings.json is left as it is; the defaults are in use and nothing is saved"
     );
     Loaded {
         settings: Settings::default(),

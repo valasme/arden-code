@@ -4,10 +4,9 @@
 //! reports. Everything in it has been through the redactor, and nothing in it leaves the computer
 //! unless the person shares the file.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
@@ -26,7 +25,7 @@ pub struct Inputs<'a> {
 }
 
 fn add_text(
-    writer: &mut ZipWriter<File>,
+    writer: &mut ZipWriter<&mut File>,
     name: &str,
     text: &str,
     options: SimpleFileOptions,
@@ -38,7 +37,7 @@ fn add_text(
 /// Adds every file of a folder under `prefix`, with its text redacted again. Files that cannot be
 /// read as text are left out.
 fn add_folder(
-    writer: &mut ZipWriter<File>,
+    writer: &mut ZipWriter<&mut File>,
     folder: &Path,
     prefix: &str,
     redactor: &Redactor,
@@ -92,54 +91,20 @@ pub fn write(path: &Path, inputs: &Inputs<'_>) -> io::Result<()> {
     })
 }
 
-/// How many temporary bundles this run has made, so each has a name of its own.
-static TEMPORARY: AtomicU64 = AtomicU64::new(0);
-
-/// Writes a zip to `path` through a temporary file of its own beside it: filled by `contents`, finished,
-/// read back, and flushed to the disk before it takes the place of whatever was at `path`. On any
-/// failure the temporary file goes and `path` is as it was.
+/// Writes a zip to `path` in one step: filled by `contents`, finished and read back before it takes
+/// the place of whatever was at `path`. On any failure `path` is as it was.
 fn write_whole(
     path: &Path,
-    contents: impl FnOnce(&mut ZipWriter<File>) -> io::Result<()>,
+    contents: impl FnOnce(&mut ZipWriter<&mut File>) -> io::Result<()>,
 ) -> io::Result<()> {
-    let beside = path.parent().unwrap_or_else(|| Path::new("."));
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let (temporary, file) = loop {
-        let candidate = beside.join(format!(
-            ".{name}.{}-{}.tmp",
-            std::process::id(),
-            TEMPORARY.fetch_add(1, Ordering::Relaxed)
-        ));
-        match OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
-            Ok(file) => break (candidate, file),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
-        }
-    };
-    let outcome = (|| {
-        let mut writer = ZipWriter::new(file);
+    arden_core::files::replace(path, |file| {
+        let mut writer = ZipWriter::new(&mut *file);
         contents(&mut writer)?;
-        let file = writer.finish().map_err(io::Error::other)?;
+        writer.finish().map_err(io::Error::other)?;
         // A bundle that cannot be read back is not put in place.
-        let file = zip::ZipArchive::new(file)
-            .map_err(io::Error::other)?
-            .into_inner();
-        file.sync_all()?;
-        drop(file);
-        fs::rename(&temporary, path)
-    })();
-    if outcome.is_err() {
-        let _ = fs::remove_file(&temporary);
-    }
-    outcome
+        zip::ZipArchive::new(file).map_err(io::Error::other)?;
+        Ok(())
+    })
 }
 
 #[cfg(test)]

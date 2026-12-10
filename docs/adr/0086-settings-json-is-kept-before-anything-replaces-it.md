@@ -1,4 +1,4 @@
-# 0086. A settings file is kept before anything replaces it
+# 0086. `settings.json` is kept before anything replaces it
 
 - Status: Accepted
 - Date: 2026-12-10
