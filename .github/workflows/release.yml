@@ -1,19 +1,32 @@
 name: Release
 
-# Builds, signs and uploads a release when release-please tags a version: the Windows installer and
-# the Linux packages, with one latest.json for both. It is switched off: it
-# does nothing until the repository variable RELEASES_ENABLED is "true". Try everything first with
-# the "Release trial" workflow, which publishes nothing.
+# Builds, signs and uploads a release when release-please makes one: the Windows installer and the
+# Linux packages, with one latest.json for both. The "Release PR" workflow calls it with the tag it
+# made; a tag pushed with a workflow's own token starts no workflow, so a tag trigger would never
+# fire. Run it by hand with a tag to build a release again. It is switched off: it does nothing until
+# the repository variable RELEASES_ENABLED is "true". Try everything first with the "Release trial"
+# workflow, which publishes nothing.
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: The tag of the release to build, such as v1.2.3
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag of the release to build, such as v1.2.3
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 env:
   CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag }}
 
 jobs:
   # The Linux packages (ADR 0062): a .deb, an .rpm and an AppImage, each with its update signature,
@@ -33,6 +46,8 @@ jobs:
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
 
       - name: The update signing key must exist
         run: |
@@ -66,7 +81,7 @@ jobs:
 
       - name: Find the packages and their signatures, and make the Linux part of latest.json
         id: files
-        run: scripts/linux-release.sh "${GITHUB_REF_NAME#v}" "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}" "$(node -e 'console.log(require("./apps/desktop/src-tauri/tauri.conf.json").plugins.updater.pubkey)')"
+        run: scripts/linux-release.sh "${TAG#v}" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" "$(node -e 'console.log(require("./apps/desktop/src-tauri/tauri.conf.json").plugins.updater.pubkey)')"
 
       - name: Attest where the packages came from
         uses: actions/attest-build-provenance@v3
@@ -102,6 +117,8 @@ jobs:
       CODE_SIGNING_PASSWORD: ${{ secrets.WINDOWS_CODE_SIGNING_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
 
       - name: The update signing key must exist
         shell: pwsh
@@ -160,8 +177,8 @@ jobs:
       - name: Make latest.json
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart("v")
-          $url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/" + [uri]::EscapeDataString("${{ steps.files.outputs.name }}")
+          $version = $env:TAG.TrimStart("v")
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:TAG/" + [uri]::EscapeDataString("${{ steps.files.outputs.name }}")
           # Refuses a signature the app would refuse: one made with any key but the one it trusts.
           $trustedKey = (Get-Content apps/desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).plugins.updater.pubkey
           node scripts/latest-json.ts --version $version --url $url --signature-file "${{ steps.files.outputs.signature }}" --merge linux-release/latest-linux.json --trusted-key $trustedKey > latest.json
@@ -178,4 +195,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $linux = Get-ChildItem linux-release -File | Where-Object Name -ne "latest-linux.json" | ForEach-Object FullName
-          gh release upload "${{ github.ref_name }}" "${{ steps.files.outputs.installer }}" "${{ steps.files.outputs.signature }}" @linux latest.json --clobber
+          gh release upload $env:TAG "${{ steps.files.outputs.installer }}" "${{ steps.files.outputs.signature }}" @linux latest.json --clobber
