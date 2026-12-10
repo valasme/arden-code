@@ -182,7 +182,7 @@ Arden Code writes JSON-lines logs, one file per day (UTC), to `%LOCALAPPDATA%\io
 It keeps 14 days and at most 100 MB. Every line is redacted before it is written: your user folder, email
 addresses and secrets such as API keys and tokens are replaced. Messages from the UI land in the same files.
 
-- **More detail:** set `ARDEN_LOG=debug` (or `trace`) before starting the app.
+- **More detail:** set `ARDEN_LOG=debug` (or `trace`, or any `tracing` filter) before starting the app. It stands over the Log level setting for the whole run, even when the setting changes.
 - **Crash reports:** a Rust panic writes `crash-<date>-<time>-<pid>.json` to `%LOCALAPPDATA%\io.github.valasme.arden\crashes`.
 - **Try it:** in a debug build (`pnpm build:debug`) or `pnpm dev`, open `/dev/errors` to make each kind of failure happen on purpose.
 

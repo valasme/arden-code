@@ -23,16 +23,31 @@ pub struct KeyWatcher {
     /// The event that tells the thread to stop, as a number so the watcher can move between threads.
     stop: isize,
     thread: Option<JoinHandle<()>>,
+    /// How each key was being watched when watching started.
+    readiness: Vec<(String, Readiness)>,
+}
+
+/// How a key is watched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Readiness {
+    /// The key itself.
+    Watching,
+    /// The key does not exist yet: the nearest key above it is watched, and the key itself once it
+    /// is made.
+    FromAbove,
+    /// Neither the key nor any key above it could be watched.
+    NotWatched,
 }
 
 impl KeyWatcher {
-    /// Starts watching `keys`, paths under `HKEY_CURRENT_USER`. A key that does not exist is skipped.
-    /// It returns once Windows is watching, so a change made right after is not missed.
+    /// Starts watching `keys`, paths under `HKEY_CURRENT_USER`. A key that does not exist is watched
+    /// from the nearest key above it until it is made, and so is one that is deleted. It returns
+    /// once Windows is watching, so a change made right after is not missed.
     ///
     /// # Errors
     ///
-    /// Returns an error when Windows cannot make the stop event or the thread, or when the thread
-    /// ends before it is watching.
+    /// Returns an error when Windows cannot make the stop event or the thread, when the thread
+    /// ends before it is watching, or when none of the keys can be watched.
     pub fn start(
         keys: &[&str],
         on_change: impl Fn() + Send + 'static,
@@ -53,18 +68,48 @@ impl KeyWatcher {
             }
         };
         // From here the watcher owns the event: dropping it ends the thread and closes the event.
-        let watcher = Self {
+        let mut watcher = Self {
             stop,
             thread: Some(thread),
+            readiness: Vec::new(),
         };
-        if started.recv().is_err() {
+        let Ok(readiness) = started.recv() else {
             drop(watcher);
             return Err(windows::core::Error::new(
                 E_FAIL,
                 "the registry watcher ended before it was watching",
             ));
+        };
+        for (key, ready) in &readiness {
+            match ready {
+                Readiness::Watching => {}
+                Readiness::FromAbove => {
+                    tracing::info!(%key, "a registry key is not there yet; watching the key above it");
+                }
+                Readiness::NotWatched => {
+                    tracing::warn!(%key, "a registry key cannot be watched");
+                }
+            }
         }
+        if !keys.is_empty()
+            && readiness
+                .iter()
+                .all(|(_, ready)| *ready == Readiness::NotWatched)
+        {
+            drop(watcher);
+            return Err(windows::core::Error::new(
+                E_FAIL,
+                "none of the registry keys could be watched",
+            ));
+        }
+        watcher.readiness = readiness;
         Ok(watcher)
+    }
+
+    /// How each key was being watched when watching started.
+    #[must_use]
+    pub fn readiness(&self) -> &[(String, Readiness)] {
+        &self.readiness
     }
 
     /// Starts watching `keys`, and after each change reads what they hold with `read`. `on_change`
@@ -110,29 +155,45 @@ fn handle(value: isize) -> HANDLE {
 
 /// A key being watched, and the event Windows signals when it changes.
 struct Watched {
+    /// The key asked for.
     path: String,
+    /// Whether `key` is the key asked for, or the nearest key above it while it does not exist.
+    found: bool,
     key: HKEY,
     event: HANDLE,
 }
 
+/// Opens a key under `HKEY_CURRENT_USER` to be watched.
+fn open_key(path: &str) -> Option<HKEY> {
+    let mut key = HKEY::default();
+    // SAFETY: the path is a valid string and `key` is a place for the answer.
+    let opened = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            &HSTRING::from(path),
+            None,
+            KEY_NOTIFY,
+            &raw mut key,
+        )
+    };
+    opened.is_ok().then_some(key)
+}
+
 impl Watched {
-    /// Opens `path` and asks Windows to signal a change. Notifications come once, so this is asked
-    /// again after each one.
+    /// Opens `path`, or while it does not exist the nearest key above it that does, and asks
+    /// Windows to signal a change. Notifications come once, so this is asked again after each one.
     fn open(path: &str) -> Option<Self> {
-        let mut key = HKEY::default();
-        // SAFETY: the path is a valid string and `key` is a place for the answer.
-        let opened = unsafe {
-            RegOpenKeyExW(
-                HKEY_CURRENT_USER,
-                &HSTRING::from(path),
-                None,
-                KEY_NOTIFY,
-                &raw mut key,
-            )
+        let mut at = path;
+        let key = loop {
+            if let Some(key) = open_key(at) {
+                break key;
+            }
+            if at.is_empty() {
+                return None;
+            }
+            at = at.rsplit_once('\\').map_or("", |(above, _)| above);
         };
-        if opened.is_err() {
-            return None;
-        }
+        let found = at == path;
         // SAFETY: an unnamed auto-reset event that starts unsignaled; `close` closes it.
         let Ok(event) = (unsafe { CreateEventW(None, false, false, PCWSTR::null()) }) else {
             // SAFETY: the key was opened above and nothing else has it.
@@ -141,6 +202,7 @@ impl Watched {
         };
         let watched = Self {
             path: path.to_owned(),
+            found,
             key,
             event,
         };
@@ -178,28 +240,52 @@ impl Watched {
 }
 
 /// The watching thread: it sleeps until a key changes or `stop` is signaled.
-fn watch(paths: &[String], stop: HANDLE, ready: &mpsc::Sender<()>, on_change: &dyn Fn()) {
-    let watched: Vec<Watched> = paths
-        .iter()
-        .filter_map(|path| Watched::open(path))
-        .collect();
-    let _ = ready.send(());
+fn watch(
+    paths: &[String],
+    stop: HANDLE,
+    ready: &mpsc::Sender<Vec<(String, Readiness)>>,
+    on_change: &dyn Fn(),
+) {
+    let mut readiness = Vec::with_capacity(paths.len());
+    let mut watched: Vec<Watched> = Vec::with_capacity(paths.len());
+    for path in paths {
+        match Watched::open(path) {
+            Some(opened) => {
+                let ready = if opened.found {
+                    Readiness::Watching
+                } else {
+                    Readiness::FromAbove
+                };
+                readiness.push((path.clone(), ready));
+                watched.push(opened);
+            }
+            None => readiness.push((path.clone(), Readiness::NotWatched)),
+        }
+    }
+    let _ = ready.send(readiness);
 
-    let events: Vec<HANDLE> = std::iter::once(stop)
-        .chain(watched.iter().map(|watched| watched.event))
-        .collect();
     loop {
+        let events: Vec<HANDLE> = std::iter::once(stop)
+            .chain(watched.iter().map(|watched| watched.event))
+            .collect();
         // SAFETY: every handle is an open event, and none is closed while this waits.
         let signaled = unsafe { WaitForMultipleObjects(&events, false, INFINITE) };
         let index = signaled.0.wrapping_sub(WAIT_OBJECT_0.0) as usize;
         // The stop event, or a failure to wait: either way the watching is over.
-        let Some(changed) = index.checked_sub(1).and_then(|index| watched.get(index)) else {
+        let Some(changed) = index.checked_sub(1).filter(|index| *index < watched.len()) else {
             break;
         };
-        // Asked again before reading, so a change made while the value is read is not missed.
-        if let Err(error) = changed.arm() {
-            // The key was most likely deleted; its changes are seen at the next start.
-            tracing::warn!(%error, key = %changed.path, "stopped watching a registry key");
+        // Asked again before reading, so a change made while the value is read is not missed. A
+        // key watched from above may be there now, and one that was deleted is watched from above.
+        let rearmed = watched[changed].found && watched[changed].arm().is_ok();
+        if !rearmed {
+            let path = watched[changed].path.clone();
+            if let Some(again) = Watched::open(&path) {
+                std::mem::replace(&mut watched[changed], again).close();
+            } else {
+                tracing::warn!(key = %path, "stopped watching a registry key");
+                watched.remove(changed).close();
+            }
         }
         on_change();
     }
