@@ -9,6 +9,21 @@ use crate::APP_IDENTIFIER;
 /// automated tests, so they never touch a real user's settings, and for portable setups.
 pub const DATA_DIR_VARIABLE: &str = "ARDEN_CODE_DATA_DIR";
 
+/// The folder [`DATA_DIR_VARIABLE`] names, given its `value` and the folder the program is in.
+///
+/// A relative folder is inside the program's folder, so a portable setup finds the same files
+/// whatever folder it was started from. An empty value counts as none, as it does for the XDG
+/// variables, and so does a relative one when the program's folder is not known.
+#[must_use]
+pub fn data_dir_override(value: Option<OsString>, program_dir: Option<&Path>) -> Option<PathBuf> {
+    let folder = PathBuf::from(value.filter(|value| !value.is_empty())?);
+    if folder.is_absolute() {
+        Some(folder)
+    } else {
+        program_dir.map(|program_dir| program_dir.join(folder))
+    }
+}
+
 /// The folders for the app's files: settings live in `config`; sessions, logs, crash reports and
 /// caches in `local`. Nothing is created until something is written.
 ///
@@ -193,6 +208,43 @@ mod tests {
 
         assert_eq!(paths.config, Path::new("/tmp/test-data/config"));
         assert_eq!(paths.local, Path::new("/tmp/test-data/local"));
+    }
+
+    #[test]
+    fn an_absolute_override_is_used_as_it_is() {
+        let program = std::env::temp_dir().join("program");
+        let data = std::env::temp_dir().join("portable-data");
+
+        assert_eq!(
+            data_dir_override(Some(data.clone().into()), Some(&program)),
+            Some(data)
+        );
+    }
+
+    #[test]
+    fn a_relative_override_is_inside_the_programs_folder_whatever_the_working_folder() {
+        let program = std::env::temp_dir().join("program");
+
+        assert_eq!(
+            data_dir_override(Some("data".into()), Some(&program)),
+            Some(program.join("data"))
+        );
+    }
+
+    #[test]
+    fn an_empty_override_or_none_leaves_the_platforms_folders() {
+        let program = std::env::temp_dir().join("program");
+
+        assert_eq!(
+            data_dir_override(Some(OsString::new()), Some(&program)),
+            None
+        );
+        assert_eq!(data_dir_override(None, Some(&program)), None);
+    }
+
+    #[test]
+    fn a_relative_override_with_no_known_program_folder_is_not_used() {
+        assert_eq!(data_dir_override(Some("data".into()), None), None);
     }
 
     #[test]

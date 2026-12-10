@@ -33,7 +33,8 @@ use arden_agents::driver::Agents;
 use arden_agents::playground;
 use arden_agents::store::SessionStore;
 use arden_core::error::ErrorCode;
-use arden_core::paths::{AppPaths, DATA_DIR_VARIABLE};
+use arden_core::paths::{AppPaths, DATA_DIR_VARIABLE, data_dir_override};
+use arden_core::profile::ProfileLock;
 use arden_diagnostics::logging::UiLevel;
 use arden_diagnostics::redact::Redactor;
 use arden_diagnostics::{crash, logging};
@@ -321,9 +322,20 @@ pub fn export_defaults(path: &Path) -> std::io::Result<()> {
     std::fs::write(path, defaults_module())
 }
 
-/// Where the app keeps its files: Windows' data folders, unless `ARDEN_CODE_DATA_DIR` points elsewhere.
+/// The folder `ARDEN_CODE_DATA_DIR` moves the app's files into, if it does: a relative one is in
+/// the program's folder, whatever folder the app was started from.
+fn data_dir() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok();
+    data_dir_override(
+        std::env::var_os(DATA_DIR_VARIABLE),
+        program.as_deref().and_then(Path::parent),
+    )
+}
+
+/// Where the app keeps its files: the platform's data folders, unless `ARDEN_CODE_DATA_DIR` points
+/// elsewhere.
 fn resolve_paths(app: &tauri::App) -> tauri::Result<AppPaths> {
-    let data_dir = std::env::var_os(DATA_DIR_VARIABLE).map(PathBuf::from);
+    let data_dir = data_dir();
     Ok(AppPaths::resolve(
         data_dir.as_deref(),
         &app.path().config_dir()?,
@@ -548,9 +560,7 @@ fn early_paths() -> AppPaths {
     let folder =
         |name: &str| std::env::var_os(name).map_or_else(|| PathBuf::from("."), PathBuf::from);
     AppPaths::resolve(
-        std::env::var_os(DATA_DIR_VARIABLE)
-            .map(PathBuf::from)
-            .as_deref(),
+        data_dir().as_deref(),
         &folder("APPDATA"),
         &folder("LOCALAPPDATA"),
     )
@@ -565,9 +575,7 @@ fn early_paths() -> AppPaths {
 
     let home = std::env::var_os("HOME").map(PathBuf::from);
     AppPaths::resolve(
-        std::env::var_os(DATA_DIR_VARIABLE)
-            .map(PathBuf::from)
-            .as_deref(),
+        data_dir().as_deref(),
         &xdg_folder(
             std::env::var_os("XDG_CONFIG_HOME"),
             home.as_deref(),
@@ -655,8 +663,11 @@ const RESET_PATIENCE: std::time::Duration = std::time::Duration::from_secs(3);
 struct BeforeStart {
     /// When this start replaces another: whether that one, and all it started, ended in time.
     previous_ended: Option<bool>,
+    /// The app's folders, held by this start for as long as it runs. `None` when another start
+    /// holds them, and then this one, a second launch, leaves them alone.
+    lock: std::io::Result<Option<ProfileLock>>,
     /// Whether a reset that was asked for was done.
-    reset: std::io::Result<bool>,
+    reset: Result<bool, arden_core::reset::Unfinished>,
 }
 
 impl BeforeStart {
@@ -664,12 +675,22 @@ impl BeforeStart {
         if self.previous_ended == Some(false) {
             tracing::warn!("the start this one replaces had not ended in time");
         }
+        match &self.lock {
+            Ok(Some(_)) => {}
+            Ok(None) => tracing::info!("another start is using the app's folders"),
+            Err(error) => tracing::warn!(%error, "the app's folders could not be held"),
+        }
         match &self.reset {
             Ok(true) => tracing::info!("Arden Code reset itself"),
             Ok(false) => {}
-            Err(error) => tracing::error!(
-                code = ErrorCode::ResetUnfinished.as_str(),
-                %error,
+            Err(unfinished) => tracing::error!(
+                code = if unfinished.settings_kept {
+                    ErrorCode::ResetUnfinished.as_str()
+                } else {
+                    ErrorCode::ResetUnfinishedSettingsRemoved.as_str()
+                },
+                error = %unfinished,
+                settings_kept = unfinished.settings_kept,
                 "Arden Code could not finish resetting itself; the next start tries again"
             ),
         }
@@ -677,12 +698,18 @@ impl BeforeStart {
 }
 
 /// What has to happen before the window is made: when this start replaces another, waiting for it
-/// to end, and then a reset that was asked for.
+/// to end; then taking hold of the app's folders; and then, only for the start that holds them, a
+/// reset that was asked for. A second launch never resets the folders of the start it hands over to.
 fn prepare_before_start() -> BeforeStart {
     let previous_ended = restart::wait_for_previous();
-    let reset = arden_core::reset::apply_pending(&early_paths(), RESET_PATIENCE);
+    let lock = ProfileLock::acquire(early_paths());
+    let reset = match &lock {
+        Ok(Some(lock)) => arden_core::reset::apply_pending(lock, RESET_PATIENCE),
+        _ => Ok(false),
+    };
     BeforeStart {
         previous_ended,
+        lock,
         reset,
     }
 }
@@ -735,6 +762,9 @@ pub fn run() {
             app.manage(start_diagnostics(app, &paths, ui_level(log_level)));
             before_start.log();
             app.manage(commands::ResetNotice::after(&before_start.reset));
+            if let Ok(Some(lock)) = before_start.lock {
+                app.manage(lock);
+            }
             let settings = SettingsService::start(&paths.config);
             let handle = app.handle().clone();
             settings.subscribe(move |settings, notice| {
