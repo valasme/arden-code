@@ -65,14 +65,14 @@ mod tests {
         );
     }
 
+    // Any SemVer 2.0.0 version, pre-releases and build metadata included: release-please may make
+    // either, and the updater compares versions as SemVer.
     #[test]
-    fn app_info_reports_a_semantic_version() {
+    fn app_info_reports_a_semver_version() {
         let version = app_info().version;
-        let parts: Vec<&str> = version.split('.').collect();
-        assert_eq!(parts.len(), 3, "expected MAJOR.MINOR.PATCH, got {version}");
         assert!(
-            parts.iter().all(|part| part.parse::<u32>().is_ok()),
-            "non-numeric part in {version}"
+            semver::Version::parse(&version).is_ok(),
+            "{version} is not a SemVer version"
         );
     }
 }

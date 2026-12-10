@@ -193,7 +193,7 @@ jobs:
           # Refuses a signature the app would refuse: one that does not match the installer's final
           # bytes, or made with any key but the one the app trusts.
           $trustedKey = (Get-Content apps/desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).plugins.updater.pubkey
-          node scripts/latest-json.ts --version $version --url $url --artifact "${{ steps.files.outputs.installer }}" --signature-file "${{ steps.files.outputs.signature }}" --merge linux-release/latest-linux.json --trusted-key $trustedKey > latest.json
+          node scripts/latest-json.ts --version $version --url $url --artifact "${{ steps.files.outputs.installer }}" --signature-file "${{ steps.files.outputs.signature }}" --merge linux-release/latest-linux.json --complete --trusted-key $trustedKey > latest.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Attest where the installer came from

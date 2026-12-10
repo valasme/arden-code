@@ -4,14 +4,15 @@
 //     --artifact setup.exe --signature-file setup.exe.sig
 //     --trusted-key <plugins.updater.pubkey from tauri.conf.json>
 //     [--platform windows-x86_64[,another-name]] [--merge other-latest.json[,another.json]]
-//     [--notes text] [--published-at time]
+//     [--notes text] [--published-at time] [--complete]
 //
 // It checks the signature over the final bytes of the installer (--artifact) against the key the app
 // trusts, as the updater will, and refuses to list an installer that check would fail: one changed
 // after it was signed, or signed with another key. --platform names the platforms the file is for
 // (several names may share one file, as the AppImage is also what a Linux copy installed some other
 // way finds). --merge adds the platforms of manifests that other builds made, and checked, for the same
-// version, so one latest.json lists Windows and Linux (ADR 0062).
+// version, so one latest.json lists Windows and Linux (ADR 0062). --complete refuses a manifest that
+// does not list exactly the platforms of a release.
 //
 // The manifest itself is not signed. It holds only what the updater needs: the version, when it was
 // published, notes, and for each platform where to download the installer and the installer's
@@ -209,24 +210,53 @@ export function list(value: string | undefined): string[] {
     .filter((item) => item !== "");
 }
 
-/** The value after each `--name` in a list of arguments, refusing a name not `known` or given twice. */
+/**
+ * The value after each `--name` in a list of arguments, and `"true"` for each of `flags`, which take
+ * no value. Refuses a name that is not `known` or a flag, or one given twice.
+ */
 export function parseArguments(
   argv: readonly string[],
   known: readonly string[],
+  flags: readonly string[] = [],
 ): Record<string, string> {
   const values: Record<string, string> = {};
-  for (let index = 0; index < argv.length; index += 2) {
-    const name = argv[index];
-    const value = argv[index + 1];
-    if (name === undefined || !name.startsWith("--") || value === undefined) {
-      throw new Error(`expected --name value pairs, got "${name ?? ""}"`);
-    }
+  let index = 0;
+  while (index < argv.length) {
+    const name = argv[index] ?? "";
     const key = name.slice(2);
-    if (!known.includes(key)) throw new Error(`unknown argument ${name}`);
+    const isFlag = name.startsWith("--") && flags.includes(key);
+    const value = isFlag ? "true" : argv[index + 1];
+    if (!name.startsWith("--") || value === undefined) {
+      throw new Error(`expected --name value pairs, got "${name}"`);
+    }
+    if (!isFlag && !known.includes(key)) throw new Error(`unknown argument ${name}`);
     if (key in values) throw new Error(`${name} is given twice`);
     values[key] = value;
+    index += isFlag ? 1 : 2;
   }
   return values;
+}
+
+/** Every platform a release's latest.json lists, in order (ADR 0062). */
+export const releasePlatforms = [
+  "windows-x86_64",
+  "linux-x86_64-appimage",
+  "linux-x86_64",
+  "linux-x86_64-deb",
+  "linux-x86_64-rpm",
+];
+
+/** Refuses `platforms` unless they are exactly a release's platforms. */
+function checkComplete(platforms: Record<string, PlatformEntry>): void {
+  const listed = Object.keys(platforms);
+  const same =
+    listed.length === releasePlatforms.length &&
+    releasePlatforms.every((name) => listed.includes(name));
+  if (!same) {
+    throw new Error(
+      `the manifest lists ${listed.join(", ")}, but a release lists ${releasePlatforms.join(", ")}`,
+    );
+  }
 }
 
 const knownArguments = [
@@ -242,7 +272,7 @@ const knownArguments = [
 ];
 
 function main() {
-  const options = parseArguments(process.argv.slice(2), knownArguments);
+  const options = parseArguments(process.argv.slice(2), knownArguments, ["complete"]);
   const need = (name: string): string => {
     const value = options[name];
     if (value === undefined) throw new Error(`--${name} is missing`);
@@ -264,6 +294,7 @@ function main() {
     for (const entry of Object.values(more)) checkSignedWith(entry.signature, trustedKey);
     platforms = joinPlatforms(platforms, more);
   }
+  if (options["complete"] !== undefined) checkComplete(platforms);
   process.stdout.write(
     buildLatestJson({
       version,

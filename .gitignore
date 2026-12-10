@@ -9,6 +9,12 @@ coverage/
 playwright-report/
 test-results/
 
+# Release staging made by scripts/linux-release.sh and the release workflows, at the repository root
+/release/
+/linux-release/
+/windows-release/
+/latest.json
+
 # Tauri generated files
 apps/desktop/src-tauri/gen/
 

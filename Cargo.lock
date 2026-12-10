@@ -138,6 +138,7 @@ dependencies = [
 name = "arden-core"
 version = "0.1.0"
 dependencies = [
+ "semver",
  "serde",
  "serde_json",
  "specta",
