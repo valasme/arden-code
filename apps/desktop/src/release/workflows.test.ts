@@ -114,3 +114,35 @@ describe("Releasing", () => {
     expect(all[dispatch]?.run).toContain("--ref");
   });
 });
+
+describe("Signing and checking what a release publishes", () => {
+  // A signer that fails must stop the release before the update signature is made again over an
+  // installer Windows would not trust, and the certificate must not stay on the runner either way.
+  it("the Windows code signing step stops on a failed signature and always removes the certificate", () => {
+    const release = job(workflow("release.yml"), "release");
+    const signing = steps(release).find((step) => step.run?.includes("signtool"));
+
+    expect(signing?.run).toMatch(/\$LASTEXITCODE -ne 0/u);
+    expect(signing?.run).toMatch(/finally\s*\{[^}]*Remove-Item \$pfx/u);
+    expect(signing?.run).toMatch(/Get-AuthenticodeSignature/u);
+    expect(signing?.run).toMatch(/"Valid"/u);
+    const resign = signing?.run?.indexOf("tauri signer sign") ?? -1;
+    expect(resign).toBeGreaterThan(signing?.run?.indexOf("Get-AuthenticodeSignature") ?? -1);
+  });
+
+  // latest.json lists an installer only after its signature was checked over its final bytes.
+  it.each(["release.yml", "release-trial.yml"])(
+    "%s checks each installer's signature against the trusted key before listing it",
+    (file) => {
+      const calls = text(file)
+        .split("\n")
+        .filter((line) => line.includes("node scripts/latest-json.ts"));
+
+      expect(calls.length).toBeGreaterThan(0);
+      for (const call of calls) {
+        expect(call).toContain("--artifact");
+        expect(call).toContain("--trusted-key");
+      }
+    },
+  );
+});

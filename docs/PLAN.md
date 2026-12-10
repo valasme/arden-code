@@ -88,7 +88,9 @@ All of it is production-grade, so real features plug into it later.
 - **Installer:** NSIS, per user, so no admin prompt.
   - It adds `arden-code` to the user PATH (a checkbox, on by default).
   - The uninstaller offers "Also delete my settings, sessions and logs".
-- **Updates:** `tauri-plugin-updater`, with signed update manifests on GitHub Releases. See §6.7 for the user-facing behavior.
+- **Updates:** `tauri-plugin-updater`, with an update manifest (`latest.json`) on GitHub Releases. See §6.7 for the user-facing behavior.
+  - What is signed is each installer and package, not the manifest: the manifest carries each file's minisign signature, and the app checks that signature over the downloaded bytes against the public key in `tauri.conf.json` before it installs anything ([ADR 0030](adr/0030-updates.md)). The manifest itself is unsigned; it can only point at a file, never make the app trust one.
+  - Before a release uploads anything, `scripts/latest-json.ts` checks each final file's signature the same way, against the key the app trusts, after Windows code signing has changed the installer ([docs/releasing.md](releasing.md)). The key-id comparison it also makes only names the two keys when they differ.
   - The private key that signs updates lives in the maintainer's password manager and in a GitHub Actions secret.
   - **If that key is lost, existing installs can never auto-update again.**
 - **Channels:** GitHub Releases and winget. MSI or the Microsoft Store only if there's demand.

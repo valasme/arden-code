@@ -1,3 +1,6 @@
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   buildLatestJson,
   checkSignedWith,
@@ -6,8 +9,17 @@ import {
   minisignKeyId,
   parseArguments,
   platformsOf,
+  verifyArtifact,
   type Manifest,
 } from "../../../../scripts/latest-json";
+
+// A file signed with the Tauri signer and a throwaway key, and that key's public half, as
+// `tauri signer generate` and `tauri signer sign` wrote them. other.pub is another throwaway key.
+const fixture = (name: string) => new URL(`fixtures/${name}`, import.meta.url);
+const signedFile = readFileSync(fixture("artifact.bin"));
+const signedFileSignature = readFileSync(fixture("artifact.bin.sig"), "utf8");
+const trustedKey = readFileSync(fixture("trusted.pub"), "utf8");
+const otherKey = readFileSync(fixture("other.pub"), "utf8");
 
 const manifest: Manifest = {
   version: "1.2.3",
@@ -39,20 +51,46 @@ describe("The update manifest", () => {
     });
   });
 
-  it.each(["1.2", "v1.2.3", "one", "", "1.2.3.4"])("refuses %j as a version", (version) => {
+  it.each([
+    "1.2",
+    "v1.2.3",
+    "one",
+    "",
+    "1.2.3.4",
+    "01.2.3",
+    "1.02.3",
+    "1.2.03",
+    "1.2.3-",
+    "1.2.3-01",
+    "1.2.3-beta..1",
+    "1.2.3+",
+    "1.2.3+build..5",
+  ])("refuses %j as a version", (version) => {
     expect(() => buildLatestJson({ ...manifest, version })).toThrow(/not a version/u);
   });
 
-  it("accepts a pre-release version", () => {
-    expect(() => buildLatestJson({ ...manifest, version: "1.2.3-beta.1" })).not.toThrow();
-  });
+  it.each(["1.2.3-beta.1", "1.2.3-0", "1.2.3-rc.1+build.5", "10.20.30+sha.0a1b2c"])(
+    "accepts the SemVer version %j",
+    (version) => {
+      expect(() => buildLatestJson({ ...manifest, version })).not.toThrow();
+    },
+  );
+
+  it.each(["https://", "https:///setup.exe", "https://exa mple.com/setup.exe", "setup.exe"])(
+    "refuses %j as a download address",
+    (url) => {
+      const platforms = { "windows-x86_64": { url, signature: "sig" } };
+
+      expect(() => buildLatestJson({ ...manifest, platforms })).toThrow(/not an https address/u);
+    },
+  );
 
   it("refuses an address that is not https, since the download must be private and untampered", () => {
     const platforms = {
       "windows-x86_64": { url: "http://example.com/setup.exe", signature: "sig" },
     };
 
-    expect(() => buildLatestJson({ ...manifest, platforms })).toThrow(/not https/u);
+    expect(() => buildLatestJson({ ...manifest, platforms })).toThrow(/not an https address/u);
   });
 
   it("refuses an empty signature, and a manifest with no platform or an unknown one", () => {
@@ -74,12 +112,18 @@ describe("The update manifest", () => {
   });
 
   it("reads --name value pairs from the command line, and refuses anything else", () => {
-    expect(parseArguments(["--version", "1.0.0", "--url", "https://x"])).toEqual({
+    const known = ["version", "url"];
+
+    expect(parseArguments(["--version", "1.0.0", "--url", "https://x"], known)).toEqual({
       version: "1.0.0",
       url: "https://x",
     });
-    expect(() => parseArguments(["version", "1.0.0"])).toThrow(/expected/u);
-    expect(() => parseArguments(["--version"])).toThrow(/expected/u);
+    expect(() => parseArguments(["version", "1.0.0"], known)).toThrow(/expected/u);
+    expect(() => parseArguments(["--version"], known)).toThrow(/expected/u);
+    expect(() => parseArguments(["--signature", "1.0.0"], known)).toThrow(/unknown.*--signature/u);
+    expect(() => parseArguments(["--version", "1.0.0", "--version", "1.0.1"], known)).toThrow(
+      /--version is given twice/u,
+    );
   });
 });
 
@@ -165,5 +209,91 @@ describe("One manifest for Windows and Linux", () => {
       "linux-x86_64",
     ]);
     expect(list(undefined)).toEqual([]);
+  });
+});
+
+describe("The signature of the final installer", () => {
+  it("is checked over the installer's bytes, against the key the app trusts", () => {
+    expect(() => {
+      verifyArtifact(signedFile, signedFileSignature, trustedKey);
+    }).not.toThrow();
+  });
+
+  it("refuses an installer whose bytes changed after it was signed", () => {
+    const changed = Buffer.concat([signedFile, Buffer.from("signed again by Windows")]);
+
+    expect(() => {
+      verifyArtifact(changed, signedFileSignature, trustedKey);
+    }).toThrow(/does not match the file/u);
+  });
+
+  it("refuses a signature made with another key, and names both keys", () => {
+    expect(() => {
+      verifyArtifact(signedFile, signedFileSignature, otherKey);
+    }).toThrow(/signed with key 9F32B5871C41D463, but the app trusts key/u);
+  });
+
+  it("refuses a signature whose trusted comment was changed", () => {
+    const text = Buffer.from(signedFileSignature, "base64").toString("utf8");
+    const changed = Buffer.from(text.replace("file:artifact.bin", "file:other.bin")).toString(
+      "base64",
+    );
+
+    expect(() => {
+      verifyArtifact(signedFile, changed, trustedKey);
+    }).toThrow(/trusted comment/u);
+  });
+});
+
+describe("Making latest.json from the command line", () => {
+  const script = fileURLToPath(new URL("../../../../scripts/latest-json.ts", import.meta.url));
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+  const base = [
+    "--version",
+    "1.2.3",
+    "--url",
+    "https://example.com/artifact.bin",
+    "--signature-file",
+    fileURLToPath(fixture("artifact.bin.sig")),
+    "--artifact",
+    fileURLToPath(fixture("artifact.bin")),
+    "--trusted-key",
+    trustedKey,
+    "--published-at",
+    "2026-09-30T12:00:00Z",
+  ];
+
+  it("lists an installer whose signature it checked", () => {
+    const result = run(...base);
+
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    expect(Object.keys(JSON.parse(result.stdout).platforms)).toEqual(["windows-x86_64"]);
+  });
+
+  it("refuses to list an installer it was not given to check", () => {
+    const result = run(...base.slice(0, 6), ...base.slice(8));
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/--artifact is missing/u);
+  });
+
+  it("refuses a signature that does not match the installer", () => {
+    const result = run(
+      ...base.slice(0, 7),
+      fileURLToPath(fixture("trusted.pub")),
+      ...base.slice(8),
+    );
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/does not match the file/u);
+  });
+
+  it("refuses a platform named twice", () => {
+    const result = run(...base, "--platform", "linux-x86_64,linux-x86_64");
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/linux-x86_64 is listed twice/u);
   });
 });
