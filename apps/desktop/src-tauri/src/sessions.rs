@@ -105,6 +105,14 @@ impl SessionsNotice {
                 );
                 Some(AppError::new(ErrorCode::SessionsUnreadable).with_details(reason.clone()))
             }
+            Some(OpenProblem::Newer { reason }) => {
+                tracing::error!(
+                    code = ErrorCode::SessionsNewer.as_str(),
+                    %reason,
+                    "the sessions file was made by a newer Arden Code, so it was left as it is"
+                );
+                Some(AppError::new(ErrorCode::SessionsNewer).with_details(reason.clone()))
+            }
             Some(OpenProblem::NotSaving { reason }) => {
                 tracing::error!(
                     code = ErrorCode::SessionsNotSaved.as_str(),

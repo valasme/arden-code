@@ -42,7 +42,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0032](0032-the-redesign.md) | The redesign: a calm frame, and the session in the middle | Accepted; motion superseded by [0054](0054-what-moves-and-how.md) |
 | [0033](0033-layout-controls-in-the-title-bar.md) | Layout controls in the title bar | Accepted |
 | [0034](0034-the-logo-and-the-window-menu.md) | The logo and the window menu, apart | Accepted |
-| [0035](0035-saving-sessions.md) | Saving sessions | Accepted |
+| [0035](0035-saving-sessions.md) | Saving sessions | Accepted; an unreadable file superseded by [0085](0085-only-a-damaged-sessions-file-is-set-aside.md) |
 | [0036](0036-managing-sessions.md) | Managing sessions | Accepted |
 | [0037](0037-the-window-buttons-keep-the-arrow.md) | The window buttons keep the arrow | Accepted |
 | [0038](0038-claude-through-its-own-protocol.md) | Claude through its own protocol | Accepted |
@@ -90,3 +90,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0082](0082-the-start-up-gates-take-the-median-round.md) | The start-up gates take the median round | Accepted |
 | [0083](0083-test-coverage-is-not-measured.md) | Test coverage is not measured | Accepted |
 | [0084](0084-the-app-owns-its-folders-before-a-reset-empties-them.md) | The app owns its folders before a reset empties them | Accepted |
+| [0085](0085-only-a-damaged-sessions-file-is-set-aside.md) | Only a damaged sessions file is set aside | Accepted |

@@ -284,12 +284,12 @@
     "ARD-AGT-003": {
       "action": "Your sessions keep working until Arden Code closes. Free some space or check the folder, then restart Arden Code.",
       "what": "Your sessions are not being saved.",
-      "why": "Arden Code could not write to its sessions file. The disk may be full, or the folder may be read-only."
+      "why": "Arden Code could not open or write to its sessions file, which was left as it is. The disk may be full, the folder may be read-only, or another program may be using the file."
     },
     "ARD-AGT-004": {
-      "action": "The old file was kept next to the new one as sessions.invalid-<date>.db, in Arden Code's local data folder.",
+      "action": "The old file was kept, with the files beside it, in a folder named sessions.invalid-<date> in Arden Code's local data folder.",
       "what": "Your saved sessions could not be read, so Arden Code started without them.",
-      "why": "The sessions file was damaged, or it was made by a newer version of Arden Code."
+      "why": "The sessions file was damaged."
     },
     "ARD-AGT-005": {
       "action": "Unarchive the session to carry on with it, or start a linked session from it.",
@@ -460,6 +460,16 @@
       "action": "Check that you can write to the file and its folder, then try again.",
       "what": "The settings file could not be changed.",
       "why": "Arden Code could not write it or its folder, or it is your organization's, which only your organization changes."
+    },
+    "ARD-AGT-039": {
+      "action": "Update Arden Code to see them. Until then, new sessions are kept only until Arden Code closes.",
+      "what": "Your saved sessions were made by a newer version of Arden Code.",
+      "why": "This version cannot read them, so it left the sessions file as it is."
+    },
+    "ARD-AGT-040": {
+      "action": "The rest of the session can still be read. Copy the details if you report it.",
+      "what": "This turn could not be read.",
+      "why": "Its saved form was damaged, or was written by a newer version of Arden Code. It was left as it is in the sessions file."
     },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
