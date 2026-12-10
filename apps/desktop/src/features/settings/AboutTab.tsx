@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { writeClipboard } from "@/features/contextMenu/clipboard";
+import { writeClipboard } from "@/lib/clipboard";
 import { commands, type ProjectPage } from "@/ipc/bindings";
 import { appInfoQuery, systemInfoQuery } from "@/ipc/queries";
 import { useDisclosure } from "@/lib/disclosure";

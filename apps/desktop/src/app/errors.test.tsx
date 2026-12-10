@@ -46,7 +46,8 @@ describe("a page that fails", () => {
     expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Copy details" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Reload" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Open logs" })).toBeVisible();
+    // Outside the app there is no logs folder to open.
+    expect(screen.queryByRole("button", { name: "Open logs" })).toBeNull();
   });
 });
 

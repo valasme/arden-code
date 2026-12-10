@@ -29,6 +29,7 @@ do), and add a row here. Never reuse or renumber a code.
 | `ARD-SET-007` | The settings file was made by a newer Arden Code, so it is left as it is and changes are not saved | Starting the app; changing any setting |
 | `ARD-LOG-001` | The logs folder could not be opened | Settings → Advanced → Open logs; the error screen's "Open logs" |
 | `ARD-LOG-002` | The diagnostics bundle could not be written | Settings → Advanced → Export diagnostics; after a crash |
+| `ARD-LOG-003` | That the person saw a crash could not be remembered, so it is offered again at the next start | Answering the question after a crash |
 | `ARD-AGT-001` | A session or project does not exist any more | Sending a message, or opening a session |
 | `ARD-AGT-002` | A message was sent while the agent was still answering the last one | Sending a message |
 | `ARD-AGT-003` | The sessions could not be saved, so they last only until Arden Code closes | Starting the app; anything that changes a session |

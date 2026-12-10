@@ -2,8 +2,10 @@
 
 use std::backtrace::Backtrace;
 use std::fs;
+use std::io::{self, Write as _};
 use std::panic::{self, PanicHookInfo};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -52,17 +54,37 @@ pub fn pending(folder: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Remembers that the person has been told about every report there is now. The reports stay, so
-/// that a diagnostics bundle can still include them.
+/// Remembers that the person has been told about `shown`, the reports they were shown. A report
+/// written since stays pending. The reports stay, so that a diagnostics bundle can still include
+/// them. The note is replaced whole, so a failure leaves the one before it.
 ///
 /// # Errors
 ///
 /// Returns an error when the note cannot be written.
-pub fn acknowledge(folder: &Path) -> std::io::Result<()> {
+pub fn acknowledge(folder: &Path, shown: &[String]) -> io::Result<()> {
     fs::create_dir_all(folder)?;
-    let mut text = reports(folder).join("\n");
+    let note = folder.join(ACKNOWLEDGED);
+    let before = match fs::read_to_string(&note) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error),
+    };
+    let present = reports(folder);
+    // What is remembered is what is still there, so the note does not grow for ever.
+    let mut seen: Vec<&str> = before
+        .lines()
+        .chain(shown.iter().map(String::as_str))
+        .filter(|name| present.iter().any(|report| report == name))
+        .collect();
+    seen.sort_unstable();
+    seen.dedup();
+    let mut text = seen.join("\n");
     text.push('\n');
-    fs::write(folder.join(ACKNOWLEDGED), text)
+    let temporary = folder.join(format!("{ACKNOWLEDGED}.{}.tmp", std::process::id()));
+    fs::write(&temporary, text)?;
+    fs::rename(&temporary, &note).inspect_err(|_| {
+        let _ = fs::remove_file(&temporary);
+    })
 }
 
 fn message(info: &PanicHookInfo<'_>) -> String {
@@ -90,19 +112,53 @@ fn write_report(folder: &Path, version: &str, redactor: &Redactor, info: &PanicH
     });
     let text = redactor.redact(&serde_json::to_string_pretty(&report).unwrap_or_default());
 
-    let name = format!(
-        "crash-{:04}{:02}{:02}-{:02}{:02}{:02}-{}.json",
-        now.year(),
-        u8::from(now.month()),
-        now.day(),
-        now.hour(),
-        now.minute(),
-        now.second(),
-        std::process::id()
-    );
-    let path: PathBuf = folder.join(name);
     // Failing to write the report is not worth a second panic inside a panic hook.
-    let _ = fs::create_dir_all(folder).and_then(|()| fs::write(path, text));
+    let _ = keep(folder, &text, now);
+}
+
+/// How many crash reports are kept: the newest. One crash repeated at every start cannot fill the
+/// disk.
+const KEPT: usize = 20;
+
+/// How many reports this run has written, so two in the same instant each have their own name.
+static WRITTEN: AtomicU64 = AtomicU64::new(0);
+
+/// Writes a report to a file of its own, named so that the names sort oldest first, and removes the
+/// oldest beyond [`KEPT`].
+fn keep(folder: &Path, text: &str, now: OffsetDateTime) -> io::Result<PathBuf> {
+    fs::create_dir_all(folder)?;
+    let path = loop {
+        let name = format!(
+            "crash-{:04}{:02}{:02}-{:02}{:02}{:02}-{:09}-{}-{:04}.json",
+            now.year(),
+            u8::from(now.month()),
+            now.day(),
+            now.hour(),
+            now.minute(),
+            now.second(),
+            now.nanosecond(),
+            std::process::id(),
+            WRITTEN.fetch_add(1, Ordering::Relaxed),
+        );
+        let path = folder.join(name);
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                file.write_all(text.as_bytes())?;
+                break path;
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    };
+    let all = reports(folder);
+    for old in all.iter().take(all.len().saturating_sub(KEPT)) {
+        let _ = fs::remove_file(folder.join(old));
+    }
+    Ok(path)
 }
 
 #[cfg(test)]
@@ -120,7 +176,7 @@ mod pending_tests {
         fs::write(folder.path().join("crash-20260930-140509-1.json"), "{}").unwrap();
         assert_eq!(pending(folder.path()), ["crash-20260930-140509-1.json"]);
 
-        acknowledge(folder.path()).unwrap();
+        acknowledge(folder.path(), &pending(folder.path())).unwrap();
         assert!(pending(folder.path()).is_empty());
         assert!(
             folder.path().join("crash-20260930-140509-1.json").exists(),
@@ -132,7 +188,7 @@ mod pending_tests {
     fn only_reports_made_after_the_last_time_are_pending_again() {
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join("crash-20260930-140509-1.json"), "{}").unwrap();
-        acknowledge(folder.path()).unwrap();
+        acknowledge(folder.path(), &pending(folder.path())).unwrap();
 
         fs::write(folder.path().join("crash-20260930-150000-2.json"), "{}").unwrap();
 
@@ -154,7 +210,72 @@ mod pending_tests {
         let missing = folder.path().join("nowhere");
 
         assert!(pending(&missing).is_empty());
-        acknowledge(&missing).unwrap();
+        acknowledge(&missing, &[]).unwrap();
         assert!(pending(&missing).is_empty());
+    }
+
+    #[test]
+    fn only_the_reports_the_person_was_shown_are_marked_as_seen() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("crash-20260930-140509-1.json"), "{}").unwrap();
+        let shown = pending(folder.path());
+        // A report written after the person was shown the others.
+        fs::write(folder.path().join("crash-20260930-140510-2.json"), "{}").unwrap();
+
+        acknowledge(folder.path(), &shown).unwrap();
+
+        assert_eq!(pending(folder.path()), ["crash-20260930-140510-2.json"]);
+        acknowledge(folder.path(), &pending(folder.path())).unwrap();
+        assert!(pending(folder.path()).is_empty(), "both are remembered");
+    }
+
+    #[test]
+    fn a_note_that_cannot_be_written_is_an_error() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("crash-20260930-140509-1.json"), "{}").unwrap();
+        // Something in the way of the note.
+        fs::create_dir(folder.path().join(ACKNOWLEDGED)).unwrap();
+
+        assert!(acknowledge(folder.path(), &pending(folder.path())).is_err());
+        assert_eq!(pending(folder.path()).len(), 1);
+    }
+
+    #[test]
+    fn crashes_in_the_same_second_each_keep_their_report() {
+        let folder = tempfile::tempdir().unwrap();
+        let now = OffsetDateTime::now_utc();
+
+        keep(folder.path(), "one", now).unwrap();
+        keep(folder.path(), "two", now).unwrap();
+
+        let names = reports(folder.path());
+        assert_eq!(names.len(), 2, "{names:?}");
+        let texts: Vec<String> = names
+            .iter()
+            .map(|name| fs::read_to_string(folder.path().join(name)).unwrap())
+            .collect();
+        assert_eq!(texts, ["one", "two"], "oldest first");
+    }
+
+    #[test]
+    fn only_the_newest_reports_are_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        let start = OffsetDateTime::now_utc();
+        for second in 0..i64::try_from(KEPT + 5).unwrap() {
+            keep(
+                folder.path(),
+                &second.to_string(),
+                start + time::Duration::seconds(second),
+            )
+            .unwrap();
+        }
+
+        let names = reports(folder.path());
+        assert_eq!(names.len(), KEPT);
+        assert_eq!(
+            fs::read_to_string(folder.path().join(&names[0])).unwrap(),
+            "5",
+            "the oldest went first"
+        );
     }
 }

@@ -16,7 +16,9 @@ function copyAction(error: AppError, description: string) {
   return {
     label: t("errorScreen.copyDetails"),
     onClick: () => {
-      copyErrorDetails(error, { what: description }).catch(() => {});
+      copyErrorDetails(error, { what: description }).catch(() => {
+        toast(t("errorScreen.copyFailedShort"));
+      });
     },
   };
 }
