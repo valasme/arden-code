@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use arden_core::error::ErrorCode;
 use serde_json::{Value, json};
@@ -1801,7 +1801,7 @@ fn a_claude_code_with_nothing_to_do_for_a_while_is_ended() {
     let session = claude_session(&store);
 
     send(&store, &session, "First");
-    std::thread::sleep(Duration::from_millis(400));
+    assert!(driver.idle_sweep_since(Instant::now() + twice_the_idle_end()));
     send(&store, &session, "Second");
 
     scripted.assert_followed();
@@ -1830,8 +1830,9 @@ fn a_reply_that_takes_longer_than_the_idle_end_keeps_its_claude_code() {
         std::thread::spawn(move || send(&store, &session, "Take your time"))
     };
 
-    // Long after the idle end, the reply still runs: its Claude Code is still there to stop.
-    std::thread::sleep(Duration::from_millis(400));
+    // After the idle end, and a look by the idle sweeper, the reply still runs: its Claude Code is
+    // still there to stop.
+    assert!(driver.idle_sweep_since(Instant::now() + twice_the_idle_end()));
     store.stop_turn(&session).expect("stopped");
     replying.join().expect("the reply ends");
 
@@ -5333,6 +5334,12 @@ fn what_ran_ends_with_claude_code_and_the_work_starts_empty_when_it_starts_again
     );
 }
 
+/// Twice the 40 ms idle end the tests' drivers use: a Claude Code last heard from just now is idle
+/// by then, with room for what it said last to have been taken in.
+fn twice_the_idle_end() -> Duration {
+    Duration::from_millis(80)
+}
+
 /// A driver that ends a session's Claude Code after a short time with nothing to do.
 fn claude_with_idle_end(
     scripts: Vec<Result<Vec<Step>, LaunchError>>,
@@ -5352,8 +5359,9 @@ fn a_claude_code_with_background_work_running_is_never_idle() {
     let session = claude_session(&store);
     send(&store, &session, "Start the server");
 
-    // Long after the idle end, the server still runs, in the same Claude Code.
-    std::thread::sleep(Duration::from_millis(400));
+    // After the idle end, and a look by the idle sweeper, the server still runs, in the same
+    // Claude Code.
+    assert!(driver.idle_sweep_since(Instant::now() + twice_the_idle_end()));
     send(&store, &session, "Is it up?");
 
     scripted.assert_followed();
@@ -5384,14 +5392,14 @@ fn a_claude_code_whose_background_work_ended_is_ended_once_idle() {
     let store = store(&driver);
     let session = claude_session(&store);
     send(&store, &session, "Start the server");
-    std::thread::sleep(Duration::from_millis(400));
+    assert!(driver.idle_sweep_since(Instant::now() + twice_the_idle_end()));
 
     // The server's Claude Code is still there to stop it.
     store
         .stop_background_task(&session, "t-server")
         .expect("asked");
     until_work(&store, &session, |work| work.running.is_empty());
-    std::thread::sleep(Duration::from_millis(400));
+    assert!(driver.idle_sweep_since(Instant::now() + twice_the_idle_end()));
     send(&store, &session, "Hello");
 
     scripted.assert_followed();
@@ -5423,7 +5431,7 @@ fn a_claude_code_running_only_its_own_ambient_work_is_ended_once_idle() {
     send(&store, &session, "Hello");
     assert_eq!(store.live_background_tasks(&session, false), Ok(0));
 
-    std::thread::sleep(Duration::from_millis(400));
+    assert!(driver.idle_sweep_since(Instant::now() + twice_the_idle_end()));
     send(&store, &session, "Again");
 
     scripted.assert_followed();

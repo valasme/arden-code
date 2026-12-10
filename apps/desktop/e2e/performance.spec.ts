@@ -5,8 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test } from "./fixtures";
-import { measureUsage, median, type StartTimer, startTimer } from "./performance";
-import { type StartRound, summarizeStarts } from "./startups";
+import { idleCpuPercent, measureUsage, type StartTimer, startTimer } from "./performance";
+import { median, type StartRound, summarizeStarts } from "./startups";
 
 // Measures the release build against the targets in the plan (section 11) and fails when a
 // measurement that has a gate is past its target by more than the safety margin. Run it with
@@ -25,24 +25,42 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
  */
 const measurements = {
   coldStartMs: {
-    label: "Cold start to a shown window (best of the rounds)",
+    label: "Cold start to a shown window (median of the rounds)",
     unit: "ms",
     target: 1000,
     gated: true,
   },
+  bestColdStartMs: {
+    label: "Cold start to a shown window (best of the rounds)",
+    unit: "ms",
+    target: 1000,
+    gated: false,
+  },
   // The web engine's own start is most of a warm start, and on a slow CI runner it alone can take
   // the whole margin, so the gate is on the part the app controls (ADR 0055).
   warmStartMs: {
+    label: "Warm start to a shown window (median of the rounds)",
+    unit: "ms",
+    target: 400,
+    gated: false,
+  },
+  bestWarmStartMs: {
     label: "Warm start to a shown window (best of the rounds)",
     unit: "ms",
     target: 400,
     gated: false,
   },
   warmStartPageMs: {
-    label: "Warm start, from the page beginning to load to a shown window (best of the rounds)",
+    label: "Warm start, from the page beginning to load to a shown window (median of the rounds)",
     unit: "ms",
     target: 200,
     gated: true,
+  },
+  bestWarmStartPageMs: {
+    label: "Warm start, from the page beginning to load to a shown window (best of the rounds)",
+    unit: "ms",
+    target: 200,
+    gated: false,
   },
   idleMemoryMb: { label: "Idle memory, web engine included", unit: "MB", target: 200, gated: true },
   idleCpuPercent: { label: "Idle CPU, of one core", unit: "%", target: 1, gated: false },
@@ -51,8 +69,11 @@ const measurements = {
 type Name = keyof typeof measurements;
 const names = [
   "coldStartMs",
+  "bestColdStartMs",
   "warmStartMs",
+  "bestWarmStartMs",
   "warmStartPageMs",
+  "bestWarmStartPageMs",
   "idleMemoryMb",
   "idleCpuPercent",
 ] as const satisfies readonly Name[];
@@ -69,6 +90,8 @@ const margin = Number(process.env["ARDEN_PERF_MARGIN"] ?? (process.env["CI"] ? 2
 const rounds = 4;
 
 const results: Partial<Record<Name, number>> = {};
+/** Every start-up round, kept with the results so a slow typical start can be seen. */
+const startRounds: StartRound[] = [];
 
 function check(name: Name) {
   const { target, gated } = measurements[name];
@@ -135,7 +158,7 @@ test.describe("performance of the release build", () => {
     mkdirSync(path.join(repoRoot, "target"), { recursive: true });
     writeFileSync(
       path.join(repoRoot, "target", "performance.json"),
-      JSON.stringify({ margin, measurements, results }, null, 2),
+      JSON.stringify({ margin, measurements, results, rounds: startRounds }, null, 2),
     );
     const summary = process.env["GITHUB_STEP_SUMMARY"];
     if (summary) appendFileSync(summary, `${table}\n`);
@@ -154,6 +177,10 @@ test.describe("performance of the release build", () => {
         const second = await timer.start(dataDir);
         await timer.close(second);
         starts.push({ cold: first, warm: second });
+        startRounds.push({
+          cold: { milliseconds: first.milliseconds, pageBeganAfter: first.pageBeganAfter },
+          warm: { milliseconds: second.milliseconds, pageBeganAfter: second.pageBeganAfter },
+        });
         // Where the time goes: until the web engine begins to load the page, and the rest.
         console.log(
           `  round ${round + 1}: cold ${first.milliseconds} ms (page began after ${first.pageBeganAfter ?? "?"} ms), warm ${second.milliseconds} ms (page began after ${second.pageBeganAfter ?? "?"} ms)`,
@@ -162,8 +189,7 @@ test.describe("performance of the release build", () => {
         removeDataDir(dataDir);
       }
     }
-    // The best start is what the app can do. A slower one only says the machine was busy at that
-    // moment (the virus scanner looks at every new file), so it must not fail the check.
+    // The gate takes the median round (see summarizeStarts); the best is reported beside it.
     Object.assign(results, summarizeStarts(starts));
     const cold = starts.map((round) => round.cold.milliseconds);
     const warm = starts.map((round) => round.warm.milliseconds);
@@ -180,26 +206,45 @@ test.describe("performance of the release build", () => {
   });
 
   test("sits idle without using much memory or the processor", async () => {
+    test.setTimeout(150_000);
     const dataDir = newDataDir();
-    const app = await timer.start(dataDir);
     try {
-      // The web engine is still starting helpers for a few seconds after the window is up.
-      await new Promise((resolve) => setTimeout(resolve, 8000));
+      // A start that fails ends its app itself (see startTimer).
+      const app = await timer.start(dataDir);
+      try {
+        // The web engine is still starting helpers for a few seconds after the window is up.
+        await new Promise((resolve) => setTimeout(resolve, 8000));
 
-      const before = measureUsage(app.pid);
-      const measuredFrom = Date.now();
-      await new Promise((resolve) => setTimeout(resolve, 20_000));
-      const after = measureUsage(app.pid);
-      const seconds = (Date.now() - measuredFrom) / 1000;
+        // A process that ends during a sample takes its processor time with it, so a sample with
+        // one is taken again, up to three times, and says so if it never comes out whole.
+        let idle = { percent: Number.POSITIVE_INFINITY, exited: 0 };
+        let processes = 0;
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+          const before = measureUsage(app.pid);
+          const measuredFrom = Date.now();
+          await new Promise((resolve) => setTimeout(resolve, 20_000));
+          const after = measureUsage(app.pid);
+          idle = idleCpuPercent(
+            before.cpuSeconds,
+            after.cpuSeconds,
+            (Date.now() - measuredFrom) / 1000,
+          );
+          results.idleMemoryMb = after.memoryMb;
+          processes = after.processes;
+          if (idle.exited === 0) break;
+          console.log(`idle: ${idle.exited} processes ended during sample ${attempt}`);
+        }
+        results.idleCpuPercent = idle.percent;
+        console.log(
+          `idle: ${processes} processes${idle.exited > 0 ? `, ${idle.exited} ended during the last sample, so the processor share undercounts` : ""}`,
+        );
 
-      results.idleMemoryMb = after.memoryMb;
-      results.idleCpuPercent = ((after.cpuSeconds - before.cpuSeconds) / seconds) * 100;
-      console.log(`idle: ${after.processes} processes`);
-
-      check("idleMemoryMb");
-      check("idleCpuPercent");
+        check("idleMemoryMb");
+        check("idleCpuPercent");
+      } finally {
+        await timer.close(app);
+      }
     } finally {
-      await timer.close(app);
       removeDataDir(dataDir);
     }
   });

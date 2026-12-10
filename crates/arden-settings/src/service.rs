@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::thread;
 use std::time::Duration;
 
@@ -30,6 +30,10 @@ struct Inner {
     dir: PathBuf,
     state: Mutex<State>,
     listeners: Mutex<Vec<Listener>>,
+    /// How many times the file was read again after it changed, announced or not. Tests wait on
+    /// it to know the watcher has seen and handled a change, instead of sleeping.
+    reloads: Mutex<u64>,
+    reloaded: Condvar,
 }
 
 impl Inner {
@@ -63,6 +67,10 @@ impl Inner {
         if changed {
             self.announce(&loaded.settings, loaded.notice.as_ref());
         }
+        if let Ok(mut reloads) = self.reloads.lock() {
+            *reloads += 1;
+        }
+        self.reloaded.notify_all();
     }
 }
 
@@ -124,6 +132,8 @@ impl SettingsService {
                 startup_notice: loaded.notice,
             }),
             listeners: Mutex::new(Vec::new()),
+            reloads: Mutex::new(0),
+            reloaded: Condvar::new(),
         });
         let watcher = watch(&inner);
         if watcher.is_none() {
@@ -312,6 +322,23 @@ mod tests {
         seen
     }
 
+    /// Waits, five seconds at most, until the watcher has read the file again after a change
+    /// `count` times in all, and says whether it did. A test that waits on this has seen the
+    /// change handled; one that slept could pass with no change seen at all.
+    fn reloaded(service: &SettingsService, count: u64) -> bool {
+        let inner = &service.inner;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut reloads = inner.reloads.lock().unwrap();
+        while *reloads < count {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            reloads = inner.reloaded.wait_timeout(reloads, left).unwrap().0;
+        }
+        true
+    }
+
     /// Waits for something that happens on another thread, up to five seconds.
     fn eventually(mut condition: impl FnMut() -> bool) -> bool {
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -369,8 +396,8 @@ mod tests {
             store::load(folder.path()).settings.appearance.theme,
             Theme::Dark
         );
-        // Give the file watcher time to report the service's own save. It must not be announced again.
-        std::thread::sleep(Duration::from_millis(1200));
+        // The file watcher sees the service's own save too. It must not be announced again.
+        assert!(reloaded(&service, 1), "the watcher never saw the save");
         let seen = seen.lock().unwrap();
         assert_eq!(seen.len(), 1, "{seen:?}");
         assert_eq!(seen[0].0.appearance.theme, Theme::Dark);
@@ -536,8 +563,8 @@ mod tests {
             folder.path(),
             r#"{ "version": 1, "note": "mine", "appearance": { "theme": "system" } }"#,
         );
-        std::thread::sleep(Duration::from_millis(1200));
 
+        assert!(reloaded(&service, 1), "the watcher never saw the edit");
         assert!(seen.lock().unwrap().is_empty());
     }
 
@@ -580,7 +607,8 @@ mod tests {
         );
 
         assert!(eventually(|| service.get().appearance.theme == Theme::Dark));
-        std::thread::sleep(Duration::from_millis(800));
+        // The read that found it dark has finished, and announced what it found.
+        assert!(reloaded(&service, 1));
         assert!(
             seen.lock()
                 .unwrap()
