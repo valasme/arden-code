@@ -176,8 +176,7 @@ test.describe("performance of the release build", () => {
         // Again, with everything the first start left behind.
         const second = await timer.start(dataDir);
         await timer.close(second);
-        starts.push({ cold: first, warm: second });
-        startRounds.push({
+        starts.push({
           cold: { milliseconds: first.milliseconds, pageBeganAfter: first.pageBeganAfter },
           warm: { milliseconds: second.milliseconds, pageBeganAfter: second.pageBeganAfter },
         });
@@ -190,6 +189,7 @@ test.describe("performance of the release build", () => {
       }
     }
     // The gate takes the median round (see summarizeStarts); the best is reported beside it.
+    startRounds.splice(0, startRounds.length, ...starts);
     Object.assign(results, summarizeStarts(starts));
     const cold = starts.map((round) => round.cold.milliseconds);
     const warm = starts.map((round) => round.warm.milliseconds);
