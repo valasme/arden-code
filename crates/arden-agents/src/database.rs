@@ -716,8 +716,7 @@ impl Database {
             }
             Ok(())
         })?;
-        self.connection
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        self.scrub();
         Ok(())
     }
 
@@ -748,9 +747,19 @@ impl Database {
             }
             Ok(())
         })?;
-        self.connection
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        self.scrub();
         Ok(())
+    }
+
+    /// Clears what was deleted out of the write-ahead log too. The deletion is saved already, so a
+    /// failure here is only logged: the next checkpoint clears it.
+    fn scrub(&self) {
+        if let Err(error) = self
+            .connection
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+        {
+            tracing::warn!(%error, "what was deleted could not be cleared from the log yet");
+        }
     }
 
     /// Remembers the agent's own conversation for a session, to carry on in it after a restart. The

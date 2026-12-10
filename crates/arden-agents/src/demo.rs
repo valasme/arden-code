@@ -304,7 +304,7 @@ mod tests {
             choices: crate::model::Choices::default(),
             permission_mode: crate::model::PermissionMode::default(),
             names: false,
-            remember: &|_| {},
+            remember: &|_| true,
             by_itself: None,
             controls,
         }

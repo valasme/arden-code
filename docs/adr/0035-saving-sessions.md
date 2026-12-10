@@ -27,7 +27,9 @@ to the settings.
   receives each change. Rust still owns the sessions, and the UI still reads them through commands.
 - **What is written, and when:** a project when it is opened; a session when it is made and when it changes (its name,
   pin, archive or link); a turn when its message is sent and when its reply ends, with its items as JSON. Nothing is
-  written while a reply streams, so streaming keeps its frame rate. Each change is one transaction, and the debug
+  written while a reply streams, so streaming keeps its frame rate, except when a request starts waiting for the
+  person: the turn is written then too, so a waiting approval or question survives a crash
+  ([0039](0039-working-with-claude.md)). Each change is one transaction, and the debug
   session of 10,000 messages is one transaction too.
 - **What is read, and when:** the projects and the list of sessions at start, and a session's turns the first time it
   is opened. A session of 10,000 messages costs nothing until it is opened, so the start keeps to its targets.
