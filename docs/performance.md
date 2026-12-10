@@ -14,11 +14,11 @@ run's summary. The results are also written to `target/performance.json`.
 
 | Measurement | Target | How | Fails CI |
 |---|---|---|---|
-| Cold start to a usable window | ≤ 1.0 s | From starting the process to its window becoming visible (the app shows it once the first frame is drawn), seen from outside through Windows, on a new settings folder and a new web engine folder. The best of 4 starts. | Past the target × 2.5 |
-| Warm start | ≤ 0.4 s | The same, on the folders the first start left behind. The best of 4 starts. | Reported only |
-| Warm start, the page's share | ≤ 0.2 s | Of the warm starts, from the app's log saying the web engine began loading the page to the window being shown: the part the app controls. The best of 4 starts. A run with no such time fails. | Past the target × 2.5 |
+| Cold start to a usable window | ≤ 1.0 s | From starting the process to its window becoming visible (the app shows it once the first frame is drawn), seen from outside through Windows, on a new settings folder and a new web engine folder. The median of 4 starts; the best is reported beside it. | Past the target × 2.5 |
+| Warm start | ≤ 0.4 s | The same, on the folders the first start left behind. The median of 4 starts, and the best. | Reported only |
+| Warm start, the page's share | ≤ 0.2 s | Of the warm starts, from the app's log saying the web engine began loading the page to the window being shown: the part the app controls. The median of 4 starts; the best is reported beside it. A run with no such time fails. | Past the target × 2.5 |
 | Idle memory, web engine included | ≤ 200 MB | Private working set of the app and every process it started, after the window has been up for 8 s | Past the target × 2.5 |
-| Idle CPU | ≈ 0% | Processor time of the same processes over 20 s | Reported only |
+| Idle CPU | ≈ 0% | Processor time of the same processes over 20 s, process by process, so one that ends during it cannot make the total go down. A sample in which a process ended is taken again, up to three times, and says so if it never comes out whole. | Reported only |
 | Applying a settings change | < 50 ms | `src/app/settingsChange.test.tsx`, part of `pnpm test`, run on its own after the other tests so nothing shares the CPU with it: the real app in Chromium, from clicking a switch to the first frame drawn with the change. The median of 7 changes. The UI applies a change before Rust has saved it, so this is the whole of what a person waits for. | Past the target × 2.5 |
 | 10,000 messages in a session | 60 fps | `src/app/longSessions.test.tsx`, part of `pnpm test`: opening the session, how much is drawn, and the frame times while scrolling | Always (it is a test) |
 
@@ -42,12 +42,15 @@ share, which a slower page moves and a slower runner barely does, and the whole 
 the plan's target ([ADR 0055](adr/0055-the-warm-start-gate-is-on-the-pages-share.md)). The arithmetic is in
 `e2e/startups.ts`.
 
-### Why the start-up numbers are the best of several
+### Why the start-up numbers are the median of several
 
 A start that takes twice as long as the others says that the machine was busy at that moment (the virus
 scanner looks at every file a new web engine folder creates, and it does not do so at a steady pace), not that
-the app got slower. The best start is what the app can do, and a change that makes the app slower makes the
-best start slower too. Every start is printed, so a run that is noisy shows it.
+the app got slower. With 4 starts, the median moves only when at least two of them are slow, so one busy moment
+does not fail the check, and one lucky start does not hide that the typical start got slower
+([ADR 0082](adr/0082-the-start-up-gates-take-the-median-round.md)). The best start, what the app can do, is
+reported beside it. Every start is printed and written to `target/performance.json`, so a run that is noisy
+shows it.
 
 ### Why nothing is attached to the app
 

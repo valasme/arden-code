@@ -983,14 +983,23 @@ impl Problem {
 /// The Claude Code of each session that has one running.
 type Running = Mutex<HashMap<String, Arc<Live>>>;
 
+/// When the idle sweeper's last finished look began, so a test can wait for a look that began
+/// after a Claude Code had been idle long enough, instead of sleeping and hoping one ran.
+#[derive(Default)]
+struct Sweeps {
+    last_began: Mutex<Option<Instant>>,
+    finished: Condvar,
+}
+
 /// Ends each Claude Code that has been idle for `idle`, until the driver is gone.
-fn end_when_idle(running: &Weak<Running>, idle: Duration) {
+fn end_when_idle(running: &Weak<Running>, idle: Duration, sweeps: &Sweeps) {
     let look = (idle / 4).clamp(Duration::from_millis(5), IDLE_LOOK);
     loop {
         thread::sleep(look);
         let Some(running) = running.upgrade() else {
             return;
         };
+        let began = Instant::now();
         // Taken out and retired under the lock, so that no Claude Code started after hears it,
         // and ended after it: ending waits for the process.
         let ended: Vec<Arc<Live>> = {
@@ -1010,6 +1019,8 @@ fn end_when_idle(running: &Weak<Running>, idle: Duration) {
                 .collect()
         };
         drop(ended);
+        *lock(&sweeps.last_began) = Some(began);
+        sweeps.finished.notify_all();
     }
 }
 
@@ -1038,6 +1049,12 @@ pub struct ClaudeDriver {
     awaiting: Arc<Awaiting>,
     /// How long a side question's Claude Code may say nothing (ADR 0075).
     side_silence: Duration,
+    /// When the idle sweeper last looked.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "only the tests wait on the idle sweeper")
+    )]
+    sweeps: Arc<Sweeps>,
 }
 
 /// Marks a session's Claude Code as used by a reply until the reply ends.
@@ -1062,7 +1079,9 @@ impl ClaudeDriver {
     pub fn with_idle_end(launcher: Arc<dyn Launcher>, idle: Duration) -> Self {
         let live: Arc<Running> = Arc::new(Mutex::new(HashMap::new()));
         let running = Arc::downgrade(&live);
-        thread::spawn(move || end_when_idle(&running, idle));
+        let sweeps = Arc::new(Sweeps::default());
+        let sweeper = Arc::clone(&sweeps);
+        thread::spawn(move || end_when_idle(&running, idle, &sweeper));
         Self {
             launcher,
             live,
@@ -1076,6 +1095,31 @@ impl ClaudeDriver {
             bypass_allowed: AtomicBool::new(false),
             awaiting: Arc::new(Awaiting::default()),
             side_silence: SIDE_SILENCE,
+            sweeps,
+        }
+    }
+
+    /// Waits, five seconds at most, for the idle sweeper to finish a look that began at `instant`
+    /// or later, and says whether one did. For tests: once it returns true, every Claude Code that
+    /// was idle long enough by `instant` has been ended, and every other one was looked at and kept.
+    #[cfg(test)]
+    pub(crate) fn idle_sweep_since(&self, instant: Instant) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut last = lock(&self.sweeps.last_began);
+        loop {
+            if last.is_some_and(|began| began >= instant) {
+                return true;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            last = self
+                .sweeps
+                .finished
+                .wait_timeout(last, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
         }
     }
 

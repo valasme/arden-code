@@ -26,7 +26,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0016](0016-chat-placeholder-and-demo-agent.md) | Chat placeholder and Demo agent | Accepted; storage superseded by [0035](0035-saving-sessions.md) |
 | [0017](0017-agent-integration-direction.md) | Agent integration direction | Accepted; Claude's approval route superseded by [0038](0038-claude-through-its-own-protocol.md) |
 | [0018](0018-distribution-updates-signing.md) | Distribution, updates and code signing | Accepted |
-| [0019](0019-testing-and-quality-gates.md) | Testing and quality gates | Accepted; the warm start's gate superseded by [0055](0055-the-warm-start-gate-is-on-the-pages-share.md), axe by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
+| [0019](0019-testing-and-quality-gates.md) | Testing and quality gates | Accepted; the warm start's gate superseded by [0055](0055-the-warm-start-gate-is-on-the-pages-share.md), axe by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md), the best of the rounds by [0082](0082-the-start-up-gates-take-the-median-round.md) |
 | [0020](0020-security-and-supply-chain.md) | Security and supply chain | Accepted |
 | [0021](0021-terminal-command.md) | The `arden-code` terminal command | Accepted |
 | [0022](0022-high-contrast-and-component-adjustments.md) | High contrast and component adjustments | Accepted; motion superseded by [0054](0054-what-moves-and-how.md), component adjustments and high contrast by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
@@ -62,7 +62,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0052](0052-several-slash-commands-and-file-mentions.md) | Several slash commands and file mentions in a message | Accepted |
 | [0053](0053-plugins-through-the-agent-cli.md) | Plugins through the agent CLI | Accepted; its line "Arden Code writes none of them" is superseded by [0079](0079-claude-codes-configuration-on-a-page-of-its-own.md) |
 | [0054](0054-what-moves-and-how.md) | What moves, and how | Accepted |
-| [0055](0055-the-warm-start-gate-is-on-the-pages-share.md) | The warm start's gate is on the page's share | Accepted |
+| [0055](0055-the-warm-start-gate-is-on-the-pages-share.md) | The warm start's gate is on the page's share | Accepted; the best of the rounds superseded by [0082](0082-the-start-up-gates-take-the-median-round.md) |
 | [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) | The stock theme and a lighter accessibility bar | Accepted, accessibility superseded by 0067 |
 | [0057](0057-linux-x64-as-a-second-platform.md) | Linux x64 as a second platform | Accepted |
 | [0058](0058-what-replaces-the-job-object-on-linux.md) | What replaces the Job Object on Linux | Accepted |
@@ -87,3 +87,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0079](0079-claude-codes-configuration-on-a-page-of-its-own.md) | Claude Code's configuration on a page of its own | Accepted; a rule's tool name superseded by [0081](0081-a-permission-rules-tool-name-may-have-a-hyphen.md) |
 | [0080](0080-removing-an-added-folder-asks-first-too.md) | Removing an added folder asks first too | Accepted |
 | [0081](0081-a-permission-rules-tool-name-may-have-a-hyphen.md) | A permission rule's tool name may have a hyphen | Accepted |
+| [0082](0082-the-start-up-gates-take-the-median-round.md) | The start-up gates take the median round | Accepted |

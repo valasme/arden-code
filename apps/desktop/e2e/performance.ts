@@ -16,12 +16,34 @@ import { closeMainWindow } from "./windows";
 const usageSchema = z.object({
   /** Private working set, the number Task Manager shows as Memory, in megabytes. */
   memoryMb: z.number(),
-  /** Processor time used since the processes started, in seconds. */
-  cpuSeconds: z.number(),
+  /** Processor time each process used since it started, in seconds, by process id. */
+  cpuSeconds: z.record(z.string(), z.number()),
   processes: z.number(),
 });
 
-export type Usage = z.infer<typeof usageSchema>;
+export interface Usage {
+  memoryMb: number;
+  /** Processor time each process used since it started, in seconds, by process id. */
+  cpuSeconds: Map<number, number>;
+  processes: number;
+}
+
+/**
+ * The share of one core the app's processes used between two samples taken `seconds` apart,
+ * process by process. A process that started between them counts from its start. One that ended
+ * took its time with it, so its time after the first sample is unknown: it counts nothing, and
+ * `exited` says how many there were, as the share then undercounts.
+ */
+export function idleCpuPercent(
+  before: Map<number, number>,
+  after: Map<number, number>,
+  seconds: number,
+): { percent: number; exited: number } {
+  let used = 0;
+  for (const [pid, total] of after) used += Math.max(0, total - (before.get(pid) ?? 0));
+  const exited = [...before.keys()].filter((pid) => !after.has(pid)).length;
+  return { percent: (used / seconds) * 100, exited };
+}
 
 /** The app's process and all of its descendants, which is where the web engine's processes are. */
 export function measureUsage(pid: number): Usage {
@@ -42,17 +64,23 @@ export function measureUsage(pid: number): Usage {
       $memory = (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process |
         Where-Object { $ids.Contains([uint32]$_.IDProcess) } |
         Measure-Object -Property WorkingSetPrivate -Sum).Sum
-      $cpu = 0.0
+      $cpu = @{}
       foreach ($id in $ids) {
         $process = Get-Process -Id $id -ErrorAction SilentlyContinue
-        if ($process) { $cpu += $process.TotalProcessorTime.TotalSeconds }
+        if ($process) { $cpu["$id"] = $process.TotalProcessorTime.TotalSeconds }
       }
       @{ memoryMb = $memory / 1MB; cpuSeconds = $cpu; processes = $ids.Count } | ConvertTo-Json -Compress
       `,
     ],
     { encoding: "utf8", timeout: 60_000 },
   );
-  return usageSchema.parse(JSON.parse(output));
+  const usage = usageSchema.parse(JSON.parse(output));
+  return {
+    ...usage,
+    cpuSeconds: new Map(
+      Object.entries(usage.cpuSeconds).map(([id, seconds]) => [Number(id), seconds]),
+    ),
+  };
 }
 
 /**
@@ -153,6 +181,15 @@ function pageBeganAt(dataDir: string, since: number): number | undefined {
   return times.length > 0 ? Math.min(...times) : undefined;
 }
 
+/** Ends a process and every process it started, if they are still there. */
+function endTree(pid: number) {
+  try {
+    execFileSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
+  } catch {
+    // Already gone.
+  }
+}
+
 /** Starts a watcher that times how long the app takes to show its window. */
 export async function startTimer(): Promise<StartTimer> {
   const watcher = spawn(
@@ -180,9 +217,16 @@ export async function startTimer(): Promise<StartTimer> {
       });
       const pid = app.pid;
       if (pid === undefined) throw new Error("Arden Code did not start");
-      watcher.stdin.write(`${pid}\n`);
-      const shownAt = Number(await nextLine());
-      if (!shownAt) throw new Error("Arden Code did not show its window within 30 seconds");
+      // The app is this start's from here: a start that fails ends it, so no app is left running.
+      let shownAt: number;
+      try {
+        watcher.stdin.write(`${pid}\n`);
+        shownAt = Number(await nextLine());
+        if (!shownAt) throw new Error("Arden Code did not show its window within 30 seconds");
+      } catch (error) {
+        endTree(pid);
+        throw error;
+      }
       const pageBegan = pageBeganAt(dataDir, startedAt);
       return {
         pid,
@@ -198,23 +242,11 @@ export async function startTimer(): Promise<StartTimer> {
         else app.once("exit", () => resolve());
         setTimeout(resolve, 10_000);
       });
-      try {
-        execFileSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
-      } catch {
-        // Already gone.
-      }
+      endTree(pid);
     },
     stop() {
       watcher.stdin.end();
       watcher.kill();
     },
   };
-}
-
-export function median(values: number[]): number {
-  const sorted = values.toSorted((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1
-    ? (sorted[middle] ?? 0)
-    : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
