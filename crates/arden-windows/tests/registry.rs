@@ -3,7 +3,7 @@
 // The tests make and delete a registry key of their own, and every call into Windows is unsafe.
 #![allow(unsafe_code)]
 
-use std::sync::mpsc;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use arden_windows::registry::KeyWatcher;
@@ -130,7 +130,13 @@ fn nothing_is_reported_while_nothing_changes() {
     let key = TemporaryKey::new("quiet");
     let (_watcher, changes) = watch(&key);
 
-    assert!(changes.recv_timeout(Duration::from_millis(500)).is_err());
+    // Quiet, not gone: a watcher that stopped would also report nothing.
+    assert_eq!(
+        changes.recv_timeout(Duration::from_millis(500)),
+        Err(RecvTimeoutError::Timeout)
+    );
+    key.set("TextScaleFactor", 150);
+    assert!(changes.recv_timeout(Duration::from_secs(1)).is_ok());
 }
 
 #[test]
@@ -151,7 +157,10 @@ fn a_reading_watcher_reports_only_a_change_to_what_it_reads() {
 
     // Windows writes several values for one change; one that leaves the reading as it was is quiet.
     key.set("SomethingElse", 1);
-    assert!(changes.recv_timeout(Duration::from_millis(500)).is_err());
+    assert_eq!(
+        changes.recv_timeout(Duration::from_millis(500)),
+        Err(RecvTimeoutError::Timeout)
+    );
 
     key.set("TextScaleFactor", 150);
     assert_eq!(

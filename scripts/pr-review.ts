@@ -1,6 +1,8 @@
 // Fails a pull request whose description has no Review section with both reviews ticked: the
 // Standards review and the Spec review, run one after the other (CLAUDE.md). CI runs it on the
-// description (.github/workflows/pr-review.yml), and branch protection then blocks the merge.
+// description (.github/workflows/pr-review.yml), and branch protection then blocks the merge. The
+// author writes the description and can edit it, so a pass is the author's attestation that both
+// reviews ran, not proof that they did.
 //
 //   PR_BODY="..." node scripts/pr-review.ts
 

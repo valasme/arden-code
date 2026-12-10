@@ -5,7 +5,8 @@ import { onTestFinished } from "vitest";
 
 /**
  * The dev server as `pnpm dev` starts it, not as Vitest does: pages are split out, to load when
- * they are first opened, and the server warms up.
+ * they are first opened, and the server warms up. It is closed when the test finishes, even when
+ * it never started listening.
  */
 async function startDevServer(): Promise<ViteDevServer> {
   vi.stubEnv("VITEST", undefined);
@@ -15,6 +16,7 @@ async function startDevServer(): Promise<ViteDevServer> {
       logLevel: "silent",
       server: { port: 0, strictPort: false, hmr: false, watch: null },
     });
+    onTestFinished(() => server.close());
     await server.listen();
     return server;
   } finally {
@@ -52,7 +54,6 @@ describe("the dev server", () => {
   // after `pnpm dev` waited for its modules to compile one level at a time: over a second (#176).
   test("has compiled a session's modules before the first session is opened", async () => {
     const server = await startDevServer();
-    onTestFinished(() => server.close());
 
     await vi.waitFor(
       () => {

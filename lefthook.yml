@@ -1,22 +1,25 @@
 # Git hooks (installed by `pnpm install` through the `prepare` script).
+#
+# The pre-commit hook only checks: it never rewrites a file or stages one. A hook that formatted
+# and staged files again would stage the unstaged work in them too. When it says a file is not
+# formatted, run `pnpm format` or `pnpm format:rust`, look at the change, and stage it.
 output:
   - failure
   - summary
 
 pre-commit:
+  # Every command only reads, so they can run side by side.
   parallel: true
   commands:
     format:
       glob: "*.{js,mjs,cjs,ts,tsx,json,jsonc,css,html,yml,yaml}"
-      run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
-      stage_fixed: true
+      run: pnpm exec oxfmt --check --no-error-on-unmatched-pattern {staged_files}
     lint:
       glob: "*.{js,mjs,cjs,ts,tsx}"
       run: pnpm exec oxlint --type-aware --deny-warnings --no-error-on-unmatched-pattern {staged_files}
     rustfmt:
       glob: "*.rs"
-      run: cargo fmt --all
-      stage_fixed: true
+      run: cargo fmt --all --check
 
 commit-msg:
   commands:
