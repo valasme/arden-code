@@ -4,9 +4,10 @@
 //! reports. Everything in it has been through the redactor, and nothing in it leaves the computer
 //! unless the person shares the file.
 
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
@@ -65,37 +66,80 @@ fn add_folder(
     Ok(())
 }
 
-/// Writes the bundle to `path`.
+/// Writes the bundle to `path`. The file that was there, if any, stays until the new bundle is
+/// whole.
 ///
 /// # Errors
 ///
 /// Returns an error when the file cannot be written.
 pub fn write(path: &Path, inputs: &Inputs<'_>) -> io::Result<()> {
-    let mut writer = ZipWriter::new(File::create(path)?);
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    write_whole(path, |writer| {
+        add_text(
+            writer,
+            "system-info.txt",
+            &inputs.redactor.redact(inputs.system_info),
+            options,
+        )?;
+        add_text(
+            writer,
+            "settings.json",
+            &inputs.redactor.redact(inputs.settings),
+            options,
+        )?;
+        add_folder(writer, inputs.logs, "logs", inputs.redactor, options)?;
+        add_folder(writer, inputs.crashes, "crashes", inputs.redactor, options)
+    })
+}
 
-    add_text(
-        &mut writer,
-        "system-info.txt",
-        &inputs.redactor.redact(inputs.system_info),
-        options,
-    )?;
-    add_text(
-        &mut writer,
-        "settings.json",
-        &inputs.redactor.redact(inputs.settings),
-        options,
-    )?;
-    add_folder(&mut writer, inputs.logs, "logs", inputs.redactor, options)?;
-    add_folder(
-        &mut writer,
-        inputs.crashes,
-        "crashes",
-        inputs.redactor,
-        options,
-    )?;
-    writer.finish().map_err(io::Error::other)?;
-    Ok(())
+/// How many temporary bundles this run has made, so each has a name of its own.
+static TEMPORARY: AtomicU64 = AtomicU64::new(0);
+
+/// Writes a zip to `path` through a temporary file of its own beside it: filled by `contents`, finished,
+/// read back, and flushed to the disk before it takes the place of whatever was at `path`. On any
+/// failure the temporary file goes and `path` is as it was.
+fn write_whole(
+    path: &Path,
+    contents: impl FnOnce(&mut ZipWriter<File>) -> io::Result<()>,
+) -> io::Result<()> {
+    let beside = path.parent().unwrap_or_else(|| Path::new("."));
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let (temporary, file) = loop {
+        let candidate = beside.join(format!(
+            ".{name}.{}-{}.tmp",
+            std::process::id(),
+            TEMPORARY.fetch_add(1, Ordering::Relaxed)
+        ));
+        match OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => break (candidate, file),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    };
+    let outcome = (|| {
+        let mut writer = ZipWriter::new(file);
+        contents(&mut writer)?;
+        let file = writer.finish().map_err(io::Error::other)?;
+        // A bundle that cannot be read back is not put in place.
+        let file = zip::ZipArchive::new(file)
+            .map_err(io::Error::other)?
+            .into_inner();
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temporary, path)
+    })();
+    if outcome.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    outcome
 }
 
 #[cfg(test)]
@@ -235,5 +279,38 @@ mod tests {
         );
 
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn a_bundle_that_cannot_be_finished_leaves_the_file_that_was_there() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("diagnostics.zip");
+        fs::write(&path, "the bundle from before").unwrap();
+
+        let result = write_whole(&path, |_| Err(io::Error::other("the disk is full")));
+
+        assert!(result.is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "the bundle from before");
+        let names: Vec<_> = fs::read_dir(folder.path()).unwrap().flatten().collect();
+        assert_eq!(names.len(), 1, "no half-written file is left behind");
+    }
+
+    #[test]
+    fn a_finished_bundle_takes_the_place_of_the_one_before() {
+        let folder = tempfile::tempdir().unwrap();
+        let empty = folder.path().join("empty");
+        let redactor = Redactor::new(&[]);
+        let path = folder.path().join("diagnostics.zip");
+        fs::write(&path, "the bundle from before").unwrap();
+
+        write(
+            &path,
+            &inputs(&empty, &empty, "{}", "Windows 11", &redactor),
+        )
+        .unwrap();
+
+        assert_eq!(read(&path)["system-info.txt"], "Windows 11");
+        let names: Vec<_> = fs::read_dir(folder.path()).unwrap().flatten().collect();
+        assert_eq!(names.len(), 1, "{names:?}");
     }
 }
