@@ -60,7 +60,7 @@ Install dependencies once, then use the root scripts:
 pnpm install
 pnpm dev          # the app with hot reload
 pnpm build        # release build without an installer
-pnpm check        # every check CI runs: format, lint, types, tests, bindings
+pnpm check        # the fast checks: format, lint, types, tests and more (see below)
 pnpm bindings     # regenerate apps/desktop/src/ipc/bindings.ts after changing a Rust command
 ```
 
@@ -76,11 +76,28 @@ keeps serving the new start, and `pnpm dev` ends when you close the app (ADR 003
 
 ## Checks and tools
 
-`pnpm check` runs formatting, linting, type-checking, unused-code and hard-coded-text checks, and every test
-(component tests run in a real Chromium; install it once with
-`pnpm --filter @arden/desktop exec playwright install chromium-headless-shell`).
+`pnpm check` runs, in this order: the formatting check (`pnpm format:check`), the linter (`pnpm lint`), the type
+check (`pnpm typecheck`), unused code and dependencies (`pnpm knip`), hard-coded UI text (`pnpm i18n:lint`), the
+brand files (`pnpm brand:check`), the list of open-source licenses (`pnpm licenses:check`), the UI tests
+(`pnpm test`; component tests run in a real Chromium, install it once with
+`pnpm --filter @arden/desktop exec playwright install chromium-headless-shell`), then Rust's formatting check, its
+linter and its tests (`pnpm format:rust:check`, `pnpm lint:rust`, `pnpm test:rust`). The Rust tests include the
+bindings check: they fail when `apps/desktop/src/ipc/bindings.ts` is not what `pnpm bindings` writes.
 
-Two more checks run in CI and need tools installed with Cargo:
+CI runs `pnpm check`'s steps on Windows and on Linux, and these as well, which take longer or need more tools:
+
+| Check | Command | Windows | Linux |
+|---|---|---|---|
+| The app builds | `pnpm build` | Yes | Yes |
+| End-to-end tests against the real app | `pnpm test:e2e` on Windows, `pnpm test:e2e:linux` on Linux | Yes | Yes |
+| Design system screenshots | `pnpm test:visual` | Yes | No: the baselines are Windows' |
+| Performance gates on the release build | `pnpm test:perf` | Yes | No: the targets are Windows' |
+| Security advisories and licenses of the Rust crates | `pnpm deny` | Once, on Linux | |
+| Spelling | `pnpm typos` | Once, on Linux | |
+| The pull request's `## Review` section is ticked | | Once, on Linux | |
+
+The last three run in their own jobs, whatever the platform. `pnpm deny` and `pnpm typos` need tools installed
+with Cargo:
 
 ```powershell
 cargo install cargo-deny typos-cli --locked

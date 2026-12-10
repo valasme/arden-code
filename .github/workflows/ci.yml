@@ -113,7 +113,8 @@ jobs:
 
   # The shared product on Linux (ADR 0057): the same checks as Windows, but for what is Windows'
   # own (the screenshot baselines, WebView2 and the performance gates), and the end-to-end test
-  # through WebDriver (ADR 0063). It gates a merge as the Windows check does.
+  # through WebDriver (ADR 0063). It gates a merge as the Windows check does. docs/dev-setup.md
+  # lists the differences.
   check-linux:
     name: Check (Linux)
     runs-on: ubuntu-latest
@@ -173,6 +174,12 @@ jobs:
         run: |
           pnpm bindings
           git diff --exit-code -- apps/desktop/src/ipc/bindings.ts
+
+      - name: Brand outputs are up to date
+        run: pnpm brand:check
+
+      - name: The list of open-source licenses is up to date
+        run: pnpm licenses:check
 
       - name: Build the app
         run: pnpm build

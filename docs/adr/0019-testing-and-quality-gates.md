@@ -26,8 +26,10 @@ WebView2 speaks the Chrome DevTools Protocol, which means Playwright can drive t
 
 ## Consequences
 
-- End-to-end tests only run on Windows, which matches the platform.
-- Coverage is tracked but not enforced.
+- End-to-end tests only run on Windows, which matches the platform. (Linux runs them too since
+  [ADR 0063](0063-the-linux-end-to-end-test.md).)
+- Coverage is tracked but not enforced. (Superseded: coverage is not measured,
+  [ADR 0083](0083-test-coverage-is-not-measured.md).)
 
 ## What was built (ticket 28)
 
@@ -53,6 +55,8 @@ WebView2 speaks the Chrome DevTools Protocol, which means Playwright can drive t
 ## Linux (ADR 0057)
 
 - A `Check (Linux)` job runs the same checks as the Windows one, except the screenshot baselines and
-  the performance gates, and gates a merge as it does.
+  the performance gates, and gates a merge as it does. (Until issue #346 it also left out the brand and
+  license checks, which do not depend on the platform; [dev-setup.md](../dev-setup.md#checks-and-tools)
+  lists what each job runs.)
 - End-to-end tests on Linux drive the real app through WebDriver (`tauri-driver` and
   `WebKitWebDriver`), as Playwright cannot attach to WebKitGTK ([0063](0063-the-linux-end-to-end-test.md)).
