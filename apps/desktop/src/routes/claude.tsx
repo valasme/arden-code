@@ -8,6 +8,8 @@ import { ClaudeCodeProjectMenu } from "@/features/claudeCode/ClaudeCodeProjectMe
 const searchSchema = z.object({
   /** The project the page shows, when one was asked for, as by `/memory` in a session. */
   project: z.string().optional().catch(undefined),
+  /** The Skills tab by tokens, largest first, as `/skill-doctor` opens it. */
+  sort: z.literal("tokens").optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/claude")({

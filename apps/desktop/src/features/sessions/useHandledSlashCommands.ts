@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
+import type { ClaudeCodeTab } from "@/features/claudeCode/tabs";
 import { useCommands } from "@/features/commands/CommandsProvider";
 import { writeClipboard } from "@/features/contextMenu/clipboard";
 import { commands as ipc } from "@/ipc/bindings";
@@ -85,7 +86,7 @@ export interface HandledActions {
   agent: AgentKind;
   /**
    * The project the session works in, or the one it would start in: /memory, /permissions,
-   * /hooks and /skills open its tab of the Claude Code page.
+   * /hooks, /skills and /skill-doctor open its tab of the Claude Code page.
    */
   projectId: string;
 }
@@ -147,6 +148,10 @@ export function useHandledSlashCommands() {
 
   const openSettings = (tab: "agents" | "keyboard" | "appearance") =>
     void navigate({ to: "/settings/$tab", params: { tab } });
+
+  /** Opens a tab of the Claude Code page on a project, Skills by tokens for /skill-doctor. */
+  const openClaudeCode = (tab: ClaudeCodeTab, project: string, sort?: "tokens") =>
+    void navigate({ to: "/claude/$tab", params: { tab }, search: { project, sort } });
 
   /** What a command Claude Code runs only in its own terminal says, typed here (ADR 0072). */
   const inTerminal = (name: TerminalSlashCommand): string => {
@@ -271,11 +276,12 @@ export function useHandledSlashCommands() {
       case "hooks":
       case "skills": {
         // The Claude Code page's tab of that name, on the session's project (ADR 0079).
-        void navigate({
-          to: "/claude/$tab",
-          params: { tab: command.kind },
-          search: { project: actions.projectId },
-        });
+        openClaudeCode(command.kind, actions.projectId);
+        return true;
+      }
+      case "skill-doctor": {
+        // Claude Code would send it to Claude as a message (ADR 0079).
+        openClaudeCode("skills", actions.projectId, "tokens");
         return true;
       }
       case "help": {

@@ -1123,6 +1123,7 @@
         "restart": "Restart Claude Code for this session",
         "resume": "Go back to a session",
         "rewind": "Rewind the session to one of your messages",
+        "skill-doctor": "Find the skills that cost the most tokens in this project",
         "skills": "Turn the skills Claude Code lists in this project on or off",
         "status": "Show Claude Code's version, sign-in and usage limits",
         "subtask": "Have a subagent do a task in the background while Claude carries on",

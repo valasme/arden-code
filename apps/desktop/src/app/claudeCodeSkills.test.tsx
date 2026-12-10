@@ -129,6 +129,52 @@ describe("The Skills tab of the Claude Code page (ADR 0079)", () => {
     expect(rust.sent()).toHaveLength(0);
   });
 
+  it("/skill-doctor is listed, opens Skills on the session's project sorted by tokens, largest first, and sends nothing to Claude Code", async () => {
+    const { rust, user, history } = await openApp();
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    await screen.findByRole("button", { name: /^Model:/ });
+
+    await user.type(box, "/skill-doc");
+    expect(await screen.findByRole("option", { name: /^\/skill-doctor/ })).toBeVisible();
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Claude Code" })).toBeVisible();
+    expect(history.location.pathname).toBe("/claude/skills");
+    expect(screen.getByRole("button", { name: "Project: billing-api" })).toBeVisible();
+    const names = within(await skillList())
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector("code")?.textContent);
+    // Those that aren't listed cost nothing, so they come last, in the order Claude Code gives.
+    expect(names).toEqual([
+      "dataviz",
+      "tidy-notes",
+      "greet:hello",
+      "release-check",
+      "old-habits",
+      "deploy-notes",
+    ]);
+    expect(rust.callsTo("claude_skills").at(-1)).toEqual({ projectId: billing.id });
+    expect(rust.sent()).toHaveLength(0);
+  });
+
+  it("sorted by tokens, shows each skill as the tab does, User only too, with no count of its uses", async () => {
+    await openApp({}, `${skillsTab}&sort=tokens`);
+    const list = await skillList();
+    /** What a row says under the skill's name. */
+    const linesOf = (name: string) =>
+      [...rowIn(list, name).querySelectorAll("p")].map((line) => line.textContent);
+
+    expect(linesOf("dataviz")).toEqual(["Built-in · 482 tokens"]);
+    expect(linesOf("tidy-notes")).toEqual(["Personal · 19 tokens"]);
+    expect(linesOf("deploy-notes")).toEqual([
+      "Project · Not listed",
+      "User only: Claude doesn't see it, and you can run it as /deploy-notes.",
+    ]);
+    for (const name of ["On", "Name only", "Off"]) {
+      expect(within(statesOf("deploy-notes")).getByRole("radio", { name })).not.toBeChecked();
+    }
+  });
+
   it("lists every skill with its source and tokens, what the listing costs, and how many didn't fit", async () => {
     await openApp({}, skillsTab);
 
@@ -390,6 +436,13 @@ describe("The Skills tab of the Claude Code page (ADR 0079)", () => {
       skillsTab,
     );
     await rowOf("code-review");
+
+    await expectNoAccessibilityViolations(document.body);
+  });
+
+  it("has no accessibility violations, sorted by tokens", async () => {
+    await openApp({}, `${skillsTab}&sort=tokens`);
+    await rowOf("deploy-notes");
 
     await expectNoAccessibilityViolations(document.body);
   });
