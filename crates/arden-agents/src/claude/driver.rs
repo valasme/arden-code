@@ -1719,7 +1719,7 @@ struct Answering<'a> {
     reply: Reply,
     pending: Vec<Pending>,
     /// Remembers the conversation for the session, once Claude has answered in it.
-    remember: &'a dyn Fn(&str),
+    remember: &'a dyn Fn(&str) -> bool,
     /// Whether it is a turn Claude Code started by itself, whose late frames, once stopped, go to
     /// no reply (ADR 0077).
     by_itself: bool,
@@ -1910,11 +1910,13 @@ impl Answering<'_> {
 
     /// A frame of the reply.
     fn on_frame(&mut self, frame: &Frame, emit: &mut dyn FnMut(TurnEvent) -> Flow) -> Next {
-        // Claude has answered in the conversation: from now on it can be carried on.
+        // Claude has answered in the conversation: from now on it can be carried on. Until the
+        // session has saved it, every answer tries again.
         if matches!(frame, Frame::Result { .. })
-            && !self.live.remembered.swap(true, Ordering::AcqRel)
+            && !self.live.remembered.load(Ordering::Acquire)
+            && (self.remember)(&lock(&self.live.conversation))
         {
-            (self.remember)(&lock(&self.live.conversation));
+            self.live.remembered.store(true, Ordering::Release);
         }
         // Claude Code moved to a new conversation: that is the one to carry on, once it answers
         // in it, and the reply says so.

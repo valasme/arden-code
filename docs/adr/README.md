@@ -42,7 +42,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0032](0032-the-redesign.md) | The redesign: a calm frame, and the session in the middle | Accepted; motion superseded by [0054](0054-what-moves-and-how.md) |
 | [0033](0033-layout-controls-in-the-title-bar.md) | Layout controls in the title bar | Accepted |
 | [0034](0034-the-logo-and-the-window-menu.md) | The logo and the window menu, apart | Accepted |
-| [0035](0035-saving-sessions.md) | Saving sessions | Accepted; an unreadable file superseded by [0085](0085-only-a-damaged-sessions-file-is-set-aside.md) |
+| [0035](0035-saving-sessions.md) | Saving sessions | Accepted; an unreadable file superseded by [0085](0085-only-a-damaged-sessions-file-is-set-aside.md); the save when a request waits is in [0039](0039-working-with-claude.md) |
 | [0036](0036-managing-sessions.md) | Managing sessions | Accepted |
 | [0037](0037-the-window-buttons-keep-the-arrow.md) | The window buttons keep the arrow | Accepted |
 | [0038](0038-claude-through-its-own-protocol.md) | Claude through its own protocol | Accepted |

@@ -2772,22 +2772,37 @@ fn status(mode: &str) -> Step {
     }))
 }
 
-/// What the driver says about sessions outside their replies' items, as it says it. The test hears
-/// it in place of the store, which no longer does: listen after the store is made.
-fn hear_changes(driver: &ClaudeDriver) -> Arc<std::sync::Mutex<Vec<(String, SessionChange)>>> {
+/// What the store tells about sessions outside their replies' items, as what the driver said. The
+/// test hears it as the app does, after the store has heard and kept it.
+fn hear_changes(store: &SessionStore) -> Arc<std::sync::Mutex<Vec<(String, SessionChange)>>> {
     let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
     let hearing = Arc::clone(&heard);
-    driver.on_session_changes(Arc::new(move |session: &str, change: SessionChange| {
-        hearing
-            .lock()
-            .expect("heard")
-            .push((session.to_owned(), change));
+    store.on_events(Arc::new(move |event: SessionEvent| {
+        let said = match event {
+            SessionEvent::PermissionModeChanged {
+                session_id,
+                mode,
+                refused: None,
+            } => (session_id, SessionChange::PermissionMode(mode)),
+            SessionEvent::PermissionModeChanged {
+                session_id,
+                mode,
+                refused: Some(reason),
+            } => (
+                session_id,
+                SessionChange::PermissionModeRefused { kept: mode, reason },
+            ),
+            SessionEvent::Named { session_id, title } => (session_id, SessionChange::Named(title)),
+            _ => return,
+        };
+        hearing.lock().expect("heard").push(said);
     }));
     heard
 }
 
-/// Waits until the driver has said `change` about `session`.
+/// Waits until the store has told `change` about `session`, and checks that it keeps it.
 fn until_heard(
+    store: &SessionStore,
     heard: &std::sync::Mutex<Vec<(String, SessionChange)>>,
     session: &str,
     change: &SessionChange,
@@ -2800,7 +2815,7 @@ fn until_heard(
             .iter()
             .any(|(about, said)| about == session && said == change)
         {
-            return;
+            break;
         }
         assert!(
             std::time::Instant::now() < deadline,
@@ -2808,6 +2823,21 @@ fn until_heard(
             heard.lock().expect("heard")
         );
         std::thread::sleep(Duration::from_millis(10));
+    }
+    let kept = store.session(session).expect("the session");
+    match change {
+        SessionChange::PermissionMode(mode)
+        | SessionChange::PermissionModeRefused { kept: mode, .. } => {
+            assert_eq!(kept.permission_mode, *mode, "the store keeps the mode");
+        }
+        SessionChange::Named(title) => {
+            assert_eq!(
+                kept.title.as_deref(),
+                Some(title.as_str()),
+                "the store keeps the name"
+            );
+        }
+        _ => {}
     }
 }
 
@@ -2841,13 +2871,14 @@ fn a_new_permission_mode_goes_to_the_running_claude_code_at_once_and_is_heard_ba
     ]);
     let (scripted, driver) = claude(vec![Ok(script)]);
     let store = store(&driver);
-    let heard = hear_changes(&driver);
+    let heard = hear_changes(&store);
     let session = claude_session(&store);
     send(&store, &session, "Hello");
 
     driver.set_permission_mode(&session, PermissionMode::Plan);
 
     until_heard(
+        &store,
         &heard,
         &session,
         &SessionChange::PermissionMode(PermissionMode::Plan),
@@ -2873,13 +2904,14 @@ fn a_permission_mode_claude_code_refuses_leaves_the_one_it_is_in() {
     ]);
     let (scripted, driver) = claude(vec![Ok(script)]);
     let store = store(&driver);
-    let heard = hear_changes(&driver);
+    let heard = hear_changes(&store);
     let session = claude_session(&store);
     send(&store, &session, "Hello");
 
     driver.set_permission_mode(&session, PermissionMode::Auto);
 
     until_heard(
+        &store,
         &heard,
         &session,
         &SessionChange::PermissionModeRefused {
@@ -2896,12 +2928,13 @@ fn a_permission_mode_claude_code_takes_itself_during_a_reply_is_heard() {
     script.extend([message("Plan it"), status("plan"), success("Planned.")]);
     let (scripted, driver) = claude(vec![Ok(script)]);
     let store = store(&driver);
-    let heard = hear_changes(&driver);
+    let heard = hear_changes(&store);
     let session = claude_session(&store);
 
     send(&store, &session, "Plan it");
 
     until_heard(
+        &store,
         &heard,
         &session,
         &SessionChange::PermissionMode(PermissionMode::Plan),
@@ -2921,7 +2954,7 @@ fn the_mode_claude_code_says_it_started_in_is_followed_when_it_is_not_the_one_as
     script.extend([message("Hello"), success("Hi.")]);
     let (scripted, driver) = claude(vec![Ok(script)]);
     let store = store(&driver);
-    let heard = hear_changes(&driver);
+    let heard = hear_changes(&store);
     let session = claude_session(&store);
     store
         .set_permission_mode(&session, PermissionMode::Auto)
@@ -2930,6 +2963,7 @@ fn the_mode_claude_code_says_it_started_in_is_followed_when_it_is_not_the_one_as
     send(&store, &session, "Hello");
 
     until_heard(
+        &store,
         &heard,
         &session,
         &SessionChange::PermissionMode(PermissionMode::Manual),
@@ -3109,7 +3143,7 @@ fn a_plan_started_accepting_edits_is_allowed_with_the_mode_and_the_session_follo
     ]);
     let (scripted, driver) = claude(vec![Ok(script)]);
     let store = Arc::new(store(&driver));
-    let heard = hear_changes(&driver);
+    let heard = hear_changes(&store);
     let session = claude_session(&store);
     store
         .set_permission_mode(&session, PermissionMode::Plan)
@@ -3127,6 +3161,7 @@ fn a_plan_started_accepting_edits_is_allowed_with_the_mode_and_the_session_follo
 
     scripted.assert_followed();
     until_heard(
+        &store,
         &heard,
         &session,
         &SessionChange::PermissionMode(PermissionMode::AcceptEdits),
@@ -3266,12 +3301,13 @@ fn claude_code_names_a_session_from_its_first_message() {
     ]);
     let (scripted, driver) = claude(vec![Ok(script)]);
     let store = store(&driver);
-    let heard = hear_changes(&driver);
+    let heard = hear_changes(&store);
     let session = claude_session(&store);
 
     send(&store, &session, prompt);
 
     until_heard(
+        &store,
         &heard,
         &session,
         &SessionChange::Named("Login test timeout in CI".to_owned()),
@@ -3325,7 +3361,7 @@ fn a_claude_code_that_cannot_name_a_session_changes_nothing() {
     ]);
     let (scripted, driver) = claude(vec![Ok(script)]);
     let store = store(&driver);
-    let heard = hear_changes(&driver);
+    let heard = hear_changes(&store);
     let session = claude_session(&store);
 
     send(&store, &session, "First");
@@ -5523,4 +5559,47 @@ fn archiving_or_deleting_a_session_still_ends_its_background_work() {
     assert_eq!(driver.live_background_tasks(&deleted, None), 0);
     let work = store.background_work(&archived).expect("the session");
     assert!(work.running.is_empty(), "{work:#?}");
+}
+
+#[test]
+fn a_conversation_that_could_not_be_saved_is_saved_when_claude_answers_again() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = folder.path().join("sessions.db");
+    let mut script = answers("First", "One.");
+    script.extend([asks_for_context(), message("Second"), success("Two.")]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let playground = playground::describe(Path::new(FOLDER));
+    let agents = Agents {
+        demo: Arc::new(DemoDriver::instant()),
+        claude: driver.clone(),
+    };
+    let saved_conversation = |session: &str| -> Option<String> {
+        rusqlite::Connection::open(&file)
+            .expect("the file")
+            .query_row(
+                "SELECT conversation FROM sessions WHERE id = ?1",
+                [session],
+                |row| row.get(0),
+            )
+            .expect("the session")
+    };
+    let store = SessionStore::open(&file, &playground, &agents).store;
+    let session = claude_session(&store);
+    let refuse = rusqlite::Connection::open(&file).expect("the file");
+    refuse
+        .execute_batch(
+            "CREATE TRIGGER refuse BEFORE UPDATE OF conversation ON sessions
+             BEGIN SELECT RAISE(ABORT, 'the disk is full'); END;",
+        )
+        .expect("refusing");
+
+    send(&store, &session, "First");
+    assert_eq!(saved_conversation(&session), None);
+    refuse
+        .execute_batch("DROP TRIGGER refuse;")
+        .expect("no longer refusing");
+    send(&store, &session, "Second");
+
+    scripted.assert_followed();
+    assert!(saved_conversation(&session).is_some());
 }

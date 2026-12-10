@@ -2494,6 +2494,16 @@ impl SessionStore {
             .map_err(|error| StoreError::NotSaved(error.message))
     }
 
+    /// [`Self::remember_conversation`], saying whether it was saved. One that was not is saved when
+    /// the agent answers again.
+    fn remembered(&self, session_id: &str, id: &str) -> bool {
+        self.remember_conversation(session_id, id)
+            .inspect_err(|error| {
+                tracing::warn!(session = %session_id, error = ?error, "the agent's conversation could not be saved; it is saved when the agent answers again");
+            })
+            .is_ok()
+    }
+
     fn is_stopping(&self, turn_id: &str) -> bool {
         self.lock().stopping.contains(turn_id)
     }
@@ -2604,11 +2614,7 @@ impl SessionStore {
             inner.controls.insert(turn.id.clone(), sender);
             chosen
         };
-        let remember = |id: &str| {
-            if let Err(error) = self.remember_conversation(session_id, id) {
-                tracing::warn!(session = %session_id, error = ?error, "the agent's conversation could not be saved");
-            }
-        };
+        let remember = |id: &str| self.remembered(session_id, id);
         let request = ReplyRequest {
             session_id,
             turn_id: &turn.id,
@@ -4327,7 +4333,7 @@ mod tests {
                 .lock()
                 .expect("given")
                 .push(request.conversation.map(str::to_owned));
-            (request.remember)("conversation-1");
+            let _ = (request.remember)("conversation-1");
             emit(TurnEvent::Finished {
                 turn_id: request.turn_id.to_owned(),
             });

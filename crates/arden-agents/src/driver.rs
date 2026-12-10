@@ -90,8 +90,9 @@ pub struct ReplyRequest<'a> {
     /// Whether the agent may name the session from this message: the session's first, while its
     /// name is still the one that message gave it (ADR 0050).
     pub names: bool,
-    /// Remembers the agent's own conversation for the session, once it has answered in it.
-    pub remember: &'a dyn Fn(&str),
+    /// Remembers the agent's own conversation for the session, once it has answered in it, and says
+    /// whether it was saved. One that was not is remembered again when the agent next answers.
+    pub remember: &'a dyn Fn(&str) -> bool,
     /// The driver's id for a turn the agent started by itself, which this reply streams: no
     /// message is sent, and the prompt is empty (ADR 0077). None for a reply to the person's
     /// message.
