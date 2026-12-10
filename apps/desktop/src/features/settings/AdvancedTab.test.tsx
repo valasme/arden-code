@@ -23,6 +23,10 @@ interface Options {
   failImport?: boolean;
   /** Where the diagnostics bundle was saved, or nothing when the person cancels. */
   diagnosticsTo?: string | null;
+  /** Holds back the answer to a change until it resolves. */
+  saving?: Promise<void>;
+  /** Changing a setting fails, as when the file cannot be written. */
+  failChange?: boolean;
 }
 
 /** Rust as a test double, recording what the tab asks of it. */
@@ -32,15 +36,25 @@ function startApp({
   imported = null,
   failImport = false,
   diagnosticsTo = null,
+  saving,
+  failChange = false,
 }: Options = {}) {
   Object.assign(globalThis, { isTauri: true });
   let current = settings;
   const calls: { command: string; payload: unknown }[] = [];
   mockIPC(
-    (command, payload) => {
+    async (command, payload) => {
       calls.push({ command, payload });
       if (command === "get_settings") return current;
       if (command === "change_setting") {
+        await saving;
+        if (failChange) {
+          throw JSON.stringify({
+            code: "ARD-SET-001",
+            messageKey: "errors.ARD-SET-001",
+            details: "the disk is full",
+          });
+        }
         // The tab only changes the advanced toggles here.
         const { change } = z.object({ change: z.record(z.string(), z.unknown()) }).parse(payload);
         const [key, value] = Object.entries(change)[0] ?? [];
@@ -78,6 +92,15 @@ function startApp({
 }
 
 const onViewLogs = vi.fn<() => void>();
+
+/** A save that Rust answers only once `saved` is called. */
+function heldBack() {
+  let saved: (() => void) | undefined;
+  const saving = new Promise<void>((resolve) => {
+    saved = resolve;
+  });
+  return { saving, saved: () => saved?.() };
+}
 
 function renderTab() {
   return render(
@@ -140,6 +163,69 @@ describe("Advanced → Hardware acceleration", () => {
     ).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Later" })).toHaveFocus();
     await user.click(within(dialog).getByRole("button", { name: "Restart now" }));
+    await waitFor(() => {
+      expect(asked(calls, "restart_app")).toHaveLength(1);
+    });
+  });
+
+  it("restarts only once the change is saved", async () => {
+    const { saving, saved } = heldBack();
+    const calls = startApp({ saving });
+    const user = userEvent.setup();
+    renderTab();
+
+    await user.click(await screen.findByRole("switch", { name: "Hardware acceleration" }));
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Restart Arden Code?" });
+    const restart = within(dialog).getByRole("button", { name: "Restart now" });
+    expect(restart).toBeDisabled();
+    saved();
+    await waitFor(() => {
+      expect(restart).toBeEnabled();
+    });
+    await user.click(restart);
+    await waitFor(() => {
+      expect(asked(calls, "restart_app")).toHaveLength(1);
+    });
+  });
+
+  it("does not restart for a change that could not be saved", async () => {
+    const calls = startApp({ failChange: true });
+    const user = userEvent.setup();
+    renderTab();
+    const toggle = await screen.findByRole("switch", { name: "Hardware acceleration" });
+
+    await user.click(toggle);
+
+    await screen.findByText("Something went wrong (ARD-SET-001)");
+    await waitFor(() => {
+      expect(screen.getByText("Something went wrong (ARD-SET-001)")).toBeVisible();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+    expect(toggle).toBeChecked();
+    expect(screen.queryByText("Restart Arden Code to apply this.")).toBeNull();
+    expect(asked(calls, "restart_app")).toEqual([]);
+  });
+
+  it("waits for the change to be saved when restarted from the row", async () => {
+    const { saving, saved } = heldBack();
+    const calls = startApp({ saving });
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(await screen.findByRole("switch", { name: "Hardware acceleration" }));
+    await user.click(await screen.findByRole("button", { name: "Later" }));
+    expect(await screen.findByText("Restart Arden Code to apply this.")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Restart now" }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(asked(calls, "restart_app")).toEqual([]);
+    saved();
+
     await waitFor(() => {
       expect(asked(calls, "restart_app")).toHaveLength(1);
     });

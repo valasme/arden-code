@@ -3,9 +3,10 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 
 import { commands, events } from "@/ipc/bindings";
-import { readAgain, settingsQuery } from "@/ipc/queries";
 import { showNoticeToast } from "@/lib/errorToasts";
 import { useTauriListener } from "@/lib/useTauriListener";
+
+import { beginChange, endChange, settingsHeard } from "./changes";
 
 /**
  * Keeps the settings on screen in step with Rust: a change made anywhere (another part of the UI, or
@@ -17,12 +18,20 @@ export function SettingsSync() {
 
   useTauriListener(async () => {
     const stopListening = await events.settingsChanged.listen(({ payload }) => {
-      queryClient.setQueryData(settingsQuery.queryKey, payload.settings);
+      settingsHeard(queryClient, payload.settings);
       if (payload.notice) showNoticeToast(payload.notice);
     });
     // The page starts with the settings Rust handed over when it made the window. A change made
     // before this listened, or before the page was reloaded, sent no event it heard: read them again.
-    readAgain(queryClient, settingsQuery.queryKey, commands.getSettings).catch(() => {});
+    const reading = beginChange(queryClient);
+    commands.getSettings().then(
+      (settings) => {
+        endChange(queryClient, reading, settings);
+      },
+      () => {
+        endChange(queryClient, reading, undefined);
+      },
+    );
     return stopListening;
   });
 

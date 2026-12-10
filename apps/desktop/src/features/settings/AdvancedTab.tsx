@@ -5,11 +5,11 @@ import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { commands } from "@/ipc/bindings";
-import { settingsQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 
 import { ActionRow } from "./ActionRow";
+import { beginChange, endChange } from "./changes";
 import { SettingsList } from "./SettingsList";
 
 function report(error: unknown) {
@@ -53,24 +53,31 @@ export function AdvancedTab({ onViewLogs }: { onViewLogs: () => void }) {
   };
 
   const importSettings = () => {
+    const importing = beginChange(queryClient);
     commands
       .importSettings()
       .then((imported) => {
-        if (!imported) return;
-        queryClient.setQueryData(settingsQuery.queryKey, imported);
-        toast.success(t("settings.advanced.import.done"));
+        endChange(queryClient, importing, imported ?? undefined);
+        if (imported) toast.success(t("settings.advanced.import.done"));
       })
-      .catch(report);
+      .catch((error: unknown) => {
+        endChange(queryClient, importing, undefined);
+        report(error);
+      });
   };
 
   const resetSettings = () => {
+    const resetting = beginChange(queryClient);
     commands
       .resetSettings()
       .then((saved) => {
-        queryClient.setQueryData(settingsQuery.queryKey, saved);
+        endChange(queryClient, resetting, saved);
         toast.success(t("settings.advanced.reset.done"));
       })
-      .catch(report);
+      .catch((error: unknown) => {
+        endChange(queryClient, resetting, undefined);
+        report(error);
+      });
   };
 
   return (

@@ -6,6 +6,7 @@ import type { Settings, SystemPreferences } from "@/ipc/bindings";
 import { defaultSettings } from "@/ipc/defaults.gen";
 import { settingsQuery, systemPreferencesQuery } from "@/ipc/queries";
 
+import { beginChange } from "./changes";
 import { SettingsSync } from "./SettingsSync";
 import { SystemPreferencesSync } from "./SystemPreferencesSync";
 
@@ -94,7 +95,7 @@ describe("keeping the page in step with Rust", () => {
     });
 
     // The person changes a setting; the UI shows it at once, before Rust has answered the read.
-    client.setQueryData(settingsQuery.queryKey, darkSettings);
+    beginChange(client, { appearanceTheme: "dark" });
     answer?.(defaultSettings);
     await new Promise((resolve) => setTimeout(resolve, 50));
 

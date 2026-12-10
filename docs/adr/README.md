@@ -92,3 +92,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0084](0084-the-app-owns-its-folders-before-a-reset-empties-them.md) | The app owns its folders before a reset empties them | Accepted |
 | [0085](0085-only-a-damaged-sessions-file-is-set-aside.md) | Only a damaged sessions file is set aside | Accepted |
 | [0086](0086-a-settings-file-is-kept-before-anything-replaces-it.md) | A settings file is kept before anything replaces it | Accepted |
+| [0087](0087-settings-changes-are-made-one-at-a-time.md) | Settings changes are made one at a time | Accepted |

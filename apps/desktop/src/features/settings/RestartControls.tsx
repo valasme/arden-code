@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { RotateCwIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,13 +9,23 @@ import { commands } from "@/ipc/bindings";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 
+import { whenSaved } from "./changes";
 import { ToggleControl } from "./controls";
 
-/** Starts the app again. Nothing comes back from a restart, so there is nothing to wait for. */
-export function restartApp() {
-  commands.restartApp().catch((error: unknown) => {
-    showErrorToast(toAppError(error));
-  });
+/**
+ * Starts the app again, once every setting changed so far is saved, so that the next start has
+ * them. A change that could not be saved has already been told, and nothing restarts for it.
+ */
+function useRestartApp() {
+  const queryClient = useQueryClient();
+  return () => {
+    void whenSaved(queryClient).then((saved) => {
+      if (!saved) return;
+      commands.restartApp().catch((error: unknown) => {
+        showErrorToast(toAppError(error));
+      });
+    });
+  };
 }
 
 /**
@@ -24,6 +35,7 @@ export function restartApp() {
  */
 export function RestartNote({ changed }: { changed: boolean }) {
   const { t } = useTranslation();
+  const restartApp = useRestartApp();
   if (!changed) return null;
 
   return (
@@ -39,17 +51,20 @@ export function RestartNote({ changed }: { changed: boolean }) {
   );
 }
 
-/** Asks whether to restart now for a change that needs it. */
-export function RestartPrompt({
+/** Asks whether to restart now for a change that needs it. Restarting waits while it is `saving`. */
+function RestartPrompt({
   open,
   onOpenChange,
   description,
+  saving,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   description: string;
+  saving: boolean;
 }) {
   const { t } = useTranslation();
+  const restartApp = useRestartApp();
 
   return (
     <ConfirmDialog
@@ -59,6 +74,7 @@ export function RestartPrompt({
       description={description}
       confirmLabel={t("settings.restart.now")}
       cancelLabel={t("settings.restart.later")}
+      confirmDisabled={saving}
       onConfirm={restartApp}
     />
   );
@@ -66,8 +82,8 @@ export function RestartPrompt({
 
 /**
  * A switch for a setting that only takes effect when Arden Code starts again: changing it away from
- * what the app started with asks whether to restart now. The setting's `RestartNote` says so
- * until it does.
+ * what the app started with asks whether to restart now, which waits until the change is saved. The
+ * setting's `RestartNote` says so until it does.
  */
 export function RestartToggle({
   id,
@@ -82,9 +98,11 @@ export function RestartToggle({
   startedWith: boolean;
   /** Says what changes the next time Arden Code starts. */
   prompt: string;
-  onChange: (checked: boolean) => void;
+  /** Saves the change, and settles once it is saved or has failed. */
+  onChange: (checked: boolean) => Promise<unknown>;
 }) {
   const [asking, setAsking] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   // At the end of the row like every other control (ADR 0032).
   return (
@@ -93,11 +111,21 @@ export function RestartToggle({
         id={id}
         checked={checked}
         onChange={(value) => {
-          onChange(value);
           setAsking(value !== startedWith);
+          setSaving(true);
+          onChange(value).then(
+            () => {
+              setSaving(false);
+            },
+            () => {
+              // The failure is told on its own; there is nothing to restart for.
+              setSaving(false);
+              setAsking(false);
+            },
+          );
         }}
       />
-      <RestartPrompt open={asking} onOpenChange={setAsking} description={prompt} />
+      <RestartPrompt open={asking} onOpenChange={setAsking} description={prompt} saving={saving} />
     </>
   );
 }
