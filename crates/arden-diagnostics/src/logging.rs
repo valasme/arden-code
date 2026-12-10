@@ -23,6 +23,16 @@ const MAX_UI_MESSAGE_BYTES: usize = 8 * 1024;
 
 static WRITER: OnceLock<Arc<Mutex<DailyLogWriter>>> = OnceLock::new();
 static FILTER: OnceLock<reload::Handle<EnvFilter, tracing_subscriber::Registry>> = OnceLock::new();
+/// What `ARDEN_LOG` said when logging started, which stands over the setting for the whole run.
+static OVERRIDE: OnceLock<Option<String>> = OnceLock::new();
+
+/// What to record: a developer's `override_with` when it is a filter that can be read, else what the
+/// log level setting says.
+fn filter_directive(level: UiLevel, override_with: Option<&str>) -> String {
+    override_with
+        .filter(|directive| EnvFilter::try_new(directive).is_ok())
+        .map_or_else(|| level.directive().to_owned(), str::to_owned)
+}
 
 /// Lets every log event write to the one shared file writer.
 #[derive(Clone)]
@@ -65,7 +75,7 @@ impl std::fmt::Display for InitError {
 impl std::error::Error for InitError {}
 
 /// Starts logging into `folder`, recording what `level` says (or what `ARDEN_LOG` says, when that
-/// is set, so a developer can override it). `profile_folders` are folders that identify the user,
+/// is set, so a developer can override it for the whole run, whatever the setting becomes). `profile_folders` are folders that identify the user,
 /// such as the home folder; they are removed from every line, along with email addresses and secrets.
 ///
 /// # Errors
@@ -78,8 +88,8 @@ pub fn init(folder: &Path, profile_folders: &[&str], level: UiLevel) -> Result<(
         Retention::default(),
         || OffsetDateTime::now_utc().date(),
     )));
-    let filter = EnvFilter::try_from_env(LEVEL_VARIABLE)
-        .unwrap_or_else(|_| EnvFilter::new(level.directive()));
+    let override_with = OVERRIDE.get_or_init(|| std::env::var(LEVEL_VARIABLE).ok());
+    let filter = EnvFilter::new(filter_directive(level, override_with.as_deref()));
     let (filter, handle) = reload::Layer::new(filter);
     let layer = fmt::layer()
         .json()
@@ -100,11 +110,15 @@ pub fn init(folder: &Path, profile_folders: &[&str], level: UiLevel) -> Result<(
         .map_err(|_| InitError("logging was already started".to_owned()))
 }
 
-/// Changes what is recorded from now on. Returns whether logging is running to be changed.
+/// Changes what is recorded from now on, unless `ARDEN_LOG` overrides the setting for this run.
+/// Returns whether logging is running to be changed.
 pub fn set_level(level: UiLevel) -> bool {
-    FILTER
-        .get()
-        .is_some_and(|handle| handle.reload(EnvFilter::new(level.directive())).is_ok())
+    let override_with = OVERRIDE.get().and_then(Option::as_deref);
+    FILTER.get().is_some_and(|handle| {
+        handle
+            .reload(EnvFilter::new(filter_directive(level, override_with)))
+            .is_ok()
+    })
 }
 
 /// Writes anything still waiting to the file.
@@ -165,6 +179,25 @@ pub fn ui(level: UiLevel, source: &str, message: &str, code: Option<&str>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_developers_override_stands_whatever_the_setting_says() {
+        use super::{UiLevel, filter_directive};
+
+        assert_eq!(
+            filter_directive(UiLevel::Info, None),
+            UiLevel::Info.directive()
+        );
+        assert_eq!(
+            filter_directive(UiLevel::Error, Some("arden=trace")),
+            "arden=trace"
+        );
+        assert_eq!(
+            filter_directive(UiLevel::Warn, Some("not a [ filter")),
+            UiLevel::Warn.directive(),
+            "an override that cannot be read is ignored"
+        );
+    }
+
     use super::{UiLevel, truncate};
 
     #[test]

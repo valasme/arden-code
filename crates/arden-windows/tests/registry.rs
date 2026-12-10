@@ -6,7 +6,7 @@
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use arden_windows::registry::KeyWatcher;
+use arden_windows::registry::{KeyWatcher, Readiness};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_DWORD, REG_OPTION_VOLATILE, RRF_RT_REG_DWORD,
     RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW,
@@ -19,7 +19,18 @@ struct TemporaryKey(String);
 
 impl TemporaryKey {
     fn new(name: &str) -> Self {
-        let path = format!(r"Software\ArdenCodeTests\{name}-{}", std::process::id());
+        Self::at(format!(
+            r"Software\ArdenCodeTests\{name}-{}",
+            std::process::id()
+        ))
+    }
+
+    /// A key inside this one.
+    fn inside(&self, name: &str) -> Self {
+        Self::at(format!(r"{}\{name}", self.0))
+    }
+
+    fn at(path: String) -> Self {
         let mut key = HKEY::default();
         // SAFETY: the path is a valid string and `key` a place for the answer, closed right away.
         unsafe {
@@ -178,4 +189,32 @@ fn the_watcher_stops_at_once_when_it_is_dropped() {
     drop(watcher);
 
     assert!(started.elapsed() < Duration::from_millis(500));
+}
+
+#[test]
+fn a_key_made_after_watching_started_is_watched_once_it_is_there() {
+    let above = TemporaryKey::new("made-later");
+    let path = format!(r"{}\later", above.path());
+    let (sender, changes) = mpsc::channel();
+    let watcher = KeyWatcher::start(&[path.as_str()], move || {
+        let _ = sender.send(());
+    })
+    .expect("a watcher");
+    assert_eq!(
+        watcher.readiness(),
+        [(path.clone(), Readiness::FromAbove)],
+        "watched from the key above"
+    );
+
+    let later = above.inside("later");
+    changes
+        .recv_timeout(Duration::from_secs(1))
+        .expect("making the key is a change");
+    while changes.try_recv().is_ok() {}
+    later.set("TextScaleFactor", 125);
+
+    changes
+        .recv_timeout(Duration::from_secs(1))
+        .expect("a change inside the key it waited for");
+    drop(watcher);
 }
