@@ -24,6 +24,8 @@
 *.exe binary
 *.dll binary
 *.msi binary
+# A file signed for the release tests: its signature holds only for these exact bytes.
+apps/desktop/src/release/fixtures/*.bin binary
 
 # Generated files: collapsed in GitHub diffs, still reviewable.
 pnpm-lock.yaml linguist-generated=true

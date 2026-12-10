@@ -61,13 +61,15 @@ jobs:
           if ($env:REAL_KEY) {
             "TAURI_SIGNING_PRIVATE_KEY<<KEY_END`n$env:REAL_KEY`nKEY_END" >> $env:GITHUB_ENV
             "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$env:REAL_KEY_PASSWORD" >> $env:GITHUB_ENV
-            "SIGNED_WITH_REAL_KEY=true" >> $env:GITHUB_ENV
+            "TRUSTED_KEY=$((Get-Content apps/desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).plugins.updater.pubkey)" >> $env:GITHUB_ENV
             "Signing with the real update key."
           } else {
             $key = Join-Path $env:RUNNER_TEMP "trial.key"
             pnpm --filter @arden/desktop exec tauri signer generate --ci -p trial-key -w $key
             "TAURI_SIGNING_PRIVATE_KEY=$key" >> $env:GITHUB_ENV
             "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=trial-key" >> $env:GITHUB_ENV
+            # The signatures are still checked, against the throwaway key's public half.
+            "TRUSTED_KEY=$((Get-Content "$key.pub" -Raw).Trim())" >> $env:GITHUB_ENV
             "::warning::The TAURI_SIGNING_PRIVATE_KEY secret is not set, so this trial signed with a throwaway key."
           }
 
@@ -98,12 +100,9 @@ jobs:
           $version = (Get-Content apps/desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           if (-not $version) { $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value }
           $url = "https://github.com/${{ github.repository }}/releases/download/v$version/" + [uri]::EscapeDataString("${{ steps.files.outputs.name }}")
-          # Signed with the real key, the signature must be one the app trusts, as in a release.
-          $check = @()
-          if ($env:SIGNED_WITH_REAL_KEY) {
-            $check = @("--trusted-key", (Get-Content apps/desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).plugins.updater.pubkey)
-          }
-          node scripts/latest-json.ts --version $version --url $url --signature-file "${{ steps.files.outputs.signature }}" --notes "Trial release" @check > latest.json
+          # The signature must match the installer's bytes and the key it was made with, as in a
+          # release: the key the app trusts, or the throwaway key's public half.
+          node scripts/latest-json.ts --version $version --url $url --artifact "${{ steps.files.outputs.installer }}" --signature-file "${{ steps.files.outputs.signature }}" --notes "Trial release" --trusted-key $env:TRUSTED_KEY > latest.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Content latest.json
 
@@ -161,6 +160,7 @@ jobs:
             pnpm --filter @arden/desktop exec tauri signer generate --ci -p trial-key -w "$key"
             echo "TAURI_SIGNING_PRIVATE_KEY=$key" >> "$GITHUB_ENV"
             echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=trial-key" >> "$GITHUB_ENV"
+            echo "TRUSTED_KEY=$(cat "$key.pub")" >> "$GITHUB_ENV"
             echo "::warning::The TAURI_SIGNING_PRIVATE_KEY secret is not set, so this trial signed with a throwaway key."
           fi
 
@@ -171,7 +171,7 @@ jobs:
         run: |
           version="$(node -e 'console.log(require("./apps/desktop/src-tauri/tauri.conf.json").version ?? "")')"
           if [ -z "$version" ]; then version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"; fi
-          scripts/linux-release.sh "$version" "https://github.com/${{ github.repository }}/releases/download/v$version" "${TRUSTED_KEY:-}"
+          scripts/linux-release.sh "$version" "https://github.com/${{ github.repository }}/releases/download/v$version" "$TRUSTED_KEY"
 
       - name: Install the .deb, check the terminal command, and remove it
         run: |

@@ -33,3 +33,12 @@ Signing only accepts individual developers in the US and Canada.
 - The update signing key was made with the Tauri signer. Its public half is in `tauri.conf.json`; the private half is kept outside the repository and must be backed up and added as a secret by the maintainer (see `docs/releasing.md`).
 - A trial release workflow builds the installer, its update signature and `latest.json` and publishes none of it. The release and release-please workflows exist and are switched off by the repository variable `RELEASES_ENABLED`. Code signing is a step that does nothing until its secrets exist. A winget template is in `packaging/winget`.
 - The installer was installed silently into a temporary folder and uninstalled again, to check that it needs no administrator and leaves nothing behind.
+
+## Which bytes are signed (2026-12-10)
+
+"Signed manifests" above is shorthand, and it is the files, not the manifest, that are signed. Each
+installer and package has a minisign signature made with the update key; `latest.json` carries those
+signatures and is itself unsigned. The app checks a file's signature over its downloaded bytes
+against the public key in `tauri.conf.json` before installing it (ADR 0030). The release checks the
+same thing first: `scripts/latest-json.ts` verifies each final file's signature, after Windows code
+signing has changed the installer, and lists nothing that would fail. The decision is unchanged.

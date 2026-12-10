@@ -156,17 +156,28 @@ jobs:
       # Signs the installer with a code signing certificate, so Windows SmartScreen trusts it. It
       # does nothing until the certificate secrets exist. The update signature made above is a
       # different thing and is always made. Signing changes the file, so the update signature is
-      # made again after it.
+      # made again after it, and only once Windows accepts the signed file.
       - name: Sign the installer with the code signing certificate
         if: ${{ env.CODE_SIGNING_CERTIFICATE != '' }}
         shell: pwsh
+        env:
+          INSTALLER: ${{ steps.files.outputs.installer }}
         run: |
           $pfx = Join-Path $env:RUNNER_TEMP "code-signing.pfx"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CODE_SIGNING_CERTIFICATE))
-          $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Where-Object FullName -Match "x64" | Select-Object -Last 1).FullName
-          & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:CODE_SIGNING_PASSWORD "${{ steps.files.outputs.installer }}"
-          Remove-Item $pfx
-          pnpm --filter @arden/desktop exec tauri signer sign "${{ steps.files.outputs.installer }}"
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CODE_SIGNING_CERTIFICATE))
+            $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Where-Object FullName -Match "x64" | Select-Object -Last 1).FullName
+            if (-not $signtool) { throw "signtool.exe was not found" }
+            & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:CODE_SIGNING_PASSWORD $env:INSTALLER
+            if ($LASTEXITCODE -ne 0) { throw "signtool could not sign the installer (exit code $LASTEXITCODE)" }
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
+          $authenticode = Get-AuthenticodeSignature $env:INSTALLER
+          if ($authenticode.Status -ne "Valid") { throw "The installer's Authenticode signature is $($authenticode.Status): $($authenticode.StatusMessage)" }
+          "Authenticode: $($authenticode.SignerCertificate.Subject)"
+          pnpm --filter @arden/desktop exec tauri signer sign $env:INSTALLER
+          if ($LASTEXITCODE -ne 0) { throw "The update signature could not be made again (exit code $LASTEXITCODE)" }
 
       - name: Take the Linux packages
         uses: actions/download-artifact@v4
@@ -179,9 +190,10 @@ jobs:
         run: |
           $version = $env:TAG.TrimStart("v")
           $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:TAG/" + [uri]::EscapeDataString("${{ steps.files.outputs.name }}")
-          # Refuses a signature the app would refuse: one made with any key but the one it trusts.
+          # Refuses a signature the app would refuse: one that does not match the installer's final
+          # bytes, or made with any key but the one the app trusts.
           $trustedKey = (Get-Content apps/desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).plugins.updater.pubkey
-          node scripts/latest-json.ts --version $version --url $url --signature-file "${{ steps.files.outputs.signature }}" --merge linux-release/latest-linux.json --trusted-key $trustedKey > latest.json
+          node scripts/latest-json.ts --version $version --url $url --artifact "${{ steps.files.outputs.installer }}" --signature-file "${{ steps.files.outputs.signature }}" --merge linux-release/latest-linux.json --trusted-key $trustedKey > latest.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Attest where the installer came from

@@ -42,8 +42,10 @@ secret, and says so as a warning.
 
    Then run **Release trial** from the Actions tab: its "Choose the update signing key" step says
    "Signing with the real update key". If it warns that the secret is not set, the secret is empty.
-   Signed with the real key, the trial and the release both check that the signature was made with the
-   key the app trusts (`plugins.updater.pubkey` in `tauri.conf.json`), and fail if it was not.
+   Signed with the real key, the trial and the release both check each file's signature over its final
+   bytes against the key the app trusts (`plugins.updater.pubkey` in `tauri.conf.json`), as the app
+   will, and fail if it does not match. With the throwaway key the trial checks against that key's
+   public half instead.
 3. **Check the AppImage on Omarchy** before each release (ADR 0057): it is the check for a desktop
    that is not Ubuntu's. Start it, open a project, run a Claude session, and close it.
 4. **Switch releases on** when the trial is green: add the repository variable `RELEASES_ENABLED` with
@@ -54,8 +56,10 @@ secret, and says so as a warning.
    with its tag.
 5. **Code signing (optional, later).** Buy or get a certificate, and add
    `WINDOWS_CODE_SIGNING_CERTIFICATE` (the .pfx file as base64) and `WINDOWS_CODE_SIGNING_PASSWORD`.
-   The step in the release workflow then signs the installer and remakes its update signature. Without
-   it Windows SmartScreen warns about an unknown publisher.
+   The step in the release workflow then signs the installer, stops the release if `signtool` fails or
+   Windows does not find the signature valid, and only then remakes its update signature. The
+   certificate file is removed from the runner whatever happens. Without it Windows SmartScreen warns
+   about an unknown publisher.
 6. **winget (optional, later).** For each release, fill in the three files in `packaging/winget/`
    (`{{version}}`, `{{installerUrl}}` and `{{sha256}}` of the installer) and send them to
    `microsoft/winget-pkgs`, or use `wingetcreate`.
