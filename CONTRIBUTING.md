@@ -25,7 +25,8 @@ pnpm check
 ```
 
 runs everything CI runs: formatting, linting, type-checking, tests and the bindings check. Git hooks (installed by
-`pnpm install`) format and lint staged files and reject commit messages that aren't
+`pnpm install`) check the formatting and lint of staged files, changing nothing (run `pnpm format` and
+`pnpm format:rust` to fix what they find), and reject commit messages that aren't
 [Conventional Commits](https://www.conventionalcommits.org), for example `feat: add the command palette`.
 
 Also worth knowing:
@@ -41,7 +42,9 @@ Keep them focused, describe what changed and why, and link the issue. CI must be
 
 The description comes from a template with a `## Review` section. Run `/code-review` first, its Standards axis and
 then its Spec axis, paste what each found, and tick both lines. The `Review section` check fails the pull request
-until both are ticked.
+until both are ticked. It reads only the description, which its author writes and can edit, so it records the
+author's word that both reviews ran: an attestation, not proof, and not a second person's review. An independent
+review would be a required approval in the branch protection of `main`, set to be dismissed when new commits arrive.
 
 ## License
 

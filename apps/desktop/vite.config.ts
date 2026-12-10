@@ -72,7 +72,17 @@ export default defineConfig({
   server: {
     port: devPort,
     strictPort: true,
-    watch: { ignored: ["**/src-tauri/**"] },
+    // What the tests write is not the app: a coverage report or a test's results changing must not
+    // reload the page.
+    watch: {
+      ignored: [
+        "**/src-tauri/**",
+        "**/coverage/**",
+        "**/test-results/**",
+        "**/playwright-report/**",
+        "**/.vitest/**",
+      ],
+    },
     // Vite compiles a module the first time the page asks for it, and finds its imports only then.
     // A page's code loads when it is first opened, so the first new session after `pnpm dev` waited
     // for its modules to compile one level of imports at a time: over a second (#176). The dev
@@ -86,7 +96,8 @@ export default defineConfig({
   build: { target: "chrome120", sourcemap: true },
   test: {
     globals: true,
-    passWithNoTests: true,
+    // A run that finds no test has checked nothing, and fails. To run a selection that may match
+    // none on purpose, pass --passWithNoTests.
     projects: [
       {
         extends: true,

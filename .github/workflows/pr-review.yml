@@ -4,6 +4,11 @@ name: Review
 # The description says so in its Review section (.github/pull_request_template.md), and this fails
 # a pull request whose description has not. Make "Review section" a required check in the branch
 # protection of `main`, so that it blocks the merge.
+#
+# It is the author's attestation, not proof: it reads text the author writes and can edit, so it
+# shows the author said both reviews ran, not that they did, and it is no one else's review. An
+# independent review would be a required approval in the branch protection of `main`, dismissed
+# when new commits arrive.
 
 on:
   pull_request:
@@ -27,7 +32,7 @@ jobs:
         with:
           node-version-file: .node-version
 
-      - name: Both reviews are ticked in the description
+      - name: The author attests in the description that both reviews ran
         env:
           # Through the environment, never into the script, as the description is the author's text.
           PR_BODY: ${{ github.event.pull_request.body }}
