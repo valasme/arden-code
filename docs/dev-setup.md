@@ -110,7 +110,8 @@ drives it through WebDriver (see [Linux](#linux)).
 
 `pnpm check:dev-restart` runs `pnpm dev` through a restart and a reset, and checks that it keeps serving the app, and
 ends when the app is closed. CI cannot run it; run it after changing how the app restarts. It builds the app in
-`target\dev-check` (a few minutes the first time), and needs `pnpm dev` and Arden Code closed.
+`target\dev-check` (a few minutes the first time), on a dev server port of its own, so your own `pnpm dev` can
+keep running; Arden Code itself must be closed. It ends only the processes it started.
 
 `pnpm test:perf` builds the release app and measures start-up time, idle memory and CPU, and how long a
 settings change takes, against the plan's targets: see [performance.md](performance.md).
