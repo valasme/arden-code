@@ -569,6 +569,44 @@ impl Settings {
     }
 }
 
+/// Brings each number setting in `file`, the settings as JSON, to the nearest whole number inside
+/// its limits: a fraction is rounded, and a number below or above the limits, however far, becomes
+/// the limit. A value that is not a number is left for reading to refuse.
+pub fn normalize_numbers(file: &mut serde_json::Value) {
+    let limits = [
+        (
+            "/appearance/zoom",
+            f64::from(ZOOM_RANGE.0),
+            f64::from(ZOOM_RANGE.1),
+        ),
+        (
+            "/appearance/codeFontSize",
+            f64::from(CODE_FONT_SIZE_RANGE.0),
+            f64::from(CODE_FONT_SIZE_RANGE.1),
+        ),
+        (
+            "/layout/sidebarWidth",
+            f64::from(SIDEBAR_WIDTH_RANGE.0),
+            f64::from(SIDEBAR_WIDTH_RANGE.1),
+        ),
+        (
+            "/layout/inspectorWidth",
+            f64::from(INSPECTOR_WIDTH_RANGE.0),
+            f64::from(INSPECTOR_WIDTH_RANGE.1),
+        ),
+    ];
+    for (pointer, low, high) in limits {
+        if let Some(value) = file.pointer_mut(pointer)
+            && let Some(number) = value.as_f64()
+        {
+            // The limits are whole numbers that fit a `u16`, so the cast is exact.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let whole = number.round().clamp(low, high) as u64;
+            *value = serde_json::Value::from(whole);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

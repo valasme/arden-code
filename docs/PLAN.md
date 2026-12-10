@@ -310,7 +310,7 @@ There is no language picker until a second language exists.
 - **Hand edits:** changes made directly to the file reload live.
 - **Invalid file:** it never crashes the app.
   - The defaults load instead.
-  - The bad file is kept as `settings.invalid-<timestamp>.json`.
+  - The bad file is kept as `settings.invalid-<timestamp>.json` before the defaults replace it; a file that cannot be kept, or is from a newer version, is left as it is and nothing is saved over it until it is fixed ([ADR 0086](adr/0086-a-settings-file-is-kept-before-anything-replaces-it.md)).
   - A quiet notice appears (`ARD-SET-002`).
 
 ### 6.4 Keyboard and commands

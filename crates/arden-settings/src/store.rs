@@ -3,7 +3,9 @@
 //! - Saves go to a temporary file first and are renamed into place, so a crash cannot leave half a
 //!   file. The file being replaced is kept as `settings.backup.json`.
 //! - A file that cannot be understood is renamed to `settings.invalid-<date>.json` and the defaults
-//!   are used, so nothing a person wrote is lost and the app never fails to start.
+//!   are used, so nothing a person wrote is lost and the app never fails to start. When it cannot be
+//!   kept that way, or was made by a newer Arden Code, it is left as it is and nothing is saved over
+//!   it until it is fixed by hand.
 //! - Keys a person added by hand are kept when the app saves.
 
 use std::fs;
@@ -15,7 +17,8 @@ use schemars::schema_for;
 use serde_json::Value;
 use time::OffsetDateTime;
 
-use crate::migrate::migrate;
+use crate::migrate::{MigrateError, migrate};
+use crate::settings::normalize_numbers;
 use crate::settings::{CURRENT_VERSION, Settings};
 
 /// The settings file.
@@ -29,8 +32,19 @@ pub const BACKUP_FILE: &str = "settings.backup.json";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Loaded {
     pub settings: Settings,
-    /// Set when the file could not be used and the defaults are in effect (`ARD-SET-002`).
+    /// Set when the file could not be used and the defaults are in effect (`ARD-SET-002`,
+    /// `ARD-SET-006`, `ARD-SET-007`), or could not be written (`ARD-SET-001`).
     pub notice: Option<AppError>,
+    /// Whether the file must be left as it is: nothing may be saved over it until it is fixed.
+    pub read_only: bool,
+}
+
+/// Why a settings file cannot be used.
+enum Unusable {
+    /// It was made by a newer Arden Code.
+    Newer(String),
+    /// It is not settings this version can read.
+    Invalid(String),
 }
 
 /// The JSON Schema of the settings file.
@@ -98,8 +112,9 @@ fn write(dir: &Path, mut base: Value, settings: &Settings) -> Result<(), AppErro
         let _ = fs::copy(&path, dir.join(BACKUP_FILE));
     }
     let temporary = dir.join(format!("{FILE}.tmp"));
-    fs::write(&temporary, text).map_err(|error| save_failed(&error))?;
-    fs::rename(&temporary, &path).map_err(|error| save_failed(&error))
+    let at = |error: io::Error| save_failed(&format!("{}: {error}", path.display()));
+    fs::write(&temporary, text).map_err(at)?;
+    fs::rename(&temporary, &path).map_err(at)
 }
 
 /// The file as it is now, so that a save can keep what a person added. Anything unusable is ignored.
@@ -149,9 +164,30 @@ pub fn export_to(path: &Path, settings: &Settings) -> Result<(), AppError> {
 ///
 /// `ARD-SET-003` when the text is not valid settings.
 pub fn import(text: &str) -> Result<Settings, AppError> {
+    let refused = |reason: String| AppError::new(ErrorCode::SettingsImport).with_details(reason);
+    if !holds_settings(text) {
+        // A file of something else, or one with nothing to change: importing it would only put
+        // every setting back to its default, which Reset settings does on purpose.
+        return Err(refused(
+            "the file holds no settings of Arden Code's".to_owned(),
+        ));
+    }
     parse(text)
         .map(|(settings, _, _)| settings)
-        .map_err(|reason| AppError::new(ErrorCode::SettingsImport).with_details(reason))
+        .map_err(|(Unusable::Newer(reason) | Unusable::Invalid(reason))| refused(reason))
+}
+
+/// Whether `text` is an object with at least one setting in it: a group of settings, such as
+/// `appearance`, or `theme`, which files kept before settings were grouped.
+fn holds_settings(text: &str) -> bool {
+    let Ok(Value::Object(file)) = serde_json::from_str::<Value>(text) else {
+        return false;
+    };
+    let Ok(Value::Object(known)) = serde_json::to_value(Settings::default()) else {
+        return false;
+    };
+    file.keys()
+        .any(|key| key == "theme" || (key != "version" && known.contains_key(key)))
 }
 
 /// Reads settings from a file of the person's choosing.
@@ -178,19 +214,27 @@ fn write_schema(dir: &Path) -> io::Result<()> {
 }
 
 /// Reads and upgrades a settings file. The second value says whether it was upgraded.
-fn parse(text: &str) -> Result<(Settings, Value, bool), String> {
+fn parse(text: &str) -> Result<(Settings, Value, bool), Unusable> {
     let file: Value = serde_json::from_str(text)
-        .map_err(|error| format!("the file is not valid JSON: {error}"))?;
+        .map_err(|error| Unusable::Invalid(format!("the file is not valid JSON: {error}")))?;
     let was_current =
         file.get("version").and_then(Value::as_u64) == Some(u64::from(CURRENT_VERSION));
-    let upgraded = migrate(file).map_err(|error| error.to_string())?;
+    let upgraded = migrate(file).map_err(|error| match error {
+        MigrateError::FromTheFuture(_) => Unusable::Newer(error.to_string()),
+        _ => Unusable::Invalid(error.to_string()),
+    })?;
     // Anything missing from the file takes its default: the file is laid over the defaults.
     let mut complete = serde_json::to_value(Settings::default())
-        .map_err(|error| format!("the defaults could not be read: {error}"))?;
+        .map_err(|error| Unusable::Invalid(format!("the defaults could not be read: {error}")))?;
     merge(&mut complete, &upgraded);
-    let mut settings: Settings = serde_json::from_value(complete)
-        .map_err(|error| format!("a setting has a value that is not allowed: {error}"))?;
-    // A number outside its limits is brought back to the nearest allowed one, not refused.
+    // A number outside its limits, or with a fraction, is brought to the nearest allowed whole
+    // number before it is read, so it cannot make the whole file unreadable.
+    normalize_numbers(&mut complete);
+    let mut settings: Settings = serde_json::from_value(complete).map_err(|error| {
+        Unusable::Invalid(format!(
+            "a setting has a value that is not allowed: {error}"
+        ))
+    })?;
     settings.clamp();
     Ok((settings, upgraded, !was_current))
 }
@@ -212,8 +256,9 @@ pub fn is_usable(dir: &Path) -> bool {
     }
 }
 
-/// Moves a file that cannot be used out of the way, keeping it for the person to fix.
-fn keep_invalid_copy(dir: &Path, now: OffsetDateTime) {
+/// Moves a file that cannot be used out of the way, keeping it for the person to fix, or copies it
+/// when it cannot be moved. Fails when it could be neither: then it must not be replaced.
+fn keep_invalid_copy(dir: &Path, now: OffsetDateTime) -> io::Result<PathBuf> {
     let stamp = format!(
         "{:04}{:02}{:02}-{:02}{:02}{:02}",
         now.year(),
@@ -231,8 +276,9 @@ fn keep_invalid_copy(dir: &Path, now: OffsetDateTime) {
         attempt += 1;
     }
     if fs::rename(&path, &target).is_err() {
-        let _ = fs::copy(&path, &target);
+        fs::copy(&path, &target)?;
     }
+    Ok(target)
 }
 
 /// Loads the settings. It never fails: whatever is wrong with the file, the app gets settings it can
@@ -252,43 +298,75 @@ pub fn load_at(dir: &Path, now: OffsetDateTime) -> Loaded {
         Ok(text) => text,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let settings = Settings::default();
-            let _ = save(dir, &settings);
+            let notice = save(dir, &settings).err();
             return Loaded {
                 settings,
-                notice: None,
+                notice,
+                read_only: false,
             };
         }
         Err(error) => {
-            return use_defaults(dir, now, &format!("the file could not be read: {error}"));
+            return left_as_it_is(
+                ErrorCode::SettingsReadOnly,
+                &format!("the file could not be read: {error}"),
+            );
         }
     };
 
     match parse(&text) {
         Ok((settings, upgraded, was_upgraded)) => {
-            if was_upgraded {
-                // Bring the file up to date, keeping what the person had added.
-                let _ = write(dir, upgraded, &settings);
-            }
+            // Bring the file up to date, keeping what the person had added.
+            let notice = if was_upgraded {
+                write(dir, upgraded, &settings).err()
+            } else {
+                None
+            };
             Loaded {
                 settings,
-                notice: None,
+                notice,
+                read_only: false,
             }
         }
-        Err(reason) => use_defaults(dir, now, &reason),
+        Err(Unusable::Newer(reason)) => left_as_it_is(ErrorCode::SettingsNewer, &reason),
+        Err(Unusable::Invalid(reason)) => use_defaults(dir, now, &reason),
+    }
+}
+
+/// The defaults, with the file left as it is and nothing to be saved over it.
+fn left_as_it_is(code: ErrorCode, reason: &str) -> Loaded {
+    tracing::warn!(
+        code = code.as_str(),
+        reason,
+        "the settings file is left as it is; the defaults are in use and nothing is saved"
+    );
+    Loaded {
+        settings: Settings::default(),
+        notice: Some(AppError::new(code).with_details(reason)),
+        read_only: true,
     }
 }
 
 fn use_defaults(dir: &Path, now: OffsetDateTime, reason: &str) -> Loaded {
+    // The person's file is kept before anything takes its place, or nothing takes its place.
+    if let Err(error) = keep_invalid_copy(dir, now) {
+        return left_as_it_is(
+            ErrorCode::SettingsReadOnly,
+            &format!("{reason}; it could not be kept aside: {error}"),
+        );
+    }
     tracing::warn!(
         reason,
         "the settings file cannot be used; falling back to the defaults"
     );
-    keep_invalid_copy(dir, now);
     let settings = Settings::default();
-    let _ = save(dir, &settings);
+    let details = match save(dir, &settings) {
+        Ok(()) => reason.to_owned(),
+        Err(error) => format!("{reason}; the defaults could not be saved: {error}"),
+    };
     Loaded {
         settings,
-        notice: Some(AppError::new(ErrorCode::SettingsInvalid).with_details(reason)),
+        notice: Some(AppError::new(ErrorCode::SettingsInvalid).with_details(details)),
+        read_only: false,
     }
 }
 
@@ -468,25 +546,6 @@ mod tests {
                 "{bad}"
             );
         }
-    }
-
-    #[test]
-    fn a_file_from_a_newer_version_is_kept_rather_than_overwritten() {
-        let folder = tempfile::tempdir().unwrap();
-        let text = r#"{"version":99,"appearance":{"theme":"dark"},"somethingNew":true}"#;
-        fs::write(folder.path().join("settings.json"), text).unwrap();
-
-        let loaded = load_at(folder.path(), NOW);
-
-        assert_eq!(
-            loaded.notice.map(|notice| notice.code),
-            Some(ErrorCode::SettingsInvalid)
-        );
-        assert_eq!(
-            fs::read_to_string(folder.path().join("settings.invalid-20260930-140509.json"))
-                .unwrap(),
-            text
-        );
     }
 
     #[test]
@@ -684,5 +743,150 @@ mod tests {
         let error = save(&blocked.join("inside"), &Settings::default()).unwrap_err();
 
         assert_eq!(error.code, ErrorCode::SettingsSave);
+    }
+
+    /// Makes `folder` one nothing can be written in, until the returned guard is dropped.
+    #[cfg(unix)]
+    fn read_only(folder: &Path) -> impl Drop + use<> {
+        use std::os::unix::fs::PermissionsExt;
+
+        struct Writable(std::path::PathBuf);
+        impl Drop for Writable {
+            fn drop(&mut self) {
+                let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+            }
+        }
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o555)).unwrap();
+        Writable(folder.to_path_buf())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_invalid_file_that_cannot_be_kept_aside_is_left_as_it_is_and_nothing_is_saved() {
+        let folder = tempfile::tempdir().unwrap();
+        write_schema(folder.path()).unwrap();
+        fs::write(folder.path().join(FILE), "{ broken").unwrap();
+        let guard = read_only(folder.path());
+
+        let loaded = load_at(folder.path(), NOW);
+        drop(guard);
+
+        assert_eq!(loaded.settings, Settings::default());
+        assert!(loaded.read_only);
+        assert_eq!(
+            loaded.notice.map(|notice| notice.code),
+            Some(ErrorCode::SettingsReadOnly)
+        );
+        assert_eq!(
+            fs::read_to_string(folder.path().join(FILE)).unwrap(),
+            "{ broken"
+        );
+    }
+
+    #[test]
+    fn a_file_from_a_newer_arden_code_stays_where_it_is_and_nothing_is_saved() {
+        let folder = tempfile::tempdir().unwrap();
+        let text = r#"{ "version": 99, "appearance": { "theme": "dark" } }"#;
+        fs::write(folder.path().join(FILE), text).unwrap();
+
+        let loaded = load_at(folder.path(), NOW);
+
+        assert!(loaded.read_only);
+        assert_eq!(
+            loaded.notice.map(|notice| notice.code),
+            Some(ErrorCode::SettingsNewer)
+        );
+        assert_eq!(fs::read_to_string(folder.path().join(FILE)).unwrap(), text);
+        assert_eq!(names(folder.path()), [FILE, SCHEMA_FILE]);
+    }
+
+    #[test]
+    fn numbers_out_of_their_limits_or_with_fractions_are_brought_inside_them() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(
+            folder.path().join(FILE),
+            r#"{ "version": 1,
+                 "appearance": { "theme": "dark", "zoom": 99999, "codeFontSize": -3 },
+                 "layout": { "sidebarWidth": 300.6, "inspectorWidth": 1e300 } }"#,
+        )
+        .unwrap();
+
+        let loaded = load_at(folder.path(), NOW);
+
+        assert!(loaded.notice.is_none(), "{:?}", loaded.notice);
+        assert_eq!(
+            loaded.settings.appearance.theme,
+            Theme::Dark,
+            "the rest is kept"
+        );
+        assert_eq!(loaded.settings.appearance.zoom, 200);
+        assert_eq!(loaded.settings.appearance.code_font_size, 11);
+        assert_eq!(
+            loaded.settings.layout.sidebar_width, 301,
+            "rounded to the nearest"
+        );
+        assert_eq!(loaded.settings.layout.inspector_width, 640);
+    }
+
+    #[test]
+    fn a_file_that_holds_no_settings_is_not_imported() {
+        for text in [
+            r#"{ "name": "my-package", "dependencies": {} }"#,
+            r#"{ "version": 1 }"#,
+            r#"{ "$schema": "./settings.schema.json", "version": 1 }"#,
+            "{}",
+        ] {
+            let error = import(text).expect_err(text);
+            assert_eq!(error.code, ErrorCode::SettingsImport, "{text}");
+        }
+    }
+
+    #[test]
+    fn exported_settings_and_settings_from_before_versions_are_imported() {
+        let mut settings = Settings::default();
+        settings.appearance.theme = Theme::Dark;
+
+        assert_eq!(import(&export_text(&settings)).unwrap(), settings);
+        assert_eq!(
+            import(r#"{ "theme": "dark" }"#).unwrap().appearance.theme,
+            Theme::Dark
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_first_launch_that_cannot_write_its_settings_says_where_and_why() {
+        let folder = tempfile::tempdir().unwrap();
+        let guard = read_only(folder.path());
+
+        let loaded = load_at(folder.path(), NOW);
+        drop(guard);
+
+        assert_eq!(loaded.settings, Settings::default());
+        let notice = loaded.notice.expect("a notice");
+        assert_eq!(notice.code, ErrorCode::SettingsSave);
+        let details = notice.details.unwrap_or_default();
+        assert!(
+            details.contains(&folder.path().join(FILE).display().to_string()),
+            "{details}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_upgrade_that_cannot_be_written_says_so() {
+        let folder = tempfile::tempdir().unwrap();
+        write_schema(folder.path()).unwrap();
+        fs::write(folder.path().join(FILE), r#"{ "theme": "dark" }"#).unwrap();
+        let guard = read_only(folder.path());
+
+        let loaded = load_at(folder.path(), NOW);
+        drop(guard);
+
+        assert_eq!(loaded.settings.appearance.theme, Theme::Dark);
+        assert_eq!(
+            loaded.notice.map(|notice| notice.code),
+            Some(ErrorCode::SettingsSave)
+        );
     }
 }
