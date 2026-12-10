@@ -750,7 +750,7 @@ Nothing measures the release build on Linux.
   - Levels: error, warn, info (the default), debug and trace.
   - UI logs are sent to Rust and written to the same files.
 - **Log viewer:** in Settings → Advanced, with filters for level, source and text.
-- **Export diagnostics:** a zip with recent logs, the redacted `settings.json`, system information (Windows build, WebView2 version, app version, commit and build date), and crash reports.
+- **Export diagnostics:** a zip with recent logs, the redacted `settings.json`, system information (Windows build, WebView2 version, app version, commit and build date), and crash reports. It is written whole to a temporary file beside the chosen one and read back before it takes that file's place, so a failed export leaves the file that was there.
 - **Report a bug:** opens a pre-filled GitHub issue with the system information. It never includes the logs.
 - **Error model:**
   - The Rust `AppError` (built with thiserror) carries codes that become TypeScript types through the generated bindings.
