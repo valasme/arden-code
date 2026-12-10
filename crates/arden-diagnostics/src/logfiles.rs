@@ -1,4 +1,5 @@
-//! Log files: one JSON-lines file per day, redacted, kept for a limited time and size.
+//! Log files: JSON lines, redacted, one file per day, which goes on in numbered parts once it is
+//! full, kept for a limited time and size.
 //!
 //! Days are UTC days, like every timestamp the app stores.
 
@@ -17,13 +18,19 @@ pub struct Retention {
     pub days: u32,
     /// The total size of all log files, in bytes. The oldest files go first.
     pub max_bytes: u64,
+    /// The size of one file, in bytes. A day's log goes on in a new part once its file is full.
+    pub file_bytes: u64,
 }
+
+/// The longest line written, in bytes. A longer one is cut, and says so.
+pub const MAX_LINE: usize = 16 * 1024;
 
 impl Default for Retention {
     fn default() -> Self {
         Self {
             days: 14,
             max_bytes: 100 * 1024 * 1024,
+            file_bytes: 10 * 1024 * 1024,
         }
     }
 }
@@ -34,17 +41,36 @@ const SUFFIX: &str = ".jsonl";
 /// The name of the log file for a day, such as `arden-2026-09-29.jsonl`.
 #[must_use]
 pub fn file_name(date: Date) -> String {
-    format!(
-        "{PREFIX}{:04}-{:02}-{:02}{SUFFIX}",
+    part_name(date, 1)
+}
+
+/// The name of a part of a day's log: the first is [`file_name`], the next `arden-2026-09-29.2.jsonl`.
+fn part_name(date: Date, part: u32) -> String {
+    let day = format!(
+        "{PREFIX}{:04}-{:02}-{:02}",
         date.year(),
         u8::from(date.month()),
         date.day()
-    )
+    );
+    if part <= 1 {
+        format!("{day}{SUFFIX}")
+    } else {
+        format!("{day}.{part}{SUFFIX}")
+    }
 }
 
-/// The day a log file name stands for, or `None` for any other file.
-pub(crate) fn parse_file_name(name: &str) -> Option<Date> {
+/// The day and the part a log file name stands for, or `None` for any other file.
+pub(crate) fn parse_file_name(name: &str) -> Option<(Date, u32)> {
     let stem = name.strip_prefix(PREFIX)?.strip_suffix(SUFFIX)?;
+    let (stem, part) = match stem.split_once('.') {
+        Some((stem, part)) => (stem, part.parse::<u32>().ok().filter(|part| *part >= 2)?),
+        None => (stem, 1),
+    };
+    let date = parse_day(stem)?;
+    Some((date, part))
+}
+
+fn parse_day(stem: &str) -> Option<Date> {
     let mut parts = stem.split('-');
     let year: i32 = parts.next()?.parse().ok()?;
     let month: u8 = parts.next()?.parse().ok()?;
@@ -55,25 +81,29 @@ pub(crate) fn parse_file_name(name: &str) -> Option<Date> {
     Date::from_calendar_date(year, Month::try_from(month).ok()?, day).ok()
 }
 
-/// Deletes log files that are too old, then the oldest ones until the total size fits. Today's file
-/// is never deleted. Files that are not logs are left alone.
-pub fn prune(folder: &Path, today: Date, retention: Retention) {
+/// The log files in `folder`, oldest first: by day, then by part.
+pub(crate) fn log_files(folder: &Path) -> Vec<((Date, u32), PathBuf, u64)> {
     let Ok(entries) = fs::read_dir(folder) else {
-        return;
+        return Vec::new();
     };
-
-    let mut logs: Vec<(Date, PathBuf, u64)> = entries
+    let mut logs: Vec<((Date, u32), PathBuf, u64)> = entries
         .filter_map(Result::ok)
         .filter_map(|entry| {
-            let date = parse_file_name(&entry.file_name().to_string_lossy())?;
+            let at = parse_file_name(&entry.file_name().to_string_lossy())?;
             let size = entry.metadata().ok()?.len();
-            Some((date, entry.path(), size))
+            Some((at, entry.path(), size))
         })
         .collect();
-    logs.sort_by_key(|(date, _, _)| *date);
+    logs.sort_by_key(|(at, _, _)| *at);
+    logs
+}
 
+/// Deletes log files that are too old, then the oldest ones until the total size fits. The file
+/// being written, today's last part, is never deleted. Files that are not logs are left alone.
+pub fn prune(folder: &Path, today: Date, retention: Retention) {
+    let mut logs = log_files(folder);
     let expired = |date: Date| (today - date).whole_days() >= i64::from(retention.days);
-    logs.retain(|(date, path, _)| {
+    logs.retain(|((date, _), path, _)| {
         if expired(*date) && *date != today {
             let _ = fs::remove_file(path);
             false
@@ -82,9 +112,14 @@ pub fn prune(folder: &Path, today: Date, retention: Retention) {
         }
     });
 
+    let current = logs
+        .iter()
+        .filter(|((date, _), _, _)| *date == today)
+        .map(|(at, _, _)| *at)
+        .max();
     let mut total: u64 = logs.iter().map(|(_, _, size)| size).sum();
-    for (date, path, size) in &logs {
-        if total <= retention.max_bytes || *date == today {
+    for (at, path, size) in &logs {
+        if total <= retention.max_bytes || Some(*at) == current {
             break;
         }
         if fs::remove_file(path).is_ok() {
@@ -93,14 +128,68 @@ pub fn prune(folder: &Path, today: Date, retention: Retention) {
     }
 }
 
+/// A line no longer than [`MAX_LINE`] with its end. A longer one keeps what it can of its message,
+/// and says it was cut, so it can still be read as JSON.
+fn bounded(mut line: String) -> String {
+    if line.len() < MAX_LINE {
+        return line;
+    }
+    if let Ok(mut entry) = serde_json::from_str::<serde_json::Value>(&line)
+        && let Some(fields) = entry
+            .get_mut("fields")
+            .and_then(serde_json::Value::as_object_mut)
+    {
+        let message = fields
+            .get("message")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        fields.insert("cut".to_owned(), serde_json::Value::Bool(true));
+        fields.insert(
+            "message".to_owned(),
+            serde_json::Value::String(String::new()),
+        );
+        if let Ok(rest) = serde_json::to_string(&entry) {
+            // Room for the message once escaped: at most six bytes a character, and the line's end.
+            let room = MAX_LINE.saturating_sub(rest.len() + 1) / 6;
+            let kept: String = message.chars().take(room).collect();
+            if let Some(fields) = entry
+                .get_mut("fields")
+                .and_then(serde_json::Value::as_object_mut)
+            {
+                fields.insert("message".to_owned(), serde_json::Value::String(kept));
+            }
+            if let Ok(text) = serde_json::to_string(&entry) {
+                return text;
+            }
+        }
+    }
+    // Not a line of the app's own: cut at a character boundary.
+    let mut end = MAX_LINE - 1;
+    while !line.is_char_boundary(end) {
+        end -= 1;
+    }
+    line.truncate(end);
+    line
+}
+
+/// The log file being written.
+struct Open {
+    date: Date,
+    part: u32,
+    size: u64,
+    file: File,
+}
+
 /// Writes redacted log lines to the file of the current day, starting a new file when the day
-/// changes and pruning old ones.
+/// changes or the file is full, and pruning old ones.
 pub struct DailyLogWriter {
     folder: PathBuf,
     redactor: Redactor,
     retention: Retention,
     today: Box<dyn Fn() -> Date + Send>,
-    file: Option<(Date, File)>,
+    /// The file being written: its day, its part and how many bytes it holds.
+    file: Option<Open>,
     /// The start of a line that has not ended yet.
     pending: Vec<u8>,
 }
@@ -123,28 +212,59 @@ impl DailyLogWriter {
         }
     }
 
-    fn file_for_today(&mut self) -> io::Result<&mut File> {
+    /// The file for a line of `length` bytes: today's last part, or a new one when that is full.
+    fn file_for(&mut self, length: u64) -> io::Result<&mut File> {
         let today = (self.today)();
-        if self.file.as_ref().is_none_or(|(date, _)| *date != today) {
+        let full = |open: &Open| open.size > 0 && open.size + length > self.retention.file_bytes;
+        let part = match &self.file {
+            Some(open) if open.date == today && !full(open) => None,
+            Some(open) if open.date == today => Some(open.part + 1),
+            // A new day, or the app's start: the day's last part goes on, if it has room.
+            _ => {
+                let last = log_files(&self.folder)
+                    .into_iter()
+                    .filter(|((date, _), _, _)| *date == today)
+                    .map(|((_, part), _, size)| (part, size))
+                    .max();
+                Some(match last {
+                    Some((part, size)) if size > 0 && size + length > self.retention.file_bytes => {
+                        part + 1
+                    }
+                    Some((part, _)) => part,
+                    None => 1,
+                })
+            }
+        };
+        if let Some(part) = part {
             fs::create_dir_all(&self.folder)?;
             let file = OpenOptions::new()
                 .create(true)
                 .append(true)
-                .open(self.folder.join(file_name(today)))?;
-            self.file = Some((today, file));
+                .open(self.folder.join(part_name(today, part)))?;
+            let size = file.metadata()?.len();
+            self.file = Some(Open {
+                date: today,
+                part,
+                size,
+                file,
+            });
             prune(&self.folder, today, self.retention);
         }
         match &mut self.file {
-            Some((_, file)) => Ok(file),
+            Some(open) => {
+                open.size += length;
+                Ok(&mut open.file)
+            }
             None => Err(io::Error::other("log file is not open")),
         }
     }
 
     fn write_line(&mut self, line: &[u8]) -> io::Result<()> {
         let text = String::from_utf8_lossy(line);
-        let mut redacted = self.redactor.redact(text.trim_end_matches(['\r', '\n']));
+        let mut redacted = bounded(self.redactor.redact(text.trim_end_matches(['\r', '\n'])));
         redacted.push('\n');
-        self.file_for_today()?.write_all(redacted.as_bytes())
+        self.file_for(redacted.len() as u64)?
+            .write_all(redacted.as_bytes())
     }
 }
 
@@ -162,7 +282,7 @@ impl Write for DailyLogWriter {
 
     fn flush(&mut self) -> io::Result<()> {
         match &mut self.file {
-            Some((_, file)) => file.flush(),
+            Some(open) => open.file.flush(),
             None => Ok(()),
         }
     }
@@ -337,6 +457,7 @@ mod tests {
         let retention = Retention {
             days: 14,
             max_bytes: 900,
+            ..Retention::default()
         };
 
         prune(folder.path(), day(Month::September, 29), retention);
@@ -358,6 +479,7 @@ mod tests {
             Retention {
                 days: 14,
                 max_bytes: 100,
+                ..Retention::default()
             },
         );
 
@@ -381,5 +503,106 @@ mod tests {
             names(folder.path()),
             ["arden-not-a-date.jsonl", "notes.txt"]
         );
+    }
+
+    fn small_files(folder: &Path, today: Date, file_bytes: u64) -> DailyLogWriter {
+        DailyLogWriter::new(
+            folder,
+            Redactor::new(&[]),
+            Retention {
+                file_bytes,
+                ..Retention::default()
+            },
+            move || today,
+        )
+    }
+
+    #[test]
+    fn the_days_file_goes_on_in_a_new_part_once_it_is_full() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut log = small_files(folder.path(), day(Month::September, 29), 100);
+
+        for _ in 0..5 {
+            // 40 bytes with the line's end.
+            writeln!(log, "{}", "x".repeat(39)).unwrap();
+        }
+
+        assert_eq!(
+            names(folder.path()),
+            [
+                "arden-2026-09-29.2.jsonl",
+                "arden-2026-09-29.3.jsonl",
+                "arden-2026-09-29.jsonl"
+            ]
+        );
+        for name in names(folder.path()) {
+            assert!(
+                fs::metadata(folder.path().join(&name)).unwrap().len() <= 100,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_restart_on_the_same_day_goes_on_in_the_last_part() {
+        let folder = tempfile::tempdir().unwrap();
+        write_file(folder.path(), day(Month::September, 29), 10);
+        fs::write(folder.path().join("arden-2026-09-29.2.jsonl"), "x\n").unwrap();
+        let mut log = small_files(folder.path(), day(Month::September, 29), 100);
+
+        writeln!(log, "after the restart").unwrap();
+
+        assert_eq!(
+            fs::read_to_string(folder.path().join("arden-2026-09-29.2.jsonl")).unwrap(),
+            "x\nafter the restart\n"
+        );
+    }
+
+    #[test]
+    fn the_size_cap_takes_todays_earlier_parts_too_but_never_the_one_being_written() {
+        let folder = tempfile::tempdir().unwrap();
+        write_file(folder.path(), day(Month::September, 29), 5000);
+        fs::write(
+            folder.path().join("arden-2026-09-29.2.jsonl"),
+            vec![b'x'; 5000],
+        )
+        .unwrap();
+
+        prune(
+            folder.path(),
+            day(Month::September, 29),
+            Retention {
+                max_bytes: 100,
+                ..Retention::default()
+            },
+        );
+
+        assert_eq!(names(folder.path()), ["arden-2026-09-29.2.jsonl"]);
+    }
+
+    #[test]
+    fn a_line_too_long_is_cut_and_stays_a_line_that_can_be_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let today = day(Month::September, 29);
+        let mut log = small_files(folder.path(), today, 10 * 1024 * 1024);
+        let message = "y".repeat(MAX_LINE * 2);
+
+        writeln!(
+            log,
+            r#"{{"timestamp":"2026-09-29T10:00:00Z","level":"INFO","fields":{{"message":"{message}"}},"target":"ui"}}"#
+        )
+        .unwrap();
+
+        let text = fs::read_to_string(folder.path().join(file_name(today))).unwrap();
+        assert!(text.len() <= MAX_LINE + 1, "{}", text.len());
+        let line: serde_json::Value = serde_json::from_str(text.trim_end()).unwrap();
+        assert_eq!(line["level"], "INFO");
+        assert!(
+            line["fields"]["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("yyy")
+        );
+        assert_eq!(line["fields"]["cut"], true);
     }
 }

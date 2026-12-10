@@ -746,7 +746,7 @@ Nothing measures the release build on Linux.
 ## 14. Diagnostics and error handling
 
 - **Logs:** `tracing` writes JSON lines to `%LOCALAPPDATA%\io.github.valasme.arden\logs\`.
-  - One file per day. The last 14 days are kept, capped at 100 MB.
+  - One file per day, which goes on in numbered parts of at most 10 MB; a line longer than 16 KB is cut and says so. The last 14 days are kept, capped at 100 MB in all; only the part being written is never deleted.
   - Levels: error, warn, info (the default), debug and trace.
   - UI logs are sent to Rust and written to the same files.
 - **Log viewer:** in Settings → Advanced, with filters for level, source and text.
