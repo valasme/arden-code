@@ -290,6 +290,15 @@ describe("Making latest.json from the command line", () => {
     expect(result.stderr).toMatch(/does not match the file/u);
   });
 
+  it("with --complete, refuses a manifest that does not list every platform of a release", () => {
+    const result = run(...base, "--complete");
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(
+      /lists windows-x86_64, but a release lists windows-x86_64, linux-x86_64-appimage, linux-x86_64, linux-x86_64-deb, linux-x86_64-rpm/u,
+    );
+  });
+
   it("refuses a platform named twice", () => {
     const result = run(...base, "--platform", "linux-x86_64,linux-x86_64");
 

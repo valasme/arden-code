@@ -1,8 +1,10 @@
 name: Release trial
 
 # Builds everything a release needs (the Windows installer, the Linux packages, their update
-# signatures and latest.json) and publishes none of it. Run it by hand, or let it run when a file that shapes a release changes, so a
-# broken release is found on a pull request and not on release day.
+# signatures and the combined latest.json) and publishes none of it. Run it by hand, or let it run
+# when a file that shapes a release changes (the packaging configuration, and the manifests, lock
+# files and toolchain pins the build depends on), so a broken release is found on a pull request and
+# not on release day.
 
 on:
   workflow_dispatch:
@@ -13,10 +15,20 @@ on:
       - "apps/desktop/src-tauri/tauri.linux.conf.json"
       - "apps/desktop/src-tauri/installer/**"
       - "apps/desktop/src-tauri/Cargo.toml"
+      - "apps/desktop/e2e/installer.spec.ts"
+      - "apps/desktop/playwright.installer.config.ts"
       - "scripts/latest-json.ts"
       - "scripts/linux-release.sh"
       - "packaging/**"
       - "release-please-config.json"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "package.json"
+      - "apps/desktop/package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "rust-toolchain.toml"
+      - ".node-version"
 
 permissions:
   contents: read
@@ -29,10 +41,62 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # One update signing key for every job, so the combined latest.json can check every signature
+  # against it as the release does: the real key when it is a secret, otherwise one made just now.
+  # A throwaway key is handed to the build jobs as an artifact that lives a day; it signs nothing
+  # the app trusts.
+  key:
+    name: Choose the update signing key
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      real: ${{ steps.key.outputs.real }}
+      trusted-key: ${{ steps.key.outputs.trusted-key }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Use the real key, or make a throwaway one
+        id: key
+        env:
+          REAL_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$REAL_KEY" ]; then
+            echo "real=true" >> "$GITHUB_OUTPUT"
+            echo "trusted-key=$(node -e 'console.log(require("./apps/desktop/src-tauri/tauri.conf.json").plugins.updater.pubkey)')" >> "$GITHUB_OUTPUT"
+            echo "Signing with the real update key."
+          else
+            mkdir -p "$RUNNER_TEMP/trial-key"
+            pnpm --filter @arden/desktop exec tauri signer generate --ci -p trial-key -w "$RUNNER_TEMP/trial-key/trial.key"
+            echo "real=false" >> "$GITHUB_OUTPUT"
+            echo "trusted-key=$(cat "$RUNNER_TEMP/trial-key/trial.key.pub")" >> "$GITHUB_OUTPUT"
+            echo "::warning::The TAURI_SIGNING_PRIVATE_KEY secret is not set, so this trial signed with a throwaway key."
+          fi
+
+      - name: Hand the throwaway key to the build jobs
+        if: ${{ steps.key.outputs.real != 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: trial-key
+          path: ${{ runner.temp }}/trial-key
+          retention-days: 1
+          if-no-files-found: error
+
   trial:
     name: Trial release (nothing is published)
+    needs: key
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      TRUSTED_KEY: ${{ needs.key.outputs.trusted-key }}
     steps:
       - uses: actions/checkout@v7
 
@@ -50,7 +114,14 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Until the real signing key is a repository secret, the trial signs with a key made just now.
+      - name: Take the throwaway signing key
+        if: ${{ needs.key.outputs.real != 'true' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: trial-key
+          path: ${{ runner.temp }}/trial-key
+
+      # Until the real signing key is a repository secret, the trial signs with the throwaway key.
       # The installer it makes then carries signatures the app would not trust, and it is thrown away.
       - name: Choose the update signing key
         shell: pwsh
@@ -61,16 +132,9 @@ jobs:
           if ($env:REAL_KEY) {
             "TAURI_SIGNING_PRIVATE_KEY<<KEY_END`n$env:REAL_KEY`nKEY_END" >> $env:GITHUB_ENV
             "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$env:REAL_KEY_PASSWORD" >> $env:GITHUB_ENV
-            "TRUSTED_KEY=$((Get-Content apps/desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).plugins.updater.pubkey)" >> $env:GITHUB_ENV
-            "Signing with the real update key."
           } else {
-            $key = Join-Path $env:RUNNER_TEMP "trial.key"
-            pnpm --filter @arden/desktop exec tauri signer generate --ci -p trial-key -w $key
-            "TAURI_SIGNING_PRIVATE_KEY=$key" >> $env:GITHUB_ENV
+            "TAURI_SIGNING_PRIVATE_KEY=$(Join-Path $env:RUNNER_TEMP trial-key/trial.key)" >> $env:GITHUB_ENV
             "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=trial-key" >> $env:GITHUB_ENV
-            # The signatures are still checked, against the throwaway key's public half.
-            "TRUSTED_KEY=$((Get-Content "$key.pub" -Raw).Trim())" >> $env:GITHUB_ENV
-            "::warning::The TAURI_SIGNING_PRIVATE_KEY secret is not set, so this trial signed with a throwaway key."
           }
 
       - name: Build the installer
@@ -119,8 +183,11 @@ jobs:
 
   linux:
     name: Trial Linux packages (nothing is published)
+    needs: key
     runs-on: ubuntu-22.04
     timeout-minutes: 60
+    env:
+      TRUSTED_KEY: ${{ needs.key.outputs.trusted-key }}
     steps:
       - uses: actions/checkout@v7
 
@@ -144,7 +211,14 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # As on Windows: the real key when it is a secret, otherwise one made just now.
+      - name: Take the throwaway signing key
+        if: ${{ needs.key.outputs.real != 'true' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: trial-key
+          path: ${{ runner.temp }}/trial-key
+
+      # As on Windows: the real key when it is a secret, otherwise the throwaway one.
       - name: Choose the update signing key
         env:
           REAL_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -153,15 +227,9 @@ jobs:
           if [ -n "$REAL_KEY" ]; then
             { echo "TAURI_SIGNING_PRIVATE_KEY<<KEY_END"; echo "$REAL_KEY"; echo "KEY_END"; } >> "$GITHUB_ENV"
             echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$REAL_KEY_PASSWORD" >> "$GITHUB_ENV"
-            echo "TRUSTED_KEY=$(node -e 'console.log(require("./apps/desktop/src-tauri/tauri.conf.json").plugins.updater.pubkey)')" >> "$GITHUB_ENV"
-            echo "Signing with the real update key."
           else
-            key="$RUNNER_TEMP/trial.key"
-            pnpm --filter @arden/desktop exec tauri signer generate --ci -p trial-key -w "$key"
-            echo "TAURI_SIGNING_PRIVATE_KEY=$key" >> "$GITHUB_ENV"
+            echo "TAURI_SIGNING_PRIVATE_KEY=$RUNNER_TEMP/trial-key/trial.key" >> "$GITHUB_ENV"
             echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=trial-key" >> "$GITHUB_ENV"
-            echo "TRUSTED_KEY=$(cat "$key.pub")" >> "$GITHUB_ENV"
-            echo "::warning::The TAURI_SIGNING_PRIVATE_KEY secret is not set, so this trial signed with a throwaway key."
           fi
 
       - name: Build the packages
@@ -181,6 +249,25 @@ jobs:
           test -f "/usr/share/applications/Arden Code.desktop"
           sudo apt-get remove -y arden-code
 
+      # The .rpm is for Fedora and its relatives: installed there, its dependencies must resolve to
+      # that distribution's own package names.
+      - name: Install the .rpm on Fedora, check the terminal command, and remove it
+        run: |
+          docker run --rm -v "$PWD/release:/release:ro" fedora:43 bash -euc '
+            dnf install -y /release/*.rpm
+            test -x /usr/bin/arden-code
+            arden-code --version
+            test -f "/usr/share/applications/Arden Code.desktop"
+            dnf remove -y "$(rpm -qp --queryformat "%{NAME}" /release/*.rpm)"
+          '
+
+      # The AppImage carries its own libraries and needs nothing installed. Without FUSE on the
+      # runner, it runs from a temporary copy of its contents.
+      - name: Run the AppImage
+        run: |
+          chmod +x ./release/*.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 ./release/*.AppImage --version
+
       - name: Keep the results for a few days
         uses: actions/upload-artifact@v4
         with:
@@ -188,3 +275,40 @@ jobs:
           path: release
           retention-days: 3
           if-no-files-found: error
+
+  # The combined latest.json, made the way the release makes it: the Windows installer's entry with
+  # the Linux part merged in, every signature checked against the one key, and every platform of a
+  # release required.
+  manifest:
+    name: Trial latest.json for every platform (nothing is published)
+    needs: [key, trial, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TRUSTED_KEY: ${{ needs.key.outputs.trusted-key }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Take the Windows installer
+        uses: actions/download-artifact@v4
+        with:
+          name: trial-release
+          path: windows-release
+
+      - name: Take the Linux packages
+        uses: actions/download-artifact@v4
+        with:
+          name: trial-release-linux
+          path: linux-release
+
+      - name: Make latest.json
+        run: |
+          installer="$(find windows-release -name '*-setup.exe')"
+          version="$(node -e 'console.log(require("./windows-release/latest.json").version)')"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$(node -e 'console.log(encodeURIComponent(process.argv[1]))' "$(basename "$installer")")"
+          node scripts/latest-json.ts --version "$version" --url "$url" --artifact "$installer" --signature-file "$installer.sig" --merge linux-release/latest-linux.json --complete --notes "Trial release" --trusted-key "$TRUSTED_KEY" > latest.json
+          cat latest.json

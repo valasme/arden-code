@@ -146,3 +146,62 @@ describe("Signing and checking what a release publishes", () => {
     },
   );
 });
+
+describe("The release trial", () => {
+  const trial = workflow("release-trial.yml");
+
+  // A lockfile, toolchain or package manifest change can break packaging as surely as a change to
+  // the packaging configuration itself.
+  it.each([
+    "Cargo.toml",
+    "Cargo.lock",
+    "package.json",
+    "apps/desktop/package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "rust-toolchain.toml",
+    ".node-version",
+    "apps/desktop/src-tauri/tauri.conf.json",
+    "apps/desktop/src-tauri/tauri.linux.conf.json",
+    "apps/desktop/e2e/installer.spec.ts",
+    "apps/desktop/playwright.installer.config.ts",
+  ])("runs when %s changes", (file) => {
+    const pullRequest = z.object({ paths: z.array(z.string()) }).parse(trial.on["pull_request"]);
+
+    expect(pullRequest.paths).toContain(file);
+  });
+
+  it("makes the combined latest.json the way the release does, and requires every platform in it", () => {
+    const releaseManifest = steps(job(workflow("release.yml"), "release")).find((step) =>
+      step.run?.includes("--merge"),
+    );
+    const trialManifest = Object.values(trial.jobs)
+      .flatMap(steps)
+      .find((step) => step.run?.includes("--merge"));
+
+    for (const run of [releaseManifest?.run, trialManifest?.run]) {
+      expect(run).toContain("--merge linux-release/latest-linux.json");
+      expect(run).toContain("--complete");
+    }
+  });
+
+  // One key for every job, so the combined manifest can check every signature against it.
+  it("signs every package with one key, whichever key that is", () => {
+    const key = job(trial, "key");
+    for (const id of ["trial", "linux"]) {
+      expect(job(trial, id).needs).toContain("key");
+    }
+    expect(key.steps?.some((step) => step.run?.includes("tauri signer generate"))).toBe(true);
+  });
+
+  it("installs the .rpm on Fedora and runs the AppImage, as it installs the .deb", () => {
+    const linux = steps(job(trial, "linux"))
+      .map((step) => step.run ?? "")
+      .join("\n");
+
+    expect(linux).toContain("apt-get install -y ./release/*.deb");
+    expect(linux).toMatch(/docker run [^\n]*fedora:\d+/u);
+    expect(linux).toContain("dnf install -y /release/*.rpm");
+    expect(linux).toContain("APPIMAGE_EXTRACT_AND_RUN=1 ./release/*.AppImage --version");
+  });
+});
