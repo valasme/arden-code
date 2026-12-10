@@ -516,6 +516,11 @@
       "what": "The diagnostics could not be saved.",
       "why": "The file could not be written. The folder may be read-only, or the disk full."
     },
+    "ARD-LOG-003": {
+      "action": "Check that the crashes folder is writable. Until then, Arden Code offers the diagnostics again when it starts.",
+      "what": "Arden Code could not remember that you saw the crash.",
+      "why": "The note in the crashes folder could not be written. The folder may be read-only, or the disk full."
+    },
     "ARD-PROC-001": {
       "action": "Restart Arden Code. If it keeps happening, report it.",
       "what": "Arden Code cannot start other programs on this computer.",
@@ -576,6 +581,10 @@
     "code": "Error code",
     "copied": "Copied",
     "copyDetails": "Copy details",
+    "copyFailed": "The details could not be copied. Select them below and copy them yourself.",
+    "copyFailedShort": "The details could not be copied",
+    "details": "Details",
+    "logsFailed": "The logs folder could not be opened ({{code}}). Reload, then export diagnostics from Settings → Advanced.",
     "openLogs": "Open logs",
     "reload": "Reload",
     "title": "Something went wrong",

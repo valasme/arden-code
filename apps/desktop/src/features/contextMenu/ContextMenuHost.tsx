@@ -17,7 +17,7 @@ import { useSettings } from "@/features/settings/useSettings";
 import { noSessions, sessionListQuery } from "@/ipc/queries";
 import { logger } from "@/lib/logger";
 
-import { readClipboard, writeClipboard } from "./clipboard";
+import { readClipboard, writeClipboard } from "@/lib/clipboard";
 import {
   menuStateOf,
   menuTargetOf,

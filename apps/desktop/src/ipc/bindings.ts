@@ -232,13 +232,13 @@ export const commands = {
 	 */
 	pendingCrashes: () => __TAURI_INVOKE<string[]>("pending_crashes"),
 	/**
-	 *  Remembers that the person has been told about the crash reports there are now.
+	 *  Remembers that the person has been told about `shown`, the crash reports they were shown.
 	 * 
 	 *  # Errors
 	 * 
-	 *  Never fails: if it cannot be remembered, that is logged and the reports are offered again.
+	 *  `ARD-LOG-003` when that cannot be remembered: the reports are offered again at the next start.
 	 */
-	acknowledgeCrashes: () => __TAURI_INVOKE<null>("acknowledge_crashes"),
+	acknowledgeCrashes: (shown: string[]) => __TAURI_INVOKE<null>("acknowledge_crashes", { shown }),
 	/**
 	 *  The notice for a web engine that stopped and was started again, once. The window reloads
 	 *  itself, so the notice waits until the page is back and asks for it.
@@ -1390,6 +1390,11 @@ export type ErrorCode =
 "ARD-LOG-001" | 
 /**  The diagnostics bundle could not be written. */
 "ARD-LOG-002" | 
+/**
+ *  That the person was told about a crash could not be remembered, so it is offered again at
+ *  the next start.
+ */
+"ARD-LOG-003" | 
 /**  A session or project does not exist any more. */
 "ARD-AGT-001" | 
 /**  A message was sent while the agent was still answering the last one. */

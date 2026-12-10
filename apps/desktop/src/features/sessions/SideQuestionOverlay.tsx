@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { writeClipboard } from "@/features/contextMenu/clipboard";
+import { writeClipboard } from "@/lib/clipboard";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 import { useSessionSideQuestions, useSideQuestionsStore } from "@/state/sideQuestions";

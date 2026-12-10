@@ -7,7 +7,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { commands } from "@/ipc/bindings";
 import { appInfoQuery } from "@/ipc/queries";
-import { copyErrorDetails } from "@/lib/copyDetails";
+import { writeClipboard } from "@/lib/clipboard";
+import { errorDetails } from "@/lib/copyDetails";
 import { toAppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 
@@ -17,15 +18,6 @@ const fallbackCode = "ARD-APP-001";
 const reloadWindow = () => {
   window.location.reload();
 };
-
-/** Opens the folder with the log files, and logs it if that fails. */
-function openLogs() {
-  if (!isTauri()) return;
-  commands.openLogsFolder().catch((failure: unknown) => {
-    const failed = toAppError(failure);
-    logger.error("ui", `Could not open the logs folder: ${failed.details ?? ""}`, failed.code);
-  });
-}
 
 interface ErrorScreenProps {
   /** Whatever was thrown. Errors from Rust keep their code; anything else becomes ARD-APP-002. */
@@ -38,7 +30,10 @@ export function ErrorScreen({ error, onReload = reloadWindow }: ErrorScreenProps
   const { t, i18n } = useTranslation();
   const appError = toAppError(error);
   const { data: info } = useQuery(appInfoQuery);
-  const [copied, setCopied] = useState(false);
+  /** What the last action came to, said under the buttons. */
+  const [outcome, setOutcome] = useState("");
+  /** The details to select by hand, when they could not be copied. */
+  const [toSelect, setToSelect] = useState<string | undefined>(undefined);
 
   // Say so in the log, once per error, so the code on the screen can be found there.
   useEffect(() => {
@@ -57,8 +52,23 @@ export function ErrorScreen({ error, onReload = reloadWindow }: ErrorScreenProps
       : t(`errors.${fallbackCode}.${part}`);
 
   const copyDetails = async () => {
-    await copyErrorDetails(appError, { what: words("what"), version: info?.version });
-    setCopied(true);
+    const details = await errorDetails(appError, { what: words("what"), version: info?.version });
+    try {
+      await writeClipboard(details);
+      setToSelect(undefined);
+      setOutcome(t("errorScreen.copied"));
+    } catch {
+      setToSelect(details);
+      setOutcome(t("errorScreen.copyFailed"));
+    }
+  };
+
+  const openLogs = () => {
+    commands.openLogsFolder().catch((failure: unknown) => {
+      const failed = toAppError(failure);
+      logger.error("ui", `Could not open the logs folder: ${failed.details ?? ""}`, failed.code);
+      setOutcome(t("errorScreen.logsFailed", { code: failed.code }));
+    });
   };
 
   return (
@@ -93,19 +103,35 @@ export function ErrorScreen({ error, onReload = reloadWindow }: ErrorScreenProps
         <Button
           variant="outline"
           onClick={() => {
-            copyDetails().catch(() => {});
+            copyDetails().catch(() => {
+              setOutcome(t("errorScreen.copyFailed"));
+            });
           }}
         >
           {t("errorScreen.copyDetails")}
         </Button>
         <Button onClick={onReload}>{t("errorScreen.reload")}</Button>
-        <Button variant="outline" onClick={openLogs}>
-          {t("errorScreen.openLogs")}
-        </Button>
-        <output className="text-xs text-muted-foreground">
-          {copied ? t("errorScreen.copied") : ""}
-        </output>
+        {isTauri() ? (
+          <Button variant="outline" onClick={openLogs}>
+            {t("errorScreen.openLogs")}
+          </Button>
+        ) : null}
+        <output className="text-xs text-muted-foreground">{outcome}</output>
       </div>
+      {toSelect === undefined ? null : (
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          {t("errorScreen.details")}
+          <textarea
+            readOnly
+            value={toSelect}
+            rows={8}
+            className="rounded-md border bg-background p-2 font-mono text-xs text-foreground"
+            onFocus={(event) => {
+              event.currentTarget.select();
+            }}
+          />
+        </label>
+      )}
     </main>
   );
 }

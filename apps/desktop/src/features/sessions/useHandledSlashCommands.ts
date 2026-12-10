@@ -4,7 +4,7 @@ import { toast } from "sonner";
 
 import type { ClaudeCodeTab } from "@/features/claudeCode/tabs";
 import { useCommands } from "@/features/commands/CommandsProvider";
-import { writeClipboard } from "@/features/contextMenu/clipboard";
+import { writeClipboard } from "@/lib/clipboard";
 import { commands as ipc } from "@/ipc/bindings";
 import type { AgentKind, Catalog, Effort, Model, SlashCommand, Turn } from "@/ipc/bindings";
 import { showErrorToast } from "@/lib/errorToasts";

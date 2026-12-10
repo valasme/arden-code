@@ -61,6 +61,10 @@ pub enum ErrorCode {
     /// The diagnostics bundle could not be written.
     #[serde(rename = "ARD-LOG-002")]
     DiagnosticsExport,
+    /// That the person was told about a crash could not be remembered, so it is offered again at
+    /// the next start.
+    #[serde(rename = "ARD-LOG-003")]
+    CrashesNotAcknowledged,
     /// A session or project does not exist any more.
     #[serde(rename = "ARD-AGT-001")]
     SessionNotFound,
@@ -221,6 +225,7 @@ impl ErrorCode {
             Self::SettingsNewer => "ARD-SET-007",
             Self::LogsFolder => "ARD-LOG-001",
             Self::DiagnosticsExport => "ARD-LOG-002",
+            Self::CrashesNotAcknowledged => "ARD-LOG-003",
             Self::SessionNotFound => "ARD-AGT-001",
             Self::TurnRunning => "ARD-AGT-002",
             Self::SessionsNotSaved => "ARD-AGT-003",

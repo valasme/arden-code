@@ -180,20 +180,20 @@ pub fn pending_crashes(paths: State<'_, AppPaths>) -> Result<Vec<String>, AppErr
     Ok(crash::pending(&paths.crashes_dir()))
 }
 
-/// Remembers that the person has been told about the crash reports there are now.
+/// Remembers that the person has been told about `shown`, the crash reports they were shown.
 ///
 /// # Errors
 ///
-/// Never fails: if it cannot be remembered, that is logged and the reports are offered again.
-// Tauri hands commands their state by value; every command returns a `Result` (ADR 0008).
-#[allow(clippy::needless_pass_by_value, clippy::unnecessary_wraps)]
+/// `ARD-LOG-003` when that cannot be remembered: the reports are offered again at the next start.
+// Tauri hands commands their state by value.
+#[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
 #[specta::specta]
-pub fn acknowledge_crashes(paths: State<'_, AppPaths>) -> Result<(), AppError> {
-    if let Err(error) = crash::acknowledge(&paths.crashes_dir()) {
-        tracing::warn!(%error, "could not remember that the crash reports were shown");
-    }
-    Ok(())
+pub fn acknowledge_crashes(shown: Vec<String>, paths: State<'_, AppPaths>) -> Result<(), AppError> {
+    crash::acknowledge(&paths.crashes_dir(), &shown).map_err(|error| {
+        tracing::warn!(%error, crashes = ?shown, "could not remember that the crash reports were shown");
+        AppError::new(ErrorCode::CrashesNotAcknowledged).with_details(error.to_string())
+    })
 }
 
 /// The notice for a web engine that stopped and was started again, once. The window reloads

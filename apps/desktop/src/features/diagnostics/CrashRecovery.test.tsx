@@ -11,12 +11,25 @@ import { CrashRecovery } from "./CrashRecovery";
 
 import "@/styles/global.css";
 
-function startApp({ crashes = ["crash-1.json"] }: { crashes?: string[] } = {}) {
+function startApp({
+  crashes = ["crash-1.json"],
+  failAcknowledging = false,
+}: { crashes?: string[]; failAcknowledging?: boolean } = {}) {
   Object.assign(globalThis, { isTauri: true });
   const calls: string[] = [];
   mockIPC(
-    (command) => {
+    (command, payload) => {
       calls.push(command);
+      if (command === "acknowledge_crashes") {
+        acknowledged.push(payload);
+        if (failAcknowledging) {
+          throw JSON.stringify({
+            code: "ARD-LOG-003",
+            messageKey: "errors.ARD-LOG-003",
+            details: "the folder is read-only",
+          });
+        }
+      }
       if (command === "pending_crashes") return crashes;
       if (command === "export_diagnostics") return "C:\\Users\\Ada\\diagnostics.zip";
       return null;
@@ -36,6 +49,13 @@ function renderRecovery() {
     </QueryClientProvider>,
   );
 }
+
+/** What each acknowledgement said was shown. */
+let acknowledged: unknown[] = [];
+
+beforeEach(() => {
+  acknowledged = [];
+});
 
 afterEach(() => {
   Reflect.deleteProperty(globalThis, "isTauri");
@@ -75,7 +95,8 @@ describe("Crash recovery", () => {
     await user.click(within(dialog).getByRole("button", { name: "Export diagnostics" }));
 
     await screen.findByText(/^Diagnostics exported to C:/);
-    expect(calls).toContain("acknowledge_crashes");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(acknowledged).toEqual([{ shown: ["crash-1.json"] }]);
     expect(calls).toContain("export_diagnostics");
     await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -94,6 +115,8 @@ describe("Crash recovery", () => {
     await waitFor(() => {
       expect(calls).toContain("acknowledge_crashes");
     });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(acknowledged).toEqual([{ shown: ["crash-1.json"] }]);
     await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });
@@ -111,8 +134,28 @@ describe("Crash recovery", () => {
     await waitFor(() => {
       expect(calls).toContain("acknowledge_crashes");
     });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(acknowledged).toEqual([{ shown: ["crash-1.json"] }]);
     await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });
+  });
+
+  it("says when it cannot remember the crash was seen, and asks no more this run", async () => {
+    startApp({ failAcknowledging: true });
+    const user = userEvent.setup();
+    renderRecovery();
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Arden Code closed unexpectedly",
+    });
+    await animationsDone(dialog);
+
+    await user.click(within(dialog).getByRole("button", { name: "Not now" }));
+
+    await screen.findByText(/ARD-LOG-003/u);
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+    expect(screen.getAllByText(/ARD-LOG-003/u)).toHaveLength(1);
   });
 });

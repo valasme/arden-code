@@ -392,7 +392,7 @@ The theme follows Windows.
 - **Code format:** `ARD-<AREA>-<NNN>`. Areas: `APP`, `SET`, `IPC`, `LOG`, `PROC`, `AGT`, `UPD`, `WIN`, `FS`.
 - **Page error screens** offer Copy details, Reload and Open logs.
 - **Crashes** leave a report. On the next start, a dialog offers to export diagnostics.
-- **Web engine failure:** if the WebView2 process fails, the UI reloads and shows a notice.
+- **Web engine failure:** if the WebView2 process fails, the UI reloads and shows a notice; after three reloads in a minute it stops and offers to restart or close ([ADR 0088](adr/0088-crash-and-web-engine-recovery-say-what-happened.md)).
 - **Reset Arden Code** (in Advanced) wipes settings, sessions, logs and caches after a confirmation. The uninstaller offers the same. A reset that another program stops says whether it kept the settings, and finishes at the next start (ADR 0031). Only the start that holds the app's folders resets them, and only folders that carry the app's mark (ADR 0084).
 
 ### 6.9 Quality-of-life details
@@ -755,7 +755,7 @@ Nothing measures the release build on Linux.
 - **Error model:**
   - The Rust `AppError` (built with thiserror) carries codes that become TypeScript types through the generated bindings.
   - Each page has an error boundary, plus global handlers for errors and unhandled promise rejections. All of them log the error and show its code.
-  - A Rust panic hook writes a crash report.
+  - A Rust panic hook writes a crash report, one file per crash; the newest 20 are kept, and only the reports the person was shown are marked as seen ([ADR 0088](adr/0088-crash-and-web-engine-recovery-say-what-happened.md)).
 
 ## 15. Testing and quality gates
 

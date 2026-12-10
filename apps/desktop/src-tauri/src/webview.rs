@@ -7,9 +7,11 @@
 //! Release builds only. A debug build keeps the browser's shortcuts and menu, which developers use.
 //! The code is built in both, so that it is checked and linted every time.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 use tauri::Manager;
 use tauri::WebviewWindow;
 
@@ -73,6 +75,65 @@ pub fn is_browser_shortcut(key: u32, ctrl: bool, shift: bool, alt: bool) -> bool
         ),
         _ => false,
     }
+}
+
+/// How many times the page is reloaded after the web engine fails within [`RELOAD_WINDOW`]. One
+/// more failure in that time stops the reloading, and the person is asked what to do.
+const RELOADS: usize = 3;
+const RELOAD_WINDOW: Duration = Duration::from_mins(1);
+/// When the page was last reloaded after a failure.
+static RELOADED: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
+
+/// Whether the page may be reloaded once more after a failure at `now`, and notes it if so.
+fn may_reload(reloaded: &mut Vec<Instant>, now: Instant) -> bool {
+    reloaded.retain(|at| now.saturating_duration_since(*at) < RELOAD_WINDOW);
+    if reloaded.len() >= RELOADS {
+        return false;
+    }
+    reloaded.push(now);
+    true
+}
+
+/// After the web engine failed: says whether to reload the page, and when not, because it keeps
+/// failing, asks the person to restart or close Arden Code instead of reloading for ever.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+fn reload_after_failure(app: &tauri::AppHandle) -> bool {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+
+    let reload = RELOADED.lock().map_or(true, |mut reloaded| {
+        may_reload(&mut reloaded, Instant::now())
+    });
+    if reload {
+        FAILED.store(true, Ordering::Relaxed);
+        return true;
+    }
+    tracing::error!(
+        reloads = RELOADS,
+        "the web engine keeps failing; the page is not reloaded again"
+    );
+    let app = app.clone();
+    app.dialog()
+        .message(
+            "The window stopped working several times in a row, so Arden Code stopped reloading \
+             it. Restart Arden Code to try again. If it keeps happening, the log files say why.",
+        )
+        .title("Arden Code")
+        .kind(MessageDialogKind::Error)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Restart".to_owned(),
+            "Close".to_owned(),
+        ))
+        .show({
+            let app = app.clone();
+            move |restart| {
+                if restart {
+                    crate::restart::request(&app);
+                } else {
+                    app.exit(0);
+                }
+            }
+        });
+    false
 }
 
 /// Whether the web engine failed since the last time this was asked, once.
@@ -283,13 +344,15 @@ pub fn recover_from_failures(window: &WebviewWindow) -> tauri::Result<()> {
 pub fn recover_from_failures(window: &WebviewWindow) -> tauri::Result<()> {
     use webkit2gtk::{WebProcessTerminationReason, WebViewExt};
 
-    window.with_webview(|webview| {
+    let app = window.app_handle().clone();
+    window.with_webview(move |webview| {
         webview
             .inner()
-            .connect_web_process_terminated(|view, reason| {
+            .connect_web_process_terminated(move |view, reason| {
                 tracing::error!(?reason, "the web engine failed");
-                if reason != WebProcessTerminationReason::TerminatedByApi {
-                    FAILED.store(true, Ordering::Relaxed);
+                if reason != WebProcessTerminationReason::TerminatedByApi
+                    && reload_after_failure(&app)
+                {
                     view.reload();
                 }
             });
@@ -327,11 +390,11 @@ fn watch_failures(
                 if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
                     // Nothing is left to reload: the app starts again.
                     crate::restart::request(&app);
-                } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
+                } else if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
                     || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE
-                    || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED
+                    || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED)
+                    && reload_after_failure(&app)
                 {
-                    FAILED.store(true, Ordering::Relaxed);
                     page.Reload()?;
                 }
                 Ok(())
@@ -345,6 +408,26 @@ fn watch_failures(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_that_keeps_failing_is_reloaded_a_few_times_a_minute_and_no_more() {
+        let start = Instant::now();
+        let mut reloaded = Vec::new();
+
+        let tries: Vec<bool> = (0..=RELOADS)
+            .map(|second| may_reload(&mut reloaded, start + Duration::from_secs(second as u64)))
+            .collect();
+
+        assert_eq!(tries.iter().filter(|reload| **reload).count(), RELOADS);
+        assert_eq!(tries.last(), Some(&false), "the next failure stops it");
+        assert!(
+            may_reload(
+                &mut reloaded,
+                start + RELOAD_WINDOW + Duration::from_secs(1)
+            ),
+            "a failure long after the last ones is reloaded again"
+        );
+    }
 
     #[test]
     fn the_keys_that_reload_the_page_are_browser_shortcuts() {
