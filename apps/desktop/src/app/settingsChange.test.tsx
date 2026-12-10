@@ -45,18 +45,45 @@ function startRust() {
 
 const statusBarShown = () => document.querySelector("footer") !== null;
 
-/** Clicks the switch and resolves with the time until the change is on the screen. */
+/** How many changes are timed: an odd number, so the median is one of them. */
+const changes = 7;
+/** How long a change may take before the sample fails as missing rather than slow. */
+const giveUpAfter = 2000;
+
+/**
+ * Clicks the switch and resolves with the time until the change is on the screen: from the click to
+ * the first frame drawn after the status bar appears or goes. Watches only for that one change, and
+ * stops watching when it comes or when it gives up.
+ */
 function timeChange(toggle: HTMLElement): Promise<number> {
   const wasShown = statusBarShown();
-  const started = performance.now();
-  toggle.click();
-  return new Promise((resolve) => {
-    const look = () => {
-      if (statusBarShown() === wasShown) requestAnimationFrame(look);
-      else resolve(performance.now() - started);
-    };
-    look();
+  return new Promise((resolve, reject) => {
+    let started = 0;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const observer = new MutationObserver(() => {
+      if (statusBarShown() === wasShown) return;
+      observer.disconnect();
+      clearTimeout(timeout);
+      requestAnimationFrame(() => resolve(performance.now() - started));
+    });
+    timeout = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error(`the status bar did not change within ${giveUpAfter} ms`));
+    }, giveUpAfter);
+    observer.observe(document.body, { childList: true, subtree: true });
+    started = performance.now();
+    toggle.click();
   });
+}
+
+/** The middle value of an odd number of timings. */
+function median(timings: number[]): number {
+  const sorted = timings.toSorted((a, b) => a - b);
+  const middle = sorted[(sorted.length - 1) / 2];
+  if (sorted.length % 2 === 0 || middle === undefined) {
+    throw new Error(`a median needs an odd number of timings, not ${sorted.length}`);
+  }
+  return middle;
 }
 
 afterEach(() => {
@@ -71,18 +98,18 @@ describe("Benchmark: applying a settings change", () => {
     expect(statusBarShown()).toBe(true);
 
     const timings: number[] = [];
-    for (let change = 0; change < 6; change += 1) {
+    for (let change = 0; change < changes; change += 1) {
       // oxlint-disable-next-line no-await-in-loop -- each change is timed on its own
       timings.push(await timeChange(toggle));
       // oxlint-disable-next-line no-await-in-loop -- and settles before the next one
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    const median = timings.toSorted((a, b) => a - b)[timings.length / 2] ?? Infinity;
+    const typical = median(timings);
     // The numbers are printed so a slow run can be compared with a fast one.
     await annotate(
-      `settings changes: ${timings.map((time) => time.toFixed(1)).join(", ")} ms, median ${median.toFixed(1)} ms (target ${target} ms)`,
+      `settings changes: ${timings.map((time) => time.toFixed(1)).join(", ")} ms, median ${typical.toFixed(1)} ms (target ${target} ms, fails past ${target * margin} ms)`,
     );
 
-    expect(median).toBeLessThan(target * margin);
+    expect(typical).toBeLessThan(target * margin);
   });
 });

@@ -19,7 +19,7 @@ run's summary. The results are also written to `target/performance.json`.
 | Warm start, the page's share | ≤ 0.2 s | Of the warm starts, from the app's log saying the web engine began loading the page to the window being shown: the part the app controls. The best of 4 starts. A run with no such time fails. | Past the target × 2.5 |
 | Idle memory, web engine included | ≤ 200 MB | Private working set of the app and every process it started, after the window has been up for 8 s | Past the target × 2.5 |
 | Idle CPU | ≈ 0% | Processor time of the same processes over 20 s | Reported only |
-| Applying a settings change | < 50 ms | `src/app/settingsChange.test.tsx`, part of `pnpm test`: the real app in Chromium, from clicking a switch to the change being on screen. The median of 6 changes. The UI applies a change before Rust has saved it, so this is the whole of what a person waits for. | Past the target × 2.5 |
+| Applying a settings change | < 50 ms | `src/app/settingsChange.test.tsx`, part of `pnpm test`, run on its own after the other tests so nothing shares the CPU with it: the real app in Chromium, from clicking a switch to the first frame drawn with the change. The median of 7 changes. The UI applies a change before Rust has saved it, so this is the whole of what a person waits for. | Past the target × 2.5 |
 | 10,000 messages in a session | 60 fps | `src/app/longSessions.test.tsx`, part of `pnpm test`: opening the session, how much is drawn, and the frame times while scrolling | Always (it is a test) |
 
 Only the measurements that have a gate can fail. A shared CI machine is slower and noisier than the one the

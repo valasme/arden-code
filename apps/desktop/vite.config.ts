@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
-import { configDefaults, defineConfig } from "vitest/config";
+import { configDefaults, defineConfig, type TestProjectInlineConfiguration } from "vitest/config";
 
 // The Tauri CLI starts this dev server and expects it on a fixed port.
 const devPort = 1420;
@@ -11,6 +11,22 @@ const devPort = 1420;
 const underVitest = process.env["VITEST"] !== undefined;
 // The test that starts a dev server of its own: the "dev server" project below runs it.
 const devServerTest = "src/app/devServer.test.ts";
+// The test that times a settings change against the plan's target: the "benchmark" project runs it.
+const benchmarkTest = "src/app/settingsChange.test.tsx";
+// Components run in a real Chromium, the same engine family as WebView2. A new object for each project:
+// Vitest writes the project's name into its browser instances, so two projects can't share them.
+const chromium = (): TestProjectInlineConfiguration["test"] => ({
+  setupFiles: ["./src/test/setup.ts"],
+  browser: {
+    enabled: true,
+    headless: true,
+    // English (US) whatever the machine's own regional format is: with no Rust to ask, the app
+    // writes dates and numbers in the browser's language, and tests expect 26K, not 26 χιλ. on a
+    // Greek machine.
+    provider: playwright({ contextOptions: { locale: "en-US" } }),
+    instances: [{ browser: "chromium" }],
+  },
+});
 
 export default defineConfig({
   plugins: [
@@ -95,21 +111,25 @@ export default defineConfig({
         },
       },
       {
-        // Components run in a real Chromium, the same engine family as WebView2.
         extends: true,
         test: {
           name: "components",
           include: ["src/**/*.test.tsx"],
-          setupFiles: ["./src/test/setup.ts"],
-          browser: {
-            enabled: true,
-            headless: true,
-            // English (US) whatever the machine's own regional format is: with no Rust to ask, the
-            // app writes dates and numbers in the browser's language, and tests expect 26K, not
-            // 26 χιλ. on a Greek machine.
-            provider: playwright({ contextOptions: { locale: "en-US" } }),
-            instances: [{ browser: "chromium" }],
-          },
+          exclude: [...configDefaults.exclude, benchmarkTest],
+          ...chromium(),
+        },
+      },
+      {
+        // A benchmark times the app against a target, so it must not share the CPU. Run alongside
+        // the component tests, on the 4-core Windows runner, a settings change took a median of 38
+        // to 137 ms from one run to the next, and failed the 125 ms gate. So it runs last, on its
+        // own, after the dev server test.
+        extends: true,
+        test: {
+          name: "benchmark",
+          include: [benchmarkTest],
+          sequence: { groupOrder: 2 },
+          ...chromium(),
         },
       },
     ],
