@@ -1,6 +1,7 @@
 # 0035. Saving sessions
 
-- Status: Accepted
+- Status: Accepted; a file that cannot be read superseded by
+  [0085](0085-only-a-damaged-sessions-file-is-set-aside.md)
 - Date: 2026-10-02
 - Supersedes the storage part of [0016](0016-chat-placeholder-and-demo-agent.md), and changes plan sections 1, 4, 5.6,
   6.8 and 13.

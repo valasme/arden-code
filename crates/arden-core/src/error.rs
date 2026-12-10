@@ -171,6 +171,13 @@ pub enum ErrorCode {
     /// (ADR 0079).
     #[serde(rename = "ARD-AGT-038")]
     SettingsFileNotWritten,
+    /// The sessions file was made by a newer Arden Code, so it was left as it is and sessions are
+    /// kept in memory.
+    #[serde(rename = "ARD-AGT-039")]
+    SessionsNewer,
+    /// A saved turn could not be read, so a note stands in its place.
+    #[serde(rename = "ARD-AGT-040")]
+    TurnUnreadable,
     /// Programs cannot be started and supervised on this computer.
     #[serde(rename = "ARD-PROC-001")]
     ProcessSupervisor,
@@ -242,6 +249,8 @@ impl ErrorCode {
             Self::SettingsFileBroken => "ARD-AGT-036",
             Self::SettingsFileNotOpened => "ARD-AGT-037",
             Self::SettingsFileNotWritten => "ARD-AGT-038",
+            Self::SessionsNewer => "ARD-AGT-039",
+            Self::TurnUnreadable => "ARD-AGT-040",
             Self::ProcessSupervisor => "ARD-PROC-001",
             Self::UpdateInstall => "ARD-UPD-001",
             Self::WindowsSystemMenu => "ARD-WIN-001",

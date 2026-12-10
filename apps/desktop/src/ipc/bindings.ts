@@ -1468,6 +1468,13 @@ export type ErrorCode =
  *  (ADR 0079).
  */
 "ARD-AGT-038" | 
+/**
+ *  The sessions file was made by a newer Arden Code, so it was left as it is and sessions are
+ *  kept in memory.
+ */
+"ARD-AGT-039" | 
+/**  A saved turn could not be read, so a note stands in its place. */
+"ARD-AGT-040" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */

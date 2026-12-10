@@ -30,7 +30,7 @@ do), and add a row here. Never reuse or renumber a code.
 | `ARD-AGT-001` | A session or project does not exist any more | Sending a message, or opening a session |
 | `ARD-AGT-002` | A message was sent while the agent was still answering the last one | Sending a message |
 | `ARD-AGT-003` | The sessions could not be saved, so they last only until Arden Code closes | Starting the app; anything that changes a session |
-| `ARD-AGT-004` | The saved sessions could not be read, so Arden Code started without them | Starting the app; opening a session |
+| `ARD-AGT-004` | The sessions file was damaged, so it was set aside with the files beside it and Arden Code started without them | Starting the app; opening a session |
 | `ARD-AGT-005` | The session is archived, so it takes no message, name, pin or rewind until it is unarchived | Sending a message, renaming, pinning or rewinding an archived session |
 | `ARD-AGT-006` | A name given to a session is empty or too long | Renaming a session |
 | `ARD-AGT-007` | Claude Code is not installed, so Claude cannot start | Sending a message to Claude |
@@ -65,6 +65,8 @@ do), and add a row here. Never reuse or renumber a code.
 | `ARD-AGT-036` | A settings file of Claude Code does not parse, so Claude Code skips it, and Arden Code does not write it | The Claude Code page's Hooks, Permissions and Skills tabs, which list the file as broken; Add rule, Remove, and On, Name only and Off |
 | `ARD-AGT-037` | A settings file of Claude Code could not be opened | The Claude Code page's Hooks and Permissions tabs: Open file |
 | `ARD-AGT-038` | A settings file of Claude Code could not be written, or is a managed one, which Arden Code never writes | The Claude Code page's Permissions tab: Add rule, Remove; its Skills tab: On, Name only and Off |
+| `ARD-AGT-039` | The sessions file was made by a newer Arden Code, so it was left as it is and sessions are kept in memory | Starting the app |
+| `ARD-AGT-040` | A saved turn could not be read, so a note stands in its place and the rest of the session is kept | Opening a session |
 | `ARD-PROC-001` | Programs cannot be started and supervised on this computer | Settings → Agents; starting an agent |
 | `ARD-UPD-001` | The update could not be installed | Choosing "Update ready: restart" |
 | `ARD-WIN-001` | Windows' window menu could not be opened | The title bar's Window menu button and Alt+Space |

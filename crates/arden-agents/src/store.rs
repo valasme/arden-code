@@ -11,7 +11,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::background::BackgroundWork;
-use crate::database::{Database, DatabaseError, Order};
+use crate::database::{Database, DatabaseError, Fault, Order};
 use crate::driver::{
     Agents, Answer, AnsweredSideQuestion, Control, FilesRewindRequest, Flow, PlanAnswer,
     ReplyRequest, SessionChange, SideAnswerEvent, SideQuestionRequest,
@@ -87,14 +87,18 @@ impl Drop for RewindMark<'_> {
 }
 
 fn not_saved(error: DatabaseError) -> StoreError {
-    StoreError::NotSaved(error.0)
+    StoreError::NotSaved(error.message)
 }
 
 /// What went wrong with the file when the store was opened. The store works either way.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenProblem {
-    /// The file could not be read. It was kept under another name, and the store started empty.
+    /// SQLite found the file damaged. It was kept, with the files SQLite keeps beside it, in the
+    /// folder `kept_as`, and the store started empty.
     SetAside { kept_as: PathBuf, reason: String },
+    /// The file was made by a newer Arden Code. It was left as it is, and the sessions are kept in
+    /// memory until the app closes.
+    Newer { reason: String },
     /// The file could not be opened or written, so the sessions are kept in memory until the app
     /// closes.
     NotSaving { reason: String },
@@ -239,7 +243,7 @@ impl Entry {
         if !self.loaded {
             self.session.turns = database
                 .turns(&self.session.id)
-                .map_err(|error| StoreError::NotRead(error.0))?;
+                .map_err(|error| StoreError::NotRead(error.message))?;
             self.loaded = true;
         }
         Ok(())
@@ -552,7 +556,7 @@ impl Inner {
         if let Err(error) =
             database.save_session_and_turns(&header, entry.order, &[(position, &turn)], last_id)
         {
-            tracing::warn!(session = %session_id, error = %error.0, "a turn the agent started by itself could not be written yet");
+            tracing::warn!(session = %session_id, error = %error.message, "a turn the agent started by itself could not be written yet");
         }
         entry.session.updated_at = header.updated_at;
         entry.session.turns.push(turn.clone());
@@ -649,7 +653,7 @@ impl Inner {
             copied: false,
         };
         self.database
-            .save_session(&entry.session, entry.order, self.last_id)
+            .create_session(&entry.session, entry.order, self.last_id)
             .map_err(not_saved)?;
         let summary = entry.summary();
         self.sessions.push(entry);
@@ -768,8 +772,8 @@ impl Inner {
     }
 }
 
-/// Moves a file that cannot be read out of the way, with the files SQLite keeps beside it, and keeps
-/// it for the person. Answers where it went.
+/// Moves a damaged file out of the way, with the files SQLite keeps beside it, into a folder of
+/// their own that is kept for the person. Answers where they went.
 fn set_aside(file: &Path, now: OffsetDateTime) -> std::io::Result<PathBuf> {
     let stamp = format!(
         "{:04}{:02}{:02}-{:02}{:02}{:02}",
@@ -781,23 +785,63 @@ fn set_aside(file: &Path, now: OffsetDateTime) -> std::io::Result<PathBuf> {
         now.second()
     );
     let folder = file.parent().unwrap_or_else(|| Path::new("."));
-    let mut target = folder.join(format!("sessions.invalid-{stamp}.db"));
+    let mut target = folder.join(format!("sessions.invalid-{stamp}"));
     let mut attempt = 2;
     while target.exists() {
-        target = folder.join(format!("sessions.invalid-{stamp}-{attempt}.db"));
+        target = folder.join(format!("sessions.invalid-{stamp}-{attempt}"));
         attempt += 1;
     }
-    std::fs::rename(file, &target)?;
-    for companion in ["-wal", "-shm"] {
-        let mut from = file.as_os_str().to_owned();
-        from.push(companion);
-        let mut to = target.as_os_str().to_owned();
-        to.push(companion);
-        if Path::new(&from).exists() {
-            std::fs::rename(&from, &to)?;
-        }
-    }
+    move_together(file, &target)?;
     Ok(target)
+}
+
+/// The file and the files SQLite keeps beside it: its log of changes and that log's index. They
+/// belong together: the file without its log can lose changes, and a log beside another file is
+/// wrong for it.
+fn with_companions(file: &Path) -> Vec<PathBuf> {
+    let mut files = vec![file.to_path_buf()];
+    for companion in ["-wal", "-shm"] {
+        let mut path = file.as_os_str().to_owned();
+        path.push(companion);
+        files.push(PathBuf::from(path));
+    }
+    files
+}
+
+/// Moves `file` and its companions into the folder `into`, all of them or none: what was moved is
+/// put back when one cannot follow. When even that fails, the error says where each one is.
+fn move_together(file: &Path, into: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(into)?;
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for from in with_companions(file) {
+        if !from.exists() {
+            continue;
+        }
+        let to = into.join(from.file_name().unwrap_or_default());
+        if let Err(error) = std::fs::rename(&from, &to) {
+            let stuck: Vec<String> = moved
+                .iter()
+                .rev()
+                .filter_map(|(from, to)| {
+                    std::fs::rename(to, from)
+                        .err()
+                        .map(|_| format!("{} is at {}", from.display(), to.display()))
+                })
+                .collect();
+            let _ = std::fs::remove_dir(into);
+            let place = if stuck.is_empty() {
+                format!("everything was put back beside {}", file.display())
+            } else {
+                stuck.join("; ")
+            };
+            return Err(std::io::Error::new(
+                error.kind(),
+                format!("{} could not be moved ({error}); {place}", from.display()),
+            ));
+        }
+        moved.push((from, to));
+    }
+    Ok(())
 }
 
 /// What the store tells about a session that changed other than by the person's own command.
@@ -1048,26 +1092,33 @@ impl SessionStore {
         now: OffsetDateTime,
         agents: &Agents,
     ) -> Opened {
-        let reason = match Self::read(file, playground, agents.clone()) {
+        let error = match Self::read(file, playground, agents.clone()) {
             Ok(store) => {
                 return Opened {
                     store,
                     problem: None,
                 };
             }
-            Err(error) => error.0,
+            Err(error) => error,
         };
-        let in_memory = |reason: String| Opened {
+        let in_memory = |problem: OpenProblem| Opened {
             store: Self::new(vec![playground.clone()], agents.clone()),
-            problem: Some(OpenProblem::NotSaving { reason }),
+            problem: Some(problem),
         };
-        if !file.is_file() {
-            return in_memory(reason);
+        let reason = error.message;
+        // Only a file SQLite found damaged is set aside. One that is newer, in use, or out of
+        // reach is left as it is, for the version that made it or for the next start.
+        match error.fault {
+            Fault::Damaged if file.is_file() => {}
+            Fault::Newer => return in_memory(OpenProblem::Newer { reason }),
+            _ => return in_memory(OpenProblem::NotSaving { reason }),
         }
         let kept_as = match set_aside(file, now) {
             Ok(kept_as) => kept_as,
             Err(error) => {
-                return in_memory(format!("{reason}; it could not be set aside: {error}"));
+                return in_memory(OpenProblem::NotSaving {
+                    reason: format!("{reason}; it could not be set aside: {error}"),
+                });
             }
         };
         match Self::read(file, playground, agents.clone()) {
@@ -1075,7 +1126,9 @@ impl SessionStore {
                 store,
                 problem: Some(OpenProblem::SetAside { kept_as, reason }),
             },
-            Err(error) => in_memory(error.0),
+            Err(error) => in_memory(OpenProblem::NotSaving {
+                reason: error.message,
+            }),
         }
     }
 
@@ -2438,7 +2491,7 @@ impl SessionStore {
         inner
             .database
             .save_conversation(session_id, id, last_id)
-            .map_err(|error| StoreError::NotSaved(error.0))
+            .map_err(|error| StoreError::NotSaved(error.message))
     }
 
     fn is_stopping(&self, turn_id: &str) -> bool {
@@ -2835,10 +2888,12 @@ mod tests {
     use super::*;
     use crate::changes::{ChangeBody, ChangeLine, Hunk, LineKind};
     use crate::context_window::{ContextPart, ContextPartKind, ContextWindow};
+    use crate::database::Saved;
     use crate::demo::DemoDriver;
     use crate::driver::{AgentDriver, SessionChange, SessionListener};
     use crate::model::{FileChangeKind, Item};
     use crate::playground;
+    use arden_core::error::ErrorCode;
 
     fn store() -> SessionStore {
         store_with(
@@ -4919,14 +4974,14 @@ mod tests {
             &agents(),
         );
 
-        let kept = folder.path().join("sessions.invalid-20260930-140509.db");
+        let kept = folder.path().join("sessions.invalid-20260930-140509");
         let Some(OpenProblem::SetAside { kept_as, reason }) = opened.problem else {
             panic!("the file is set aside, not {:?}", opened.problem);
         };
         assert_eq!(kept_as, kept);
         assert!(!reason.is_empty());
         assert_eq!(
-            std::fs::read_to_string(&kept).expect("the file is kept"),
+            std::fs::read_to_string(kept.join("sessions.db")).expect("the file is kept"),
             "this is not a database, it is a note"
         );
         let listing = opened.store.list().projects;
@@ -4941,6 +4996,280 @@ mod tests {
         assert_eq!(
             store_in(&file).list().projects[0].sessions[0].id,
             session.id
+        );
+    }
+
+    #[test]
+    fn a_damaged_file_is_set_aside_with_the_files_sqlite_keeps_beside_it() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        std::fs::write(&file, "pages").expect("a file");
+        std::fs::write(folder.path().join("sessions.db-wal"), "changes").expect("a log");
+        std::fs::write(folder.path().join("sessions.db-shm"), "index").expect("an index");
+        let now = OffsetDateTime::parse("2026-09-30T14:05:09Z", &Rfc3339).expect("a time");
+
+        let kept_as = set_aside(&file, now).expect("set aside");
+
+        assert_eq!(
+            kept_as,
+            folder.path().join("sessions.invalid-20260930-140509")
+        );
+        for (name, text) in [
+            ("sessions.db", "pages"),
+            ("sessions.db-wal", "changes"),
+            ("sessions.db-shm", "index"),
+        ] {
+            assert_eq!(
+                std::fs::read_to_string(kept_as.join(name)).expect("kept together"),
+                text
+            );
+            assert!(!folder.path().join(name).exists(), "{name} went with them");
+        }
+    }
+
+    #[test]
+    fn setting_aside_that_stops_part_way_puts_back_what_it_moved() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        std::fs::write(&file, "main").expect("a file");
+        std::fs::write(folder.path().join("sessions.db-wal"), "changes").expect("a log");
+        let into = folder.path().join("kept");
+        // Something in the way of the log, so it cannot follow the file.
+        std::fs::create_dir_all(into.join("sessions.db-wal").join("in-the-way"))
+            .expect("a folder in the way");
+
+        let error = move_together(&file, &into).expect_err("the log cannot follow");
+
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("back in place"),
+            "main"
+        );
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("sessions.db-wal")).expect("in place"),
+            "changes"
+        );
+        assert!(error.to_string().contains("sessions.db"), "{error}");
+    }
+
+    /// Writes `sql` into the sessions file at `file`, as another program could.
+    fn tamper(file: &Path, sql: &str) {
+        let connection = rusqlite::Connection::open(file).expect("the file opens");
+        connection.execute_batch(sql).expect("the change is made");
+    }
+
+    #[test]
+    fn a_file_made_by_a_newer_arden_code_is_left_as_it_is() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        drop(store_in(&file));
+        tamper(&file, "PRAGMA user_version = 99;");
+
+        let opened = SessionStore::open(
+            &file,
+            &playground::describe(Path::new(r"C:\Playground")),
+            &agents(),
+        );
+        opened
+            .store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+            .expect("a session works in memory");
+        drop(opened.store);
+
+        assert!(
+            matches!(opened.problem, Some(OpenProblem::Newer { .. })),
+            "{:?}",
+            opened.problem
+        );
+        let connection = rusqlite::Connection::open(&file).expect("the file is in its place");
+        let version: i64 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .expect("a version");
+        assert_eq!(version, 99);
+        let sessions: i64 = connection
+            .query_row("SELECT COUNT(*) FROM sessions", [], |row| row.get(0))
+            .expect("the sessions");
+        assert_eq!(sessions, 0, "nothing is written to it");
+        assert_eq!(
+            std::fs::read_dir(folder.path())
+                .expect("the folder")
+                .filter(|entry| entry
+                    .as_ref()
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("sessions.invalid"))
+                .count(),
+            0,
+            "nothing is set aside"
+        );
+    }
+
+    #[test]
+    fn a_lost_or_broken_count_of_ids_never_gives_an_id_again() {
+        for count in [
+            "DELETE FROM meta WHERE key = 'last_id';",
+            "UPDATE meta SET value = 'twelve' WHERE key = 'last_id';",
+            "UPDATE meta SET value = '1' WHERE key = 'last_id';",
+        ] {
+            let folder = tempfile::tempdir().expect("a temporary folder");
+            let file = folder.path().join("sessions.db");
+            let first = {
+                let store = store_in(&file);
+                let session = store
+                    .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+                    .expect("a session");
+                store
+                    .add_finished_turns(&session.id, vec![("Hello".into(), Vec::new())])
+                    .expect("a turn");
+                session.id
+            };
+            tamper(&file, count);
+
+            let store = store_in(&file);
+            let second = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+                .expect("a second session");
+            store
+                .add_finished_turns(&second.id, vec![("Again".into(), Vec::new())])
+                .expect("its turn");
+            drop(store);
+
+            assert_ne!(second.id, first, "{count}");
+            let store = store_in(&file);
+            let kept = store.session(&first).expect("the first session");
+            assert_eq!(kept.turns.len(), 1, "{count}");
+            assert_eq!(kept.turns[0].prompt, "Hello", "{count}");
+            assert_eq!(store.list().projects[0].sessions.len(), 2, "{count}");
+        }
+    }
+
+    /// Two sessions saved in `file`, the first with a turn, and the file open on its own.
+    fn two_saved_sessions(file: &Path) -> (Database, Saved, String, String) {
+        let (first, second) = {
+            let store = store_in(file);
+            let first = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+                .expect("a session");
+            store
+                .add_finished_turns(&first.id, vec![("Hello".into(), Vec::new())])
+                .expect("a turn");
+            let second = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+                .expect("another session");
+            (first.id, second.id)
+        };
+        let mut database = Database::open(file).expect("the file opens");
+        let saved = database
+            .load(&playground::describe(Path::new(r"C:\Playground")))
+            .expect("the file reads");
+        (database, saved, first, second)
+    }
+
+    #[test]
+    fn a_turn_is_never_written_over_a_turn_of_another_session() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let (mut database, saved, first, second) = two_saved_sessions(&file);
+        let mut stray = database.turns(&first).expect("its turns").remove(0);
+        stray.prompt = "Written over".into();
+        let other = saved
+            .sessions
+            .iter()
+            .find(|saved| saved.session.id == second)
+            .expect("the second session");
+
+        let written = database.save_session_and_turns(
+            &other.session,
+            other.order,
+            &[(0, &stray)],
+            saved.last_id,
+        );
+
+        assert!(written.is_err());
+        assert_eq!(
+            database.turns(&first).expect("its turns")[0].prompt,
+            "Hello"
+        );
+        assert!(database.turns(&second).expect("its turns").is_empty());
+    }
+
+    #[test]
+    fn a_new_session_is_never_written_over_a_saved_one() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let (mut database, saved, first, _) = two_saved_sessions(&file);
+        let mut again = saved
+            .sessions
+            .iter()
+            .find(|saved| saved.session.id == first)
+            .expect("the first session")
+            .session
+            .clone();
+        again.title = Some("Written over".into());
+
+        let written = database.create_session(&again, Order::default(), saved.last_id);
+
+        assert!(written.is_err());
+        let saved = database
+            .load(&playground::describe(Path::new(r"C:\Playground")))
+            .expect("the file reads");
+        let kept = saved
+            .sessions
+            .iter()
+            .find(|saved| saved.session.id == first)
+            .expect("the first session");
+        assert_ne!(kept.session.title.as_deref(), Some("Written over"));
+    }
+
+    #[test]
+    fn one_turn_that_cannot_be_read_leaves_the_others_readable() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let id = {
+            let store = store_in(&file);
+            let session = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+                .expect("a session");
+            store
+                .add_finished_turns(
+                    &session.id,
+                    ["One", "Two", "Three"]
+                        .into_iter()
+                        .map(|prompt| (prompt.to_owned(), Vec::new()))
+                        .collect(),
+                )
+                .expect("the turns");
+            session.id
+        };
+        tamper(
+            &file,
+            "UPDATE turns SET items = 'not a list' WHERE position = 1;
+             UPDATE turns SET status = 'unheard-of' WHERE position = 2;",
+        );
+
+        let session = store_in(&file).session(&id).expect("the session opens");
+
+        assert_eq!(session.turns.len(), 3);
+        assert_eq!(session.turns[0].prompt, "One");
+        assert_eq!(session.turns[0].status, TurnStatus::Done);
+        for turn in &session.turns[1..] {
+            assert_eq!(turn.status, TurnStatus::Failed);
+            let [Item::Error { message, code, .. }] = turn.items.as_slice() else {
+                panic!("one error in its place, not {:?}", turn.items);
+            };
+            assert_eq!(*code, Some(ErrorCode::TurnUnreadable));
+            assert!(message.contains(&turn.id), "{message}");
+        }
+        assert_eq!(session.turns[1].prompt, "Two");
+        let connection = rusqlite::Connection::open(&file).expect("the file opens");
+        let items: String = connection
+            .query_row("SELECT items FROM turns WHERE position = 1", [], |row| {
+                row.get(0)
+            })
+            .expect("the turn");
+        assert_eq!(
+            items, "not a list",
+            "what could not be read is kept as it was"
         );
     }
 

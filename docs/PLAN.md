@@ -194,7 +194,7 @@ Versions are current at the time of writing. Renovate keeps them fresh.
   - The list of sessions is read at start; a session's turns when it is first opened.
   - A session is written when it is made or changed, and a turn when its message is sent and when its reply ends. Nothing is written while a reply streams.
   - A reply cut off by closing the app comes back as failed. Ids are never reused.
-  - A file that cannot be read is set aside, and the app starts with no sessions (`ARD-AGT-004`).
+  - A damaged file is set aside with the files beside it, and the app starts with no sessions (`ARD-AGT-004`); a file made by a newer version is left as it is and sessions are kept in memory (`ARD-AGT-039`); a turn that cannot be read stands as a note in its place (`ARD-AGT-040`) ([ADR 0085](adr/0085-only-a-damaged-sessions-file-is-set-aside.md)).
 - Each project records whether the person trusts it, and each Claude session the id of its conversation in Claude Code ([ADR 0039](adr/0039-working-with-claude.md)).
 - Timestamps are stored in UTC and shown in local time.
 

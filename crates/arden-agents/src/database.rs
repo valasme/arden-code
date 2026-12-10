@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::path::Path;
 
+use arden_core::error::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -95,31 +96,66 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     "ALTER TABLE turns ADD COLUMN origin TEXT;",
 ];
 
-/// What went wrong with the file, in words for the logs.
+/// What kind of trouble the file is in, which decides what is done about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    /// SQLite found the file damaged, or not a database at all. Only such a file is set aside.
+    Damaged,
+    /// The file was made by a newer Arden Code. It is left as it is, for that version.
+    Newer,
+    /// Anything else: the file is in use, cannot be reached, or holds a value this version does
+    /// not understand. It is left as it is.
+    Other,
+}
+
+/// What went wrong with the file, in words for the logs, and what kind of trouble it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DatabaseError(pub String);
+pub struct DatabaseError {
+    pub message: String,
+    pub fault: Fault,
+}
+
+impl DatabaseError {
+    fn other(message: String) -> Self {
+        Self {
+            message,
+            fault: Fault::Other,
+        }
+    }
+}
 
 impl fmt::Display for DatabaseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
+        formatter.write_str(&self.message)
     }
 }
 
 impl From<rusqlite::Error> for DatabaseError {
     fn from(error: rusqlite::Error) -> Self {
-        Self(error.to_string())
+        let damaged = matches!(
+            error.sqlite_error_code(),
+            Some(rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase)
+        );
+        Self {
+            message: error.to_string(),
+            fault: if damaged {
+                Fault::Damaged
+            } else {
+                Fault::Other
+            },
+        }
     }
 }
 
 impl From<serde_json::Error> for DatabaseError {
     fn from(error: serde_json::Error) -> Self {
-        Self(error.to_string())
+        Self::other(error.to_string())
     }
 }
 
 impl From<std::io::Error> for DatabaseError {
     fn from(error: std::io::Error) -> Self {
-        Self(error.to_string())
+        Self::other(error.to_string())
     }
 }
 
@@ -209,17 +245,29 @@ fn put_project(
     Ok(())
 }
 
-// An upsert, never `INSERT OR REPLACE`: replacing a row deletes it first, and its turns with it.
+/// Whether a session is written for the first time, which must give it a row of its own, or over
+/// its own row.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Write {
+    New,
+    Over,
+}
+
+// An upsert, never `INSERT OR REPLACE`: replacing a row deletes it first, and its turns with it. A
+// new session is only inserted, so an id that is taken is refused rather than written over.
 fn put_session(
     transaction: &Transaction<'_>,
     session: &Session,
     order: Order,
+    write: Write,
 ) -> rusqlite::Result<()> {
-    transaction.execute(
+    let insert =
         "INSERT INTO sessions (id, project_id, agent, title, created_at, updated_at, used, pinned,
              archived, archived_at, linked_from, model, effort, context_window, permission_mode,
              added_folders, folder_changes)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)";
+    let upsert = format!(
+        "{insert}
          ON CONFLICT (id) DO UPDATE SET project_id = excluded.project_id, agent = excluded.agent,
              title = excluded.title, updated_at = excluded.updated_at,
              used = excluded.used, pinned = excluded.pinned, archived = excluded.archived,
@@ -228,7 +276,10 @@ fn put_session(
              context_window = excluded.context_window,
              permission_mode = excluded.permission_mode,
              added_folders = excluded.added_folders,
-             folder_changes = excluded.folder_changes",
+             folder_changes = excluded.folder_changes"
+    );
+    transaction.execute(
+        if write == Write::New { insert } else { &upsert },
         params![
             session.id,
             session.project_id,
@@ -264,12 +315,13 @@ fn put_turn(
 ) -> rusqlite::Result<()> {
     let items = serde_json::to_string(&turn.items)
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
-    transaction.execute(
+    let written = transaction.execute(
         "INSERT INTO turns (id, session_id, position, prompt, started_at, status, items,
              message_id, last_entry_id, origin)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
          ON CONFLICT (id) DO UPDATE SET status = excluded.status, items = excluded.items,
-             message_id = excluded.message_id, last_entry_id = excluded.last_entry_id",
+             message_id = excluded.message_id, last_entry_id = excluded.last_entry_id
+         WHERE turns.session_id = excluded.session_id",
         params![
             turn.id,
             session_id,
@@ -285,7 +337,59 @@ fn put_turn(
                 .transpose()?,
         ],
     )?;
+    // Nothing changed: the id is a turn of another session's, which is never written over.
+    if written == 0 {
+        return Err(rusqlite::Error::ToSqlConversionFailure(
+            format!("turn {} belongs to another session", turn.id).into(),
+        ));
+    }
     Ok(())
+}
+
+/// A turn as the file keeps it, or what keeps it from being read.
+fn read_turn(row: &rusqlite::Row<'_>) -> Result<Turn, DatabaseError> {
+    let items: String = row.get(4)?;
+    let origin: Option<String> = row.get(7)?;
+    let mut turn = Turn {
+        id: row.get(0)?,
+        prompt: row.get(1)?,
+        // An origin the file cannot give back is read as a message's: the turn shows with no
+        // message, and without what finished.
+        origin: origin
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default(),
+        started_at: row.get(2)?,
+        status: from_name(row.get(3)?)?,
+        items: serde_json::from_str::<Vec<Item>>(&items)?,
+        rewind: RewindIds {
+            message: row.get(5)?,
+            last_entry: row.get(6)?,
+        },
+    };
+    // A reply written while it waited for the person, and never finished, is over.
+    if turn.status != TurnStatus::Running {
+        turn.settle();
+    }
+    Ok(turn)
+}
+
+/// What stands for a turn the file cannot give back: a failed turn with the person's message, when
+/// that can be read, whose only item says so with the turn's id for the logs. It cannot be rewound
+/// to.
+fn unreadable_turn(id: String, prompt: String, error: &DatabaseError) -> Turn {
+    Turn {
+        prompt,
+        origin: TurnOrigin::default(),
+        started_at: String::new(),
+        status: TurnStatus::Failed,
+        items: vec![Item::Error {
+            id: format!("{id}-unreadable"),
+            message: format!("the saved turn {id} could not be read: {error}"),
+            code: Some(ErrorCode::TurnUnreadable),
+        }],
+        rewind: RewindIds::default(),
+        id,
+    }
 }
 
 /// The sessions file, open.
@@ -345,9 +449,12 @@ impl Database {
             version
         };
         if version > VERSION {
-            return Err(DatabaseError(format!(
-                "the file is version {version}, made by a newer Arden Code; this one reads version {VERSION}"
-            )));
+            return Err(DatabaseError {
+                message: format!(
+                    "the file is version {version}, made by a newer Arden Code; this one reads version {VERSION}"
+                ),
+                fault: Fault::Newer,
+            });
         }
         if version == VERSION {
             return Ok(());
@@ -477,10 +584,13 @@ impl Database {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
 
+        // The count is checked against what the file holds, so an id is never given twice even
+        // when the count was lost or is behind.
         let last_id = self
             .meta("last_id")?
-            .and_then(|value| value.parse().ok())
-            .unwrap_or_default();
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or_default()
+            .max(self.highest_number()?);
         let last_open = self.meta("last_open")?;
 
         Ok(Saved {
@@ -491,6 +601,30 @@ impl Database {
         })
     }
 
+    /// The highest number the file has given: in an id such as `session-12`, or in a place in the
+    /// sidebar's lists.
+    fn highest_number(&self) -> rusqlite::Result<u64> {
+        let mut statement = self.connection.prepare(
+            "SELECT id FROM projects UNION ALL SELECT id FROM sessions UNION ALL SELECT id FROM turns",
+        )?;
+        let in_ids = statement
+            .query_map([], |row| row.get::<_, String>(0))?
+            .filter_map(|id| {
+                id.ok()?
+                    .rsplit_once('-')
+                    .and_then(|(_, number)| number.parse::<u64>().ok())
+            })
+            .max()
+            .unwrap_or_default();
+        let in_places: i64 = self.connection.query_row(
+            "SELECT MAX(COALESCE(MAX(used), 0), COALESCE(MAX(pinned), 0), COALESCE(MAX(archived), 0))
+             FROM sessions",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(in_ids.max(u64::try_from(in_places).unwrap_or_default()))
+    }
+
     fn meta(&self, key: &str) -> rusqlite::Result<Option<String>> {
         self.connection
             .query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
@@ -499,7 +633,9 @@ impl Database {
             .optional()
     }
 
-    /// The turns of a session, in order.
+    /// The turns of a session, in order. A turn the file cannot give back stands in its place as a
+    /// failed turn that says so and names it, so the others can still be read; its row is left as
+    /// it is.
     ///
     /// # Errors
     ///
@@ -511,42 +647,20 @@ impl Database {
         )?;
         let rows = statement
             .query_map([session_id], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    from_name(row.get(3)?)?,
-                    row.get::<_, String>(4)?,
-                    RewindIds {
-                        message: row.get(5)?,
-                        last_entry: row.get(6)?,
-                    },
-                    row.get::<_, Option<String>>(7)?,
-                ))
+                let id = row.get::<_, String>(0)?;
+                let prompt = row.get::<_, String>(1).unwrap_or_default();
+                Ok((id, prompt, read_turn(row)))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        rows.into_iter()
-            .map(|(id, prompt, started_at, status, items, rewind, origin)| {
-                let mut turn = Turn {
-                    id,
-                    prompt,
-                    // An origin the file cannot give back is read as a message's: the turn shows
-                    // with no message, and without what finished.
-                    origin: origin
-                        .and_then(|text| serde_json::from_str(&text).ok())
-                        .unwrap_or_default(),
-                    started_at,
-                    status,
-                    items: serde_json::from_str::<Vec<Item>>(&items)?,
-                    rewind,
-                };
-                // A reply written while it waited for the person, and never finished, is over.
-                if turn.status != TurnStatus::Running {
-                    turn.settle();
-                }
-                Ok(turn)
+        Ok(rows
+            .into_iter()
+            .map(|(id, prompt, turn)| {
+                turn.unwrap_or_else(|error| {
+                    tracing::warn!(session = %session_id, turn = %id, %error, "a saved turn could not be read");
+                    unreadable_turn(id, prompt, &error)
+                })
             })
-            .collect()
+            .collect())
     }
 
     /// Makes one change in one transaction, and keeps the last number given to an id with it.
@@ -677,7 +791,7 @@ impl Database {
     ) -> Result<(), DatabaseError> {
         let from = i64::try_from(from).unwrap_or(i64::MAX);
         self.write(last_id, |transaction| {
-            put_session(transaction, session, order)?;
+            put_session(transaction, session, order, Write::Over)?;
             transaction.execute(
                 "DELETE FROM turns WHERE session_id = ?1 AND position >= ?2",
                 params![session.id, from],
@@ -733,7 +847,23 @@ impl Database {
         last_id: u64,
     ) -> Result<(), DatabaseError> {
         self.write(last_id, |transaction| {
-            put_session(transaction, session, order)
+            put_session(transaction, session, order, Write::Over)
+        })
+    }
+
+    /// Writes a session that is new. An id that a saved session has already is refused.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written, or the id is taken.
+    pub fn create_session(
+        &mut self,
+        session: &Session,
+        order: Order,
+        last_id: u64,
+    ) -> Result<(), DatabaseError> {
+        self.write(last_id, |transaction| {
+            put_session(transaction, session, order, Write::New)
         })
     }
 
@@ -750,7 +880,7 @@ impl Database {
         last_id: u64,
     ) -> Result<(), DatabaseError> {
         self.write(last_id, |transaction| {
-            put_session(transaction, session, order)?;
+            put_session(transaction, session, order, Write::Over)?;
             for (position, turn) in turns {
                 put_turn(transaction, &session.id, *position, turn)?;
             }
@@ -773,7 +903,7 @@ impl Database {
         last_id: u64,
     ) -> Result<(), DatabaseError> {
         self.write(last_id, |transaction| {
-            put_session(transaction, session, order)?;
+            put_session(transaction, session, order, Write::Over)?;
             for (position, turn) in session.turns.iter().enumerate() {
                 put_turn(transaction, &session.id, position, turn)?;
             }
