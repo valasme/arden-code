@@ -49,19 +49,8 @@ pub fn parse_line(line: &str) -> Option<Entry> {
 /// are skipped: a log that is being written can end in half a line.
 #[must_use]
 pub fn read_newest(folder: &Path, max: usize) -> Vec<Entry> {
-    let mut files: Vec<_> = fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name().into_string().ok()?;
-            logfiles::parse_file_name(&name).map(|date| (date, entry.path()))
-        })
-        .collect();
-    files.sort_by_key(|(date, _)| std::cmp::Reverse(*date));
-
     let mut found = Vec::new();
-    for (_, path) in files {
+    for (_, path, _) in logfiles::log_files(folder).into_iter().rev() {
         let Ok(text) = fs::read_to_string(path) else {
             continue;
         };
@@ -149,6 +138,12 @@ mod tests {
             ),
         )
         .unwrap();
+        // The day went on in a second part once its first file was full.
+        fs::write(
+            folder.path().join("arden-2026-09-30.2.jsonl"),
+            format!("{}\n", line("2026-09-30T12:00:00Z", "newest")),
+        )
+        .unwrap();
         fs::write(folder.path().join("notes.txt"), "not a log").unwrap();
 
         let messages: Vec<_> = read_newest(folder.path(), 10)
@@ -156,7 +151,10 @@ mod tests {
             .map(|entry| entry.message)
             .collect();
 
-        assert_eq!(messages, ["new two", "new one", "old two", "old one"]);
+        assert_eq!(
+            messages,
+            ["newest", "new two", "new one", "old two", "old one"]
+        );
     }
 
     #[test]
