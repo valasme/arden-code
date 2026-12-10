@@ -363,7 +363,7 @@ The command palette is a wide panel high on the screen: a large search line, the
 - **What it proves:**
   - Scroll anchoring and "jump to latest" work.
   - Esc stops a reply.
-  - 10,000 messages still scroll at 60 fps.
+  - 10,000 messages still scroll at 60 fps, in the component tests in Chromium (§11).
   - Screen-reader announcements are polite and throttled.
   - Error and empty states look right.
 - **Components:** our own, on TanStack Virtual (ADR 0027), with Streamdown for the reply's markdown.
@@ -691,19 +691,23 @@ These are release gates: no release ships unless they all pass ([ADR 0067](adr/0
 
 ## 11. Performance targets
 
-These are release gates. There are deliberately no installer or bundle size limits.
+These are the product's targets, for the release build on a Windows 11 machine of the kind Arden Code is made
+for. There are deliberately no installer or bundle size limits.
 
-| Metric | Target |
-|---|---|
-| Cold start to a usable window | ≤ 1.0 s, with no white frame |
-| Warm start | ≤ 0.4 s |
-| Idle memory (WebView2 included) | ≤ 200 MB |
-| Idle CPU | ≈ 0% (no polling timers) |
-| Demo agent streaming | 60 fps with 10,000 messages in a session |
-| Applying a settings change | < 50 ms |
+CI cannot measure on such a machine. It measures on a shared GitHub runner, which is slower and noisier, and fails
+the check only past a target times a margin (2.5 on CI). So a target is what the app should do, and a gate is what
+fails a pull request. [performance.md](performance.md) has the margins, which rows have a gate, and the numbers.
 
-Every row is measured by CI on the release build, and the ones that can fail the check are listed in
-[performance.md](performance.md).
+| Metric | Target | Measured by | Where it runs |
+|---|---|---|---|
+| Cold start to a usable window | ≤ 1.0 s, with no white frame | [`e2e/performance.spec.ts`](../apps/desktop/e2e/performance.spec.ts), on the release build. Nothing measures the white frame. | The Windows CI job |
+| Warm start | ≤ 0.4 s | The same; the gate is on the page's share of it ([ADR 0055](adr/0055-the-warm-start-gate-is-on-the-pages-share.md)) | The Windows CI job |
+| Idle memory (WebView2 included) | ≤ 200 MB | The same | The Windows CI job |
+| Idle CPU | ≈ 0% (no polling timers) | The same, reported only | The Windows CI job |
+| Demo agent streaming | 60 fps with 10,000 messages in a session | [`src/app/longSessions.test.tsx`](../apps/desktop/src/app/longSessions.test.tsx), a component test in Chromium, not the release build | Both CI jobs, in `pnpm test` |
+| Applying a settings change | < 50 ms | [`src/app/settingsChange.test.tsx`](../apps/desktop/src/app/settingsChange.test.tsx), a component test in Chromium, not the release build | Both CI jobs, in `pnpm test` |
+
+Nothing measures the release build on Linux.
 
 ## 12. Security
 
@@ -765,7 +769,7 @@ Every row is measured by CI on the release build, and the ones that can fail the
 | Visual regression | Playwright screenshots of the design system page in light, dark, high contrast and 200% zoom |
 | Contracts | Bindings drift check; hard-coded-text lint; brand outputs up to date |
 
-Every change must pass formatting, linting, type-checking and tests. Test coverage is tracked but not enforced.
+Every change must pass formatting, linting, type-checking and tests. Test coverage is not measured ([ADR 0083](adr/0083-test-coverage-is-not-measured.md)).
 
 ## 16. Tooling, CI and releases
 
