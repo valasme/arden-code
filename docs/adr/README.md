@@ -19,7 +19,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0009](0009-custom-title-bar-and-snap-layouts.md) | Custom title bar with our own Snap Layouts module | Accepted |
 | [0010](0010-visual-design-system.md) | Visual design system | Accepted; motion superseded by [0054](0054-what-moves-and-how.md), tokens and radius by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
 | [0011](0011-brand-assets-from-code.md) | Brand assets generated from code | Accepted |
-| [0012](0012-settings-service.md) | Settings service | Accepted; an invalid file superseded by [0086](0086-a-settings-file-is-kept-before-anything-replaces-it.md) |
+| [0012](0012-settings-service.md) | Settings service | Accepted; an invalid file superseded by [0086](0086-settings-json-is-kept-before-anything-replaces-it.md) |
 | [0013](0013-logging-diagnostics-crash-handling.md) | Logging, diagnostics and crash handling | Accepted |
 | [0014](0014-internationalization-and-input.md) | Internationalization and input | Accepted |
 | [0015](0015-accessibility-bar.md) | Accessibility bar | Superseded by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
@@ -91,6 +91,6 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0083](0083-test-coverage-is-not-measured.md) | Test coverage is not measured | Accepted |
 | [0084](0084-the-app-owns-its-folders-before-a-reset-empties-them.md) | The app owns its folders before a reset empties them | Accepted |
 | [0085](0085-only-a-damaged-sessions-file-is-set-aside.md) | Only a damaged sessions file is set aside | Accepted |
-| [0086](0086-a-settings-file-is-kept-before-anything-replaces-it.md) | A settings file is kept before anything replaces it | Accepted |
+| [0086](0086-settings-json-is-kept-before-anything-replaces-it.md) | `settings.json` is kept before anything replaces it | Accepted |
 | [0087](0087-settings-changes-are-made-one-at-a-time.md) | Settings changes are made one at a time | Accepted |
 | [0088](0088-crash-and-web-engine-recovery-say-what-happened.md) | Crash and web-engine recovery say what happened | Accepted |

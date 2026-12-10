@@ -80,11 +80,7 @@ pub fn acknowledge(folder: &Path, shown: &[String]) -> io::Result<()> {
     seen.dedup();
     let mut text = seen.join("\n");
     text.push('\n');
-    let temporary = folder.join(format!("{ACKNOWLEDGED}.{}.tmp", std::process::id()));
-    fs::write(&temporary, text)?;
-    fs::rename(&temporary, &note).inspect_err(|_| {
-        let _ = fs::remove_file(&temporary);
-    })
+    arden_core::files::replace(&note, |file| file.write_all(text.as_bytes()))
 }
 
 fn message(info: &PanicHookInfo<'_>) -> String {

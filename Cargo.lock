@@ -185,6 +185,7 @@ dependencies = [
 name = "arden-diagnostics"
 version = "0.1.0"
 dependencies = [
+ "arden-core",
  "regex",
  "serde",
  "serde_json",

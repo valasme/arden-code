@@ -311,7 +311,7 @@ There is no language picker until a second language exists.
 - **Order:** changes from the app and hand edits are made one at a time and announced in order; the page lays its unanswered changes over Rust's settings, a failed change takes back only itself, and Restart now waits for the saves. An exported backup keeps what a person added to the file ([ADR 0087](adr/0087-settings-changes-are-made-one-at-a-time.md)).
 - **Invalid file:** it never crashes the app.
   - The defaults load instead.
-  - The bad file is kept as `settings.invalid-<timestamp>.json` before the defaults replace it; a file that cannot be kept, or is from a newer version, is left as it is and nothing is saved over it until it is fixed ([ADR 0086](adr/0086-a-settings-file-is-kept-before-anything-replaces-it.md)).
+  - The bad file is kept as `settings.invalid-<timestamp>.json` before the defaults replace it; a file that cannot be kept, or is from a newer version, is left as it is and nothing is saved over it until it is fixed ([ADR 0086](adr/0086-settings-json-is-kept-before-anything-replaces-it.md)).
   - A quiet notice appears (`ARD-SET-002`).
 
 ### 6.4 Keyboard and commands

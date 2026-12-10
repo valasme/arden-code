@@ -1,7 +1,7 @@
 # 0012. Settings service
 
 - Status: Accepted; the invalid file superseded by
-  [0086](0086-a-settings-file-is-kept-before-anything-replaces-it.md)
+  [0086](0086-settings-json-is-kept-before-anything-replaces-it.md)
 - Date: 2026-09-29
 
 ## Context
