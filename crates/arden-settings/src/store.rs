@@ -1,16 +1,20 @@
 //! Reading and writing `settings.json`, safely.
 //!
-//! - Saves go to a temporary file first and are renamed into place, so a crash cannot leave half a
-//!   file. The file being replaced is kept as `settings.backup.json`.
+//! - Saves go to a temporary file of their own first, flushed to the disk, and are renamed into
+//!   place, so a crash cannot leave half a file. The file being replaced is kept as
+//!   `settings.backup.json`. One Arden Code at a time writes a profile's files: it holds the
+//!   profile's lock (ADR 0084).
 //! - A file that cannot be understood is renamed to `settings.invalid-<date>.json` and the defaults
 //!   are used, so nothing a person wrote is lost and the app never fails to start. When it cannot be
 //!   kept that way, or was made by a newer Arden Code, it is left as it is and nothing is saved over
 //!   it until it is fixed by hand.
-//! - Keys a person added by hand are kept when the app saves.
+//! - Keys a person added by hand are kept when the app saves, and go into an exported backup and
+//!   back out of it when it is imported.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use arden_core::error::{AppError, ErrorCode};
 use schemars::schema_for;
@@ -80,10 +84,8 @@ fn merge(into: &mut Value, from: &Value) {
     }
 }
 
-/// Writes the settings on top of `base` (which holds anything a person added), atomically.
-fn write(dir: &Path, mut base: Value, settings: &Settings) -> Result<(), AppError> {
-    fs::create_dir_all(dir).map_err(|error| save_failed(&error))?;
-
+/// The settings laid over `base`, which holds anything a person added.
+fn compose(mut base: Value, settings: &Settings) -> Result<Value, AppError> {
     if !base.is_object() {
         base = Value::Object(serde_json::Map::new());
     }
@@ -97,13 +99,64 @@ fn write(dir: &Path, mut base: Value, settings: &Settings) -> Result<(), AppErro
     {
         target.insert("shortcuts".to_owned(), shortcuts.clone());
     }
-    if let Value::Object(object) = &mut base {
+    Ok(base)
+}
+
+/// How many temporary files this run has made, so that each save has one of its own.
+static TEMPORARY: AtomicU64 = AtomicU64::new(0);
+
+/// Writes `text` to `path` through a temporary file of its own next to it, flushed to the disk before
+/// it takes the file's place, so a crash leaves the old file or the new one and never half of one.
+fn replace(path: &Path, text: &str) -> io::Result<()> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let (temporary, mut file) = loop {
+        let number = TEMPORARY.fetch_add(1, Ordering::Relaxed);
+        let candidate = dir.join(format!("{name}.{}-{number}.tmp", std::process::id()));
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => break (candidate, file),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    };
+    let written = file
+        .write_all(text.as_bytes())
+        .and_then(|()| file.sync_all())
+        .and_then(|()| {
+            drop(file);
+            fs::rename(&temporary, path)
+        });
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    written?;
+    // The rename itself is kept by flushing the folder, where the system allows it.
+    #[cfg(unix)]
+    if let Ok(folder) = fs::File::open(dir) {
+        let _ = folder.sync_all();
+    }
+    Ok(())
+}
+
+/// Writes the settings on top of `base` (which holds anything a person added), atomically.
+fn write(dir: &Path, base: Value, settings: &Settings) -> Result<(), AppError> {
+    fs::create_dir_all(dir).map_err(|error| save_failed(&error))?;
+
+    let mut file = compose(base, settings)?;
+    if let Value::Object(object) = &mut file {
         object.insert(
             "$schema".to_owned(),
             Value::from(format!("./{SCHEMA_FILE}")),
         );
     }
-    let mut text = serde_json::to_string_pretty(&base).map_err(|error| save_failed(&error))?;
+    let mut text = serde_json::to_string_pretty(&file).map_err(|error| save_failed(&error))?;
     text.push('\n');
 
     let path = dir.join(FILE);
@@ -111,10 +164,7 @@ fn write(dir: &Path, mut base: Value, settings: &Settings) -> Result<(), AppErro
         // The last known good file. Failing to keep it must not stop the save.
         let _ = fs::copy(&path, dir.join(BACKUP_FILE));
     }
-    let temporary = dir.join(format!("{FILE}.tmp"));
-    let at = |error: io::Error| save_failed(&format!("{}: {error}", path.display()));
-    fs::write(&temporary, text).map_err(at)?;
-    fs::rename(&temporary, &path).map_err(at)
+    replace(&path, &text).map_err(|error| save_failed(&format!("{}: {error}", path.display())))
 }
 
 /// The file as it is now, so that a save can keep what a person added. Anything unusable is ignored.
@@ -134,6 +184,29 @@ pub fn save(dir: &Path, settings: &Settings) -> Result<(), AppError> {
     write(dir, existing(dir), settings)
 }
 
+/// Settings read from a backup, with what a person had added to it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Imported {
+    pub settings: Settings,
+    /// The backup as it was read, brought up to date, so that a save can keep what a person added.
+    file: Value,
+}
+
+/// Saves settings read from a backup, with what a person had added to it. What the person added to
+/// the settings file now stays too, unless the backup has something else under the same name.
+///
+/// # Errors
+///
+/// `ARD-SET-001` when the folder or the file cannot be written.
+pub fn save_imported(dir: &Path, imported: &Imported) -> Result<(), AppError> {
+    let mut base = existing(dir);
+    if !base.is_object() {
+        base = Value::Object(serde_json::Map::new());
+    }
+    merge(&mut base, &imported.file);
+    write(dir, base, &imported.settings)
+}
+
 /// The settings as text for a file that is shared or backed up, laid out like `settings.json`.
 ///
 /// # Panics
@@ -146,14 +219,24 @@ pub fn export_text(settings: &Settings) -> String {
     text
 }
 
-/// Writes the settings to a file of the person's choosing.
+/// Writes a backup of the settings to a file of the person's choosing: the settings, with what a
+/// person added to the settings file in `dir`, so that importing the backup brings both back.
 ///
 /// # Errors
 ///
 /// `ARD-SET-004` when the file cannot be written.
-pub fn export_to(path: &Path, settings: &Settings) -> Result<(), AppError> {
-    fs::write(path, export_text(settings))
-        .map_err(|error| AppError::new(ErrorCode::SettingsExport).with_details(error.to_string()))
+pub fn export_to(path: &Path, dir: &Path, settings: &Settings) -> Result<(), AppError> {
+    let failed = |error: &dyn std::fmt::Display| {
+        AppError::new(ErrorCode::SettingsExport).with_details(error.to_string())
+    };
+    let mut file = compose(existing(dir), settings).map_err(|error| failed(&error))?;
+    if let Value::Object(object) = &mut file {
+        // It points at the schema next to settings.json, which is not next to a backup.
+        object.remove("$schema");
+    }
+    let mut text = serde_json::to_string_pretty(&file).map_err(|error| failed(&error))?;
+    text.push('\n');
+    fs::write(path, text).map_err(|error| failed(&error))
 }
 
 /// Reads settings from text that was exported (or written by hand). Unknown keys are ignored,
@@ -164,6 +247,10 @@ pub fn export_to(path: &Path, settings: &Settings) -> Result<(), AppError> {
 ///
 /// `ARD-SET-003` when the text is not valid settings.
 pub fn import(text: &str) -> Result<Settings, AppError> {
+    read_backup(text).map(|imported| imported.settings)
+}
+
+fn read_backup(text: &str) -> Result<Imported, AppError> {
     let refused = |reason: String| AppError::new(ErrorCode::SettingsImport).with_details(reason);
     if !holds_settings(text) {
         // A file of something else, or one with nothing to change: importing it would only put
@@ -173,7 +260,7 @@ pub fn import(text: &str) -> Result<Settings, AppError> {
         ));
     }
     parse(text)
-        .map(|(settings, _, _)| settings)
+        .map(|(settings, file, _)| Imported { settings, file })
         .map_err(|(Unusable::Newer(reason) | Unusable::Invalid(reason))| refused(reason))
 }
 
@@ -190,17 +277,17 @@ fn holds_settings(text: &str) -> bool {
         .any(|key| key == "theme" || (key != "version" && known.contains_key(key)))
 }
 
-/// Reads settings from a file of the person's choosing.
+/// Reads settings from a file of the person's choosing, with what a person added to it.
 ///
 /// # Errors
 ///
 /// `ARD-SET-003` when the file cannot be read or is not valid settings.
-pub fn import_from(path: &Path) -> Result<Settings, AppError> {
+pub fn import_from(path: &Path) -> Result<Imported, AppError> {
     let text = fs::read_to_string(path).map_err(|error| {
         AppError::new(ErrorCode::SettingsImport)
             .with_details(format!("the file could not be read: {error}"))
     })?;
-    import(&text)
+    read_backup(&text)
 }
 
 fn write_schema(dir: &Path) -> io::Result<()> {
@@ -628,10 +715,10 @@ mod tests {
         settings.set_shortcuts("palette.open", &["Ctrl+Shift+O".to_owned()]);
         let path = folder.path().join("backup.json");
 
-        export_to(&path, &settings).unwrap();
+        export_to(&path, folder.path(), &settings).unwrap();
         let imported = import_from(&path).unwrap();
 
-        assert_eq!(imported, settings);
+        assert_eq!(imported.settings, settings);
     }
 
     #[test]
@@ -682,6 +769,7 @@ mod tests {
 
         let error = export_to(
             &folder.path().join("no-such-folder").join("x.json"),
+            folder.path(),
             &Settings::default(),
         )
         .unwrap_err();
@@ -888,5 +976,57 @@ mod tests {
             loaded.notice.map(|notice| notice.code),
             Some(ErrorCode::SettingsSave)
         );
+    }
+
+    #[test]
+    fn a_save_does_not_depend_on_one_fixed_temporary_name() {
+        let folder = tempfile::tempdir().unwrap();
+        // Something left at the name a save once always used, such as by a save that stopped.
+        fs::create_dir(folder.path().join("settings.json.tmp")).unwrap();
+        let mut settings = Settings::default();
+        settings.apply(SettingChange::AppearanceTheme(Theme::Dark));
+
+        save(folder.path(), &settings).unwrap();
+
+        assert_eq!(
+            read_json(&folder.path().join("settings.json"))["appearance"]["theme"],
+            "dark"
+        );
+        assert_eq!(names(folder.path()), ["settings.json", "settings.json.tmp"]);
+    }
+
+    #[test]
+    fn a_backup_keeps_what_a_person_added_and_brings_it_back() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(
+            folder.path().join("settings.json"),
+            r#"{"version":1,"note":"mine","appearance":{"theme":"dark","mine":true}}"#,
+        )
+        .unwrap();
+        let settings = load_at(folder.path(), NOW).settings;
+        let backup = folder.path().join("backup.json");
+
+        export_to(&backup, folder.path(), &settings).unwrap();
+
+        let exported = read_json(&backup);
+        assert_eq!(exported["note"], "mine");
+        assert_eq!(exported["appearance"]["mine"], true);
+        assert_eq!(exported["appearance"]["theme"], "dark");
+        assert!(
+            exported.get("$schema").is_none(),
+            "the schema is next to settings.json only"
+        );
+
+        // Restored into a profile that never had them.
+        let other = tempfile::tempdir().unwrap();
+        save(other.path(), &Settings::default()).unwrap();
+        let imported = import_from(&backup).unwrap();
+        save_imported(other.path(), &imported).unwrap();
+
+        let restored = read_json(&other.path().join("settings.json"));
+        assert_eq!(restored["note"], "mine");
+        assert_eq!(restored["appearance"]["mine"], true);
+        assert_eq!(restored["appearance"]["theme"], "dark");
+        assert_eq!(restored["version"], CURRENT_VERSION);
     }
 }

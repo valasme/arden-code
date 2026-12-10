@@ -282,9 +282,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
           checked={settings.appearance.smoothScrolling}
           startedWith={useStartupSettings().appearance.smoothScrolling}
           prompt={t("settings.appearance.smoothScrolling.restartPrompt")}
-          onChange={(checked) => {
-            change.mutate({ appearanceSmoothScrolling: checked });
-          }}
+          onChange={(checked) => change.mutateAsync({ appearanceSmoothScrolling: checked })}
         />
       );
     },
@@ -481,9 +479,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
           checked={settings.advanced.hardwareAcceleration}
           startedWith={useStartupSettings().advanced.hardwareAcceleration}
           prompt={t("settings.advanced.hardwareAcceleration.restartPrompt")}
-          onChange={(checked) => {
-            change.mutate({ advancedHardwareAcceleration: checked });
-          }}
+          onChange={(checked) => change.mutateAsync({ advancedHardwareAcceleration: checked })}
         />
       );
     },

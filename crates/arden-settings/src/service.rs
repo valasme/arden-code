@@ -1,8 +1,9 @@
 //! The running settings: the current values, changes, and watching the file for hand edits.
 
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Condvar, Mutex, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 use std::time::Duration;
 
@@ -18,7 +19,7 @@ const QUIET_PERIOD: Duration = Duration::from_millis(200);
 /// How long to wait for an editor that has emptied the file and not yet filled it.
 const EDITOR_GRACE: Duration = Duration::from_millis(300);
 
-type Listener = Box<dyn Fn(&Settings, Option<&AppError>) + Send + Sync>;
+type Listener = Arc<dyn Fn(&Settings, Option<&AppError>) + Send + Sync>;
 
 struct State {
     settings: Settings,
@@ -43,6 +44,10 @@ fn refusal(loaded: &store::Loaded) -> Option<AppError> {
 
 struct Inner {
     dir: PathBuf,
+    /// Held by whoever changes the settings, from reading them to announcing them: a change through
+    /// the app, or reading the file again after it changed. So one never works from what the other
+    /// is replacing, and the announcements come in the order of the changes.
+    writer: Mutex<()>,
     state: Mutex<State>,
     listeners: Mutex<Vec<Listener>>,
     /// How many times the file was read again after it changed, announced or not. Tests wait on
@@ -52,12 +57,24 @@ struct Inner {
 }
 
 impl Inner {
+    /// Tells every listener, each on its own: the list is not held while they run, so a listener may
+    /// add another, and one that fails stops neither the others nor the change.
     fn announce(&self, settings: &Settings, notice: Option<&AppError>) {
-        if let Ok(listeners) = self.listeners.lock() {
-            for listener in listeners.iter() {
-                listener(settings, notice);
+        let listeners: Vec<Listener> = match self.listeners.lock() {
+            Ok(listeners) => listeners.clone(),
+            Err(_) => return,
+        };
+        for listener in listeners {
+            let told = panic::catch_unwind(AssertUnwindSafe(|| listener(settings, notice)));
+            if told.is_err() {
+                tracing::warn!("a settings listener failed; the others were still told");
             }
         }
+    }
+
+    fn write(&self) -> MutexGuard<'_, ()> {
+        // Nothing that holds it can leave the settings half changed, so a poisoned lock is still good.
+        self.writer.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Reads the file again after it changed, and announces what is different.
@@ -70,7 +87,7 @@ impl Inner {
         // A file that is gone while the app runs is not a first launch: the settings stay as they
         // are, and the next change writes them back. Nothing puts the defaults in its place.
         if self.dir.join(store::FILE).exists() {
-            self.read_again();
+            self.read_with(|| store::load(&self.dir));
         }
         if let Ok(mut reloads) = self.reloads.lock() {
             *reloads += 1;
@@ -78,8 +95,10 @@ impl Inner {
         self.reloaded.notify_all();
     }
 
-    fn read_again(&self) {
-        let loaded = store::load(&self.dir);
+    /// Takes in the settings `read` finds in the file, and announces them when they are different.
+    fn read_with(&self, read: impl FnOnce() -> store::Loaded) {
+        let _writing = self.write();
+        let loaded = read();
         let changed = match self.state.lock() {
             Ok(mut state) => {
                 state.read_only = refusal(&loaded);
@@ -94,6 +113,38 @@ impl Inner {
         if changed {
             self.announce(&loaded.settings, loaded.notice.as_ref());
         }
+    }
+
+    /// Makes a change to the settings, saves it and announces it. With `imported`, the settings are
+    /// those of a backup, saved with what a person added to it even when no setting changes.
+    fn modify(
+        &self,
+        change: impl FnOnce(&mut Settings),
+        imported: Option<&store::Imported>,
+    ) -> Result<Settings, AppError> {
+        let _writing = self.write();
+        let current = {
+            let state = self.state.lock().expect("settings lock");
+            if let Some(refused) = &state.read_only {
+                return Err(refused.clone());
+            }
+            state.settings.clone()
+        };
+        let mut next = current.clone();
+        change(&mut next);
+        if next == current && imported.is_none() {
+            return Ok(next);
+        }
+        // Saved before anyone sees it: a change that cannot be saved leaves the settings as they were.
+        match imported {
+            Some(imported) => store::save_imported(&self.dir, imported)?,
+            None => store::save(&self.dir, &next)?,
+        }
+        self.state.lock().expect("settings lock").settings = next.clone();
+        if next != current {
+            self.announce(&next, None);
+        }
+        Ok(next)
     }
 }
 
@@ -150,6 +201,7 @@ impl SettingsService {
         let loaded = store::load(dir);
         let inner = Arc::new(Inner {
             dir: dir.to_path_buf(),
+            writer: Mutex::new(()),
             state: Mutex::new(State {
                 read_only: refusal(&loaded),
                 settings: loaded.settings,
@@ -201,7 +253,9 @@ impl SettingsService {
     }
 
     /// Calls `listener` whenever the settings change, whether through [`Self::update`] or by a
-    /// hand edit of the file. The notice is set when the file was unusable and the defaults took over.
+    /// hand edit of the file, in the order of the changes. The notice is set when the file was
+    /// unusable and the defaults took over. A listener must not change the settings itself: the
+    /// change it is told of has not finished until every listener has been told.
     ///
     /// # Panics
     ///
@@ -214,7 +268,7 @@ impl SettingsService {
             .listeners
             .lock()
             .expect("listeners lock")
-            .push(Box::new(listener));
+            .push(Arc::new(listener));
     }
 
     /// Changes one setting, saves it, and announces it.
@@ -227,7 +281,7 @@ impl SettingsService {
     ///
     /// Panics only if another thread panicked while holding the settings, which nothing does.
     pub fn update(&self, change: SettingChange) -> Result<Settings, AppError> {
-        self.modify(|settings| settings.apply(change))
+        self.inner.modify(|settings| settings.apply(change), None)
     }
 
     /// Puts one setting back to its default, saves it and announces it.
@@ -240,7 +294,7 @@ impl SettingsService {
     ///
     /// Panics only if another thread panicked while holding the settings, which nothing does.
     pub fn reset(&self, key: SettingKey) -> Result<Settings, AppError> {
-        self.modify(|settings| settings.reset(key))
+        self.inner.modify(|settings| settings.reset(key), None)
     }
 
     /// Sets the shortcuts of one command, saves them and announces them.
@@ -253,7 +307,8 @@ impl SettingsService {
     ///
     /// Panics only if another thread panicked while holding the settings, which nothing does.
     pub fn set_shortcuts(&self, command: &str, shortcuts: &[String]) -> Result<Settings, AppError> {
-        self.modify(|settings| settings.set_shortcuts(command, shortcuts))
+        self.inner
+            .modify(|settings| settings.set_shortcuts(command, shortcuts), None)
     }
 
     /// Gives one command (or, with `None`, every command) its default shortcuts again.
@@ -266,7 +321,8 @@ impl SettingsService {
     ///
     /// Panics only if another thread panicked while holding the settings, which nothing does.
     pub fn reset_shortcuts(&self, command: Option<&str>) -> Result<Settings, AppError> {
-        self.modify(|settings| settings.reset_shortcuts(command))
+        self.inner
+            .modify(|settings| settings.reset_shortcuts(command), None)
     }
 
     /// Replaces the settings with the ones in a file, saves them and announces them. The file is
@@ -281,16 +337,19 @@ impl SettingsService {
     /// Panics only if another thread panicked while holding the settings, which nothing does.
     pub fn import_from(&self, path: &Path) -> Result<Settings, AppError> {
         let imported = store::import_from(path)?;
-        self.modify(|settings| *settings = imported)
+        let settings = imported.settings.clone();
+        self.inner
+            .modify(|current| *current = settings, Some(&imported))
     }
 
-    /// Writes the settings to a file of the person's choosing.
+    /// Writes a backup of the settings to a file of the person's choosing, with what a person added
+    /// to the settings file.
     ///
     /// # Errors
     ///
     /// `ARD-SET-004` when the file cannot be written.
     pub fn export_to(&self, path: &Path) -> Result<(), AppError> {
-        store::export_to(path, &self.get())
+        store::export_to(path, &self.inner.dir, &self.get())
     }
 
     /// Puts every setting back to its default, saves and announces them.
@@ -299,27 +358,8 @@ impl SettingsService {
     ///
     /// `ARD-SET-001` when the file cannot be written. The settings then stay as they were.
     pub fn reset_all(&self) -> Result<Settings, AppError> {
-        self.modify(|settings| *settings = Settings::default())
-    }
-
-    fn modify(&self, change: impl FnOnce(&mut Settings)) -> Result<Settings, AppError> {
-        let next = {
-            // Held until the file is written, so that a reload cannot read a state in between.
-            let mut state = self.inner.state.lock().expect("settings lock");
-            if let Some(refused) = &state.read_only {
-                return Err(refused.clone());
-            }
-            let mut next = state.settings.clone();
-            change(&mut next);
-            if next == state.settings {
-                return Ok(next);
-            }
-            store::save(&self.inner.dir, &next)?;
-            state.settings = next.clone();
-            next
-        };
-        self.inner.announce(&next, None);
-        Ok(next)
+        self.inner
+            .modify(|settings| *settings = Settings::default(), None)
     }
 }
 
@@ -525,7 +565,7 @@ mod tests {
         let mut wanted = Settings::default();
         wanted.apply(SettingChange::AppearanceTheme(Theme::Light));
         let file = folder.path().join("wanted.json");
-        store::export_to(&file, &wanted).unwrap();
+        store::export_to(&file, folder.path(), &wanted).unwrap();
         let seen = listen(&service);
 
         let imported = service.import_from(&file).unwrap();
@@ -560,7 +600,10 @@ mod tests {
 
         service.export_to(&file).unwrap();
 
-        assert_eq!(store::import_from(&file).unwrap().appearance.zoom, 150);
+        assert_eq!(
+            store::import_from(&file).unwrap().settings.appearance.zoom,
+            150
+        );
     }
 
     #[test]
@@ -697,5 +740,104 @@ mod tests {
         assert!(eventually(|| service
             .update(SettingChange::AppearanceTheme(Theme::Light))
             .is_ok()));
+    }
+
+    #[test]
+    fn a_change_made_while_the_file_is_read_again_is_kept_and_announced_last() {
+        let folder = tempfile::tempdir().unwrap();
+        let service = SettingsService::start(folder.path());
+        let seen = listen(&service);
+        let inner = &service.inner;
+
+        std::thread::scope(|scope| {
+            let mut change = None;
+            inner.read_with(|| {
+                // The file as it was before the change below.
+                let before = store::load(folder.path());
+                change = Some(scope.spawn(|| {
+                    inner.modify(
+                        |settings| {
+                            settings.apply(SettingChange::AppearanceZoom(150));
+                        },
+                        None,
+                    )
+                }));
+                // Time for the change to finish first, if nothing makes it wait.
+                std::thread::sleep(Duration::from_millis(300));
+                before
+            });
+            change.unwrap().join().unwrap().unwrap();
+        });
+
+        assert_eq!(service.get().appearance.zoom, 150);
+        assert_eq!(store::load(folder.path()).settings.appearance.zoom, 150);
+        let seen = seen.lock().unwrap();
+        assert_eq!(
+            seen.last().map(|(settings, _)| settings.appearance.zoom),
+            Some(150)
+        );
+    }
+
+    #[test]
+    fn a_listener_may_listen_for_more_while_it_is_told() {
+        let folder = tempfile::tempdir().unwrap();
+        let service = Arc::new(SettingsService::start(folder.path()));
+        let inner = Arc::downgrade(&service.inner);
+        service.subscribe(move |_, _| {
+            if let Some(inner) = inner.upgrade() {
+                inner
+                    .listeners
+                    .lock()
+                    .unwrap()
+                    .push(Arc::new(|_: &Settings, _: Option<&AppError>| {}));
+            }
+        });
+
+        let (done, finished) = std::sync::mpsc::channel();
+        let changing = Arc::clone(&service);
+        std::thread::spawn(move || {
+            let _ = done.send(changing.update(SettingChange::AppearanceZoom(150)).is_ok());
+        });
+
+        assert_eq!(finished.recv_timeout(Duration::from_secs(5)), Ok(true));
+    }
+
+    #[test]
+    fn a_listener_that_fails_stops_neither_the_change_nor_the_others() {
+        let folder = tempfile::tempdir().unwrap();
+        let service = SettingsService::start(folder.path());
+        service.subscribe(|_, _| panic!("a listener that fails"));
+        let seen = listen(&service);
+
+        let changed = service.update(SettingChange::AppearanceZoom(150));
+
+        assert_eq!(changed.map(|settings| settings.appearance.zoom), Ok(150));
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert_eq!(
+            service
+                .update(SettingChange::AppearanceZoom(160))
+                .map(|s| s.appearance.zoom),
+            Ok(160)
+        );
+    }
+
+    #[test]
+    fn imported_settings_bring_back_what_a_person_added() {
+        let folder = tempfile::tempdir().unwrap();
+        let service = SettingsService::start(folder.path());
+        let file = folder.path().join("backup.json");
+        fs::write(
+            &file,
+            r#"{"version":1,"note":"mine","appearance":{"theme":"dark"}}"#,
+        )
+        .unwrap();
+
+        service.import_from(&file).unwrap();
+
+        let saved: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(folder.path().join("settings.json")).unwrap())
+                .unwrap();
+        assert_eq!(saved["note"], "mine");
+        assert_eq!(service.get().appearance.theme, Theme::Dark);
     }
 }
