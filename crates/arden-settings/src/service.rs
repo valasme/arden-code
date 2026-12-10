@@ -6,7 +6,7 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::thread;
 use std::time::Duration;
 
-use arden_core::error::AppError;
+use arden_core::error::{AppError, ErrorCode};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
 use crate::settings::{SettingChange, SettingKey, Settings};
@@ -24,6 +24,21 @@ struct State {
     settings: Settings,
     /// The problem found at startup, handed over once.
     startup_notice: Option<AppError>,
+    /// Why nothing may be saved to the file, while it must be left as it is (`ARD-SET-006`,
+    /// `ARD-SET-007`). Fixing the file by hand lifts it.
+    read_only: Option<AppError>,
+}
+
+/// What a change is refused with while the file must be left as it is.
+fn refusal(loaded: &store::Loaded) -> Option<AppError> {
+    loaded.read_only.then(|| {
+        let reason = loaded
+            .notice
+            .as_ref()
+            .and_then(|notice| notice.details.clone())
+            .unwrap_or_default();
+        AppError::new(ErrorCode::SettingsReadOnly).with_details(reason)
+    })
 }
 
 struct Inner {
@@ -47,15 +62,27 @@ impl Inner {
 
     /// Reads the file again after it changed, and announces what is different.
     fn reload(&self) {
-        // An editor may leave the file empty for a moment while it saves. Look again before
-        // deciding that the file is broken.
-        if !store::is_usable(&self.dir) {
+        // An editor may leave the file empty, or delete it, for a moment while it saves. Look again
+        // before deciding that the file is broken or gone.
+        if !store::is_usable(&self.dir) || !self.dir.join(store::FILE).exists() {
             thread::sleep(EDITOR_GRACE);
         }
-        let loaded = store::load(&self.dir);
+        // A file that is gone while the app runs is not a first launch: the settings stay as they
+        // are, and the next change writes them back. Nothing puts the defaults in its place.
+        if self.dir.join(store::FILE).exists() {
+            self.read_again();
+        }
+        if let Ok(mut reloads) = self.reloads.lock() {
+            *reloads += 1;
+        }
+        self.reloaded.notify_all();
+    }
 
+    fn read_again(&self) {
+        let loaded = store::load(&self.dir);
         let changed = match self.state.lock() {
             Ok(mut state) => {
+                state.read_only = refusal(&loaded);
                 let changed = state.settings != loaded.settings || loaded.notice.is_some();
                 if changed {
                     state.settings = loaded.settings.clone();
@@ -67,10 +94,6 @@ impl Inner {
         if changed {
             self.announce(&loaded.settings, loaded.notice.as_ref());
         }
-        if let Ok(mut reloads) = self.reloads.lock() {
-            *reloads += 1;
-        }
-        self.reloaded.notify_all();
     }
 }
 
@@ -128,6 +151,7 @@ impl SettingsService {
         let inner = Arc::new(Inner {
             dir: dir.to_path_buf(),
             state: Mutex::new(State {
+                read_only: refusal(&loaded),
                 settings: loaded.settings,
                 startup_notice: loaded.notice,
             }),
@@ -282,6 +306,9 @@ impl SettingsService {
         let next = {
             // Held until the file is written, so that a reload cannot read a state in between.
             let mut state = self.inner.state.lock().expect("settings lock");
+            if let Some(refused) = &state.read_only {
+                return Err(refused.clone());
+            }
             let mut next = state.settings.clone();
             change(&mut next);
             if next == state.settings {
@@ -622,5 +649,53 @@ mod tests {
                 .to_string_lossy()
                 .starts_with("settings.invalid-")
         }));
+    }
+
+    #[test]
+    fn a_file_that_goes_missing_while_the_app_runs_keeps_the_settings_and_is_not_made_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let service = SettingsService::start(folder.path());
+        service
+            .update(SettingChange::AppearanceTheme(Theme::Dark))
+            .unwrap();
+        let seen = listen(&service);
+
+        fs::remove_file(folder.path().join("settings.json")).unwrap();
+
+        assert!(reloaded(&service, 1));
+        assert_eq!(service.get().appearance.theme, Theme::Dark);
+        assert!(seen.lock().unwrap().is_empty(), "nothing changed");
+        assert!(
+            !folder.path().join("settings.json").exists(),
+            "the defaults are not written in its place"
+        );
+        // The next change brings the file back, with the settings as they are.
+        service.update(SettingChange::AppearanceZoom(110)).unwrap();
+        let saved = store::peek(folder.path()).expect("the file is back");
+        assert_eq!(saved.appearance.theme, Theme::Dark);
+    }
+
+    #[test]
+    fn settings_from_a_newer_arden_code_are_never_written_over_until_the_file_is_fixed() {
+        let folder = tempfile::tempdir().unwrap();
+        let newer = r#"{ "version": 99, "appearance": { "theme": "dark" } }"#;
+        write_settings(folder.path(), newer);
+        let service = SettingsService::start(folder.path());
+
+        let refused = service.update(SettingChange::AppearanceTheme(Theme::Light));
+
+        assert_eq!(
+            refused.map_err(|error| error.code),
+            Err(ErrorCode::SettingsReadOnly)
+        );
+        assert_eq!(
+            fs::read_to_string(folder.path().join("settings.json")).unwrap(),
+            newer
+        );
+        // Fixing the file by hand is the way out.
+        write_settings(folder.path(), r#"{ "version": 1 }"#);
+        assert!(eventually(|| service
+            .update(SettingChange::AppearanceTheme(Theme::Light))
+            .is_ok()));
     }
 }

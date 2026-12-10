@@ -25,6 +25,8 @@ do), and add a row here. Never reuse or renumber a code.
 | `ARD-SET-003` | A settings file could not be imported | Settings → Advanced → Import settings |
 | `ARD-SET-004` | The settings could not be exported | Settings → Advanced → Export settings |
 | `ARD-SET-005` | `settings.json` could not be opened | Settings → Advanced → Open settings.json |
+| `ARD-SET-006` | The settings file could not be read or kept aside, so it is left as it is and changes are not saved | Starting the app; changing any setting |
+| `ARD-SET-007` | The settings file was made by a newer Arden Code, so it is left as it is and changes are not saved | Starting the app; changing any setting |
 | `ARD-LOG-001` | The logs folder could not be opened | Settings → Advanced → Open logs; the error screen's "Open logs" |
 | `ARD-LOG-002` | The diagnostics bundle could not be written | Settings → Advanced → Export diagnostics; after a crash |
 | `ARD-AGT-001` | A session or project does not exist any more | Sending a message, or opening a session |

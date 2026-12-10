@@ -47,6 +47,14 @@ pub enum ErrorCode {
     /// `settings.json` could not be opened.
     #[serde(rename = "ARD-SET-005")]
     SettingsOpen,
+    /// The settings file is left as it is and nothing is saved to it, because it could not be kept
+    /// aside or read.
+    #[serde(rename = "ARD-SET-006")]
+    SettingsReadOnly,
+    /// The settings file was made by a newer Arden Code, so it is left as it is and the defaults are
+    /// in use without being saved.
+    #[serde(rename = "ARD-SET-007")]
+    SettingsNewer,
     /// The logs folder could not be opened.
     #[serde(rename = "ARD-LOG-001")]
     LogsFolder,
@@ -209,6 +217,8 @@ impl ErrorCode {
             Self::SettingsImport => "ARD-SET-003",
             Self::SettingsExport => "ARD-SET-004",
             Self::SettingsOpen => "ARD-SET-005",
+            Self::SettingsReadOnly => "ARD-SET-006",
+            Self::SettingsNewer => "ARD-SET-007",
             Self::LogsFolder => "ARD-LOG-001",
             Self::DiagnosticsExport => "ARD-LOG-002",
             Self::SessionNotFound => "ARD-AGT-001",

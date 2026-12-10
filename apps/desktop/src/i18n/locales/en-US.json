@@ -534,7 +534,7 @@
     "ARD-SET-003": {
       "action": "Choose a file that was exported from Arden Code, or fix the file and try again. Your current settings were not changed.",
       "what": "That settings file could not be imported.",
-      "why": "The file is not valid JSON, or a setting in it has a value that is not allowed."
+      "why": "The file is not valid JSON, holds no settings of Arden Code's, or a setting in it has a value that is not allowed. To put every setting back to its default, use Reset settings."
     },
     "ARD-SET-004": {
       "action": "Choose another folder, and check that it is writable.",
@@ -545,6 +545,16 @@
       "action": "Open it yourself in Explorer, at %APPDATA%\\io.github.valasme.arden\\settings.json.",
       "what": "settings.json could not be opened.",
       "why": "The system refused, or no program is set to open JSON files."
+    },
+    "ARD-SET-006": {
+      "action": "Open settings.json and fix or delete it. Arden Code picks the change up at once.",
+      "what": "Your settings are not being saved.",
+      "why": "settings.json could not be read, or could not be kept aside, so Arden Code left it as it is and is using the default settings."
+    },
+    "ARD-SET-007": {
+      "action": "Update Arden Code to use them. Until then, changes to settings are not saved.",
+      "what": "Your settings were saved by a newer version of Arden Code.",
+      "why": "This version cannot read them, so it left settings.json as it is and is using the default settings."
     },
     "ARD-UPD-001": {
       "action": "Try again. If it keeps happening, download the newest version from the releases page.",
