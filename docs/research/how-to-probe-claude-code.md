@@ -14,10 +14,11 @@ in the result, and it changes the result.
 
 - **Start `claude` with the driver's environment, not yours.** Take away every name in `HOST_VARIABLES`
   (`crates/arden-agents/src/claude/launch.rs`), the variables that tie a process to a Claude Code session above
-  it. Then set only what the driver sets (`SET_VARIABLES` in the same file). To see what else your shell holds:
+  it. Then set only what the driver sets (`SET_VARIABLES` in the same file). To see what else your shell holds,
+  list the names, never the values, which can hold keys and tokens:
 
   ```powershell
-  Get-ChildItem Env: | Where-Object { $_.Name -like "CLAUDE*" }
+  (Get-ChildItem Env:).Name | Where-Object { $_ -like "CLAUDE*" -or $_ -like "ANTHROPIC*" -or $_ -like "DISABLE_*" }
   ```
 
 - **Use the driver's flags.** Copy them from `arguments()` in the same file: `-p --input-format stream-json

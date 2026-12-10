@@ -24,18 +24,31 @@ exceed Windows' 260-character limit and break some build tools.
 
 ## One-time machine setup (administrator PowerShell)
 
-Exclude Rust build output from Microsoft Defender real-time scanning. This makes builds much faster:
-
-```powershell
-Add-MpPreference -ExclusionPath "$env:USERPROFILE\Projects\arden-code\target", "$env:USERPROFILE\.cargo"
-```
-
-Do **not** exclude `node_modules` or the pnpm store. Defender should keep scanning npm packages.
+Leave Microsoft Defender's real-time scanning on: nothing here needs it off.
 
 Enable long paths for Win32 applications:
 
 ```powershell
 New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force
+```
+
+### Optional: faster Rust builds
+
+Defender scans every file a build writes, which makes Rust builds a good deal slower. If you choose to trade that,
+exclude only this clone's `target` folder, which holds nothing but what the build writes:
+
+```powershell
+Add-MpPreference -ExclusionPath "$env:USERPROFILE\Projects\arden-code\target"
+```
+
+Never exclude the Cargo home (`%USERPROFILE%\.cargo`), which holds the crates downloaded from crates.io and the
+tools Cargo installs, nor `node_modules` or the pnpm store: Defender should keep scanning what is downloaded. With
+the exclusion, `pnpm test:perf` may measure a faster start than a person's machine gives, as Defender no longer looks
+at the app's own files ([performance.md](performance.md)). To see what is excluded, and to undo it:
+
+```powershell
+(Get-MpPreference).ExclusionPath
+Remove-MpPreference -ExclusionPath "$env:USERPROFILE\Projects\arden-code\target"
 ```
 
 ## Repository-local Git settings (run after cloning)
