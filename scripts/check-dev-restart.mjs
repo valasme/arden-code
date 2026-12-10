@@ -2,7 +2,7 @@
 // starts itself again, after a plain restart and after Reset Arden Code, and ends when the app is
 // closed. Run it after changing how the app restarts: `pnpm check:dev-restart` (docs/dev-setup.md).
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -13,9 +13,12 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const { chromium } = createRequire(path.join(root, "apps", "desktop", "package.json"))(
   "@playwright/test",
 );
-const devServer = "http://localhost:1420/";
 // A build folder of its own, so the check leaves alone the debug build that the e2e tests use.
 const targetDir = path.join(root, "target", "dev-check");
+// Where each run tells the Tauri CLI its dev server's address. The path is given relative to
+// apps/desktop, where `pnpm dev` runs the Tauri CLI, so that no shell on the way splits it.
+const devConfig = path.join(targetDir, "dev-server.conf.json");
+const devConfigArgument = "../../target/dev-check/dev-server.conf.json";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -40,6 +43,14 @@ function killTree(pid) {
   } catch {
     // Already gone.
   }
+}
+
+/** The id of the process listening on a local port, if one is. */
+function listener(port) {
+  const id = powershell(
+    `@(Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue)[0].OwningProcess`,
+  );
+  return id ? Number(id) : undefined;
 }
 
 async function serves(url) {
@@ -73,8 +84,8 @@ async function until(condition, ms) {
   return false;
 }
 
-/** The app's page, once a start of the app shows it from the dev server. */
-async function attach(port, ms) {
+/** The app's page, once a start of the app shows it from the dev server at `devServer`. */
+async function attach(port, devServer, ms) {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
     try {
@@ -88,7 +99,7 @@ async function attach(port, ms) {
         return undefined;
       })();
       if (page) {
-        await page.waitForURL(/^http:\/\/localhost:1420\//, { timeout: 20_000 });
+        await page.waitForURL((url) => url.href.startsWith(devServer), { timeout: 20_000 });
         await page.getByRole("link", { name: "Settings" }).waitFor({ timeout: 20_000 });
         return { browser, page };
       }
@@ -116,6 +127,13 @@ function check(condition, what) {
   if (!condition) throw new Error(what);
 }
 
+/** The scale the page draws the interface at: the zoom setting times the system's text size. */
+function interfaceScale(page) {
+  return page.evaluate(() =>
+    Number(getComputedStyle(document.documentElement).getPropertyValue("--zoom")),
+  );
+}
+
 const scenarios = [
   {
     name: "a restart for a setting that needs one",
@@ -135,17 +153,30 @@ const scenarios = [
     name: "Reset Arden Code",
     async act(page, data) {
       await openAdvanced(page);
+      const before = await interfaceScale(page);
       await page.keyboard.press("Control+=");
-      await until(() => settings(data)?.appearance.zoom === 110, 10_000);
+      check(
+        await until(() => settings(data)?.appearance.zoom === 110, 10_000),
+        "the zoom of 110% was saved before the reset",
+      );
+      check(
+        Math.abs((await interfaceScale(page)) - before * 1.1) < 0.001,
+        "the page drew the zoom of 110% before the reset",
+      );
       await page.getByRole("button", { name: "Reset Arden Code" }).click();
       await page
         .getByRole("alertdialog", { name: "Reset Arden Code?" })
         .getByRole("button", { name: "Reset Arden Code" })
         .click();
+      return before;
     },
-    verify(data) {
+    async verify(data, page, before) {
       check(!existsSync(path.join(data, "local", "reset-requested")), "the reset finished");
       check((settings(data)?.appearance.zoom ?? 100) === 100, "the settings were reset");
+      check(
+        Math.abs((await interfaceScale(page)) - before) < 0.001,
+        "the restarted app draws the zoom of 100% again",
+      );
     },
   },
 ];
@@ -153,32 +184,41 @@ const scenarios = [
 async function run(scenario) {
   const data = mkdtempSync(path.join(tmpdir(), "arden-dev-check-"));
   const port = await freePort();
+  // A dev server of its own, so the check neither meets nor ends one that something else runs.
+  const vitePort = await freePort();
+  const devServer = `http://localhost:${vitePort}/`;
+  mkdirSync(targetDir, { recursive: true });
+  writeFileSync(devConfig, JSON.stringify({ build: { devUrl: devServer } }));
   const env = {
     ...process.env,
     CI: "true",
     CARGO_TARGET_DIR: targetDir,
     ARDEN_CODE_DATA_DIR: data,
     ARDEN_CODE_DEBUG_PORT: String(port),
+    ARDEN_DEV_PORT: String(vitePort),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
   };
   delete env["WEBVIEW2_USER_DATA_FOLDER"];
   // pnpm is a .cmd file, which only a shell runs.
-  const dev = spawn("pnpm dev", { cwd: root, env, shell: true });
+  const dev = spawn(`pnpm dev --config ${devConfigArgument}`, { cwd: root, env, shell: true });
   let output = "";
   dev.stdout.on("data", (chunk) => (output += chunk));
   dev.stderr.on("data", (chunk) => (output += chunk));
   let ended = false;
   dev.on("exit", () => (ended = true));
+  // The dev server this run started, once it listens: ended at the end if `pnpm dev`'s ending left it.
+  let vite;
 
   try {
-    let { browser, page } = await attach(port, 15 * 60_000);
-    await scenario.act(page, data);
+    let { browser, page } = await attach(port, devServer, 15 * 60_000);
+    vite = listener(vitePort);
+    const before = await scenario.act(page, data);
     await browser.close().catch(() => {});
 
-    ({ browser, page } = await attach(port, 60_000));
+    ({ browser, page } = await attach(port, devServer, 60_000));
     check(!ended, "`pnpm dev` still runs");
     check(await serves(devServer), "the dev server still serves");
-    scenario.verify(data);
+    await scenario.verify(data, page, before);
 
     // Closing the app ends `pnpm dev`, as it would without a restart.
     await page.getByRole("button", { name: "Close" }).click();
@@ -193,21 +233,13 @@ async function run(scenario) {
   } finally {
     if (!ended) killTree(dev.pid);
     for (const pid of appProcesses(true)) killTree(pid);
-    if (await serves(devServer)) {
-      const owner = powershell(
-        "(Get-NetTCPConnection -LocalPort 1420 -State Listen -ErrorAction SilentlyContinue).OwningProcess",
-      );
-      for (const pid of owner.split(/\s+/).filter(Boolean)) killTree(pid);
-    }
+    if (vite !== undefined && listener(vitePort) === vite) killTree(vite);
     await sleep(1000);
     rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }
 
 if (process.platform !== "win32") throw new Error("Arden Code runs on Windows only.");
-if (await serves(devServer)) {
-  throw new Error(`Something already serves ${devServer}: stop your own \`pnpm dev\` first.`);
-}
 if (appProcesses(false).length > 0) {
   throw new Error(
     "Arden Code is running: close it first, or the check's app would hand over to it.",
@@ -218,7 +250,7 @@ console.log(
 );
 let passed = true;
 for (const scenario of scenarios) {
-  // oxlint-disable-next-line no-await-in-loop -- one `pnpm dev` at a time, on vite's one port
+  // oxlint-disable-next-line no-await-in-loop -- one `pnpm dev` at a time: each builds in targetDir
   passed = (await run(scenario)) && passed;
 }
 process.exit(passed ? 0 : 1);

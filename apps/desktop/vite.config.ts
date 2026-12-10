@@ -5,8 +5,9 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig, type TestProjectInlineConfiguration } from "vitest/config";
 
-// The Tauri CLI starts this dev server and expects it on a fixed port.
-const devPort = 1420;
+// The Tauri CLI starts this dev server and expects it at the app's `build.devUrl`: port 1420, or the
+// port of its own that `pnpm check:dev-restart` gives both (scripts/check-dev-restart.mjs).
+const devPort = Number(process.env["ARDEN_DEV_PORT"] ?? 1420);
 // Vitest runs this config for its own servers too, and sets VITEST when it does.
 const underVitest = process.env["VITEST"] !== undefined;
 // The test that starts a dev server of its own: the "dev server" project below runs it.
