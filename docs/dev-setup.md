@@ -171,8 +171,10 @@ The root scripts work the same. A few things differ:
 ## Keeping test data separate
 
 Set `ARDEN_CODE_DATA_DIR` to a folder and Arden Code keeps all its files (settings, window position, logs, the web
-engine's cache) inside it instead of in `%APPDATA%` and `%LOCALAPPDATA%`. The end-to-end tests use this so they never touch your
-real data. Only one Arden Code can run at a time, so close your own copy before running `pnpm test:e2e`.
+engine's cache) inside it, in `config` and `local`, instead of in `%APPDATA%` and `%LOCALAPPDATA%`. The end-to-end tests
+use this so they never touch your real data. A relative folder is inside the folder the program is in, whatever folder
+it was started from; an empty value is ignored. Point it at a new or empty folder: a reset removes only folders the app
+made or found empty (ADR 0084). Only one Arden Code can run at a time, so close your own copy before running `pnpm test:e2e`.
 
 ## Logs and crash reports
 

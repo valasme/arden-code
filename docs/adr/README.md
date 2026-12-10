@@ -38,7 +38,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0028](0028-process-supervisor.md) | The process supervisor and agent detection | Accepted; logging an agent's protocol changed by [0038](0038-claude-through-its-own-protocol.md) |
 | [0029](0029-notifications.md) | Notifications | Accepted |
 | [0030](0030-updates.md) | Updates | Accepted |
-| [0031](0031-restarts-and-reset.md) | Starting the app again, and resetting it | Accepted |
+| [0031](0031-restarts-and-reset.md) | Starting the app again, and resetting it | Accepted; which folders a reset removes, and its order, superseded by [0084](0084-the-app-owns-its-folders-before-a-reset-empties-them.md) |
 | [0032](0032-the-redesign.md) | The redesign: a calm frame, and the session in the middle | Accepted; motion superseded by [0054](0054-what-moves-and-how.md) |
 | [0033](0033-layout-controls-in-the-title-bar.md) | Layout controls in the title bar | Accepted |
 | [0034](0034-the-logo-and-the-window-menu.md) | The logo and the window menu, apart | Accepted |
@@ -89,3 +89,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0081](0081-a-permission-rules-tool-name-may-have-a-hyphen.md) | A permission rule's tool name may have a hyphen | Accepted |
 | [0082](0082-the-start-up-gates-take-the-median-round.md) | The start-up gates take the median round | Accepted |
 | [0083](0083-test-coverage-is-not-measured.md) | Test coverage is not measured | Accepted |
+| [0084](0084-the-app-owns-its-folders-before-a-reset-empties-them.md) | The app owns its folders before a reset empties them | Accepted |

@@ -29,6 +29,9 @@ pub enum ErrorCode {
     /// A reset could not finish, so the settings were kept and the next start tries again.
     #[serde(rename = "ARD-APP-006")]
     ResetUnfinished,
+    /// A reset could not finish after the settings were removed; the next start tries again.
+    #[serde(rename = "ARD-APP-007")]
+    ResetUnfinishedSettingsRemoved,
     /// The settings could not be saved.
     #[serde(rename = "ARD-SET-001")]
     SettingsSave,
@@ -193,6 +196,7 @@ impl ErrorCode {
             Self::LinkNotOpened => "ARD-APP-004",
             Self::NotificationNotShown => "ARD-APP-005",
             Self::ResetUnfinished => "ARD-APP-006",
+            Self::ResetUnfinishedSettingsRemoved => "ARD-APP-007",
             Self::SettingsSave => "ARD-SET-001",
             Self::SettingsInvalid => "ARD-SET-002",
             Self::SettingsImport => "ARD-SET-003",

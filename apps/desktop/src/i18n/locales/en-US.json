@@ -474,7 +474,7 @@
     "ARD-APP-003": {
       "action": "Try again. If it keeps happening, delete the folders named io.github.valasme.arden in %APPDATA% and %LOCALAPPDATA% yourself.",
       "what": "Arden Code could not get ready to reset itself.",
-      "why": "The file that asks for the reset could not be written."
+      "why": "The file that asks for the reset could not be written, or one of the folders Arden Code was told to use holds files that are not its own, which a reset never deletes."
     },
     "ARD-APP-004": {
       "action": "Copy the address and open it yourself if you trust it.",
@@ -490,6 +490,11 @@
       "action": "Close any program that may be using Arden Code's folders, such as an Explorer window or a terminal, then restart Arden Code to finish the reset.",
       "what": "Arden Code could not finish resetting itself.",
       "why": "Some of its files could not be deleted, usually because another program had them open. Your settings were kept."
+    },
+    "ARD-APP-007": {
+      "action": "Close any program that may be using Arden Code's folders, such as an Explorer window or a terminal, then restart Arden Code to finish the reset.",
+      "what": "Arden Code could not finish resetting itself.",
+      "why": "Some of its files could not be deleted, usually because another program had them open. Your settings had already been removed, so the defaults are in use."
     },
     "ARD-LOG-001": {
       "action": "Open it yourself in Explorer, at %LOCALAPPDATA%\\io.github.valasme.arden\\logs.",

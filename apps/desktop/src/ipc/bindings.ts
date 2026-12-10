@@ -297,7 +297,7 @@ export const commands = {
 	 * 
 	 *  # Errors
 	 * 
-	 *  `ARD-APP-003` when the request cannot be written.
+	 *  `ARD-APP-003` when the request cannot be written, or a folder is not the app's own.
 	 */
 	resetApp: () => __TAURI_INVOKE<null>("reset_app"),
 	/**
@@ -1364,6 +1364,8 @@ export type ErrorCode =
 "ARD-APP-005" | 
 /**  A reset could not finish, so the settings were kept and the next start tries again. */
 "ARD-APP-006" | 
+/**  A reset could not finish after the settings were removed; the next start tries again. */
+"ARD-APP-007" | 
 /**  The settings could not be saved. */
 "ARD-SET-001" | 
 /**  The settings file was not valid, so the defaults are in use. */

@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-10-01
 - Supersedes the part of [0024](0024-areas-context-menus-and-browser-features.md) on resetting Arden Code.
+- Which folders a reset removes, and in what order, superseded by
+  [0084](0084-the-app-owns-its-folders-before-a-reset-empties-them.md).
 
 ## Context
 

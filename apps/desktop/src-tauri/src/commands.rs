@@ -290,7 +290,7 @@ pub(crate) async fn choose_file(app: &AppHandle, kind: FileKind) -> Option<PathB
 ///
 /// # Errors
 ///
-/// `ARD-APP-003` when the request cannot be written.
+/// `ARD-APP-003` when the request cannot be written, or a folder is not the app's own.
 // Tauri hands commands their app handle and state by value.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
@@ -307,9 +307,14 @@ pub struct ResetNotice(Mutex<Option<AppError>>);
 
 impl ResetNotice {
     /// The notice for the outcome of a reset that was asked for: one only when it could not finish.
-    pub fn after(reset: &std::io::Result<bool>) -> Self {
-        Self(Mutex::new(reset.as_ref().err().map(|error| {
-            AppError::new(ErrorCode::ResetUnfinished).with_details(error.to_string())
+    pub fn after(reset: &Result<bool, reset::Unfinished>) -> Self {
+        Self(Mutex::new(reset.as_ref().err().map(|unfinished| {
+            let code = if unfinished.settings_kept {
+                ErrorCode::ResetUnfinished
+            } else {
+                ErrorCode::ResetUnfinishedSettingsRemoved
+            };
+            AppError::new(code).with_details(unfinished.to_string())
         })))
     }
 }
