@@ -517,9 +517,19 @@ fn reload_skills_goes_to_each_running_claude_code_of_the_project_and_to_no_other
 
     driver.reload_skills(Path::new(&project.path));
 
-    let reloads = read(&log)
-        .lines()
-        .filter(|line| line.starts_with("read ") && line.contains(r#""subtype":"reload_skills""#))
-        .count();
-    assert_eq!(reloads, 2);
+    // Each Claude Code reads the request on a process of its own and logs it when it does, so the
+    // log is read until both have, for a few seconds at most.
+    let reloads = || {
+        read(&log)
+            .lines()
+            .filter(|line| {
+                line.starts_with("read ") && line.contains(r#""subtype":"reload_skills""#)
+            })
+            .count()
+    };
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while reloads() < 2 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(reloads(), 2);
 }
