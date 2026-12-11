@@ -13,8 +13,9 @@ import licenses from "./licenses.gen.json";
 
 import "@/styles/global.css";
 
-function startApp(platform: "windows" | "linux" = "windows") {
+function startApp(platform: "windows" | "linux" = "windows", { failSystemInfo = 0 } = {}) {
   Object.assign(globalThis, { isTauri: true });
+  let systemInfoFailuresLeft = failSystemInfo;
   const calls: { command: string; payload: unknown }[] = [];
   let clipboard = "";
   mockIPC(
@@ -29,6 +30,14 @@ function startApp(platform: "windows" | "linux" = "windows") {
         };
       }
       if (command === "get_system_info") {
+        if (systemInfoFailuresLeft > 0) {
+          systemInfoFailuresLeft -= 1;
+          throw JSON.stringify({
+            code: "ARD-APP-001",
+            messageKey: "errors.ARD-APP-001",
+            details: "the system could not be read",
+          });
+        }
         return platform === "linux"
           ? {
               systemName: "Linux",
@@ -79,6 +88,29 @@ describe("About", () => {
     expect(await screen.findByText("Windows 11 24H2 (build 26100.1234)")).toBeVisible();
     expect(screen.getByText("130.0.2849.80")).toBeVisible();
     expect(screen.getByRole("img", { name: "Arden Code" })).toBeVisible();
+  });
+
+  it("says it is reading the details while they come", async () => {
+    startApp();
+    renderTab();
+
+    expect(screen.getByRole("status")).toHaveTextContent("Reading the build and system details…");
+    await screen.findByText("130.0.2849.80");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("says so when the system details could not be read, and reads them again on request", async () => {
+    startApp("windows", { failSystemInfo: 1 });
+    const user = userEvent.setup();
+    renderTab();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Something unexpected went wrong inside Arden Code.");
+    expect(screen.queryByRole("status")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("130.0.2849.80")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("copies the system information as plain text", async () => {

@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -6,9 +5,6 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 
 import { noSessions } from "@/ipc/queries";
-import { Toaster } from "@/components/Toaster";
-import type { AppError } from "@/ipc/bindings";
-import { showErrorToast } from "@/lib/errorToasts";
 import { settingsWith } from "@/test/settings";
 
 import { App } from "./App";
@@ -52,20 +48,49 @@ describe("a page that fails", () => {
 });
 
 describe("a failure above the pages", () => {
-  it("shows the error screen instead of a blank window", () => {
-    mockRust();
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, "isTauri");
+  });
+
+  it("shows the error screen instead of a blank window, even with no app around it", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     render(
-      <QueryClientProvider client={new QueryClient()}>
-        <AppErrorBoundary>
-          <Bomb />
-        </AppErrorBoundary>
-      </QueryClientProvider>,
+      <AppErrorBoundary>
+        <Bomb />
+      </AppErrorBoundary>,
     );
 
     expect(screen.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
     expect(screen.getByText("ARD-APP-002")).toBeVisible();
+  });
+
+  it("shows the error screen when a service beside the pages fails in the app", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    Object.assign(globalThis, { isTauri: true });
+    mockWindows("main");
+    mockIPC(
+      (command) => {
+        if (command === "app_info") return { name: "Arden Code", version: "0.1.0" };
+        if (command === "list_sessions") return noSessions;
+        // Settings with nothing in them: what keeps the appearance on the page cannot read them.
+        if (command === "get_settings") return {};
+        return null;
+      },
+      { shouldMockEvents: true },
+    );
+
+    render(
+      <App
+        history={createMemoryHistory({ initialEntries: ["/"] })}
+        initialSettings={settingsWith()}
+      />,
+    );
+
+    // The page may fail first and show its own error screen, which the app's then replaces.
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
+    });
   });
 });
 
@@ -125,37 +150,40 @@ describe("a window action that Windows refuses", () => {
 });
 
 describe("errors nobody handled", () => {
-  it("are listened for by the app", async () => {
+  it("appear as a notice with the error code and a way to copy the details", async () => {
     mockRust();
-    const listen = vi.spyOn(window, "addEventListener");
-
     render(<App history={createMemoryHistory({ initialEntries: ["/"] })} />);
     await screen.findByRole("main");
 
-    const events = listen.mock.calls.map(([type]) => type);
-    expect(events).toContain("error");
-    expect(events).toContain("unhandledrejection");
+    window.dispatchEvent(
+      new ErrorEvent("error", {
+        error: new TypeError("x is undefined"),
+        message: "x is undefined",
+      }),
+    );
+
+    const notice = await screen.findByText("Something went wrong (ARD-APP-002)");
+    await waitFor(() => {
+      expect(notice).toBeVisible();
+    });
+    expect(screen.getByText("The interface hit an error it could not handle.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copy details" })).toBeVisible();
   });
 
-  it("appear as a notice with the error code and a way to copy the details", async () => {
+  it("include a promise rejected with nothing to handle it, with Rust's code when it has one", async () => {
     mockRust();
-    const error: AppError = {
-      code: "ARD-APP-002",
-      messageKey: "errors.ARD-APP-002",
-      details: "TypeError: x is undefined",
-    };
-    render(<Toaster />);
-
-    showErrorToast(error);
-
-    // Toasts fade in, so they only count as visible once the animation has started. Toasts live in
-    // a global store, so one that an earlier test left there may be showing too: look at the first.
-    await waitFor(() => {
-      expect(screen.getAllByText("Something went wrong (ARD-APP-002)")[0]).toBeVisible();
-      expect(
-        screen.getAllByText("The interface hit an error it could not handle.")[0],
-      ).toBeVisible();
-      expect(screen.getAllByRole("button", { name: "Copy details" })[0]).toBeVisible();
+    render(<App history={createMemoryHistory({ initialEntries: ["/"] })} />);
+    await screen.findByRole("main");
+    const reason = JSON.stringify({
+      code: "ARD-SET-001",
+      messageKey: "errors.ARD-SET-001",
+      details: "disk full",
     });
+    const promise = Promise.reject(new Error(reason));
+    promise.catch(() => {});
+
+    window.dispatchEvent(new PromiseRejectionEvent("unhandledrejection", { promise, reason }));
+
+    expect(await screen.findByText("Something went wrong (ARD-SET-001)")).toBeInTheDocument();
   });
 });

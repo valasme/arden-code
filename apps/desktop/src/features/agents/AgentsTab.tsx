@@ -3,6 +3,7 @@ import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { SettingsList } from "@/features/settings/SettingsList";
 import { useFormatters } from "@/features/settings/useFormatters";
@@ -176,14 +177,12 @@ export function AgentsTab() {
     });
   };
 
+  const failure = error ? toAppError(error) : undefined;
+
   return (
     <div>
       <p className="mb-4 text-sm text-muted-foreground">{t("settings.agents.description")}</p>
-      {error ? (
-        <p className="py-2 text-sm">
-          {t(`errors.${toAppError(error).code}.what`)} ({toAppError(error).code})
-        </p>
-      ) : null}
+      {failure ? <ErrorNote error={failure} className="py-2 text-sm" /> : null}
       {data === undefined && !error ? (
         <output className="block py-4 text-sm text-muted-foreground">
           {t("settings.agents.looking")}

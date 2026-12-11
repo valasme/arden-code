@@ -4,7 +4,7 @@ import "@/i18n";
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { cleanup, configure } from "@testing-library/react";
 import { toast } from "sonner";
-import { afterEach } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 
 import { useTranscriptViewsStore } from "@/features/sessions/transcriptView";
 import { useDraftsStore } from "@/state/drafts";
@@ -13,6 +13,12 @@ import { takeUnexpectedCommands } from "./sessions";
 
 // A slow machine, such as a CI runner, may take a while to draw a page in a real browser.
 configure({ asyncUtilTimeout: 5000 });
+
+// A toast the last test raised after it ended, such as from an error reported a moment late, would
+// show in this one: each test starts with none.
+beforeEach(() => {
+  toast.dismiss();
+});
 
 afterEach(() => {
   const unexpected = takeUnexpectedCommands();

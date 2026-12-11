@@ -1028,6 +1028,7 @@
       "sonnet": "Sonnet"
     },
     "new": "New session",
+    "opening": "Opening the session…",
     "permissionModeMenu": {
       "acceptEdits": "Accept edits",
       "acceptEditsHint": "Edits files without asking, and asks before commands",
@@ -1222,6 +1223,8 @@
         "statement": "Arden Code collects nothing.",
         "title": "Privacy"
       },
+      "readAgain": "Try again",
+      "reading": "Reading the build and system details…",
       "releaseNotes": "Release notes",
       "reportBug": "Report a bug",
       "system": "System",

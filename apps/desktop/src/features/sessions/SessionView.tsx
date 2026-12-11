@@ -20,6 +20,7 @@ import {
 import { backgroundWorkQuery, noSessions, sessionListQuery, sessionQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
+import { errorWords } from "@/lib/errorWords";
 import { logger } from "@/lib/logger";
 import { useFolderRequestsStore } from "@/state/folderRequests";
 import { useRepliesStore } from "@/state/replies";
@@ -245,8 +246,8 @@ export function SessionView({ id }: { id: string }) {
     const { code } = toAppError(error);
     return (
       <main className="flex h-full flex-col items-start gap-3 p-6">
-        <h1 className="text-xl font-semibold">{t(`errors.${code}.what`)}</h1>
-        <p className="text-sm text-muted-foreground">{t(`errors.${code}.action`)}</p>
+        <h1 className="text-xl font-semibold">{errorWords(code, "what")}</h1>
+        <p className="text-sm text-muted-foreground">{errorWords(code, "action")}</p>
         <Button
           variant="outline"
           onClick={() => {
@@ -258,7 +259,17 @@ export function SessionView({ id }: { id: string }) {
       </main>
     );
   }
-  if (!session) return null;
+  // While the session is read, the main area says so, rather than standing empty; the focus stays
+  // where it is until there is something to put it in.
+  if (!session) {
+    return (
+      <main aria-busy className="flex h-full items-start p-6">
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("sessions.opening")}
+        </p>
+      </main>
+    );
+  }
 
   const project = list.projects.find(
     (listing) => listing.project.id === session.projectId,
