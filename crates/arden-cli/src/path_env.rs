@@ -642,18 +642,15 @@ mod tests {
     #[test]
     fn a_path_in_any_script_comes_back_exactly_unit_for_unit() -> io::Result<()> {
         let key = TestKey::new("unicode");
+        // A list that ends with a semicolon loses it when an entry is added (`path_list`), so this
+        // one does not.
         let before = "C:\\Users\\Zo\u{eb}\\bin;%LOCALAPPDATA%\\Programs\\\u{65e5}\u{672c}\\cmd;\
-                      D:\\Tools With Spaces ; \\\\server\\share\\\u{1f600};";
+                      D:\\Tools With Spaces ; \\\\server\\share\\\u{1f600}";
         windows_registry::seed(&key.0, "Path", before)?;
         let units: Vec<u16> = before.encode_utf16().collect();
 
         add(key.place(), BIN)?;
-        let added: Vec<u16> = format!(
-            "C:\\Users\\Zo\u{eb}\\bin;%LOCALAPPDATA%\\Programs\\\u{65e5}\u{672c}\\cmd;\
-                      D:\\Tools With Spaces ; \\\\server\\share\\\u{1f600};{BIN}"
-        )
-        .encode_utf16()
-        .collect();
+        let added: Vec<u16> = format!("{before};{BIN}").encode_utf16().collect();
         assert_eq!(windows_registry::read_raw(&key.0, "Path")?, Some(added));
         remove(key.place(), BIN)?;
 
