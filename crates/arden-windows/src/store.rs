@@ -3,6 +3,8 @@
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::time::Duration;
 
 use crate::placement::WindowState;
 
@@ -32,6 +34,71 @@ pub fn save(path: &Path, state: &WindowState) -> io::Result<()> {
     let temporary = path.with_extension("json.tmp");
     fs::write(&temporary, serde_json::to_vec_pretty(state)?)?;
     fs::rename(&temporary, path)
+}
+
+/// Saves the window's state on a thread of its own, one save at a time, so a newer state is never
+/// overwritten by an older one: a state that changes again within `delay` is saved once, with the
+/// last change, and [`Saver::flush`] saves the latest at once, as the window closes.
+pub struct Saver {
+    messages: Sender<Message>,
+}
+
+enum Message {
+    Changed(WindowState),
+    /// Save what changed now, then answer.
+    Flush(Sender<()>),
+}
+
+impl Saver {
+    /// Starts the thread that calls `save` with each state to keep.
+    pub fn start(delay: Duration, mut save: impl FnMut(&WindowState) + Send + 'static) -> Self {
+        let (messages, received) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut changed = None;
+            loop {
+                // While nothing waits to be saved there is nothing to time.
+                let message = if changed.is_some() {
+                    received.recv_timeout(delay)
+                } else {
+                    received.recv().map_err(|_| RecvTimeoutError::Disconnected)
+                };
+                match message {
+                    Ok(Message::Changed(state)) => changed = Some(state),
+                    Ok(Message::Flush(answer)) => {
+                        if let Some(state) = changed.take() {
+                            save(&state);
+                        }
+                        let _ = answer.send(());
+                    }
+                    Err(RecvTimeoutError::Timeout) => {
+                        if let Some(state) = changed.take() {
+                            save(&state);
+                        }
+                    }
+                    Err(RecvTimeoutError::Disconnected) => {
+                        if let Some(state) = changed.take() {
+                            save(&state);
+                        }
+                        return;
+                    }
+                }
+            }
+        });
+        Self { messages }
+    }
+
+    /// The window's state changed: it is saved once it has stayed so for the delay.
+    pub fn changed(&self, state: WindowState) {
+        let _ = self.messages.send(Message::Changed(state));
+    }
+
+    /// Saves the latest state now, after every save before it, and waits at most `within` for it.
+    /// Answers whether it was saved in time.
+    #[must_use]
+    pub fn flush(&self, within: Duration) -> bool {
+        let (answer, answered) = mpsc::channel();
+        self.messages.send(Message::Flush(answer)).is_ok() && answered.recv_timeout(within).is_ok()
+    }
 }
 
 #[cfg(test)]
@@ -115,5 +182,99 @@ mod tests {
         assert_eq!(load(&path), Some(newer));
         let files: Vec<_> = std::fs::read_dir(directory.path()).unwrap().collect();
         assert_eq!(files.len(), 1);
+    }
+
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    /// A saver that keeps each state it saves, in order, instead of writing a file.
+    fn recording(delay: Duration) -> (Saver, Arc<Mutex<Vec<i32>>>) {
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let keep = Arc::clone(&written);
+        let saver = Saver::start(delay, move |state: &WindowState| {
+            keep.lock().unwrap().push(state.x);
+        });
+        (saver, written)
+    }
+
+    fn at(x: i32) -> WindowState {
+        WindowState { x, ..sample() }
+    }
+
+    #[test]
+    fn a_burst_of_changes_is_saved_once_with_the_last_of_them() {
+        let (saver, written) = recording(Duration::from_millis(50));
+
+        for x in 1..=5 {
+            saver.changed(at(x));
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while written.lock().unwrap().is_empty() {
+            assert!(Instant::now() < deadline, "never written");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        assert_eq!(*written.lock().unwrap(), [5]);
+    }
+
+    #[test]
+    fn flushing_saves_the_latest_change_before_it_answers() {
+        let (saver, written) = recording(Duration::from_secs(60));
+        saver.changed(at(1));
+        saver.changed(at(2));
+
+        assert!(saver.flush(Duration::from_secs(5)));
+
+        assert_eq!(*written.lock().unwrap(), [2]);
+    }
+
+    #[test]
+    fn flushing_with_nothing_changed_saves_nothing() {
+        let (saver, written) = recording(Duration::from_secs(60));
+
+        assert!(saver.flush(Duration::from_secs(5)));
+
+        assert!(written.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn states_are_saved_in_the_order_they_changed() {
+        let (saver, written) = recording(Duration::from_secs(60));
+
+        saver.changed(at(1));
+        assert!(saver.flush(Duration::from_secs(5)));
+        saver.changed(at(2));
+        assert!(saver.flush(Duration::from_secs(5)));
+        assert!(
+            saver.flush(Duration::from_secs(5)),
+            "a second flush, as on close"
+        );
+
+        assert_eq!(*written.lock().unwrap(), [1, 2]);
+    }
+
+    #[test]
+    fn flushing_gives_up_on_a_save_that_takes_too_long() {
+        let saver = Saver::start(Duration::from_secs(60), |_: &WindowState| {
+            std::thread::sleep(Duration::from_millis(500));
+        });
+        saver.changed(at(1));
+
+        assert!(!saver.flush(Duration::from_millis(20)));
+    }
+
+    #[test]
+    fn a_change_still_waiting_is_saved_when_the_saver_goes() {
+        let (saver, written) = recording(Duration::from_secs(60));
+        saver.changed(at(1));
+
+        drop(saver);
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while written.lock().unwrap().is_empty() {
+            assert!(Instant::now() < deadline, "never written");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(*written.lock().unwrap(), [1]);
     }
 }

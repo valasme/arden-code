@@ -3,36 +3,43 @@
 //! The decisions (what counts as on screen, how to keep the size at a new display scaling) live in
 //! `arden_windows::placement` and are unit tested. This file only connects them to Tauri.
 
-use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use arden_windows::placement::{Monitor, Placement, Rect, WindowState, restore};
-use arden_windows::store;
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent};
-
-/// The size of the window the first time, in logical pixels.
-const DEFAULT_LOGICAL_SIZE: (u32, u32) = (1280, 800);
+use arden_windows::placement::{
+    Monitor, Placement, Rect, Seen, WindowState, grown_to, monitor_of, remembered, restore,
+    smallest_that_fits,
+};
+use arden_windows::store::{self, Saver};
+use tauri::utils::config::WindowConfig;
+use tauri::{
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
+};
 
 /// How long the window must stay still before its place is written to disk.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
 
+/// How long closing the window waits for its place to be written.
+const CLOSING_SAVE: Duration = Duration::from_secs(2);
+
+/// A monitor in the form the placement logic uses.
+fn convert(monitor: &tauri::Monitor) -> Monitor {
+    let area = monitor.work_area();
+    Monitor::new(
+        Rect::new(
+            area.position.x,
+            area.position.y,
+            area.size.width,
+            area.size.height,
+        ),
+        monitor.scale_factor(),
+    )
+}
+
 /// The monitors, primary first, in the form the placement logic uses.
 fn monitors(app: &AppHandle) -> tauri::Result<Vec<Monitor>> {
-    let convert = |monitor: &tauri::Monitor| {
-        let area = monitor.work_area();
-        Monitor::new(
-            Rect::new(
-                area.position.x,
-                area.position.y,
-                area.size.width,
-                area.size.height,
-            ),
-            monitor.scale_factor(),
-        )
-    };
-
     let mut result: Vec<Monitor> = Vec::new();
     if let Some(primary) = app.primary_monitor()? {
         result.push(convert(&primary));
@@ -46,10 +53,8 @@ fn monitors(app: &AppHandle) -> tauri::Result<Vec<Monitor>> {
     Ok(result)
 }
 
-/// The smallest size the window can be made, in logical pixels: the `minWidth` and `minHeight` of
-/// its entry in `tauri.conf.json` (ADR 0009). None set is no smallest size.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn smallest_logical_size(window: &WebviewWindow) -> (u32, u32) {
+/// The window's entry in `tauri.conf.json`, which the window was made from (ADR 0009).
+fn configured(window: &WebviewWindow) -> Option<WindowConfig> {
     window
         .app_handle()
         .config()
@@ -57,13 +62,49 @@ fn smallest_logical_size(window: &WebviewWindow) -> (u32, u32) {
         .windows
         .iter()
         .find(|config| config.label == window.label())
-        .map_or((0, 0), |config| {
-            // Window sizes are small and never negative.
-            (
-                config.min_width.unwrap_or(0.0).round() as u32,
-                config.min_height.unwrap_or(0.0).round() as u32,
-            )
-        })
+        .cloned()
+}
+
+/// A length of the configuration in whole logical pixels.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn whole(length: f64) -> u32 {
+    // Window sizes are small and never negative.
+    length.round().max(0.0) as u32
+}
+
+/// The size of the window the first time, in logical pixels: the `width` and `height` of its entry.
+fn first_logical_size(window: &WebviewWindow) -> (u32, u32) {
+    let config = configured(window).unwrap_or_default();
+    (whole(config.width), whole(config.height))
+}
+
+/// The smallest size the window can be made, in logical pixels: the `minWidth` and `minHeight` of
+/// its entry. None set is no smallest size.
+fn smallest_logical_size(window: &WebviewWindow) -> (u32, u32) {
+    configured(window).map_or((0, 0), |config| {
+        (
+            whole(config.min_width.unwrap_or(0.0)),
+            whole(config.min_height.unwrap_or(0.0)),
+        )
+    })
+}
+
+/// The smallest size the window can be made on the monitor it is on, in logical pixels: no larger
+/// than that monitor's work area (#326).
+fn smallest_here(window: &WebviewWindow) -> (u32, u32) {
+    let smallest = smallest_logical_size(window);
+    match window.current_monitor() {
+        Ok(Some(monitor)) => smallest_that_fits(smallest, &convert(&monitor)),
+        _ => smallest,
+    }
+}
+
+/// Lets Windows stop a person's drag at `smallest`, in logical pixels.
+fn set_smallest(window: &WebviewWindow, smallest: (u32, u32)) -> tauri::Result<()> {
+    window.set_min_size(Some(LogicalSize::new(
+        f64::from(smallest.0),
+        f64::from(smallest.1),
+    )))
 }
 
 /// Moves and sizes the (still hidden) window to where it was last time, or to a sensible default.
@@ -77,12 +118,18 @@ pub fn restore_window(
     state_file: &std::path::Path,
 ) -> tauri::Result<Placement> {
     let saved = store::load(state_file);
+    let monitors = monitors(app)?;
+    let smallest = smallest_logical_size(window);
     let placement = restore(
         saved.as_ref(),
-        &monitors(app)?,
-        DEFAULT_LOGICAL_SIZE,
-        smallest_logical_size(window),
+        &monitors,
+        first_logical_size(window),
+        smallest,
     );
+    // On a work area smaller than the smallest size, the window could not be made to fit it.
+    if let Some(monitor) = monitor_of(placement.rect, &monitors) {
+        set_smallest(window, smallest_that_fits(smallest, monitor))?;
+    }
 
     let Rect {
         x,
@@ -132,97 +179,100 @@ fn set_outer_size(window: &WebviewWindow, width: u32, height: u32) -> tauri::Res
     window.set_size(PhysicalSize::new(width, height))
 }
 
-/// Reads the window's current place. Returns `None` while it is minimized, because Windows then
-/// reports a meaningless position.
-fn capture(window: &WebviewWindow, normal: &Rect) -> Option<(Rect, bool)> {
+/// How the window is now, for what is remembered about it. None when it cannot be read.
+fn seen(window: &WebviewWindow) -> Option<Seen> {
     if window.is_minimized().ok()? {
-        return None;
+        return Some(Seen::Minimized);
     }
-    let maximized = window.is_maximized().ok()?;
-    if maximized {
-        // A maximized window remembers the bounds it will return to when restored.
-        return Some((*normal, true));
+    if window.is_fullscreen().ok()? {
+        return Some(Seen::Fullscreen);
+    }
+    if window.is_maximized().ok()? {
+        return Some(Seen::Maximized);
     }
     let position = window.outer_position().ok()?;
     let size = window.outer_size().ok()?;
-    Some((
-        Rect::new(position.x, position.y, size.width, size.height),
-        false,
-    ))
+    Some(Seen::Normal(Rect::new(
+        position.x,
+        position.y,
+        size.width,
+        size.height,
+    )))
 }
 
 /// Grows the window back to its smallest size whenever something makes it smaller (#128).
 ///
 /// Windows stops a person's drag at the smallest size the window gives it, but a program that sizes
 /// the window itself, such as a window tool, can go below it, since the window draws its own frame.
+/// The smallest size is the one that fits the monitor the window is on (#326).
 pub fn keep_smallest_size(window: &WebviewWindow) {
-    let (smallest_width, smallest_height) = smallest_logical_size(window);
     let watched = window.clone();
+    // One correction waits at most: the events of a drag would otherwise each queue their own.
+    let waiting = Arc::new(AtomicBool::new(false));
+    let applied = Arc::new(Mutex::new(None));
     window.on_window_event(move |event| {
-        let WindowEvent::Resized(_) = event else {
-            return;
-        };
-        if watched.is_minimized().unwrap_or(true) || watched.is_maximized().unwrap_or(true) {
-            return;
-        }
-        let (Ok(outer), Ok(scale)) = (watched.outer_size(), watched.scale_factor()) else {
-            return;
-        };
-        let smallest = PhysicalSize::<u32>::from_logical::<_, f64>(
-            (f64::from(smallest_width), f64::from(smallest_height)),
-            scale,
-        );
-        if outer.width >= smallest.width && outer.height >= smallest.height {
+        if !matches!(
+            event,
+            WindowEvent::Resized(_)
+                | WindowEvent::ScaleFactorChanged { .. }
+                | WindowEvent::Moved(_)
+        ) || waiting.swap(true, Ordering::AcqRel)
+        {
             return;
         }
-        let width = outer.width.max(smallest.width);
-        let height = outer.height.max(smallest.height);
-        // Sized again away from the event, which it would otherwise be sizing from within.
+        // Sized again away from the event, which it would otherwise be sizing from within, on the
+        // window's own thread, once the events before it are handled.
         let window = watched.clone();
-        std::thread::spawn(move || {
-            let _ = set_outer_size(&window, width, height);
+        let (still_waiting, applied) = (Arc::clone(&waiting), Arc::clone(&applied));
+        let queued = watched.run_on_main_thread(move || {
+            still_waiting.store(false, Ordering::Release);
+            grow_to_smallest(&window, &applied);
         });
+        if queued.is_err() {
+            waiting.store(false, Ordering::Release);
+        }
     });
 }
 
-/// Starts saving the window's place whenever it changes, and once more when it closes.
-pub fn remember_window(window: &WebviewWindow, initial: Placement, state_file: &Path) {
-    let current = Arc::new(Mutex::new((initial.rect, initial.maximized)));
-    let (notify, changes) = mpsc::channel::<()>();
-
-    let snapshot = {
-        let current = Arc::clone(&current);
-        let state_file: PathBuf = state_file.to_path_buf();
-        let window = window.clone();
-        move || {
-            let (rect, maximized) = *current.lock().expect("window state lock");
-            let scale_factor = window.scale_factor().unwrap_or(1.0);
-            let state = WindowState {
-                x: rect.x,
-                y: rect.y,
-                width: rect.width,
-                height: rect.height,
-                scale_factor,
-                maximized,
-            };
-            // Failing to remember the window is not worth interrupting the user for.
-            let _ = store::save(&state_file, &state);
-        }
+/// Grows the window to the smallest size that fits its monitor, reading its size as it is now.
+/// `applied` is the smallest size last given to Windows, which is given again only when it changes:
+/// giving it sizes the window again, which would ask for another correction.
+fn grow_to_smallest(window: &WebviewWindow, applied: &Mutex<Option<(u32, u32)>>) {
+    if window.is_minimized().unwrap_or(true)
+        || window.is_maximized().unwrap_or(true)
+        || window.is_fullscreen().unwrap_or(true)
+    {
+        return;
+    }
+    let smallest = smallest_here(window);
+    let mut applied = applied.lock().expect("smallest size lock");
+    if *applied != Some(smallest) && set_smallest(window, smallest).is_ok() {
+        *applied = Some(smallest);
+    }
+    drop(applied);
+    let (Ok(outer), Ok(scale)) = (window.outer_size(), window.scale_factor()) else {
+        return;
     };
+    let smallest = PhysicalSize::<u32>::from_logical::<_, f64>(
+        (f64::from(smallest.0), f64::from(smallest.1)),
+        scale,
+    );
+    if let Some((width, height)) = grown_to(
+        (outer.width, outer.height),
+        (smallest.width, smallest.height),
+    ) {
+        let _ = set_outer_size(window, width, height);
+    }
+}
 
-    // Waits for the window to stop moving or resizing, then saves once.
-    let save_when_still = snapshot.clone();
-    std::thread::spawn(move || {
-        while changes.recv().is_ok() {
-            loop {
-                match changes.recv_timeout(SAVE_DELAY) {
-                    Ok(()) => {}
-                    Err(RecvTimeoutError::Timeout) => break,
-                    Err(RecvTimeoutError::Disconnected) => return,
-                }
-            }
-            save_when_still();
-        }
+/// Starts saving the window's place whenever it changes, and once more when it closes. Every save
+/// is made by one saver, in order, so closing never leaves an older place on disk (#326).
+pub fn remember_window(window: &WebviewWindow, initial: Placement, state_file: &Path) {
+    let current = Mutex::new(initial);
+    let state_file = state_file.to_path_buf();
+    let saver = Saver::start(SAVE_DELAY, move |state: &WindowState| {
+        // Failing to remember the window is not worth interrupting the user for.
+        let _ = store::save(&state_file, state);
     });
 
     let watched = window.clone();
@@ -231,12 +281,24 @@ pub fn remember_window(window: &WebviewWindow, initial: Placement, state_file: &
         | WindowEvent::Resized(_)
         | WindowEvent::ScaleFactorChanged { .. } => {
             let mut current = current.lock().expect("window state lock");
-            if let Some(next) = capture(&watched, &current.0) {
-                *current = next;
-                let _ = notify.send(());
-            }
+            let Some(next) = seen(&watched).and_then(|seen| remembered(*current, seen)) else {
+                return;
+            };
+            *current = next;
+            saver.changed(WindowState {
+                x: next.rect.x,
+                y: next.rect.y,
+                width: next.rect.width,
+                height: next.rect.height,
+                scale_factor: watched.scale_factor().unwrap_or(1.0),
+                maximized: next.maximized,
+            });
         }
-        WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => snapshot(),
+        WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed
+            if !saver.flush(CLOSING_SAVE) =>
+        {
+            tracing::warn!("the window's place was not written before it closed");
+        }
         _ => {}
     });
 }

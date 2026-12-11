@@ -114,16 +114,8 @@ pub fn restore(
         };
     };
 
-    let saved_rect = state.map(|s| Rect::new(s.x, s.y, s.width, s.height));
-    let monitor = saved_rect
-        .and_then(|rect| {
-            monitors
-                .iter()
-                .map(|monitor| (monitor, rect.overlap_area(&monitor.work_area)))
-                .filter(|(_, area)| *area > 0)
-                .max_by_key(|(_, area)| *area)
-                .map(|(monitor, _)| monitor)
-        })
+    let monitor = state
+        .and_then(|s| monitor_of(Rect::new(s.x, s.y, s.width, s.height), monitors))
         .unwrap_or(primary);
 
     // The size the user saw, kept the same at the monitor's current scaling.
@@ -166,6 +158,70 @@ pub fn restore(
     Placement {
         rect: Rect::new(position.0, position.1, width, height),
         maximized: state.is_some_and(|s| s.maximized),
+    }
+}
+
+/// The monitor most of `window` is on, or the primary one (the first) when it is on none.
+#[must_use]
+pub fn monitor_of(window: Rect, monitors: &[Monitor]) -> Option<&Monitor> {
+    monitors
+        .iter()
+        .map(|monitor| (monitor, window.overlap_area(&monitor.work_area)))
+        .filter(|(_, area)| *area > 0)
+        .max_by_key(|(_, area)| *area)
+        .map(|(monitor, _)| monitor)
+        .or_else(|| monitors.first())
+}
+
+/// The smallest size the window can be made on `monitor`, in logical pixels: `smallest`, unless the
+/// monitor's work area is smaller, as on a small display at a high scaling. Then it is the work
+/// area, so the whole window still fits beside the taskbar.
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn smallest_that_fits(smallest: (u32, u32), monitor: &Monitor) -> (u32, u32) {
+    // A work area in logical pixels is far below u32::MAX, and never negative.
+    let logical = |physical: u32| (f64::from(physical) / monitor.scale_factor).floor() as u32;
+    (
+        smallest.0.min(logical(monitor.work_area.width)),
+        smallest.1.min(logical(monitor.work_area.height)),
+    )
+}
+
+/// The size a window of `outer` size grows to so that it is at least `smallest`, in the same
+/// pixels: none when it is that large already.
+#[must_use]
+pub fn grown_to(outer: (u32, u32), smallest: (u32, u32)) -> Option<(u32, u32)> {
+    let grown = (outer.0.max(smallest.0), outer.1.max(smallest.1));
+    (grown != outer).then_some(grown)
+}
+
+/// How the window was seen as it moved or changed size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Seen {
+    /// Windows reports a meaningless place for a minimized window.
+    Minimized,
+    /// Filling the screen is not a size to open at, nor one to return to.
+    Fullscreen,
+    /// Maximized, it keeps the bounds it returns to.
+    Maximized,
+    /// Its normal bounds, as they are now.
+    Normal(Rect),
+}
+
+/// What is remembered about the window once it was `seen` so, after `previous`: none when that
+/// changes nothing.
+#[must_use]
+pub fn remembered(previous: Placement, seen: Seen) -> Option<Placement> {
+    match seen {
+        Seen::Minimized | Seen::Fullscreen => None,
+        Seen::Maximized => Some(Placement {
+            rect: previous.rect,
+            maximized: true,
+        }),
+        Seen::Normal(rect) => Some(Placement {
+            rect,
+            maximized: false,
+        }),
     }
 }
 
@@ -319,7 +375,7 @@ mod tests {
     }
 
     #[test]
-    fn prefers_the_monitor_the_window_was_mostly_on() {
+    fn falls_back_to_the_primary_monitor_when_the_window_is_on_none() {
         let left = Monitor::new(Rect::new(-1920, 0, 1920, 1040), 1.0);
         // On the left monitor, but so far off the bottom that the title bar would be lost.
         let placement = restore(
@@ -346,5 +402,116 @@ mod tests {
         );
 
         assert_eq!(placement.rect, Rect::new(-1700, 100, 1000, 700));
+    }
+
+    #[test]
+    fn centers_a_window_that_cannot_be_grabbed_on_the_monitor_it_was_mostly_on() {
+        let left = Monitor::new(Rect::new(-1920, 0, 1920, 1040), 1.0);
+        // It spans both monitors, more of it on the left one, which is not the primary, and its
+        // title bar is above the top of both.
+        let placement = restore(
+            Some(&state(-1200, -300, 1600, 700)),
+            &[HD, left],
+            (1280, 800),
+            SMALLEST,
+        );
+
+        assert_eq!(placement.rect, Rect::new(-1760, 170, 1600, 700));
+    }
+
+    const NORMAL: Placement = Placement {
+        rect: Rect::new(200, 100, 1280, 800),
+        maximized: false,
+    };
+
+    #[test]
+    fn a_window_in_its_normal_state_is_remembered_where_it_is() {
+        let moved = Rect::new(300, 150, 1000, 700);
+
+        assert_eq!(
+            remembered(NORMAL, Seen::Normal(moved)),
+            Some(Placement {
+                rect: moved,
+                maximized: false
+            })
+        );
+    }
+
+    #[test]
+    fn a_maximized_window_keeps_the_bounds_it_returns_to() {
+        assert_eq!(
+            remembered(NORMAL, Seen::Maximized),
+            Some(Placement {
+                rect: NORMAL.rect,
+                maximized: true
+            })
+        );
+    }
+
+    #[test]
+    fn a_fullscreen_window_changes_nothing_that_is_remembered() {
+        let maximized = Placement {
+            maximized: true,
+            ..NORMAL
+        };
+
+        assert_eq!(remembered(NORMAL, Seen::Fullscreen), None);
+        assert_eq!(remembered(maximized, Seen::Fullscreen), None);
+    }
+
+    #[test]
+    fn a_minimized_window_changes_nothing_that_is_remembered() {
+        assert_eq!(remembered(NORMAL, Seen::Minimized), None);
+    }
+
+    #[test]
+    fn the_smallest_size_is_kept_on_a_monitor_it_fits() {
+        assert_eq!(smallest_that_fits(SMALLEST, &HD), SMALLEST);
+    }
+
+    #[test]
+    fn the_smallest_size_shrinks_to_a_work_area_it_does_not_fit() {
+        // A 1366 x 768 laptop at 150%, with a 48 px taskbar: 910 x 480 logical pixels to work in.
+        let laptop = Monitor::new(Rect::new(0, 0, 1366, 720), 1.5);
+
+        assert_eq!(smallest_that_fits(SMALLEST, &laptop), (500, 480));
+    }
+
+    #[test]
+    fn the_window_opens_within_a_work_area_smaller_than_its_smallest_size() {
+        let laptop = Monitor::new(Rect::new(0, 0, 1366, 720), 1.5);
+
+        let placement = restore(None, &[laptop], (1280, 800), SMALLEST);
+
+        assert!(placement.rect.height <= 720, "{placement:?}");
+        assert_eq!(placement.rect.y, 0);
+    }
+
+    #[test]
+    fn the_monitor_of_a_window_is_the_one_most_of_it_is_on() {
+        let left = Monitor::new(Rect::new(-1920, 0, 1920, 1040), 1.25);
+
+        assert_eq!(
+            monitor_of(Rect::new(-1200, 100, 1600, 700), &[HD, left]),
+            Some(&left)
+        );
+        assert_eq!(
+            monitor_of(Rect::new(5000, 100, 800, 600), &[HD, left]),
+            Some(&HD),
+            "on none of them: the primary"
+        );
+        assert_eq!(monitor_of(Rect::new(0, 0, 800, 600), &[]), None);
+    }
+
+    #[test]
+    fn a_window_smaller_than_its_smallest_size_grows_where_it_is_too_small() {
+        assert_eq!(grown_to((400, 900), (500, 560)), Some((500, 900)));
+        assert_eq!(grown_to((700, 300), (500, 560)), Some((700, 560)));
+    }
+
+    #[test]
+    fn a_window_at_least_its_smallest_size_does_not_grow() {
+        assert_eq!(grown_to((500, 560), (500, 560)), None);
+        assert_eq!(grown_to((1200, 800), (500, 560)), None);
     }
 }

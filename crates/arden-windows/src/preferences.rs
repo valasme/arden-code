@@ -8,14 +8,60 @@ pub use arden_core::preferences::{
     FALLBACK_LOCALE, SystemPreferences, Watcher, normalize_locale, text_scale_percent,
 };
 
-/// The Windows version as people say it: `Windows 11 24H2 (build 26100.1234)`. Windows 11 still
-/// calls itself "Windows 10" in some places, so the product is told from the build number.
+/// The first build of Windows 11, which still calls itself "Windows 10" in some places.
+const FIRST_WINDOWS_11_BUILD: u32 = 22_000;
+
+/// The first build past those Windows 11 is known to have: a later one may be another release, so
+/// it is named neutrally.
+const PAST_WINDOWS_11_BUILD: u32 = 30_000;
+
+/// What kind of Windows it is, as its installation type says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Product {
+    /// A desktop Windows, told apart by its build number.
+    Client,
+    /// A server, with its product name when that names a server, such as
+    /// `Windows Server 2022 Standard`: its build numbers are those of the desktop releases.
+    Server(Option<String>),
+    /// No usable installation type: the product is not guessed.
+    Unknown,
+}
+
+impl Product {
+    /// The product from `InstallationType` and `ProductName` in
+    /// `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion`.
+    #[must_use]
+    pub fn from_installation(installation: Option<&str>, name: Option<&str>) -> Self {
+        match installation {
+            Some("Client") => Self::Client,
+            Some(server) if server.starts_with("Server") => Self::Server(
+                name.filter(|name| name.starts_with("Windows Server"))
+                    .map(str::to_owned),
+            ),
+            _ => Self::Unknown,
+        }
+    }
+}
+
+/// The Windows version as people say it: `Windows 11 24H2 (build 26100.1234)`. A desktop Windows is
+/// told from its build number; a server by its own name; and where the product is uncertain, it is
+/// only `Windows`, with its build.
 #[must_use]
-pub fn describe_windows(build: u32, revision: Option<u32>, release: Option<&str>) -> String {
-    let product = if build >= 22_000 {
-        "Windows 11"
-    } else {
-        "Windows 10"
+pub fn describe_windows(
+    build: u32,
+    revision: Option<u32>,
+    release: Option<&str>,
+    product: &Product,
+) -> String {
+    let product = match product {
+        Product::Client if build >= PAST_WINDOWS_11_BUILD => "Windows",
+        Product::Client if build >= FIRST_WINDOWS_11_BUILD => "Windows 11",
+        Product::Client => "Windows 10",
+        Product::Server(name) => name
+            .as_deref()
+            .filter(|name| name.starts_with("Windows Server"))
+            .unwrap_or("Windows Server"),
+        Product::Unknown => "Windows",
     };
     let release = release.map_or_else(String::new, |release| format!(" {release}"));
     let revision = revision.map_or_else(String::new, |revision| format!(".{revision}"));
@@ -121,10 +167,15 @@ mod system {
     /// The Windows version as text.
     pub fn version() -> Option<String> {
         let build: u32 = version_text(w!("CurrentBuild"))?.parse().ok()?;
+        let product = super::Product::from_installation(
+            version_text(w!("InstallationType")).as_deref(),
+            version_text(w!("ProductName")).as_deref(),
+        );
         Some(super::describe_windows(
             build,
             version_number(w!("UBR")),
             version_text(w!("DisplayVersion")).as_deref(),
+            &product,
         ))
     }
 
@@ -229,22 +280,90 @@ mod tests {
     #[test]
     fn the_windows_version_is_told_as_people_say_it() {
         assert_eq!(
-            describe_windows(26100, Some(1234), Some("24H2")),
+            describe_windows(26100, Some(1234), Some("24H2"), &Product::Client),
             "Windows 11 24H2 (build 26100.1234)"
         );
         assert_eq!(
-            describe_windows(19045, Some(5000), Some("22H2")),
+            describe_windows(19045, Some(5000), Some("22H2"), &Product::Client),
             "Windows 10 22H2 (build 19045.5000)"
         );
     }
 
     #[test]
     fn windows_11_is_told_from_the_build_number_although_it_calls_itself_windows_10() {
-        assert!(describe_windows(22000, None, None).starts_with("Windows 11"));
-        assert!(describe_windows(21999, None, None).starts_with("Windows 10"));
+        assert!(describe_windows(22000, None, None, &Product::Client).starts_with("Windows 11"));
+        assert!(describe_windows(21999, None, None, &Product::Client).starts_with("Windows 10"));
         assert_eq!(
-            describe_windows(22631, None, None),
+            describe_windows(22631, None, None, &Product::Client),
             "Windows 11 (build 22631)"
+        );
+    }
+
+    #[test]
+    fn a_server_is_told_by_its_own_name_whatever_its_build() {
+        let server_2025 = Product::Server(Some("Windows Server 2025 Datacenter".into()));
+        let server_2022 = Product::Server(Some("Windows Server 2022 Standard".into()));
+
+        assert_eq!(
+            describe_windows(26100, Some(1742), Some("24H2"), &server_2025),
+            "Windows Server 2025 Datacenter 24H2 (build 26100.1742)"
+        );
+        assert_eq!(
+            describe_windows(20348, None, None, &server_2022),
+            "Windows Server 2022 Standard (build 20348)"
+        );
+    }
+
+    #[test]
+    fn a_server_without_a_usable_name_is_a_windows_server() {
+        assert_eq!(
+            describe_windows(20348, None, None, &Product::Server(None)),
+            "Windows Server (build 20348)"
+        );
+        assert_eq!(
+            describe_windows(
+                20348,
+                None,
+                None,
+                &Product::Server(Some("Windows 10 Pro".into()))
+            ),
+            "Windows Server (build 20348)"
+        );
+    }
+
+    #[test]
+    fn a_build_past_windows_11_or_of_an_unknown_product_keeps_a_neutral_name() {
+        assert_eq!(
+            describe_windows(30000, Some(1), Some("27H2"), &Product::Client),
+            "Windows 27H2 (build 30000.1)"
+        );
+        assert_eq!(
+            describe_windows(19045, None, None, &Product::Unknown),
+            "Windows (build 19045)"
+        );
+    }
+
+    #[test]
+    fn the_product_is_read_from_the_installation_type() {
+        assert_eq!(
+            Product::from_installation(Some("Client"), None),
+            Product::Client
+        );
+        assert_eq!(
+            Product::from_installation(Some("Server Core"), Some("Windows Server 2022 Standard")),
+            Product::Server(Some("Windows Server 2022 Standard".into()))
+        );
+        assert_eq!(
+            Product::from_installation(Some("Server"), None),
+            Product::Server(None)
+        );
+        assert_eq!(
+            Product::from_installation(None, Some("Windows 10 Pro")),
+            Product::Unknown
+        );
+        assert_eq!(
+            Product::from_installation(Some("IoT"), None),
+            Product::Unknown
         );
     }
 
@@ -253,7 +372,8 @@ mod tests {
     fn windows_answers_with_its_own_version() {
         let version = windows_version();
 
-        assert!(version.starts_with("Windows 1"), "{version}");
+        assert!(version.starts_with("Windows "), "{version}");
+        assert!(!version.contains("unknown"), "{version}");
         assert!(version.contains("build"), "{version}");
     }
 
