@@ -5,7 +5,7 @@
 
 #![cfg(any(windows, target_os = "linux"))]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use arden_agents::claude::driver::ClaudeDriver;
@@ -546,38 +546,44 @@ fn a_rewind_whose_file_cannot_be_put_back_fails_and_says_so() {
     assert!(file.join("inside.txt").exists());
 }
 
-/// Keeps a file from being removed, until the guard goes: on Windows a read-only file cannot be
-/// removed; elsewhere a file in a read-only folder cannot.
-struct Undeletable(PathBuf);
+/// Keeps a file from being removed until the guard goes. On Windows the file is held open without
+/// sharing its deletion (`remove_file` there ignores a read-only file's attribute); elsewhere it is
+/// in a folder made read-only. Letting go never fails the test, which may be failing already.
+struct Undeletable {
+    #[cfg(windows)]
+    _held: std::fs::File,
+    #[cfg(not(windows))]
+    folder: std::path::PathBuf,
+}
 
 impl Undeletable {
-    fn new(file: &Path) -> Self {
-        Self::set(file, true);
-        Self(file.to_owned())
-    }
-
     #[cfg(windows)]
-    fn set(file: &Path, kept: bool) {
-        let mut permissions = std::fs::metadata(file).expect("the file").permissions();
-        // Made writable again only to let the test's folder be removed.
-        #[allow(clippy::permissions_set_readonly_false)]
-        permissions.set_readonly(kept);
-        std::fs::set_permissions(file, permissions).expect("its permissions");
+    fn new(file: &Path) -> Self {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_SHARE_READ | FILE_SHARE_WRITE: others may read and write it, but not delete it.
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0x1 | 0x2)
+            .open(file)
+            .expect("the file, held open");
+        Self { _held: held }
     }
 
     #[cfg(not(windows))]
-    fn set(file: &Path, kept: bool) {
+    fn new(file: &Path) -> Self {
         use std::os::unix::fs::PermissionsExt;
-        let folder = file.parent().expect("its folder");
-        let mode = if kept { 0o555 } else { 0o755 };
-        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode))
-            .expect("its folder's permissions");
+        let folder = file.parent().expect("its folder").to_owned();
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555))
+            .expect("its folder made read-only");
+        Self { folder }
     }
 }
 
+#[cfg(not(windows))]
 impl Drop for Undeletable {
     fn drop(&mut self) {
-        Self::set(&self.0, false);
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&self.folder, std::fs::Permissions::from_mode(0o755));
     }
 }
 
