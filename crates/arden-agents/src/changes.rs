@@ -217,6 +217,12 @@ impl GitChanges {
         if done.exit_code != Some(0) {
             return Err(ChangesError::Failed(done.errors.trim().to_owned()));
         }
+        // Changes read from part of git's answer would be wrong changes.
+        if let Some(problem) = done.capture.problem() {
+            return Err(ChangesError::CouldNotRun(format!(
+                "git's answer was not read whole: {problem}"
+            )));
+        }
         Ok(done.output)
     }
 }

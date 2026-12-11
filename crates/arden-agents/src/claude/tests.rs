@@ -5603,3 +5603,87 @@ fn a_conversation_that_could_not_be_saved_is_saved_when_claude_answers_again() {
     scripted.assert_followed();
     assert!(saved_conversation(&session).is_some());
 }
+
+/// A driver that takes a reply for stalled after `silence` without a word from Claude Code.
+fn stalls_after(
+    scripts: Vec<Result<Vec<Step>, LaunchError>>,
+    silence: Duration,
+) -> (Arc<Scripted>, Arc<ClaudeDriver>) {
+    claude_with(scripts, |driver| driver.with_stall_silence(silence))
+}
+
+#[test]
+fn a_claude_code_that_goes_silent_in_the_middle_of_a_reply_fails_it() {
+    let mut script = handshake();
+    // Claude Code takes the message, then says nothing more, and does not end.
+    script.push(message("Hello"));
+    let (_scripted, driver) = stalls_after(vec![Ok(script)], Duration::from_millis(100));
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    let events = send(&store, &session, "Hello");
+
+    assert!(
+        matches!(events.last(), Some(TurnEvent::Failed { .. })),
+        "{events:?}"
+    );
+    assert_eq!(turn(&store, &session, 0).status, TurnStatus::Failed);
+}
+
+#[test]
+fn a_tool_that_runs_for_a_long_time_without_a_word_does_not_fail_the_reply() {
+    let mut script = handshake();
+    script.extend([
+        message("Run the tests"),
+        assistant(
+            "msg_1",
+            &json!([{ "type": "tool_use", "id": "toolu_1", "name": "Bash", "input": { "command": "npm test" } }]),
+        ),
+    ]);
+    let (scripted, driver) = stalls_after(vec![Ok(script)], Duration::from_millis(50));
+    let store = Arc::new(store(&driver));
+    let session = claude_session(&store);
+    let replying = {
+        let (store, session) = (Arc::clone(&store), session.clone());
+        std::thread::spawn(move || send(&store, &session, "Run the tests"))
+    };
+
+    // Long past the silence, the tool still runs, and so does the reply.
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(turn(&store, &session, 0).status, TurnStatus::Running);
+    store.stop_turn(&session).expect("stopped");
+
+    replying.join().expect("the reply ends");
+    drop(scripted);
+}
+
+#[test]
+fn an_approval_that_waits_for_the_person_does_not_fail_the_reply() {
+    let mut script = asks_to_run_the_tests();
+    script.extend([
+        Step::Expect(json!({
+            "type": "control_response",
+            "response": { "subtype": "success", "request_id": "r1" }
+        })),
+        tool_result("toolu_1", "12 passed", false),
+        success("The tests passed."),
+    ]);
+    let (scripted, driver) = stalls_after(vec![Ok(script)], Duration::from_millis(50));
+    let store = Arc::new(store(&driver));
+    let session = claude_session(&store);
+    let replying = {
+        let (store, session) = (Arc::clone(&store), session.clone());
+        std::thread::spawn(move || send(&store, &session, "Run the tests"))
+    };
+    let waiting = until_waiting(&store, &session);
+
+    // The person takes their time.
+    std::thread::sleep(Duration::from_millis(400));
+    store
+        .answer(&session, &waiting, Answer::Allow)
+        .expect("answered");
+
+    replying.join().expect("the reply ends");
+    scripted.assert_followed();
+    assert_eq!(turn(&store, &session, 0).status, TurnStatus::Done);
+}

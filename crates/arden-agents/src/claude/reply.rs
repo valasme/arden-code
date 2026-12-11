@@ -2,7 +2,7 @@
 //! calls that end with what the tool answered, and errors that say what to do. A reply ends with
 //! Claude Code's result.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use arden_core::error::ErrorCode;
@@ -214,6 +214,8 @@ pub struct Reply {
     delivered: HashMap<String, u64>,
     /// The item of each tool call and the tool's name, by Claude's id for it.
     tools: HashMap<String, (String, String)>,
+    /// Claude's ids for the tool calls that have not answered yet.
+    running_tools: HashSet<String>,
     /// Whether an error is shown already, so the result does not show a second one.
     failed: bool,
     ended: bool,
@@ -241,6 +243,7 @@ impl Reply {
             streamed: HashMap::new(),
             delivered: HashMap::new(),
             tools: HashMap::new(),
+            running_tools: HashSet::new(),
             failed: false,
             ended: false,
             ids: RewindIds::default(),
@@ -255,6 +258,12 @@ impl Reply {
             by_itself: true,
             ..Self::new(turn_id, folder)
         }
+    }
+
+    /// Whether a tool call has not answered yet: a tool can run for a long time without Claude
+    /// Code saying anything.
+    pub fn tool_running(&self) -> bool {
+        !self.running_tools.is_empty()
     }
 
     /// Whether Claude Code said the reply is over.
@@ -287,16 +296,26 @@ impl Reply {
     /// The item of a tool call, the same however often it is seen.
     fn tool_item(&mut self, tool_use_id: &str, name: &str) -> String {
         let id = format!("{}-{tool_use_id}", self.turn_id);
-        self.tools
-            .insert(tool_use_id.to_owned(), (id.clone(), name.to_owned()));
+        if self
+            .tools
+            .insert(tool_use_id.to_owned(), (id.clone(), name.to_owned()))
+            .is_none()
+        {
+            self.running_tools.insert(tool_use_id.to_owned());
+        }
         id
     }
 
     /// What tools answered: each tool call ends, and a file a tool created or changed follows its
     /// tool call.
-    fn on_tool_results(&self, results: &[ToolResult], outcome: Option<&Value>) -> Vec<TurnEvent> {
+    fn on_tool_results(
+        &mut self,
+        results: &[ToolResult],
+        outcome: Option<&Value>,
+    ) -> Vec<TurnEvent> {
         let mut events = Vec::new();
         for result in results {
+            self.running_tools.remove(&result.tool_use_id);
             let Some((item_id, name)) = self.tools.get(&result.tool_use_id) else {
                 continue;
             };

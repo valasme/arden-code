@@ -141,7 +141,7 @@ fn signed_in_of(supervisor: &Supervisor, program: &Resolved) -> Option<bool> {
             VERSION_TIMEOUT,
         )
         .ok()?;
-    if done.timed_out {
+    if done.timed_out || !done.capture.is_whole() {
         return None;
     }
     parse_signed_in(&done.output)
@@ -161,7 +161,7 @@ pub(crate) fn version_of(
             VERSION_TIMEOUT,
         )
         .ok()?;
-    if done.timed_out || done.exit_code != Some(0) {
+    if done.timed_out || done.exit_code != Some(0) || !done.capture.is_whole() {
         return None;
     }
     parse_version(&done.output)
