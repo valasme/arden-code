@@ -120,12 +120,13 @@ const test = base.extend<{ serve: (release: () => Release | undefined) => Promis
   },
 });
 
-/** The version of the app under test, as it was built. */
+/**
+ * The version of the app under test. The app is built with the workspace's Cargo version, which a
+ * release bumps together with this package's (release-please-config.json).
+ */
 const appVersion = z
   .object({ version: z.string() })
-  .parse(
-    JSON.parse(readFileSync(path.join(desktop, "src-tauri", "tauri.conf.json"), "utf8")),
-  ).version;
+  .parse(JSON.parse(readFileSync(path.join(desktop, "package.json"), "utf8"))).version;
 
 async function checkFromAbout(page: Page) {
   await page.getByRole("link", { name: "Settings" }).click();
