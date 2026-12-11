@@ -11,6 +11,8 @@ use arden_agents::claude::configuration::{
 };
 use arden_agents::claude::context::{LoadedSkill, LoadedSkills, SkillSource};
 
+mod common;
+
 /// A home folder with Claude Code's configuration in `.claude`, a managed folder, and a project
 /// outside git, each in a folder of their own.
 struct Places {
@@ -477,18 +479,7 @@ fn reload_skills_goes_to_each_running_claude_code_of_the_project_and_to_no_other
     fs::create_dir_all(&elsewhere).expect("another project");
     fs::create_dir_all(&playground_folder).expect("a Playground");
     let log = work.join("stand-in.log");
-    let bin = tempfile::tempdir().expect("a folder");
-    fs::copy(
-        env!("CARGO_BIN_EXE_claude-stand-in"),
-        bin.path()
-            .join(format!("claude{}", std::env::consts::EXE_SUFFIX)),
-    )
-    .expect("the stand-in");
-    fs::write(
-        bin.path().join("stand-in.json"),
-        serde_json::json!({ "log": log }).to_string(),
-    )
-    .expect("its settings");
+    let bin = common::claude_on_path(&serde_json::json!({ "log": log }));
     let logs = tempfile::tempdir().expect("a folder");
     let supervisor = Arc::new(Supervisor::new(logs.path()).expect("a supervisor"));
     let launcher = ProgramLauncher::with_search_path(supervisor, bin.path().as_os_str().to_owned());
