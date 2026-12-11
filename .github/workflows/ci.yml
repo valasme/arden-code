@@ -5,8 +5,14 @@ on:
     branches: [main, foundation]
   pull_request:
   # The "Release PR" workflow starts CI on the release pull request this way: what it pushes with its
-  # own token starts no workflow.
+  # own token starts no workflow. Started by hand, it can run each end-to-end test many times, to
+  # find one that fails sometimes (CLAUDE.md asks for ten runs of a new or changed one).
   workflow_dispatch:
+    inputs:
+      repeat-each:
+        description: "How many times to run each end-to-end test"
+        type: number
+        default: 1
 
 permissions:
   contents: read
@@ -23,7 +29,8 @@ jobs:
   check:
     name: Check (Windows)
     runs-on: windows-latest
-    timeout-minutes: 45
+    # Each repeat of the end-to-end tests takes about 12 minutes on Windows.
+    timeout-minutes: ${{ inputs.repeat-each > 1 && 360 || 45 }}
     steps:
       - uses: actions/checkout@v7
 
@@ -90,7 +97,10 @@ jobs:
           if (Test-Path $key) { "WebView2 runtime $((Get-ItemProperty $key).pv)" } else { "WebView2 runtime is NOT installed" }
 
       - name: End-to-end test against the real app
-        run: pnpm test:e2e
+        shell: bash
+        run: pnpm test:e2e --repeat-each "$REPEAT_EACH"
+        env:
+          REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
 
       - name: Performance against the plan's targets, on the release build
         run: pnpm --filter @arden/desktop test:perf
@@ -118,7 +128,8 @@ jobs:
   check-linux:
     name: Check (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Each repeat of the end-to-end tests takes about 12 minutes on Windows.
+    timeout-minutes: ${{ inputs.repeat-each > 1 && 360 || 45 }}
     steps:
       - uses: actions/checkout@v7
 
@@ -188,7 +199,9 @@ jobs:
         run: pkg-config --modversion webkit2gtk-4.1
 
       - name: End-to-end test against the real app
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" dbus-run-session -- pnpm test:e2e:linux
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" dbus-run-session -- pnpm test:e2e:linux --repeat-each "$REPEAT_EACH"
+        env:
+          REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
 
       - name: What was running when a test failed
         if: failure()
