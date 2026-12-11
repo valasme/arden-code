@@ -160,7 +160,7 @@ impl Detections {
 
     /// Marks the first look as settled though nothing was found, as when it could not run, and does
     /// what waited for it.
-    pub fn settle(&self) {
+    fn settle(&self) {
         settle_with(self.lock());
     }
 

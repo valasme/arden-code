@@ -2263,7 +2263,7 @@ fn forward_controls(controls: Receiver<Control>, to: Sender<Event>, turn_id: &st
 
 impl ClaudeDriver {
     /// Fails a reply whose Claude Code has stalled, and ends that Claude Code: the next message
-    /// starts another, carrying on the conversation.
+    /// starts another, carrying on the agent conversation.
     fn stalled(&self, session_id: &str, turn_id: &str, emit: &mut dyn FnMut(TurnEvent) -> Flow) {
         tracing::warn!(session = %session_id, silence = ?self.stall_silence, "Claude Code said nothing for too long, so the reply failed and it was ended");
         self.forget(session_id);
