@@ -400,7 +400,11 @@ function clipboardText(): string | undefined {
   return text === "" ? undefined : Buffer.from(text, "base64").toString("utf8");
 }
 
-/** Puts text back on the clipboard, or empties it when there was none. */
+/**
+ * Puts text back on the clipboard, or empties it when there was none. Windows PowerShell's
+ * `Set-Clipboard` takes no empty value, so this goes through .NET's clipboard, which its default
+ * single-threaded apartment may use. What PowerShell says on failure is kept for the error.
+ */
 function restoreClipboard(text: string | undefined) {
   execFileSync(
     "powershell",
@@ -408,11 +412,11 @@ function restoreClipboard(text: string | undefined) {
       "-NoProfile",
       "-NonInteractive",
       "-Command",
-      "if ($env:ARDEN_CLIPBOARD -eq '') { Set-Clipboard -Value $null } else { Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:ARDEN_CLIPBOARD))) }",
+      "Add-Type -AssemblyName System.Windows.Forms; if ($env:ARDEN_CLIPBOARD -eq '') { [Windows.Forms.Clipboard]::Clear() } else { [Windows.Forms.Clipboard]::SetText([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:ARDEN_CLIPBOARD))) }",
     ],
     {
       env: { ...process.env, ARDEN_CLIPBOARD: Buffer.from(text ?? "", "utf8").toString("base64") },
-      stdio: "ignore",
+      stdio: ["ignore", "ignore", "pipe"],
     },
   );
 }
