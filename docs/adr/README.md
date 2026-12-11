@@ -95,3 +95,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0087](0087-settings-changes-are-made-one-at-a-time.md) | Settings changes are made one at a time | Accepted |
 | [0088](0088-crash-and-web-engine-recovery-say-what-happened.md) | Crash and web-engine recovery say what happened | Accepted |
 | [0089](0089-a-program-and-everything-it-started-end-together.md) | A program and everything it started end together | Accepted |
+| [0090](0090-a-program-runs-only-once-it-is-in-the-job.md) | A program runs only once it is in the job | Accepted |

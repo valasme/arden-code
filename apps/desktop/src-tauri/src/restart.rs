@@ -92,8 +92,9 @@ fn read_handed_over(text: &str) -> Option<Vec<Identity>> {
 }
 
 /// When this start replaces another, waits for that one and everything it started to end. Returns
-/// `None` when it replaces none, and otherwise whether they ended in time.
-pub fn wait_for_previous() -> Option<bool> {
+/// `None` when it replaces none, and otherwise whether they ended in time, or the error when the
+/// platform could not say.
+pub fn wait_for_previous() -> Option<io::Result<bool>> {
     let previous = read_handed_over(&std::env::var(RESTARTED_FROM_VARIABLE).ok()?)?;
     Some(process::wait_for_trees(&previous, PATIENCE))
 }

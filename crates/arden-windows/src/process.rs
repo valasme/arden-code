@@ -13,7 +13,9 @@ use std::process::Child;
 use std::str::FromStr;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, WAIT_TIMEOUT};
+use windows::Win32::Foundation::{
+    CloseHandle, FILETIME, HANDLE, WAIT_EVENT, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
+};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
@@ -140,16 +142,36 @@ impl Opened {
     }
 
     /// Waits for the process to end, for at most `timeout`. Returns whether it ended.
-    fn wait(&self, timeout: Duration) -> bool {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when Windows cannot say, as when the wait itself fails.
+    fn wait(&self, timeout: Duration) -> io::Result<bool> {
         let milliseconds = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX - 1);
         // SAFETY: the handle is open until `self` is dropped, and it allows waiting.
         let waited =
             unsafe { WaitForSingleObject(HANDLE(self.handle.as_raw_handle()), milliseconds) };
-        waited != WAIT_TIMEOUT
+        ended(waited, io::Error::last_os_error)
     }
 
+    /// Whether the process has ended. When Windows cannot say, it is taken to run still, so that
+    /// waiting for it says why.
     fn has_ended(&self) -> bool {
-        self.wait(Duration::ZERO)
+        self.wait(Duration::ZERO).unwrap_or(false)
+    }
+}
+
+/// What the answer of a wait for a process means: it ended, or the time was up. Anything else is a
+/// failure to wait, with the error `error` reads, and says nothing about the process.
+fn ended(waited: WAIT_EVENT, error: impl FnOnce() -> io::Error) -> io::Result<bool> {
+    match waited {
+        WAIT_OBJECT_0 => Ok(true),
+        WAIT_TIMEOUT => Ok(false),
+        WAIT_FAILED => Err(error()),
+        other => Err(io::Error::other(format!(
+            "waiting for a process answered {:#x}",
+            other.0
+        ))),
     }
 }
 
@@ -278,15 +300,18 @@ pub fn descendants() -> Vec<Identity> {
 /// Waits until every process in `roots` and everything each one started have ended, or until
 /// `timeout` has passed. Returns whether they all ended. The process that waits is never waited
 /// for, nor what it started.
-#[must_use]
-pub fn wait_for_trees(roots: &[Identity], timeout: Duration) -> bool {
+///
+/// # Errors
+///
+/// Returns an error when Windows cannot say whether a process has ended.
+pub fn wait_for_trees(roots: &[Identity], timeout: Duration) -> io::Result<bool> {
     let deadline = Instant::now() + timeout;
     let me = std::process::id();
     let mut known = roots.to_vec();
     loop {
         let running = running_tree(&mut known, &children_by_parent(), Record::of, me);
         if running.is_empty() {
-            return true;
+            return Ok(true);
         }
         for member in running {
             let Some(process) =
@@ -294,8 +319,8 @@ pub fn wait_for_trees(roots: &[Identity], timeout: Duration) -> bool {
             else {
                 continue;
             };
-            if !process.wait(deadline.saturating_duration_since(Instant::now())) {
-                return false;
+            if !process.wait(deadline.saturating_duration_since(Instant::now()))? {
+                return Ok(false);
             }
         }
         // All of those ended. Look again, for anything they started meanwhile.
@@ -381,6 +406,24 @@ mod tests {
         running.sort_unstable_by_key(|member| member.started);
 
         assert_eq!(running, [identity(10, 100), identity(11, 700)]);
+    }
+
+    #[test]
+    fn a_wait_that_fails_says_nothing_about_the_process() {
+        let failure = || io::Error::from_raw_os_error(6);
+
+        assert!(ended(WAIT_OBJECT_0, failure).expect("an answer"));
+        assert!(!ended(WAIT_TIMEOUT, failure).expect("an answer"));
+        assert_eq!(
+            ended(WAIT_FAILED, failure)
+                .expect_err("no answer")
+                .raw_os_error(),
+            Some(6)
+        );
+        assert!(
+            ended(WAIT_EVENT(0x80), failure).is_err(),
+            "an abandoned wait"
+        );
     }
 
     #[test]

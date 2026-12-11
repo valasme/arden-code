@@ -868,26 +868,150 @@ mod tests {
         assert!(matches!(refused, Err(SpawnError::UnsafeArguments)));
     }
 
-    #[test]
-    fn a_program_started_by_a_program_in_the_job_ends_with_it_too() {
-        let (supervisor, _logs) = supervisor();
-        // cmd starts ping, which is a program of its own.
-        let mut started = supervisor
-            .spawn(
-                "cmd",
-                &system("cmd"),
-                &[Arg::Literal("/c"), Arg::Literal("ping -n 60 127.0.0.1")],
-            )
-            .expect("the program starts");
-        thread::sleep(Duration::from_millis(500));
+    /// The file that marks a folder as one [`helper_that_starts_a_program`] works in, and says
+    /// whether it waits for the program it starts (`wait`) or ends at once (`leave`).
+    const MARK: &str = "arden-helper";
+    /// The file the helper writes the number of the program it started to.
+    const GRANDCHILD: &str = "grandchild";
 
+    /// This test program, run as [`helper_that_starts_a_program`].
+    fn helper() -> (Resolved, Vec<Arg>) {
+        (
+            Resolved {
+                path: std::env::current_exe().expect("this test program"),
+                kind: ProgramKind::Executable,
+            },
+            vec![
+                Arg::Literal("--exact"),
+                Arg::Literal("supervisor::tests::helper_that_starts_a_program"),
+                Arg::Literal("--ignored"),
+            ],
+        )
+    }
+
+    /// A process, opened to be waited for, so its number cannot mean another one meanwhile.
+    struct Watched(std::os::windows::io::OwnedHandle);
+
+    impl Watched {
+        /// Waits for the file the helper writes, and opens the process it names.
+        fn grandchild(folder: &Path) -> Self {
+            use std::os::windows::io::FromRawHandle;
+
+            use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
+
+            let file = folder.join(GRANDCHILD);
+            let deadline = Instant::now() + Duration::from_secs(60);
+            let id: u32 = loop {
+                if let Some(id) = fs::read_to_string(&file)
+                    .ok()
+                    .and_then(|text| text.trim().parse().ok())
+                {
+                    break id;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "the helper never started its program"
+                );
+                thread::sleep(Duration::from_millis(10));
+            };
+            // SAFETY: a plain request for a handle, owned from then on by `OwnedHandle`.
+            #[allow(unsafe_code)]
+            unsafe {
+                let handle = OpenProcess(PROCESS_SYNCHRONIZE, false, id).expect("the process");
+                Self(std::os::windows::io::OwnedHandle::from_raw_handle(handle.0))
+            }
+        }
+
+        /// Waits for the process to end, for at most `timeout`. Returns whether it did.
+        fn ends_within(&self, timeout: Duration) -> bool {
+            use std::os::windows::io::AsRawHandle;
+
+            use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+            use windows::Win32::System::Threading::WaitForSingleObject;
+
+            let milliseconds = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX - 1);
+            // SAFETY: the handle is open until `self` is dropped, and allows waiting.
+            #[allow(unsafe_code)]
+            let waited =
+                unsafe { WaitForSingleObject(HANDLE(self.0.as_raw_handle()), milliseconds) };
+            waited == WAIT_OBJECT_0
+        }
+    }
+
+    #[test]
+    fn what_a_program_that_ends_at_once_started_ends_with_the_job() {
+        let (supervisor, _logs) = supervisor();
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        fs::write(folder.path().join(MARK), "leave").expect("the mark");
+        let (program, args) = helper();
+        let mut piped = supervisor
+            .spawn_piped("helper", &program, &args, folder.path(), &[], &[])
+            .expect("the helper starts");
+        let grandchild = Watched::grandchild(folder.path());
+        piped.child.wait().expect("the helper ends at once");
+
+        assert!(
+            !grandchild.ends_within(Duration::ZERO),
+            "the program it started outlives it"
+        );
         drop(supervisor);
 
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while Instant::now() < deadline && started.child.try_wait().expect("the state").is_none() {
-            thread::sleep(Duration::from_millis(50));
+        assert!(
+            grandchild.ends_within(Duration::from_secs(10)),
+            "Windows ended the program the helper started with the job"
+        );
+    }
+
+    #[test]
+    fn a_program_that_takes_too_long_is_ended_with_what_it_started() {
+        let (supervisor, _logs) = supervisor();
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        fs::write(folder.path().join(MARK), "wait").expect("the mark");
+        let (program, args) = helper();
+        let watcher = {
+            let folder = folder.path().to_path_buf();
+            thread::spawn(move || Watched::grandchild(&folder))
+        };
+
+        let done = supervisor
+            .run_in(
+                "helper",
+                &program,
+                &args,
+                folder.path(),
+                &[],
+                Duration::from_secs(10),
+            )
+            .expect("the helper starts");
+
+        assert!(done.timed_out);
+        assert!(
+            watcher
+                .join()
+                .expect("the program it started")
+                .ends_within(Duration::from_secs(10)),
+            "what the helper started was ended with it"
+        );
+    }
+
+    /// Run by the tests above in a folder they mark: starts a program that runs for two minutes,
+    /// with this one's output, writes its number, and ends at once or waits for it.
+    #[test]
+    #[ignore = "run by the tests that start what a program started"]
+    // Leaving the program running is what the helper is for.
+    #[allow(clippy::zombie_processes)]
+    fn helper_that_starts_a_program() {
+        let Ok(mode) = fs::read_to_string(MARK) else {
+            return;
+        };
+        let mut ping = std::process::Command::new("ping")
+            .args(["-n", "120", "127.0.0.1"])
+            .spawn()
+            .expect("ping starts");
+        fs::write(GRANDCHILD, ping.id().to_string()).expect("the number is written");
+        if mode == "wait" {
+            let _ = ping.wait();
         }
-        assert!(started.child.try_wait().expect("the state").is_some());
     }
 
     #[test]

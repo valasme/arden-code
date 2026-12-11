@@ -58,11 +58,6 @@ impl fmt::Display for SpawnError {
 
 impl std::error::Error for SpawnError {}
 
-/// The flag that stops Windows from opening a console window for a program with no window of its
-/// own.
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
 /// The command that starts the program with the arguments, or an error saying why it must not.
 ///
 /// # Errors
@@ -79,13 +74,9 @@ pub fn build(program: &Resolved, args: &[Arg]) -> Result<Command, SpawnError> {
         return Err(SpawnError::UnsafeArguments);
     }
 
+    // On Windows the job starts it with no console window of its own (`job`).
     let mut command = Command::new(&program.path);
     command.args(args.iter().map(Arg::text));
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
     Ok(command)
 }
 

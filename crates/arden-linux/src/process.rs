@@ -210,8 +210,13 @@ const RESCAN: Duration = Duration::from_millis(250);
 /// Waits until every process in `roots` and everything each one started have ended, or until
 /// `timeout` has passed. Returns whether they all ended. The process that waits is never waited
 /// for, nor what it started.
-#[must_use]
-pub fn wait_for_trees(roots: &[Identity], timeout: Duration) -> bool {
+///
+/// # Errors
+///
+/// Never: Linux always says whether a process runs. The error is there for Windows, whose waits
+/// can fail.
+#[allow(clippy::unnecessary_wraps)]
+pub fn wait_for_trees(roots: &[Identity], timeout: Duration) -> io::Result<bool> {
     let deadline = Instant::now() + timeout;
     let me = std::process::id();
     let mut known = roots.to_vec();
@@ -223,7 +228,7 @@ pub fn wait_for_trees(roots: &[Identity], timeout: Duration) -> bool {
                 break;
             }
             if Instant::now() >= deadline {
-                return false;
+                return Ok(false);
             }
             thread::sleep(POLL);
             running.retain(|&member| runs(member));
@@ -234,7 +239,7 @@ pub fn wait_for_trees(roots: &[Identity], timeout: Duration) -> bool {
         // Either every member found so far has ended or it is time to look again: either way, the
         // whole list is read once more, for anything they started meanwhile.
         if running.is_empty() && running_tree(&mut known, &every_process(), me).is_empty() {
-            return true;
+            return Ok(true);
         }
     }
 }
@@ -368,7 +373,7 @@ mod tests {
         let started = Instant::now();
 
         let collector = thread::spawn(move || shell.wait());
-        assert!(wait_for_trees(&[root], Duration::from_secs(10)));
+        assert!(wait_for_trees(&[root], Duration::from_secs(10)).expect("an answer"));
 
         assert!(started.elapsed() >= Duration::from_millis(250));
         let _ = collector.join();
@@ -383,7 +388,7 @@ mod tests {
             .expect("sleep");
         let root = Identity::of(&sleep).expect("an identity");
 
-        assert!(!wait_for_trees(&[root], Duration::from_millis(200)));
+        assert!(!wait_for_trees(&[root], Duration::from_millis(200)).expect("an answer"));
         let _ = sleep.kill();
         let _ = sleep.wait();
     }
@@ -415,11 +420,11 @@ mod tests {
         shell.wait().expect("the shell is collected");
 
         assert!(
-            !wait_for_trees(&held, Duration::from_millis(300)),
+            !wait_for_trees(&held, Duration::from_millis(300)).expect("an answer"),
             "the program the root started still runs"
         );
         kill(program.id);
-        assert!(wait_for_trees(&held, Duration::from_secs(10)));
+        assert!(wait_for_trees(&held, Duration::from_secs(10)).expect("an answer"));
     }
 
     #[cfg(target_os = "linux")]

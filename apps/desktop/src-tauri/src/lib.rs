@@ -661,8 +661,9 @@ const RESET_PATIENCE: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// What happened before the window was made, kept for the logs, which start later.
 struct BeforeStart {
-    /// When this start replaces another: whether that one, and all it started, ended in time.
-    previous_ended: Option<bool>,
+    /// When this start replaces another: whether that one, and all it started, ended in time, or
+    /// why the platform could not say.
+    previous_ended: Option<std::io::Result<bool>>,
     /// The app's folders, held by this start for as long as it runs. `None` when another start
     /// holds them, and then this one, a second launch, leaves them alone.
     lock: std::io::Result<Option<ProfileLock>>,
@@ -672,8 +673,13 @@ struct BeforeStart {
 
 impl BeforeStart {
     fn log(&self) {
-        if self.previous_ended == Some(false) {
-            tracing::warn!("the start this one replaces had not ended in time");
+        match &self.previous_ended {
+            Some(Ok(false)) => tracing::warn!("the start this one replaces had not ended in time"),
+            Some(Err(error)) => tracing::warn!(
+                %error,
+                "could not tell whether the start this one replaces had ended"
+            ),
+            Some(Ok(true)) | None => {}
         }
         match &self.lock {
             Ok(Some(_)) => {}
