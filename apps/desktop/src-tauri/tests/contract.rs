@@ -117,6 +117,46 @@ fn committed_bindings_match_the_rust_commands() {
     );
 }
 
+/// The names of the commands the UI calls in generated bindings.
+fn bound_commands(bindings: &str) -> std::collections::BTreeSet<String> {
+    bindings
+        .split("__TAURI_INVOKE<")
+        .skip(1)
+        .filter_map(|call| {
+            let name = &call[call.find(">(\"")? + 3..];
+            Some(name[..name.find('"')?].to_owned())
+        })
+        .collect()
+}
+
+/// A release build registers the one list of commands; a debug build, where the bindings are made,
+/// adds only the ones that make test data and failures on purpose.
+#[test]
+fn a_release_build_has_every_command_in_the_bindings_but_the_debug_ones() {
+    let generated: PathBuf = std::env::temp_dir().join("arden-code-bindings-release-check.ts");
+    arden_desktop_lib::export_bindings(&generated).expect("bindings export");
+    let bound = bound_commands(&fs::read_to_string(&generated).expect("readable"));
+    let release: std::collections::BTreeSet<String> = arden_desktop_lib::release_command_names()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(release.len() > 50, "only {} commands found", release.len());
+
+    let missing: Vec<_> = release.difference(&bound).collect();
+    assert!(missing.is_empty(), "registered but not bound: {missing:?}");
+    let debug_only: Vec<_> = bound.difference(&release).collect();
+    assert_eq!(
+        debug_only,
+        [
+            "debug_fail",
+            "debug_fill_session",
+            "debug_panic",
+            "debug_spawn_sleeper"
+        ],
+        "only the commands that make test data and failures are left out of a release build"
+    );
+}
+
 #[test]
 fn committed_defaults_match_the_settings_defaults() {
     let committed = crate_dir().join("../src/ipc/defaults.gen.ts");
