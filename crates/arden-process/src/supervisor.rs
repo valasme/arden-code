@@ -10,7 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::command::{self, Arg, SpawnError};
-use crate::job::Job;
+use crate::job::{Job, Tree};
 use crate::resolve::Resolved;
 
 /// How much of a program's output [`Supervisor::run`] keeps in memory. The log has all of it.
@@ -168,7 +168,7 @@ impl Supervisor {
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(errors));
         // A program that is not in the job would outlive the app. It is not allowed to exist.
-        let child = self
+        let (child, _tree) = self
             .job
             .start(command)
             .map_err(|error| SpawnError::Io(error.to_string()))?;
@@ -208,7 +208,7 @@ impl Supervisor {
         for (variable, value) in with {
             command.env(variable, value);
         }
-        let mut child = self
+        let (mut child, _tree) = self
             .job
             .start(command)
             .map_err(|error| SpawnError::Io(error.to_string()))?;
@@ -288,7 +288,7 @@ impl Supervisor {
         for variable in without {
             command.env_remove(variable);
         }
-        let mut child = self.start_captured(command)?;
+        let (mut child, tree) = self.start_captured(command)?;
 
         let log = Arc::new(Mutex::new(log));
         let output = Arc::new(Mutex::new(Vec::<u8>::new()));
@@ -300,7 +300,7 @@ impl Supervisor {
         if let Some(stream) = child.stderr.take() {
             copy_in_background(stream, Some(&log), &errors, CAPTURE_LIMIT, &readers);
         }
-        let (exit_code, timed_out) = wait_for(&mut child, timeout, &readers)?;
+        let (exit_code, timed_out) = wait_for(&mut child, &tree, timeout, &readers)?;
         Ok(Separated {
             exit_code,
             output: text_of(&output),
@@ -325,7 +325,7 @@ impl Supervisor {
         if !logged {
             let _ = writeln!(log, "(what the program writes is not kept here)");
         }
-        let mut child = self.start_captured(command)?;
+        let (mut child, tree) = self.start_captured(command)?;
 
         let log = logged.then(|| Arc::new(Mutex::new(log)));
         let captured = Arc::new(Mutex::new(Vec::<u8>::new()));
@@ -336,7 +336,7 @@ impl Supervisor {
         if let Some(stream) = child.stderr.take() {
             copy_in_background(stream, log.as_ref(), &captured, CAPTURE_LIMIT, &readers);
         }
-        let (exit_code, timed_out) = wait_for(&mut child, timeout, &readers)?;
+        let (exit_code, timed_out) = wait_for(&mut child, &tree, timeout, &readers)?;
         Ok(Completed {
             exit_code,
             output: text_of(&captured),
@@ -347,7 +347,10 @@ impl Supervisor {
 
     /// Starts a program with no input and both its outputs piped to Arden Code, and puts it in
     /// the job.
-    fn start_captured(&self, mut command: std::process::Command) -> Result<Child, SpawnError> {
+    fn start_captured(
+        &self,
+        mut command: std::process::Command,
+    ) -> Result<(Child, Tree), SpawnError> {
         command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -370,10 +373,13 @@ impl Supervisor {
     }
 }
 
-/// Waits for a program to end, ending it once it has taken longer than `timeout`, then for what
-/// is left in its pipes. Answers its exit code and whether it was ended.
+/// Waits for a program to end, ending it and everything it started once it has taken longer than
+/// `timeout`, then for what is left in its pipes. A program it started that is still running and
+/// still holds them is ended too: the program is done, and what it left behind would keep the
+/// pipes open for ever. Answers its exit code and whether it was ended.
 fn wait_for(
     child: &mut Child,
+    tree: &Tree,
     timeout: Duration,
     readers: &AtomicUsize,
 ) -> Result<(Option<i32>, bool), SpawnError> {
@@ -384,21 +390,42 @@ fn wait_for(
             Ok(Some(status)) => break Some(status),
             Ok(None) if started.elapsed() >= timeout => {
                 timed_out = true;
+                tree.end();
                 let _ = child.kill();
                 let _ = child.wait();
                 break None;
             }
             Ok(None) => thread::sleep(Duration::from_millis(10)),
-            Err(error) => return Err(SpawnError::Io(error.to_string())),
+            Err(error) => {
+                tree.end();
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(SpawnError::Io(error.to_string()));
+            }
         }
     };
-    // What a program that has ended still has in its pipes arrives a moment later. A program it
-    // started may still hold them open, so this does not wait for ever.
-    let drain_started = Instant::now();
-    while readers.load(Ordering::Acquire) > 0 && drain_started.elapsed() < DRAIN_TIME {
-        thread::sleep(Duration::from_millis(5));
+    // What a program that has ended still has in its pipes arrives a moment later.
+    if !drained(readers, DRAIN_TIME) {
+        // A program it started holds them open.
+        tree.end();
+        drained(readers, DRAIN_TIME);
     }
     Ok((status.and_then(|status| status.code()), timed_out))
+}
+
+/// Waits for every reader to reach the end of its stream, for at most `patience`. Returns whether
+/// they all did.
+fn drained(readers: &AtomicUsize, patience: Duration) -> bool {
+    let started = Instant::now();
+    loop {
+        if readers.load(Ordering::Acquire) == 0 {
+            return true;
+        }
+        if started.elapsed() >= patience {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
 }
 
 /// The text of what a stream produced.
@@ -916,5 +943,102 @@ mod tests {
             supervisor.run("missing", &missing, &[], Duration::from_secs(5)),
             Err(SpawnError::Io(_))
         ));
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod linux_tests {
+    use std::fs;
+    use std::path::Path;
+
+    use super::*;
+    use crate::resolve::ProgramKind;
+
+    fn supervisor() -> (Supervisor, tempfile::TempDir) {
+        let logs = tempfile::tempdir().expect("a temporary folder");
+        (
+            Supervisor::new(logs.path().join("agents")).expect("a supervisor"),
+            logs,
+        )
+    }
+
+    fn shell() -> Resolved {
+        Resolved {
+            path: PathBuf::from("/bin/sh"),
+            kind: ProgramKind::Executable,
+        }
+    }
+
+    /// Whether a process runs: it exists and has not ended.
+    fn runs(pid: u32) -> bool {
+        fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
+            stat.rsplit_once(')')
+                .and_then(|(_, rest)| rest.split_whitespace().next())
+                .is_some_and(|state| state != "Z" && state != "X")
+        })
+    }
+
+    /// Waits for a process to end, for at most a few seconds. Returns whether it did.
+    fn ends(pid: u32) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if !runs(pid) {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        false
+    }
+
+    /// The number written to `file`.
+    fn number_in(file: &Path) -> u32 {
+        fs::read_to_string(file)
+            .expect("the number was written")
+            .trim()
+            .parse()
+            .expect("a number")
+    }
+
+    #[test]
+    fn a_program_that_takes_too_long_is_ended_with_what_it_started() {
+        let (supervisor, _logs) = supervisor();
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("pid");
+        let script = format!("sleep 60 & echo $! > '{}'; wait", file.display());
+
+        let done = supervisor
+            .run(
+                "sh",
+                &shell(),
+                &[Arg::Literal("-c"), Arg::Untrusted(script)],
+                Duration::from_millis(500),
+            )
+            .expect("the program starts");
+
+        assert!(done.timed_out);
+        assert!(ends(number_in(&file)), "what the program started was ended");
+    }
+
+    #[test]
+    fn a_program_that_outlives_the_one_that_started_it_and_holds_its_output_is_ended() {
+        let (supervisor, _logs) = supervisor();
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("pid");
+        let script = format!("sleep 60 & echo $! > '{}'", file.display());
+
+        let done = supervisor
+            .run_in(
+                "sh",
+                &shell(),
+                &[Arg::Literal("-c"), Arg::Untrusted(script)],
+                folder.path(),
+                &[],
+                Duration::from_secs(20),
+            )
+            .expect("the program runs");
+
+        assert_eq!(done.exit_code, Some(0));
+        assert!(!done.timed_out);
+        assert!(ends(number_in(&file)), "the program left behind was ended");
     }
 }

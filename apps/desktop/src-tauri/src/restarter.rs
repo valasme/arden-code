@@ -38,7 +38,7 @@ pub fn runs_this() -> bool {
 /// Runs the app under this restarter, with this process's arguments, and ends with its exit code.
 pub fn run() -> ! {
     let code = supervise(|previous| {
-        restart::this_program_again(previous)?
+        restart::this_program_again(previous.as_slice())?
             .env(RESTARTER_VARIABLE, "1")
             .spawn()
     })

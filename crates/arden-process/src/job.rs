@@ -24,6 +24,39 @@ pub struct Job {
     groups: linux::Groups,
 }
 
+/// The process tree of one program the job started: the program and everything it started, so that
+/// all of it can be ended at once, as when the program takes too long. On Windows it is a Job
+/// Object of its own, inside the job; on Linux, the process group the program leads.
+#[derive(Debug)]
+pub struct Tree {
+    #[cfg(windows)]
+    job: std::os::windows::io::OwnedHandle,
+    #[cfg(target_os = "linux")]
+    group: linux::Group,
+}
+
+impl Tree {
+    /// Ends the program and everything it started, now. On Linux, what left the program's group
+    /// on purpose is not ended.
+    pub fn end(&self) {
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::AsRawHandle;
+
+            use windows::Win32::Foundation::HANDLE;
+            use windows::Win32::System::JobObjects::TerminateJobObject;
+
+            // SAFETY: the handle is open until `self` is dropped.
+            #[allow(unsafe_code)]
+            unsafe {
+                let _ = TerminateJobObject(HANDLE(self.job.as_raw_handle()), 1);
+            }
+        }
+        #[cfg(target_os = "linux")]
+        self.group.kill();
+    }
+}
+
 // SAFETY: a job handle is a plain number that Windows accepts from any thread, and the job is only
 // closed once, when this value is dropped.
 #[cfg(windows)]
@@ -35,86 +68,111 @@ unsafe impl Send for Job {}
 unsafe impl Sync for Job {}
 
 #[cfg(windows)]
+use windows::Win32::Foundation::HANDLE;
+
+#[cfg(windows)]
 impl Job {
     /// Makes a job that ends its processes when it is closed.
     ///
     /// # Errors
     ///
     /// Returns an error when Windows refuses to make the job.
-    #[allow(unsafe_code)]
     pub fn new() -> io::Result<Self> {
-        use std::ffi::c_void;
-        use std::mem::size_of;
+        use std::os::windows::io::IntoRawHandle;
 
-        use windows::Win32::Foundation::CloseHandle;
-        use windows::Win32::System::JobObjects::{
-            CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-            JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-            SetInformationJobObject,
-        };
-
-        // SAFETY: these are plain Win32 calls. The arguments are valid for the length of each
-        // call, and the handle is closed on the error path and otherwise by `Drop`.
-        unsafe {
-            let handle = CreateJobObjectW(None, None).map_err(io::Error::from)?;
-            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            let set = SetInformationJobObject(
-                handle,
-                JobObjectExtendedLimitInformation,
-                (&raw const limits).cast::<c_void>(),
-                u32::try_from(size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>())
-                    .map_err(|_| io::Error::other("the limits are too large"))?,
-            );
-            if let Err(error) = set {
-                let _ = CloseHandle(handle);
-                return Err(io::Error::from(error));
-            }
-            Ok(Self { handle })
-        }
+        let handle = windows::Win32::Foundation::HANDLE(new_job(true)?.into_raw_handle());
+        Ok(Self { handle })
     }
 
-    /// Starts a program and puts it in the job, from now on and with everything it starts. A
-    /// program that cannot be put in the job is ended: it would outlive the app.
+    /// Starts a program and puts it in the job, from now on and with everything it starts, and in
+    /// a job of its own inside it, its tree. A program that cannot be put in the job is ended: it
+    /// would outlive the app.
     ///
     /// # Errors
     ///
     /// Returns an error when the program cannot be started or cannot be put in the job.
-    pub fn start(&self, mut command: Command) -> io::Result<Child> {
+    pub fn start(&self, mut command: Command) -> io::Result<(Child, Tree)> {
         let mut child = command.spawn()?;
-        if let Err(error) = self.assign(&child) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(io::Error::other(format!(
-                "the program could not be put in the job: {error}"
-            )));
+        let tree = assign(self.handle, &child).and_then(|()| {
+            let job = new_job(false)?;
+            assign(
+                HANDLE(std::os::windows::io::AsRawHandle::as_raw_handle(&job)),
+                &child,
+            )?;
+            Ok(Tree { job })
+        });
+        match tree {
+            Ok(tree) => Ok((child, tree)),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                Err(io::Error::other(format!(
+                    "the program could not be put in the job: {error}"
+                )))
+            }
         }
-        Ok(child)
     }
 
     /// Ends every program in the job now. Windows does it when the app's process ends, however it
     /// ends, so there is nothing to do before.
     #[allow(clippy::unused_self)]
     pub fn end(&self) {}
+}
 
-    /// Puts a process in the job, from now on and with everything it starts.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when Windows refuses, for instance when the process already ended.
-    #[allow(unsafe_code)]
-    fn assign(&self, child: &Child) -> io::Result<()> {
-        use std::os::windows::io::AsRawHandle;
+/// Puts a process in a job, from now on and with everything it starts. A process already in a job
+/// that is put in an empty one puts that one inside the first.
+///
+/// # Errors
+///
+/// Returns an error when Windows refuses, for instance when the process already ended.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn assign(job: windows::Win32::Foundation::HANDLE, child: &Child) -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
 
-        use windows::Win32::Foundation::HANDLE;
-        use windows::Win32::System::JobObjects::AssignProcessToJobObject;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::JobObjects::AssignProcessToJobObject;
 
-        // SAFETY: the job handle is open until `self` is dropped, and the process handle stays
-        // open for as long as `child` exists, which outlives this call.
-        unsafe {
-            AssignProcessToJobObject(self.handle, HANDLE(child.as_raw_handle()))
-                .map_err(io::Error::from)
+    // SAFETY: the caller keeps the job handle open for the call, and the process handle stays open
+    // for as long as `child` exists, which outlives this call.
+    unsafe { AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())).map_err(io::Error::from) }
+}
+
+/// Makes a Job Object, which ends its processes when its last handle closes if `kill_on_close`.
+///
+/// # Errors
+///
+/// Returns an error when Windows refuses to make the job.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn new_job(kill_on_close: bool) -> io::Result<std::os::windows::io::OwnedHandle> {
+    use std::ffi::c_void;
+    use std::mem::size_of;
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
+
+    use windows::Win32::System::JobObjects::{
+        CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JobObjectExtendedLimitInformation, SetInformationJobObject,
+    };
+
+    // SAFETY: plain Win32 calls. The arguments are valid for the length of each call, and the
+    // handle is owned by `OwnedHandle` from the moment it is made, which closes it once.
+    unsafe {
+        let handle = CreateJobObjectW(None, None).map_err(io::Error::from)?;
+        let job = OwnedHandle::from_raw_handle(handle.0);
+        if kill_on_close {
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(
+                handle,
+                JobObjectExtendedLimitInformation,
+                (&raw const limits).cast::<c_void>(),
+                u32::try_from(size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>())
+                    .map_err(|_| io::Error::other("the limits are too large"))?,
+            )
+            .map_err(io::Error::from)?;
         }
+        Ok(job)
     }
 }
 
@@ -145,14 +203,15 @@ impl Job {
         })
     }
 
-    /// Starts a program as the leader of a process group of its own, which the kernel kills when
-    /// the app ends, from the job's own thread.
+    /// Starts a program as the leader of a process group of its own, its tree, which the kernel
+    /// kills when the app ends, from the job's own thread.
     ///
     /// # Errors
     ///
     /// Returns an error when the program cannot be started.
-    pub fn start(&self, command: Command) -> io::Result<Child> {
-        self.groups.start(command)
+    pub fn start(&self, command: Command) -> io::Result<(Child, Tree)> {
+        let (child, group) = self.groups.start(command)?;
+        Ok((child, Tree { group }))
     }
 
     /// Kills every program in the job now, with everything each one started that stayed in its
@@ -182,14 +241,14 @@ impl Job {
         Ok(Self {})
     }
 
-    /// Starts a program.
+    /// Starts a program. Its tree ends nothing.
     ///
     /// # Errors
     ///
     /// Returns an error when the program cannot be started.
     #[allow(clippy::unused_self)]
-    pub fn start(&self, mut command: Command) -> io::Result<Child> {
-        command.spawn()
+    pub fn start(&self, mut command: Command) -> io::Result<(Child, Tree)> {
+        Ok((command.spawn()?, Tree {}))
     }
 
     /// Does nothing.
@@ -204,25 +263,78 @@ mod linux {
     use std::os::unix::process::CommandExt;
     use std::process::{Child, Command};
     use std::sync::mpsc::{self, Sender};
-    use std::sync::{Mutex, PoisonError};
-    use std::thread;
+    use std::sync::{Arc, Mutex, PoisonError};
+    use std::thread::{self, JoinHandle};
 
     /// A program to start, and where to send it once it has started.
-    type Request = (Command, Sender<io::Result<Child>>);
+    type Request = (Command, Sender<io::Result<(Child, Group)>>);
+
+    /// The process group a program leads, and when that program started. A group's id is the id
+    /// of the program that leads it, and Linux gives that number to a later process once the group
+    /// has no process left: the start time tells the group apart from a later one with its number.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Group {
+        id: i32,
+        started: u64,
+    }
+
+    impl Group {
+        /// A group with this number whose leader started at `started`.
+        #[cfg(test)]
+        pub fn for_test(id: i32, started: u64) -> Self {
+            Self { id, started }
+        }
+
+        /// Kills every process in the group, unless the group has ended and a later process has
+        /// its number now.
+        pub fn kill(self) {
+            if may_signal(self, started_of(self.id)) {
+                signal_group(self.id, libc::SIGKILL);
+            }
+        }
+
+        /// Whether the group may still have a process in it. It has none once a later process has
+        /// its number.
+        fn exists(self) -> bool {
+            may_signal(self, started_of(self.id)) && signal_group(self.id, 0)
+        }
+    }
+
+    /// Whether a group may be signalled, given when the process that has its number now started,
+    /// if any does. Linux gives a group's number to no process while the group has one in it, so a
+    /// later process with the number means the group ended, and what is in the group now is that
+    /// process's. While the leader has not been collected it keeps the number, and with no process
+    /// at the number the group can only hold what the leader started.
+    pub(super) fn may_signal(group: Group, now: Option<u64>) -> bool {
+        group.id > 1 && now.is_none_or(|started| started == group.started)
+    }
+
+    /// When the process with this number started, in clock ticks since the computer started, as
+    /// `/proc/<id>/stat` says; or nothing when no process has the number.
+    fn started_of(id: i32) -> Option<u64> {
+        let text = std::fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
+        // The program's name comes second, in parentheses, and may hold both itself: the start
+        // time is the 20th field after it.
+        let (_, rest) = text.rsplit_once(')')?;
+        rest.split_whitespace().nth(19)?.parse().ok()
+    }
 
     /// The process groups of the programs the job started, and the thread that starts them.
     pub struct Groups {
         /// The way to the thread that starts the programs. It ends when this is dropped.
         starter: Mutex<Option<Sender<Request>>>,
-        /// The id of each group, which is the id of the program that leads it.
-        ids: Mutex<Vec<i32>>,
+        /// The thread, to wait for once nothing can send to it.
+        thread: Mutex<Option<JoinHandle<()>>>,
+        /// Every group the job started that may still have a process in it. The thread adds each
+        /// one before it hands the program back, so a group is never started without being here.
+        started: Arc<Mutex<Vec<Group>>>,
     }
 
     impl fmt::Debug for Groups {
         fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
             formatter
                 .debug_struct("Groups")
-                .field("ids", &self.ids)
+                .field("started", &self.started)
                 .finish_non_exhaustive()
         }
     }
@@ -231,23 +343,34 @@ mod linux {
         /// Starts the thread that starts the programs.
         pub fn new() -> io::Result<Self> {
             let (send, receive) = mpsc::channel::<Request>();
-            thread::Builder::new()
+            let started = Arc::new(Mutex::new(Vec::<Group>::new()));
+            let registry = Arc::clone(&started);
+            let thread = thread::Builder::new()
                 .name("arden-job".to_owned())
                 .spawn(move || {
                     // The kernel kills each program when this thread ends, which is when the job
                     // ends or the app does.
                     for (mut command, reply) in receive {
-                        let _ = reply.send(spawn(&mut command));
+                        let result = spawn(&mut command).and_then(|child| {
+                            let group = group_of(&child)?;
+                            let mut groups =
+                                registry.lock().unwrap_or_else(PoisonError::into_inner);
+                            groups.retain(|&known| known.exists());
+                            groups.push(group);
+                            Ok((child, group))
+                        });
+                        let _ = reply.send(result);
                     }
                 })?;
             Ok(Self {
                 starter: Mutex::new(Some(send)),
-                ids: Mutex::new(Vec::new()),
+                thread: Mutex::new(Some(thread)),
+                started,
             })
         }
 
         /// Starts a program in a group of its own, from the job's thread.
-        pub fn start(&self, mut command: Command) -> io::Result<Child> {
+        pub fn start(&self, mut command: Command) -> io::Result<(Child, Group)> {
             let parent = std::process::id();
             command.process_group(0);
             // SAFETY: the function runs in the new process between `fork` and `exec`, where only
@@ -268,29 +391,41 @@ mod linux {
             if !sent {
                 return Err(io::Error::other("the job has ended"));
             }
-            let child = answer
+            answer
                 .recv()
-                .map_err(|_| io::Error::other("the job has ended"))??;
-            let mut ids = self.ids.lock().unwrap_or_else(PoisonError::into_inner);
-            ids.retain(|&id| group_exists(id));
-            if let Ok(id) = i32::try_from(child.id()) {
-                ids.push(id);
-            }
-            Ok(child)
+                .map_err(|_| io::Error::other("the job has ended"))?
         }
 
-        /// Kills every group, and starts no more programs.
+        /// Starts no more programs, waits for the thread to finish starting the ones it was asked
+        /// for, then kills every group.
         pub fn end(&self) {
-            // The thread ends once nothing can send to it.
+            // The thread ends once nothing can send to it, after the requests already sent.
             self.starter
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .take();
-            let ids = std::mem::take(&mut *self.ids.lock().unwrap_or_else(PoisonError::into_inner));
-            for id in ids {
-                kill_group(id);
+            if let Some(thread) = self
+                .thread
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take()
+            {
+                let _ = thread.join();
+            }
+            let groups =
+                std::mem::take(&mut *self.started.lock().unwrap_or_else(PoisonError::into_inner));
+            for group in groups {
+                group.kill();
             }
         }
+    }
+
+    /// The group a program that was just started leads.
+    fn group_of(child: &Child) -> io::Result<Group> {
+        let id = i32::try_from(child.id()).map_err(|_| io::Error::other("no such process"))?;
+        let started =
+            started_of(id).ok_or_else(|| io::Error::other("the program has no record"))?;
+        Ok(Group { id, started })
     }
 
     /// How many times a program whose file is still open for writing is tried again.
@@ -330,24 +465,16 @@ mod linux {
         Ok(())
     }
 
-    /// Whether a process group still has a process in it.
-    fn group_exists(id: i32) -> bool {
-        // SAFETY: signal 0 is only a check; nothing is sent.
-        #[allow(unsafe_code)]
-        let result = unsafe { libc::kill(-id, 0) };
-        result == 0 || io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
-    }
-
-    /// Kills every process in a group.
-    fn kill_group(id: i32) {
+    /// Sends `signal` to every process in a group; signal 0 only checks that the group exists.
+    /// Returns whether the group exists.
+    fn signal_group(id: i32, signal: i32) -> bool {
         if id <= 1 {
-            return;
+            return false;
         }
         // SAFETY: a plain system call with plain numbers.
         #[allow(unsafe_code)]
-        unsafe {
-            libc::kill(-id, libc::SIGKILL);
-        }
+        let result = unsafe { libc::kill(-id, signal) };
+        result == 0 || io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
     }
 }
 
@@ -420,7 +547,7 @@ mod linux_tests {
         let folder = tempfile::tempdir().expect("a temporary folder");
         let file = folder.path().join("pid");
         let job = Job::new().expect("a job");
-        let mut shell = job
+        let (mut shell, _tree) = job
             .start(shell_with_a_program_of_its_own(&file))
             .expect("the shell starts");
         let started = number_in(&file);
@@ -441,7 +568,7 @@ mod linux_tests {
         let folder = tempfile::tempdir().expect("a temporary folder");
         let file = folder.path().join("pid");
         let job = Job::new().expect("a job");
-        let mut shell = job
+        let (mut shell, _tree) = job
             .start(shell_with_a_program_of_its_own(&file))
             .expect("the shell starts");
         let started = number_in(&file);
@@ -457,10 +584,71 @@ mod linux_tests {
     }
 
     #[test]
+    fn a_program_started_while_the_job_ends_is_ended_with_it() {
+        for _ in 0..20 {
+            let job = std::sync::Arc::new(Job::new().expect("a job"));
+            let starters: Vec<_> = (0..8)
+                .map(|_| {
+                    let job = std::sync::Arc::clone(&job);
+                    thread::spawn(move || {
+                        let mut command = Command::new("sleep");
+                        command.arg("60");
+                        job.start(command).ok()
+                    })
+                })
+                .collect();
+
+            job.end();
+
+            for starter in starters {
+                if let Some((mut sleep, _tree)) = starter.join().expect("the thread ends") {
+                    assert!(
+                        ends(sleep.id()),
+                        "a program the job started outlived its end"
+                    );
+                    let _ = sleep.wait();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_tree_ends_its_program_and_what_that_started() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("pid");
+        let job = Job::new().expect("a job");
+        let (mut shell, tree) = job
+            .start(shell_with_a_program_of_its_own(&file))
+            .expect("the shell starts");
+        let started = number_in(&file);
+
+        tree.end();
+
+        assert!(ends(started));
+        let _ = shell.wait();
+    }
+
+    #[test]
+    fn a_group_whose_number_a_later_process_has_is_not_signalled() {
+        let group = |id, started| linux::Group::for_test(id, started);
+
+        assert!(linux::may_signal(group(4242, 100), Some(100)), "its leader");
+        assert!(
+            linux::may_signal(group(4242, 100), None),
+            "what its leader left"
+        );
+        assert!(
+            !linux::may_signal(group(4242, 100), Some(900)),
+            "a later group"
+        );
+        assert!(!linux::may_signal(group(1, 100), None), "the first process");
+    }
+
+    #[test]
     fn a_program_lives_on_when_the_thread_that_asked_for_it_ends() {
         let job = std::sync::Arc::new(Job::new().expect("a job"));
         let starter = std::sync::Arc::clone(&job);
-        let mut sleep = thread::spawn(move || {
+        let (mut sleep, _tree) = thread::spawn(move || {
             let mut command = Command::new("sleep");
             command.arg("60");
             starter.start(command).expect("sleep starts")
@@ -514,7 +702,7 @@ mod linux_tests {
         let job = Job::new().expect("a job");
         let mut command = Command::new("sleep");
         command.arg("60");
-        let mut sleep = job.start(command).expect("sleep starts");
+        let (mut sleep, _tree) = job.start(command).expect("sleep starts");
         fs::write(file, sleep.id().to_string()).expect("the number is written");
         // Killed long before this ends.
         let _ = sleep.wait();

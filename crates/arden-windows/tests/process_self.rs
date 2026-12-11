@@ -12,7 +12,7 @@ fn the_process_that_waits_is_never_waited_for() {
     let me = Identity::current().unwrap();
     let started = Instant::now();
 
-    let ended = process::wait_for_tree(me, Duration::from_secs(3));
+    let ended = process::wait_for_trees(&[me], Duration::from_secs(3));
 
     assert!(ended);
     assert!(

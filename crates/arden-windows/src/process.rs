@@ -4,7 +4,7 @@
 // Every call into Windows here is unsafe. Each block says why it is sound.
 #![allow(unsafe_code)]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::io;
 use std::mem::size_of;
@@ -24,7 +24,7 @@ use windows::Win32::System::Threading::{
 
 /// A process: its number, and when it started. Windows gives a number to a new process once the
 /// old one with it has ended, so the number alone can mean another process later.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Identity {
     /// The process id.
     pub id: u32,
@@ -180,66 +180,216 @@ fn children_by_parent() -> HashMap<u32, Vec<u32>> {
     children
 }
 
-/// The processes of a tree that run now: the root itself, what it started, what those started, and
-/// so on. `known` holds every member found so far, and gains the new ones:
-/// a member that has ended is still looked through, because what it started is linked to the root
-/// in no other way. A process's record of who started it is only a number, so a process counts as
-/// started by another only if it started after it. The process that asks is never part of the tree.
-fn running_tree(root: Identity, known: &mut Vec<Identity>) -> Vec<Opened> {
-    let children = children_by_parent();
-    let me = std::process::id();
-    let mut running = Vec::new();
-    if root.id != me
-        && let Some(process) =
-            Opened::open(root.id).filter(|process| process.started == root.started)
-        && !process.has_ended()
-    {
-        running.push(process);
+/// What Windows says about the process that has a number now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Record {
+    started: u64,
+    ended: bool,
+}
+
+impl Record {
+    /// What Windows says about the process with this number, if there is one that lets itself be
+    /// looked at.
+    fn of(id: u32) -> Option<Self> {
+        let process = Opened::open(id)?;
+        Some(Self {
+            started: process.started,
+            ended: process.has_ended(),
+        })
     }
-    let mut visited = vec![root.id];
-    let mut parents = known.clone();
+}
+
+/// The members of a tree that run now: those in `known`, the first being its root, what they
+/// started, what those started, and so on. `children` lists the numbers of the processes each
+/// number started, and `record` says what Windows says about the process that has a number now.
+/// `known` holds every member found so far, and gains the new ones: a member that has ended is
+/// still looked through, because Windows keeps the number of the process that started each one,
+/// even after that one has ended, and what it started is linked to the root in no other way.
+///
+/// A process's record of who started it is only a number, so a process counts as started by a
+/// member only if it started after that member, and, when a later process has the member's number
+/// now, before that later one: what the later one started is not part of the tree. Members are
+/// told apart by their identity, not their number. `me`, the process that asks, is never part of
+/// the tree.
+fn running_tree(
+    known: &mut Vec<Identity>,
+    children: &HashMap<u32, Vec<u32>>,
+    record: impl Fn(u32) -> Option<Record>,
+    me: u32,
+) -> Vec<Identity> {
+    let mut found: HashSet<Identity> = known.iter().copied().collect();
+    let mut parents: Vec<Identity> = known
+        .iter()
+        .copied()
+        .filter(|member| member.id != me)
+        .collect();
     while let Some(parent) = parents.pop() {
-        for &id in children.get(&parent.id).into_iter().flatten() {
-            if id == me || visited.contains(&id) {
+        let Some(ids) = children.get(&parent.id) else {
+            continue;
+        };
+        // When a later process has the parent's number now, what started after it may be its own.
+        let later = record(parent.id)
+            .map(|now| now.started)
+            .filter(|&started| started != parent.started);
+        for &id in ids {
+            if id == me {
                 continue;
             }
-            visited.push(id);
-            let Some(process) = Opened::open(id).filter(|child| child.started >= parent.started)
-            else {
+            let Some(child) = record(id) else {
                 continue;
             };
+            if child.started < parent.started || later.is_some_and(|later| child.started >= later) {
+                continue;
+            }
             let member = Identity {
                 id,
-                started: process.started,
+                started: child.started,
             };
-            if !known.contains(&member) {
+            if found.insert(member) {
                 known.push(member);
-            }
-            parents.push(member);
-            if !process.has_ended() {
-                running.push(process);
+                parents.push(member);
             }
         }
     }
-    running
+    known
+        .iter()
+        .copied()
+        .filter(|member| member.id != me)
+        .filter(|member| {
+            record(member.id).is_some_and(|now| now.started == member.started && !now.ended)
+        })
+        .collect()
 }
 
-/// Waits until `root` and every process it started have ended, or until `timeout` has passed.
-/// Returns whether they all ended. The process that waits is never waited for, nor what it started.
+/// What this process started that runs now, and what those started, and so on: to hand to a
+/// process that waits for them once this one has ended.
 #[must_use]
-pub fn wait_for_tree(root: Identity, timeout: Duration) -> bool {
+pub fn descendants() -> Vec<Identity> {
+    let Ok(me) = Identity::current() else {
+        return Vec::new();
+    };
+    // No process has the number 0 here, so nothing is left out but this process itself.
+    running_tree(&mut vec![me], &children_by_parent(), Record::of, 0)
+        .into_iter()
+        .filter(|&member| member != me)
+        .collect()
+}
+
+/// Waits until every process in `roots` and everything each one started have ended, or until
+/// `timeout` has passed. Returns whether they all ended. The process that waits is never waited
+/// for, nor what it started.
+#[must_use]
+pub fn wait_for_trees(roots: &[Identity], timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
-    let mut known = vec![root];
+    let me = std::process::id();
+    let mut known = roots.to_vec();
     loop {
-        let running = running_tree(root, &mut known);
+        let running = running_tree(&mut known, &children_by_parent(), Record::of, me);
         if running.is_empty() {
             return true;
         }
-        for process in &running {
+        for member in running {
+            let Some(process) =
+                Opened::open(member.id).filter(|process| process.started == member.started)
+            else {
+                continue;
+            };
             if !process.wait(deadline.saturating_duration_since(Instant::now())) {
                 return false;
             }
         }
         // All of those ended. Look again, for anything they started meanwhile.
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn identity(id: u32, started: u64) -> Identity {
+        Identity { id, started }
+    }
+
+    /// What Windows would say about each number, from a list.
+    fn records(list: &[(u32, u64, bool)]) -> impl Fn(u32) -> Option<Record> + '_ {
+        move |id| {
+            list.iter()
+                .find(|(number, ..)| *number == id)
+                .map(|&(_, started, ended)| Record { started, ended })
+        }
+    }
+
+    #[test]
+    fn the_tree_is_the_root_and_what_it_started_and_what_those_started() {
+        let children = HashMap::from([(10, vec![11]), (11, vec![12]), (1, vec![10, 20])]);
+        let list = [
+            (10, 100, false),
+            (11, 110, false),
+            (12, 120, false),
+            (20, 105, false),
+        ];
+        let mut known = vec![identity(10, 100)];
+
+        let mut running = running_tree(&mut known, &children, records(&list), 99);
+        running.sort_unstable_by_key(|member| member.id);
+
+        assert_eq!(
+            running,
+            [identity(10, 100), identity(11, 110), identity(12, 120)]
+        );
+    }
+
+    #[test]
+    fn what_an_ended_member_started_is_still_part_of_the_tree() {
+        // The root ended; Windows still says it started 11.
+        let children = HashMap::from([(10, vec![11])]);
+        let list = [(11, 110, false)];
+
+        let running = running_tree(&mut vec![identity(10, 100)], &children, records(&list), 99);
+
+        assert_eq!(running, [identity(11, 110)]);
+    }
+
+    #[test]
+    fn what_a_later_process_with_an_ended_members_number_started_is_not_part_of_the_tree() {
+        // The root ended, and a later process got its number and started a program of its own.
+        let children = HashMap::from([(10, vec![11])]);
+        let list = [(10, 500, false), (11, 510, false)];
+
+        assert!(
+            running_tree(&mut vec![identity(10, 100)], &children, records(&list), 99).is_empty()
+        );
+    }
+
+    #[test]
+    fn what_a_member_started_before_a_later_process_got_its_number_is_part_of_the_tree() {
+        let children = HashMap::from([(10, vec![11])]);
+        let list = [(10, 500, false), (11, 110, false)];
+
+        let running = running_tree(&mut vec![identity(10, 100)], &children, records(&list), 99);
+
+        assert_eq!(running, [identity(11, 110)]);
+    }
+
+    #[test]
+    fn a_new_member_with_the_number_of_an_ended_one_is_part_of_the_tree() {
+        let children = HashMap::from([(10, vec![11])]);
+        let list = [(10, 100, false), (11, 700, false)];
+        let mut known = vec![identity(10, 100), identity(11, 110)];
+
+        let mut running = running_tree(&mut known, &children, records(&list), 99);
+        running.sort_unstable_by_key(|member| member.started);
+
+        assert_eq!(running, [identity(10, 100), identity(11, 700)]);
+    }
+
+    #[test]
+    fn the_process_that_waits_is_never_part_of_the_tree() {
+        let children = HashMap::from([(10, vec![99])]);
+        let list = [(10, 100, false), (99, 150, false)];
+
+        let running = running_tree(&mut vec![identity(10, 100)], &children, records(&list), 99);
+
+        assert_eq!(running, [identity(10, 100)]);
     }
 }
