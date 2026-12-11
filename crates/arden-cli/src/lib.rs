@@ -161,8 +161,9 @@ pub fn parse_from(
                 }
                 Some("-h" | "--help") => return Ok(Request::Help),
                 Some("-V" | "--version") => return Ok(Request::Version),
-                Some("--add-to-path") => return Ok(Request::AddToPath),
-                Some("--remove-from-path") => return Ok(Request::RemoveFromPath),
+                Some(option @ ("--add-to-path" | "--remove-from-path")) => {
+                    return installer_option(option);
+                }
                 Some(option) if option.starts_with('-') && option.len() > 1 => {
                     return Err(Refusal {
                         message: format!(
@@ -186,6 +187,24 @@ pub fn parse_from(
         Some(argument) => Ok(Request::OpenFolder(folder(&argument, working_dir)?)),
         None => Ok(Request::OpenApp),
     }
+}
+
+/// An option only the Windows installer gives, to change the user's `PATH`: elsewhere there is no
+/// such `PATH` to change, and the package manager puts the command where it belongs.
+fn installer_option(option: &str) -> Result<Request, Refusal> {
+    if !cfg!(windows) {
+        return Err(Refusal {
+            message: format!(
+                "arden-code: {option} is for the installer, which works only on Windows"
+            ),
+            exit_code: 2,
+        });
+    }
+    Ok(if option == "--add-to-path" {
+        Request::AddToPath
+    } else {
+        Request::RemoveFromPath
+    })
 }
 
 /// Whether the arguments the app was started with ask for the terminal command rather than the
@@ -399,6 +418,27 @@ mod tests {
         }
         for flag in ["-h", "--help"] {
             assert_eq!(parse(args(&[flag]), Path::new(".")), Ok(Request::Help));
+        }
+    }
+
+    #[test]
+    fn the_installer_options_are_only_for_the_windows_installer() {
+        for (flag, request) in [
+            ("--add-to-path", Request::AddToPath),
+            ("--remove-from-path", Request::RemoveFromPath),
+        ] {
+            let parsed = parse(args(&[flag]), Path::new("."));
+            if cfg!(windows) {
+                assert_eq!(parsed, Ok(request));
+            } else {
+                let refusal = parsed.expect_err("refused away from Windows");
+                assert_eq!(refusal.exit_code, 2);
+                assert!(
+                    refusal.message.contains("only on Windows"),
+                    "{}",
+                    refusal.message
+                );
+            }
         }
     }
 

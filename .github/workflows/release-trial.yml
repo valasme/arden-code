@@ -8,6 +8,11 @@ name: Release trial
 
 on:
   workflow_dispatch:
+    inputs:
+      repeat-each:
+        description: "How many times to run each installer test, to find one that fails sometimes"
+        type: number
+        default: 1
   pull_request:
     paths:
       - ".github/workflows/release*.yml"
@@ -156,7 +161,10 @@ jobs:
           "The installer is $($installer.Name), $([math]::Round($installer.Length / 1MB, 1)) MB."
 
       - name: Install it silently, check the terminal command and the PATH, and uninstall it
-        run: pnpm --filter @arden/desktop test:e2e:installer
+        shell: bash
+        run: pnpm --filter @arden/desktop test:e2e:installer --repeat-each "$REPEAT_EACH"
+        env:
+          REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
 
       - name: Make latest.json
         shell: pwsh

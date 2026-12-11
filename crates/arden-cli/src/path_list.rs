@@ -4,7 +4,7 @@
 
 /// Whether two folders are the same one as Windows sees it: the case of letters and a closing
 /// backslash do not matter.
-fn same_folder(a: &str, b: &str) -> bool {
+pub(crate) fn same_folder(a: &str, b: &str) -> bool {
     let normal = |text: &str| text.trim().trim_end_matches(['\\', '/']).to_lowercase();
     normal(a) == normal(b)
 }
@@ -23,21 +23,16 @@ pub fn with_entry(list: &str, folder: &str) -> Option<String> {
     })
 }
 
-/// The list without `folder`, or nothing when it was not in the list. Everything else stays as it
-/// was, also entries that hold variables such as `%USERPROFILE%`.
+/// The list without the entry Arden Code added, `added`, spelled exactly as it was added; nothing
+/// when it is not there. Only the last copy goes, as an entry is added at the end. An entry in any
+/// other spelling is one the person wrote, or changed, and stays, as does everything else, also
+/// entries that hold variables such as `%USERPROFILE%`.
 #[must_use]
-pub fn without_entry(list: &str, folder: &str) -> Option<String> {
-    let entries: Vec<&str> = list.split(';').collect();
-    if !entries.iter().any(|entry| same_folder(entry, folder)) {
-        return None;
-    }
-    Some(
-        entries
-            .into_iter()
-            .filter(|entry| !same_folder(entry, folder))
-            .collect::<Vec<_>>()
-            .join(";"),
-    )
+pub fn without_added(list: &str, added: &str) -> Option<String> {
+    let mut entries: Vec<&str> = list.split(';').collect();
+    let at = entries.iter().rposition(|entry| *entry == added)?;
+    entries.remove(at);
+    Some(entries.join(";"))
 }
 
 #[cfg(test)]
@@ -84,19 +79,35 @@ mod tests {
     #[test]
     fn removes_only_the_folder_and_leaves_the_rest_as_it_was() {
         assert_eq!(
-            without_entry(&format!(r"C:\Tools;{BIN};%USERPROFILE%\bin"), BIN),
+            without_added(&format!(r"C:\Tools;{BIN};%USERPROFILE%\bin"), BIN),
             Some(r"C:\Tools;%USERPROFILE%\bin".to_owned())
         );
-        assert_eq!(without_entry(BIN, BIN), Some(String::new()));
+        assert_eq!(without_added(BIN, BIN), Some(String::new()));
     }
 
     #[test]
-    fn removes_every_copy_and_reports_nothing_to_do_when_it_is_not_there() {
+    fn takes_off_only_the_entry_it_added_spelled_as_it_added_it() {
+        // The person put the same folder there too, in a spelling of their own.
+        let list = format!(r"{};C:\Tools;{BIN}", BIN.to_uppercase());
+
         assert_eq!(
-            without_entry(&format!(r"{BIN};C:\Tools;{}", BIN.to_uppercase()), BIN),
-            Some(r"C:\Tools".to_owned())
+            without_added(&list, BIN),
+            Some(format!(r"{};C:\Tools", BIN.to_uppercase()))
         );
-        assert_eq!(without_entry(r"C:\Tools;C:\Other", BIN), None);
+    }
+
+    #[test]
+    fn leaves_an_entry_the_person_changed_since_it_was_added() {
+        assert_eq!(without_added(&format!(r"C:\Tools;{BIN}\"), BIN), None);
+        assert_eq!(without_added(r"C:\Tools", BIN), None);
+    }
+
+    #[test]
+    fn takes_off_one_copy_the_last_and_keeps_the_rest_as_it_was() {
+        assert_eq!(
+            without_added(&format!(r"{BIN};C:\Tools;{BIN};"), BIN),
+            Some(format!(r"{BIN};C:\Tools;"))
+        );
     }
 
     #[test]
@@ -104,7 +115,7 @@ mod tests {
         let before = r"C:\Tools;%USERPROFILE%\bin;C:\Program Files\Git\cmd";
 
         let added = with_entry(before, BIN).expect("added");
-        let removed = without_entry(&added, BIN).expect("removed");
+        let removed = without_added(&added, BIN).expect("removed");
 
         assert_eq!(removed, before);
     }
