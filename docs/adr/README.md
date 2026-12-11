@@ -97,3 +97,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0089](0089-a-program-and-everything-it-started-end-together.md) | A program and everything it started end together | Accepted |
 | [0090](0090-a-program-runs-only-once-it-is-in-the-job.md) | A program runs only once it is in the job | Accepted |
 | [0091](0091-a-reply-belongs-to-the-claude-code-that-runs-it.md) | A reply belongs to the Claude Code that runs it | Accepted |
+| [0092](0092-the-terminal-command-says-why-it-did-not-open-a-folder.md) | The terminal command says why it did not open a folder | Accepted |

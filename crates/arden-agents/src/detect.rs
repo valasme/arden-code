@@ -141,7 +141,9 @@ fn signed_in_of(supervisor: &Supervisor, program: &Resolved) -> Option<bool> {
             VERSION_TIMEOUT,
         )
         .ok()?;
-    if done.timed_out || !done.capture.is_whole() {
+    // Only its standard output is its answer, from a program that ended by itself. What it wrote as
+    // errors is not read: it can hold the account's email too.
+    if done.timed_out || done.exit_code.is_none() || !done.capture.is_whole() {
         return None;
     }
     parse_signed_in(&done.output)
@@ -161,7 +163,9 @@ pub(crate) fn version_of(
             VERSION_TIMEOUT,
         )
         .ok()?;
+    // Only its standard output is its answer; what it wrote as errors only says why it failed.
     if done.timed_out || done.exit_code != Some(0) || !done.capture.is_whole() {
+        tracing::debug!(program = %name, exit_code = ?done.exit_code, timed_out = done.timed_out, errors = %done.errors.trim(), "a program did not say its version");
         return None;
     }
     parse_version(&done.output)

@@ -108,26 +108,78 @@ impl Launcher for Unsupervised {
 /// What was found about the agent programs, once they were looked for: kept, so that Settings →
 /// Agents and the agent of a new session need not look again (ADR 0039).
 #[derive(Default)]
-pub struct Detections(Mutex<Option<Vec<Detection>>>);
+pub struct Detections(Mutex<Detected>);
+
+/// Something to do once the first look for the agent programs has settled, told whether Claude Code
+/// was found.
+type WhenSettled = Box<dyn FnOnce(bool) + Send>;
+
+#[derive(Default)]
+struct Detected {
+    found: Option<Vec<Detection>>,
+    /// Whether the first look has settled: found something, or could not look.
+    settled: bool,
+    waiting: Vec<WhenSettled>,
+}
+
+/// Whether Claude Code is among what was found.
+fn has_claude(found: Option<&Vec<Detection>>) -> bool {
+    found
+        .into_iter()
+        .flatten()
+        .any(|found| found.cli == AgentCli::Claude && found.installed)
+}
+
+/// Marks the first look as settled and does what waited for it, outside the lock, so that what
+/// it does may ask again.
+fn settle_with(mut detected: std::sync::MutexGuard<'_, Detected>) {
+    detected.settled = true;
+    let claude_installed = has_claude(detected.found.as_ref());
+    let waiting = std::mem::take(&mut detected.waiting);
+    drop(detected);
+    for then in waiting {
+        then(claude_installed);
+    }
+}
 
 impl Detections {
-    fn kept(&self) -> Option<Vec<Detection>> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+    fn lock(&self) -> std::sync::MutexGuard<'_, Detected> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn kept(&self) -> Option<Vec<Detection>> {
+        self.lock().found.clone()
+    }
+
+    /// Keeps what was found, and does what waited for it.
     fn keep(&self, found: Vec<Detection>) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(found);
+        let mut detected = self.lock();
+        detected.found = Some(found);
+        settle_with(detected);
+    }
+
+    /// Marks the first look as settled though nothing was found, as when it could not run, and does
+    /// what waited for it.
+    pub fn settle(&self) {
+        settle_with(self.lock());
+    }
+
+    /// Does `then` once the first look for the agent programs has settled, at once when it has,
+    /// telling it whether Claude Code was found: what a new session's agent depends on.
+    pub fn when_settled(&self, then: impl FnOnce(bool) + Send + 'static) {
+        let mut detected = self.lock();
+        if detected.settled {
+            let claude_installed = has_claude(detected.found.as_ref());
+            drop(detected);
+            then(claude_installed);
+        } else {
+            detected.waiting.push(Box::new(then));
+        }
     }
 
     /// Whether Claude Code was found, the last time the agent programs were looked for.
     pub fn claude_installed(&self) -> bool {
-        self.kept()
-            .into_iter()
-            .flatten()
-            .any(|found| found.cli == AgentCli::Claude && found.installed)
+        has_claude(self.lock().found.as_ref())
     }
 }
 
@@ -152,6 +204,7 @@ pub fn detect_after_start(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let Some(supervisor) = app.state::<Programs>().0.clone() else {
+            app.state::<Detections>().settle();
             return;
         };
         match look(supervisor).await {
@@ -163,11 +216,14 @@ pub fn detect_after_start(app: &AppHandle) {
                     refresh_usage(&app, Duration::ZERO);
                 }
             }
-            Err(error) => tracing::warn!(
-                code = error.code.as_str(),
-                details = error.details.as_deref().unwrap_or_default(),
-                "the agent programs could not be looked for"
-            ),
+            Err(error) => {
+                tracing::warn!(
+                    code = error.code.as_str(),
+                    details = error.details.as_deref().unwrap_or_default(),
+                    "the agent programs could not be looked for"
+                );
+                app.state::<Detections>().settle();
+            }
         }
     });
 }
@@ -263,4 +319,74 @@ pub fn debug_spawn_sleeper(programs: State<'_, Programs>) -> Result<u32, AppErro
             AppError::new(ErrorCode::ProcessSupervisor).with_details(error.to_string())
         })?;
     Ok(started.child.id())
+}
+
+#[cfg(test)]
+mod detections_tests {
+    use super::*;
+
+    fn claude(installed: bool) -> Detection {
+        Detection {
+            cli: AgentCli::Claude,
+            installed,
+            path: None,
+            version: None,
+            minimum_version: None,
+            too_old: false,
+            signed_in: None,
+            install_url: String::new(),
+        }
+    }
+
+    fn told(detections: &Detections) -> Arc<Mutex<Vec<bool>>> {
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&told);
+        detections.when_settled(move |claude_installed| {
+            kept.lock().unwrap().push(claude_installed);
+        });
+        told
+    }
+
+    #[test]
+    fn what_waits_for_the_first_look_is_done_once_it_finds_claude_code() {
+        let detections = Detections::default();
+        let told = told(&detections);
+        assert!(told.lock().unwrap().is_empty(), "it waits for the look");
+
+        detections.keep(vec![claude(true)]);
+
+        assert_eq!(*told.lock().unwrap(), vec![true]);
+    }
+
+    #[test]
+    fn what_waits_is_done_when_the_look_could_not_run_and_hears_claude_code_is_missing() {
+        let detections = Detections::default();
+        let told = told(&detections);
+
+        detections.settle();
+
+        assert_eq!(*told.lock().unwrap(), vec![false]);
+    }
+
+    #[test]
+    fn once_the_look_has_settled_what_asks_is_done_at_once() {
+        let detections = Detections::default();
+        detections.keep(vec![claude(false)]);
+
+        let told = told(&detections);
+
+        assert_eq!(*told.lock().unwrap(), vec![false]);
+    }
+
+    #[test]
+    fn what_waits_is_done_only_once_though_the_programs_are_looked_for_again() {
+        let detections = Detections::default();
+        let told = told(&detections);
+
+        detections.keep(vec![claude(true)]);
+        detections.keep(vec![claude(false)]);
+
+        assert_eq!(*told.lock().unwrap(), vec![true]);
+        assert!(!detections.claude_installed());
+    }
 }

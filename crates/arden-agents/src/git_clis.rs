@@ -138,7 +138,8 @@ fn signed_in_of(supervisor: &Supervisor, cli: GitCli, program: &Resolved) -> Opt
             VERSION_TIMEOUT,
         )
         .ok()?;
-    if done.timed_out || !done.capture.is_whole() {
+    // Only its standard output is its answer, from a program that ended by itself.
+    if done.timed_out || done.exit_code.is_none() || !done.capture.is_whole() {
         return None;
     }
     parse_signed_in(&done.output)
