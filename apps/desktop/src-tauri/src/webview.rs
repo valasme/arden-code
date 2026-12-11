@@ -96,6 +96,16 @@ fn may_reload(reloaded: &mut Vec<Instant>, now: Instant) -> bool {
 
 /// After the web engine failed: says whether to reload the page, and when not, because it keeps
 /// failing, asks the person to restart or close Arden Code instead of reloading for ever.
+/// Starts the app again after its window failed for good. When it cannot be started again, nothing
+/// is left to draw in: the app ends, saying it failed.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+fn restart_or_end(app: &tauri::AppHandle) {
+    if let Err(error) = crate::restart::request(app) {
+        tracing::error!(%error, "could not start Arden Code again");
+        app.exit(1);
+    }
+}
+
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn reload_after_failure(app: &tauri::AppHandle) -> bool {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -127,11 +137,7 @@ fn reload_after_failure(app: &tauri::AppHandle) -> bool {
             let app = app.clone();
             move |restart| {
                 if restart {
-                    if let Err(error) = crate::restart::request(&app) {
-                        // Nothing is left to draw in: the app ends, saying it failed.
-                        tracing::error!(%error, "could not start Arden Code again");
-                        app.exit(1);
-                    }
+                    restart_or_end(&app);
                 } else {
                     app.exit(0);
                 }
@@ -392,11 +398,8 @@ fn watch_failures(
                 arguments.ProcessFailedKind(&raw mut kind)?;
                 tracing::error!(kind = kind.0, "the web engine failed");
                 if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
-                    // Nothing is left to reload: the app starts again, or ends saying it failed.
-                    if let Err(error) = crate::restart::request(&app) {
-                        tracing::error!(%error, "could not start Arden Code again");
-                        app.exit(1);
-                    }
+                    // Nothing is left to reload: the app starts again.
+                    restart_or_end(&app);
                 } else if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
                     || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE
                     || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED)

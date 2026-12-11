@@ -145,13 +145,17 @@ mod tests {
 
     #[test]
     fn arguments_that_ask_nothing_are_all_kept() {
-        let given = arguments(&["--verbose", "--open"]);
-
-        assert_eq!(without_requests(given.clone()), arguments(&["--verbose"]));
         assert_eq!(
             without_requests(arguments(&["--verbose"])),
             arguments(&["--verbose"])
         );
+    }
+
+    #[test]
+    fn an_open_without_a_folder_is_dropped_too() {
+        let kept = without_requests(arguments(&["--verbose", "--open"]));
+
+        assert_eq!(kept, arguments(&["--verbose"]));
     }
 
     fn text(path: &Path) -> &str {

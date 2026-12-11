@@ -14,7 +14,7 @@ import { takeUnexpectedCommands } from "./sessions";
 // A slow machine, such as a CI runner, may take a while to draw a page in a real browser.
 configure({ asyncUtilTimeout: 5000 });
 
-// A toast the last test raised after it ended, such as from an error reported a moment late, would
+// A notice the last test raised after it ended, such as from an error reported a moment late, would
 // show in this one: each test starts with none.
 beforeEach(() => {
   toast.dismiss();
