@@ -80,8 +80,8 @@ test.describe("the arden-code terminal command", () => {
         timeout: 20_000,
       });
       await expect(app.page.getByRole("main", { name: "Session" })).toBeVisible();
-      await app.page.waitForTimeout(1000);
-      expect(countAppProcesses()).toBe(before);
+      // The folder arrived, so the start the command made has handed it over: it ends by itself.
+      await expect.poll(countAppProcesses).toBe(before);
     } finally {
       app.kill();
     }

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { normalizeCi } from "../../../../scripts/ci-flag";
+import { isCi, normalizeCi } from "../../../../scripts/ci-flag";
 
 // Wherever the tests are run from.
 const wrapper = fileURLToPath(new URL("../../../../scripts/ci-flag.ts", import.meta.url));
@@ -43,5 +43,21 @@ describe("The CI variable that a shell sets", () => {
     });
 
     expect(run.status).toBe(3);
+  });
+});
+
+describe("Whether the tests run in CI", () => {
+  it("is so for 1 and true, whatever the case", () => {
+    expect(isCi({ CI: "1" })).toBe(true);
+    expect(isCi({ CI: "true" })).toBe(true);
+    expect(isCi({ CI: "TRUE" })).toBe(true);
+  });
+
+  it("is not so for 0, false, an empty value, or none", () => {
+    expect(isCi({ CI: "0" })).toBe(false);
+    expect(isCi({ CI: "false" })).toBe(false);
+    expect(isCi({ CI: "False" })).toBe(false);
+    expect(isCi({ CI: "" })).toBe(false);
+    expect(isCi({})).toBe(false);
   });
 });

@@ -167,27 +167,32 @@ export function logText(dataDir: string): string {
 }
 
 /* oxlint-disable no-await-in-loop -- polling is sequential by nature */
-/** Calls `check` until it holds, for at most `timeout` milliseconds. */
+/**
+ * Calls `check` until it holds, for at most `timeout` milliseconds. `check` is told how many are
+ * left, for a request of its own to take no longer.
+ */
 export async function until(
-  check: () => boolean | Promise<boolean>,
+  check: (remaining: number) => boolean | Promise<boolean>,
   what: string,
   timeout = 20_000,
 ): Promise<void> {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    if (await check()) return;
+    if (await check(deadline - Date.now())) return;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error(`timed out waiting for ${what}`);
 }
 
 async function waitForDriver(url: string, driver: ChildProcess, output: () => string) {
-  await until(async () => {
+  await until(async (remaining) => {
     if (driver.exitCode !== null) {
       throw new Error(`tauri-driver exited with code ${driver.exitCode}\n${output()}`);
     }
     try {
-      return (await fetch(`${url}/status`)).ok;
+      // A driver that takes the request and never answers would hold the wait past its time.
+      const signal = AbortSignal.timeout(Math.max(1, Math.min(2000, remaining)));
+      return (await fetch(`${url}/status`, { signal })).ok;
     } catch {
       return false;
     }

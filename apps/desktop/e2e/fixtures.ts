@@ -417,7 +417,12 @@ function restoreClipboard(text: string | undefined) {
   );
 }
 
-export const test = base.extend<{ appPage: Page; clipboard: void; launches: void }>({
+export const test = base.extend<{
+  appPage: Page;
+  clipboard: void;
+  launches: void;
+  temporaryFolder: (prefix: string) => string;
+}>({
   // Playwright requires fixtures to destructure their first argument, even when empty.
   // oxlint-disable-next-line no-empty-pattern
   appPage: async ({}, provide) => {
@@ -433,8 +438,8 @@ export const test = base.extend<{ appPage: Page; clipboard: void; launches: void
    * running would take the next test's start for a second one, and hold its folders.
    */
   launches: [
-    // oxlint-disable-next-line no-empty-pattern
-    async ({}, provide) => {
+    // It ends after the folders a test made are no longer in use: those are removed after it.
+    async ({ temporaryFolder: _temporaryFolder }, provide) => {
       try {
         await provide();
       } finally {
@@ -443,6 +448,25 @@ export const test = base.extend<{ appPage: Page; clipboard: void; launches: void
     },
     { auto: true },
   ],
+  /**
+   * Makes a new empty folder in the system's temporary folder, removed after the test whatever
+   * happens, and after the app it was given to has ended.
+   */
+  // oxlint-disable-next-line no-empty-pattern
+  temporaryFolder: async ({}, provide) => {
+    const owned = new Owned();
+    try {
+      await provide((prefix) => {
+        const folder = mkdtempSync(path.join(tmpdir(), prefix));
+        owned.add(() => {
+          rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        });
+        return folder;
+      });
+    } finally {
+      owned.release();
+    }
+  },
   /**
    * For a test that uses the real clipboard of the desktop session: the text it held is put back
    * afterwards, whatever happens. What is not text, such as a picture, is not kept.

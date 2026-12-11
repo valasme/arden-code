@@ -3,7 +3,7 @@
 //
 //   node scripts/ci-flag.ts tauri build --debug
 //
-// Playwright reads the same variable, and `true` means to it what `1` did.
+// The test configurations read the same variable through `isCi`.
 
 import { spawnSync } from "node:child_process";
 
@@ -13,6 +13,15 @@ export function normalizeCi(env: Record<string, string | undefined>) {
   if (ci === "1") return { ...env, CI: "true" };
   if (ci === "0") return { ...env, CI: "false" };
   return env;
+}
+
+/**
+ * Whether the tests run in CI. `0`, `false` and an empty value say they do not, as no `CI` does;
+ * any other value, such as `1` or `true`, says they do.
+ */
+export function isCi(env: Record<string, string | undefined>): boolean {
+  const ci = (env["CI"] ?? "").trim().toLowerCase();
+  return ci !== "" && ci !== "0" && ci !== "false";
 }
 
 function main() {

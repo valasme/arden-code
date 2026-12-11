@@ -20,4 +20,6 @@ pub mod model;
 pub mod playground;
 pub mod rewind;
 pub mod store;
+#[cfg(test)]
+mod test_support;
 pub mod usage;
