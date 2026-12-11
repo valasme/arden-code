@@ -105,7 +105,7 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
-          include: ["src/**/*.test.ts", "e2e/**/*.test.ts"],
+          include: ["src/**/*.test.ts", "e2e/**/*.test.ts", "e2e-linux/**/*.test.ts"],
           exclude: [...configDefaults.exclude, devServerTest],
         },
       },

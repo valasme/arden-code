@@ -1,5 +1,9 @@
 import { defineConfig } from "@playwright/test";
 
+import { isCi } from "../../scripts/ci-flag";
+
+const ci = isCi(process.env);
+
 // Screenshot and interaction tests of the design system page, in a plain browser. The Rust side is
 // not needed: the page makes no calls to it.
 export default defineConfig({
@@ -16,7 +20,7 @@ export default defineConfig({
   webServer: {
     command: "pnpm dev:web",
     url: "http://localhost:1420",
-    reuseExistingServer: !process.env["CI"],
+    reuseExistingServer: !ci,
     timeout: 120_000,
   },
 });

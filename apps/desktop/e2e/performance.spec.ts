@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isCi } from "../../../scripts/ci-flag";
+
 import { expect, test } from "./fixtures";
 import { idleCpuPercent, measureUsage, type StartTimer, startTimer } from "./performance";
 import { median, type StartRound, summarizeStarts } from "./startups";
@@ -84,7 +86,7 @@ const names = [
  * takes about a second longer to set up a new folder, and a cold start there takes about 1.9 s where
  * a developer's machine takes 0.7 s. Set ARDEN_PERF_MARGIN to change it.
  */
-const margin = Number(process.env["ARDEN_PERF_MARGIN"] ?? (process.env["CI"] ? 2.5 : 1.25));
+const margin = Number(process.env["ARDEN_PERF_MARGIN"] ?? (isCi(process.env) ? 2.5 : 1.25));
 
 /** How many times the app is started, cold and then warm, for the start-up measurements. */
 const rounds = 4;

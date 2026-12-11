@@ -4117,19 +4117,22 @@ fn stopping_a_side_question_ends_it_while_claude_code_is_silent() {
             let events = ask(&store, &session, "Which word?", &[]);
             let _ = done.send(events);
         });
-        while !scripted
-            .written
-            .lock()
-            .expect("written")
-            .iter()
-            .any(|frame| {
-                frame["message"]["content"]
-                    .as_str()
-                    .is_some_and(|text| text.starts_with(SIDE_LINE))
-            })
-        {
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        crate::test_support::until(
+            "the side question to reach Claude Code",
+            Duration::from_secs(10),
+            || {
+                let written = scripted.written.lock().expect("written");
+                if written.iter().any(|frame| {
+                    frame["message"]["content"]
+                        .as_str()
+                        .is_some_and(|text| text.starts_with(SIDE_LINE))
+                }) {
+                    Ok(())
+                } else {
+                    Err(written.clone())
+                }
+            },
+        );
         store.stop_side_question(&session);
 
         let events = ended

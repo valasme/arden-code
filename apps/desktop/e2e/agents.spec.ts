@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import type { Page } from "@playwright/test";
@@ -8,8 +7,8 @@ import type { Page } from "@playwright/test";
 import { expect, launchApp, openDevPage, pathKey, test } from "./fixtures";
 
 /** A folder with a fake agent program in it, so detection does not depend on this computer. */
-function fakeBin(files: Record<string, string> = {}) {
-  const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-bin-"));
+function fakeBin(temporaryFolder: (prefix: string) => string, files: Record<string, string> = {}) {
+  const folder = temporaryFolder("arden-e2e-bin-");
   for (const [name, content] of Object.entries(files))
     writeFileSync(path.join(folder, name), content);
   return folder;
@@ -32,9 +31,11 @@ const isRunning = (pid: number) =>
   ).trim() === "1";
 
 test.describe("agents in the real app", () => {
-  test("Settings → Agents shows what is installed, with its version and where, and looks again when asked", async () => {
+  test("Settings → Agents shows what is installed, with its version and where, and looks again when asked", async ({
+    temporaryFolder,
+  }) => {
     // It says its version, and that it is signed in, with the account's email.
-    const bin = fakeBin({
+    const bin = fakeBin(temporaryFolder, {
       "claude.cmd": [
         "@echo off",
         `if "%1"=="auth" goto auth`,
@@ -82,12 +83,11 @@ test.describe("agents in the real app", () => {
       expect(logs.some((name) => name.startsWith("claude-auth-status-"))).toBe(true);
     } finally {
       app.kill();
-      rmSync(bin, { recursive: true, force: true });
     }
   });
 
-  test("says that nothing is installed when nothing is", async () => {
-    const bin = fakeBin();
+  test("says that nothing is installed when nothing is", async ({ temporaryFolder }) => {
+    const bin = fakeBin(temporaryFolder);
     const app = await launchApp({ env: { [pathKey]: `${bin};${windowsPath}` } });
     try {
       await openAgents(app.page);
@@ -100,7 +100,6 @@ test.describe("agents in the real app", () => {
       ).toBeVisible();
     } finally {
       app.kill();
-      rmSync(bin, { recursive: true, force: true });
     }
   });
 

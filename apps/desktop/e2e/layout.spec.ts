@@ -15,24 +15,57 @@ async function clickSideButton(page: Page, button: "back" | "forward") {
   await session.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...details, buttons: 0 });
 }
 
+/** The titles of the app's pages, read from the debugging port without attaching to any of them. */
+async function pageTitles(app: RunningApp): Promise<string[]> {
+  const response = await fetch(`http://127.0.0.1:${app.debugPort}/json/list`);
+  const targets: unknown = await response.json();
+  if (!Array.isArray(targets)) return [];
+  return targets.flatMap((target: unknown) => {
+    const title: unknown =
+      typeof target === "object" && target !== null ? Reflect.get(target, "title") : undefined;
+    return typeof title === "string" ? [title] : [];
+  });
+}
+
+/** What the page adds to its title once it has handled the real click. The app sets no title itself. */
+const clickHandled = " (click handled)";
+
 /**
  * Clicks a control with a real mouse click, through Windows. Playwright lets go of the page for the
  * click: while it is attached, clicks reach the page with other timing, and the toggles for the
- * sidebar and the inspector once worked in every test but never for a person. Returns the page,
- * attached again.
+ * sidebar and the inspector once worked in every test but never for a person. The page says when
+ * it has handled the click, in its title, which the debugging port shows without attaching; only
+ * then is it attached again, and returned.
  */
 async function clickForReal(app: RunningApp, page: Page, control: Locator): Promise<Page> {
   const box = await control.boundingBox();
   if (!box) throw new Error("the control is not on the page");
   const scale = await page.evaluate(() => devicePixelRatio);
+  await page.evaluate((marker) => {
+    const title = document.title;
+    // After every handler of the click has run, and React has drawn what they changed.
+    document.addEventListener(
+      "click",
+      () => {
+        setTimeout(() => {
+          document.title = `${title}${marker}`;
+        });
+      },
+      { capture: true, once: true },
+    );
+  }, clickHandled);
   await page.context().browser()?.close();
   const center = { x: (box.x + box.width / 2) * scale, y: (box.y + box.height / 2) * scale };
   expect(clickAt(app.pid, center.x, center.y), "the app's window was not in front").toBe(true);
-  // Long enough for the page to handle the click before Playwright attaches again.
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  await expect
+    .poll(async () => (await pageTitles(app)).some((title) => title.endsWith(clickHandled)))
+    .toBe(true);
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${app.debugPort}`);
   const attached = browser.contexts()[0]?.pages()[0];
   if (!attached) throw new Error("the app has no page to attach to again");
+  await attached.evaluate((marker) => {
+    document.title = document.title.slice(0, -marker.length);
+  }, clickHandled);
   return attached;
 }
 

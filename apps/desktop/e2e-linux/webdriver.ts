@@ -20,13 +20,33 @@ function isAnswer(value: unknown): value is Answer {
 /** A WebDriver error, with what the driver said. */
 export class WebDriverError extends Error {}
 
-async function call(url: string, method: string, body?: unknown): Promise<unknown> {
-  const response = await fetch(url, {
-    method,
-    headers: { "content-type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const answer: unknown = await response.json();
+/**
+ * How long one command may take before it fails, in milliseconds. The longest a test waits for is
+ * the start of a session, which starts the app; every command fails long before a test's own time.
+ */
+export const COMMAND_TIMEOUT = 30_000;
+
+async function call(url: string, method: string, body: unknown, timeout: number): Promise<unknown> {
+  let response: Response;
+  let answer: unknown;
+  try {
+    // The time covers the answer's body too: a driver can send its headers and then stall.
+    const signal = AbortSignal.timeout(timeout);
+    response = await fetch(url, {
+      method,
+      headers: { "content-type": "application/json" },
+      signal,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    answer = await response.json();
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new WebDriverError(`${method} ${url}: no answer within ${timeout} ms`, {
+        cause: error,
+      });
+    }
+    throw error;
+  }
   if (!isAnswer(answer)) throw new WebDriverError(`${method} ${url}: no value in the answer`);
   if (!response.ok) {
     throw new WebDriverError(`${method} ${url}: ${JSON.stringify(answer.value)}`);
@@ -69,25 +89,36 @@ export class Session {
   private constructor(
     private readonly base: string,
     readonly id: string,
+    private readonly timeout: number,
   ) {}
 
-  /** Starts a session, and with it the application the capabilities name. */
-  static async start(driver: string, capabilities: Record<string, unknown>): Promise<Session> {
-    const value = await call(`${driver}/session`, "POST", {
-      capabilities: { alwaysMatch: capabilities },
-    });
+  /**
+   * Starts a session, and with it the application the capabilities name. Each command of the
+   * session fails when the driver does not answer within `timeout` milliseconds.
+   */
+  static async start(
+    driver: string,
+    capabilities: Record<string, unknown>,
+    { timeout = COMMAND_TIMEOUT }: { timeout?: number } = {},
+  ): Promise<Session> {
+    const value = await call(
+      `${driver}/session`,
+      "POST",
+      { capabilities: { alwaysMatch: capabilities } },
+      timeout,
+    );
     const id: unknown =
       typeof value === "object" && value !== null ? Reflect.get(value, "sessionId") : undefined;
     if (typeof id !== "string") throw new WebDriverError(`no session: ${JSON.stringify(value)}`);
-    return new Session(`${driver}/session/${id}`, id);
+    return new Session(`${driver}/session/${id}`, id, timeout);
   }
 
   get(path: string): Promise<unknown> {
-    return call(`${this.base}${path}`, "GET");
+    return call(`${this.base}${path}`, "GET", undefined, this.timeout);
   }
 
   post(path: string, body: unknown): Promise<unknown> {
-    return call(`${this.base}${path}`, "POST", body);
+    return call(`${this.base}${path}`, "POST", body, this.timeout);
   }
 
   /** Runs a function in the page and returns what it returns. */
@@ -117,6 +148,6 @@ export class Session {
 
   /** Ends the session, which closes the application. */
   async end(): Promise<void> {
-    await call(this.base, "DELETE");
+    await call(this.base, "DELETE", undefined, this.timeout);
   }
 }

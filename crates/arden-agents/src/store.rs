@@ -4404,12 +4404,18 @@ mod tests {
                 store.stream_reply(&id, &turn, |_| true).expect("saved");
             })
         };
-        while store.session(&session.id).expect("the session").turns[0]
-            .items
-            .is_empty()
-        {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        crate::test_support::until(
+            "the reply to ask",
+            std::time::Duration::from_secs(10),
+            || {
+                let turn = store.session(&session.id).expect("the session").turns[0].clone();
+                if turn.items.is_empty() {
+                    Err(Box::new(turn))
+                } else {
+                    Ok(())
+                }
+            },
+        );
 
         let answered = store.answer(&session.id, "ask", answer);
         replying.join().expect("the reply ends");
@@ -4494,9 +4500,21 @@ mod tests {
                 store.stream_reply(&id, &turn, |_| true).expect("saved");
             })
         };
-        while driver.folder.lock().expect("the folder").is_none() {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        crate::test_support::until(
+            "the driver to be given the folder",
+            std::time::Duration::from_secs(10),
+            || {
+                if driver.folder.lock().expect("the folder").is_some() {
+                    Ok(())
+                } else {
+                    Err(store
+                        .session(&session.id)
+                        .expect("the session")
+                        .turns
+                        .clone())
+                }
+            },
+        );
 
         store.stop_turn(&session.id).expect("stopped");
         replying.join().expect("the reply ends");
