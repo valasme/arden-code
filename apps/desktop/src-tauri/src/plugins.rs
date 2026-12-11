@@ -163,11 +163,8 @@ fn trusted_folder(
     project_id: &str,
 ) -> Result<PathBuf, AppError> {
     let project = sessions
-        .list()
-        .projects
-        .into_iter()
-        .map(|listing| listing.project)
-        .find(|project| project.id == project_id && project.kind == ProjectKind::Folder)
+        .project(project_id)
+        .filter(|project| project.kind == ProjectKind::Folder)
         .ok_or_else(|| AppError::new(ErrorCode::SessionNotFound))?;
     if !project.trusted {
         return Err(AppError::new(ErrorCode::ProjectNotTrusted));
