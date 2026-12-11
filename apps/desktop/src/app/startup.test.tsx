@@ -11,7 +11,7 @@ import "@/styles/global.css";
 
 /** The app as `main.tsx` mounts it: in Strict Mode, which runs each effect, undoes it and runs it again. */
 function renderStrictApp(entry = "/") {
-  render(
+  return render(
     <StrictMode>
       <App history={createMemoryHistory({ initialEntries: [entry] })} />
     </StrictMode>,
@@ -45,22 +45,26 @@ describe("What waited for the page while it came up", () => {
     expect(screen.getAllByText(/^Notice \(/)).toHaveLength(2);
   });
 
-  it("opens the session that was waiting, and takes it only once", async () => {
+  it("opens the session that was waiting, and a page that comes up again does not open it again", async () => {
     const waiting = sessionNamed("s-waiting", "Restored session");
-    const rust = startSessionsRust({ sessions: [waiting], pendingOpen: waiting.id });
-    renderStrictApp();
-
+    startSessionsRust({ sessions: [waiting], pendingOpen: waiting.id });
+    const first = renderStrictApp();
     expect(
       await screen.findByRole("heading", { level: 1, name: "Restored session" }),
     ).toBeVisible();
-    await waitFor(() => {
-      expect(rust.callsTo("take_pending_open").length).toBeGreaterThan(0);
-    });
+
+    first.unmount();
+    renderStrictApp();
+
+    expect(
+      await screen.findByRole("heading", { name: "What should the Demo agent work on?" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("heading", { level: 1, name: "Restored session" })).toBeNull();
   });
 
-  it("opens a session requested once the page is up", async () => {
+  it("opens a session requested once the page is up, and only that once", async () => {
     const rust = startSessionsRust();
-    renderStrictApp();
+    const first = renderStrictApp();
     await screen.findByRole("heading", { name: "What should the Demo agent work on?" });
 
     await rust.requestSession(sessionNamed("s-folder", "From the terminal"));
@@ -68,5 +72,12 @@ describe("What waited for the page while it came up", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "From the terminal" }),
     ).toBeVisible();
+
+    first.unmount();
+    renderStrictApp();
+    expect(
+      await screen.findByRole("heading", { name: "What should the Demo agent work on?" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("heading", { level: 1, name: "From the terminal" })).toBeNull();
   });
 });

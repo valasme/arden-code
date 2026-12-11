@@ -388,6 +388,8 @@ pub fn restart_app(app: AppHandle) -> Result<(), AppError> {
 mod tests {
     use tauri_plugin_dialog::FilePath;
 
+    use super::*;
+
     #[test]
     fn a_dialog_answer_is_the_path_chosen_or_nothing_when_cancelled() {
         let chosen = dialog_answer::<String>(Ok(Some(FilePath::Path(PathBuf::from("/home/ada")))));
@@ -409,8 +411,6 @@ mod tests {
             ErrorCode::Unexpected
         );
     }
-
-    use super::*;
 
     #[test]
     fn every_project_page_is_on_the_projects_own_github_page() {
