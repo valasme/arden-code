@@ -25,32 +25,62 @@ interface DraftsState {
   ultrathink: Partial<Record<string, boolean>>;
   welcomeChoices: WelcomeChoices;
   setText: (draft: string, text: string) => void;
+  /**
+   * Puts a message that was not sent back in its message box, before anything written since, so
+   * neither is lost.
+   */
+  giveBack: (draft: string, message: string) => void;
   setUltrathink: (draft: string, on: boolean) => void;
   chooseOnWelcome: (choices: WelcomeChoices) => void;
   /** Forgets the welcome state's choices, once its message has started a session. */
   forgetWelcomeChoices: () => void;
+  /** Forgets the drafts of sessions that are gone for good, such as deleted ones. */
+  forget: (drafts: readonly string[]) => void;
+}
+
+/** The entries with `draft`'s value, or without an entry for it when there is none to keep. */
+function keeping<T>(
+  entries: Partial<Record<string, T>>,
+  draft: string,
+  value: T | undefined,
+): Partial<Record<string, T>> {
+  const rest = Object.fromEntries(Object.entries(entries).filter(([key]) => key !== draft));
+  return value === undefined ? rest : { ...rest, [draft]: value };
 }
 
 /**
  * What the person has written and chosen in a message box and not sent yet (ADR 0046): the welcome
  * state's text, menus and Ultrathink switch, and each session's text and switch. It outlives the
  * page that shows it, so leaving the welcome state or a session and coming back finds it as it
- * was, while Arden Code runs.
+ * was, while Arden Code runs. An empty text and a switch that is off keep no entry.
  */
 export const useDraftsStore = create<DraftsState>()((set) => ({
   texts: {},
   ultrathink: {},
   welcomeChoices: {},
   setText: (draft, text) => {
-    set((state) => ({ texts: { ...state.texts, [draft]: text } }));
+    set((state) => ({ texts: keeping(state.texts, draft, text === "" ? undefined : text) }));
+  },
+  giveBack: (draft, message) => {
+    set((state) => {
+      const since = state.texts[draft] ?? "";
+      const text = since === "" ? message : `${message}\n\n${since}`;
+      return { texts: keeping(state.texts, draft, text) };
+    });
   },
   setUltrathink: (draft, on) => {
-    set((state) => ({ ultrathink: { ...state.ultrathink, [draft]: on } }));
+    set((state) => ({ ultrathink: keeping(state.ultrathink, draft, on ? true : undefined) }));
   },
   chooseOnWelcome: (choices) => {
     set((state) => ({ welcomeChoices: { ...state.welcomeChoices, ...choices } }));
   },
   forgetWelcomeChoices: () => {
     set({ welcomeChoices: {} });
+  },
+  forget: (drafts) => {
+    const gone = new Set(drafts);
+    const left = <T>(entries: Partial<Record<string, T>>) =>
+      Object.fromEntries(Object.entries(entries).filter(([draft]) => !gone.has(draft)));
+    set((state) => ({ texts: left(state.texts), ultrathink: left(state.ultrathink) }));
   },
 }));

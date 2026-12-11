@@ -1,4 +1,4 @@
-import type { Channel } from "@tauri-apps/api/core";
+import type { Channel, InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { z } from "zod";
@@ -160,6 +160,11 @@ interface Options {
   sessions?: Session[];
   /** Commands that fail, each with the code it fails with. */
   failing?: Partial<Record<string, ErrorCode>>;
+  /**
+   * Commands whose answers wait, as a busy machine's can, until `release` gives them or fails
+   * them. `hold` holds another from then on.
+   */
+  holding?: string[];
   /** Folders opened as projects, after the Playground. */
   folders?: Project[];
   /**
@@ -248,6 +253,7 @@ export function startSessionsRust({
   pendingOpen = null,
   sessions: kept = [],
   failing = {},
+  holding: heldCommands = [],
   folders: opened = [],
   newSession: inherited = {},
   allowBypassPermissions = false,
@@ -367,8 +373,34 @@ export function startSessionsRust({
     return only;
   };
 
+  /** The commands whose answers wait (`holding`), and the answers waiting, each to be given. */
+  const holding = new Set(heldCommands);
+  let held: { command: string; give: (failWith?: ErrorCode) => void }[] = [];
+  const holdable =
+    (answer: (command: string, payload?: InvokeArgs) => unknown) =>
+    (command: string, payload?: InvokeArgs) => {
+      if (!holding.has(command)) return answer(command, payload);
+      return new Promise((resolve, reject) => {
+        held.push({
+          command,
+          give: (failWith) => {
+            if (failWith) {
+              calls.push({ command, payload });
+              reject(failure(failWith));
+              return;
+            }
+            try {
+              resolve(answer(command, payload));
+            } catch (error) {
+              reject(error);
+            }
+          },
+        });
+      });
+    };
+
   mockIPC(
-    (command, payload) => {
+    holdable((command, payload) => {
       calls.push({ command, payload });
       const fails = failing[command];
       if (fails) throw failure(fails);
@@ -920,7 +952,7 @@ export function startSessionsRust({
           throw new Error(`the stand-in for Rust's sessions has no answer for ${command}`);
         }
       }
-    },
+    }),
     { shouldMockEvents: true },
   );
   return {
@@ -938,6 +970,20 @@ export function startSessionsRust({
     callsTo: (command: string) =>
       calls.filter((call) => call.command === command).map((call) => call.payload),
     sent: () => calls.filter((call) => call.command === "send_message"),
+    /** Holds the answers to a command from now on, until `release` (`holding`). */
+    hold(command: string) {
+      holding.add(command);
+    },
+    /**
+     * Gives the held answers to a command, or fails them with a code, and holds it no more. Calls
+     * still on their way count in `calls` only once given.
+     */
+    release(command: string, failWith?: ErrorCode) {
+      holding.delete(command);
+      const giving = held.filter((answer) => answer.command === command);
+      held = held.filter((answer) => answer.command !== command);
+      for (const answer of giving) answer.give(failWith);
+    },
     /** Gives the answers to `get_session` that were held (`holdSessionReads`), and holds no more. */
     answerSessionReads() {
       holdSessionReads = false;

@@ -70,6 +70,7 @@ export function Welcome() {
   } = useDraftsStore((state) => state.welcomeChoices);
   const chooseOnWelcome = useDraftsStore((state) => state.chooseOnWelcome);
   const forgetWelcomeChoices = useDraftsStore((state) => state.forgetWelcomeChoices);
+  const giveBack = useDraftsStore((state) => state.giveBack);
   const setChosenAgent = (agent: AgentKind) => {
     chooseOnWelcome({ agent });
   };
@@ -121,9 +122,10 @@ export function Welcome() {
       agent === "claude" ? { agent, model, effort, permissionMode } : { ...inherited, agent },
     );
     if (id === undefined) return false;
-    await send(id, text, instruction);
     // The next session starts from what it inherits again.
     forgetWelcomeChoices();
+    // A message the session could not take stays with it, in its message box (#289).
+    if (!(await send(id, text, instruction))) giveBack(id, text);
     return true;
   };
 
