@@ -1200,8 +1200,9 @@
         "busy": "Already looking for updates.",
         "button": "Check for updates",
         "checking": "Looking for updates…",
-        "ready": "An update is ready. Restart Arden Code from the status bar to install it.",
+        "ready": "An update is ready. Restart Arden Code to install it.",
         "rejected": "An update was found, but its signature is not valid, so it was not used.",
+        "restart": "Restart to update",
         "unavailable": "Could not check for updates right now. Try again later.",
         "upToDate": "Arden Code is up to date."
       },
@@ -1227,6 +1228,7 @@
       "reading": "Reading the build and system details…",
       "releaseNotes": "Release notes",
       "reportBug": "Report a bug",
+      "restartToUpdate": "Restart to update to {{version}}",
       "system": "System",
       "systemInfoTemplate": "{{name}} {{version}}\nBuild: {{commit}} ({{date}})\n{{systemName}}: {{system}}\n{{webEngineName}}: {{webEngine}}",
       "version": "Version",
@@ -1533,6 +1535,7 @@
   "statusBar": {
     "replying": "{{agent}}: replying",
     "updateDownloading": "Downloading an update…",
+    "updateInstalling": "Installing the update…",
     "updateReady": "Update ready: restart",
     "version": "Version {{version}}",
     "waiting": "{{agent}}: waiting for your answer"

@@ -6,8 +6,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { Page } from "@playwright/test";
+import { z } from "zod";
 
-import { expect, launchApp, logText, test } from "./fixtures";
+import { expect, launchApp, logText, test as base } from "./fixtures";
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -84,7 +85,14 @@ async function updateServer(release: () => Release | undefined) {
     }
     response.writeHead(404).end();
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  // A server that cannot listen fails the test here, rather than leaving it waiting.
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
   const port = portOf(server);
   return {
     url: `http://127.0.0.1:${port}/latest.json`,
@@ -92,6 +100,32 @@ async function updateServer(release: () => Release | undefined) {
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
+
+type Served = Awaited<ReturnType<typeof updateServer>>;
+
+/**
+ * The tests here, each with `serve` to start an update server of its own. Every server a test
+ * started is closed when it ends, however it ends, the app's start failing included.
+ */
+const test = base.extend<{ serve: (release: () => Release | undefined) => Promise<Served> }>({
+  // oxlint-disable-next-line no-empty-pattern -- Playwright reads the fixtures a test asks for from this pattern.
+  serve: async ({}, use) => {
+    const started: Served[] = [];
+    await use(async (release) => {
+      const served = await updateServer(release);
+      started.push(served);
+      return served;
+    });
+    await Promise.all(started.map((served) => served.close()));
+  },
+});
+
+/** The version of the app under test, as it was built. */
+const appVersion = z
+  .object({ version: z.string() })
+  .parse(
+    JSON.parse(readFileSync(path.join(desktop, "src-tauri", "tauri.conf.json"), "utf8")),
+  ).version;
 
 async function checkFromAbout(page: Page) {
   await page.getByRole("link", { name: "Settings" }).click();
@@ -127,26 +161,29 @@ test.describe("updates in the real app", () => {
     ...extra,
   });
 
-  test("a release signed with the app's key is downloaded and offered as a restart", async () => {
-    const server = await updateServer(() => ({ version: "9.9.9", signature: artifactSignature }));
+  test("a release signed with the app's key is downloaded and offered as a restart", async ({
+    serve,
+  }) => {
+    const server = await serve(() => ({ version: "9.9.9", signature: artifactSignature }));
     const app = await launchApp({ env: environment(server.url) });
     try {
       await checkFromAbout(app.page);
 
       await expect(
-        app.page.getByText(
-          "An update is ready. Restart Arden Code from the status bar to install it.",
-        ),
+        app.page.getByText("An update is ready. Restart Arden Code to install it."),
       ).toBeVisible();
       await expect(app.page.getByRole("button", { name: "Update ready: restart" })).toBeVisible();
+      // About offers it too, for when the status bar is hidden.
+      await expect(
+        app.page.getByRole("button", { name: "Restart to update to 9.9.9" }),
+      ).toBeVisible();
     } finally {
       app.kill();
-      await server.close();
     }
   });
 
-  test("a release signed with another key is refused", async () => {
-    const server = await updateServer(() => ({ version: "9.9.9", signature: strangerSignature }));
+  test("a release signed with another key is refused", async ({ serve }) => {
+    const server = await serve(() => ({ version: "9.9.9", signature: strangerSignature }));
     const app = await launchApp({ env: environment(server.url) });
     try {
       await checkFromAbout(app.page);
@@ -160,12 +197,11 @@ test.describe("updates in the real app", () => {
       expect(logText(app.dataDir)).toContain("the update was not used");
     } finally {
       app.kill();
-      await server.close();
     }
   });
 
-  test("a release with a signature that is not a signature is refused", async () => {
-    const server = await updateServer(() => ({ version: "9.9.9", signature: "not-a-signature" }));
+  test("a release with a signature that is not a signature is refused", async ({ serve }) => {
+    const server = await serve(() => ({ version: "9.9.9", signature: "not-a-signature" }));
     const app = await launchApp({ env: environment(server.url) });
     try {
       await checkFromAbout(app.page);
@@ -178,12 +214,11 @@ test.describe("updates in the real app", () => {
       await expect(app.page.getByRole("button", { name: "Update ready: restart" })).toBeHidden();
     } finally {
       app.kill();
-      await server.close();
     }
   });
 
-  test("a release with no signature at all is refused", async () => {
-    const server = await updateServer(() => ({ version: "9.9.9", signature: undefined }));
+  test("a release with no signature at all is refused", async ({ serve }) => {
+    const server = await serve(() => ({ version: "9.9.9", signature: undefined }));
     const app = await launchApp({ env: environment(server.url) });
     try {
       await checkFromAbout(app.page);
@@ -196,26 +231,29 @@ test.describe("updates in the real app", () => {
       await expect(app.page.getByRole("button", { name: "Update ready: restart" })).toBeHidden();
     } finally {
       app.kill();
-      await server.close();
     }
   });
 
-  test("the same version is not an update", async () => {
-    const server = await updateServer(() => ({ version: "0.1.0", signature: artifactSignature }));
-    const app = await launchApp({ env: environment(server.url) });
-    try {
-      await checkFromAbout(app.page);
+  for (const [name, version] of [
+    ["the version that is running", appVersion],
+    ["an older version", "0.0.0"],
+  ] as const) {
+    test(`${name} is not an update`, async ({ serve }) => {
+      const server = await serve(() => ({ version, signature: artifactSignature }));
+      const app = await launchApp({ env: environment(server.url) });
+      try {
+        await checkFromAbout(app.page);
 
-      await expect(app.page.getByText("Arden Code is up to date.")).toBeVisible();
-      await expect(app.page.getByRole("button", { name: "Update ready: restart" })).toBeHidden();
-    } finally {
-      app.kill();
-      await server.close();
-    }
-  });
+        await expect(app.page.getByText("Arden Code is up to date.")).toBeVisible();
+        await expect(app.page.getByRole("button", { name: "Update ready: restart" })).toBeHidden();
+      } finally {
+        app.kill();
+      }
+    });
+  }
 
-  test("while no release exists a check says so calmly and is logged", async () => {
-    const server = await updateServer(() => undefined);
+  test("while no release exists a check says so calmly and is logged", async ({ serve }) => {
+    const server = await serve(() => undefined);
     const app = await launchApp({ env: environment(server.url) });
     try {
       await checkFromAbout(app.page);
@@ -226,13 +264,14 @@ test.describe("updates in the real app", () => {
       await expect.poll(() => logText(app.dataDir)).toContain("could not check for updates");
     } finally {
       app.kill();
-      await server.close();
     }
   });
 
-  test("the app looks by itself, downloads quietly, and does not bother anyone when there is no release", async () => {
+  test("the app looks by itself, downloads quietly, and does not bother anyone when there is no release", async ({
+    serve,
+  }) => {
     let release: Release | undefined;
-    const server = await updateServer(() => release);
+    const server = await serve(() => release);
     const app = await launchApp({
       env: environment(server.url, {
         ARDEN_CODE_UPDATE_FIRST_DELAY_MS: "500",
@@ -254,12 +293,11 @@ test.describe("updates in the real app", () => {
       });
     } finally {
       app.kill();
-      await server.close();
     }
   });
 
-  test("with automatic checks off the app never asks", async () => {
-    const server = await updateServer(() => ({ version: "9.9.9", signature: artifactSignature }));
+  test("with automatic checks off the app never asks", async ({ serve }) => {
+    const server = await serve(() => ({ version: "9.9.9", signature: artifactSignature }));
     // The setting is in the file before the app starts, as if the person had turned it off.
     const dataDir = mkdtempSync(path.join(folder, "off-"));
     const config = path.join(dataDir, "config");
@@ -283,7 +321,6 @@ test.describe("updates in the real app", () => {
       await expect(app.page.getByRole("button", { name: "Update ready: restart" })).toBeHidden();
     } finally {
       app.kill();
-      await server.close();
     }
   });
 });

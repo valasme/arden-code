@@ -1,15 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import { commands } from "@/ipc/bindings";
+import { restartToUpdate } from "@/features/updates/restartToUpdate";
 import { appInfoQuery, updateStatusQuery } from "@/ipc/queries";
-import { showErrorToast } from "@/lib/errorToasts";
-import { toAppError } from "@/lib/errors";
 import { useRepliesStore } from "@/state/replies";
 
 /**
  * The bar along the bottom: what the open session's agent is doing, the update status and the
- * version; the usage limits are in the message box (ADR 0044). It only says things; the toggles
+ * version, with the button that installs an update that is ready (About has it too, for when the
+ * bar is hidden); the usage limits are in the message box (ADR 0044). It only says things; the toggles
  * for the regions are in the title bar (ADR 0033). The agent's state is not a live region: the
  * reply announcer already speaks for the reply (ADR 0027).
  */
@@ -38,14 +37,11 @@ export function StatusBar() {
       ) : null}
       <span className="ms-auto flex min-w-0 items-center gap-3 pe-2">
         {update?.state === "ready" ? (
+          // As tall as the bar, so it is a target of at least 24 pixels.
           <button
             type="button"
-            className="px-1.5 font-medium text-foreground underline underline-offset-2 hover:bg-muted"
-            onClick={() => {
-              commands.restartToUpdate().catch((error: unknown) => {
-                showErrorToast(toAppError(error));
-              });
-            }}
+            className="h-6 px-1.5 font-medium text-foreground underline underline-offset-2 hover:bg-muted"
+            onClick={restartToUpdate}
           >
             {t("statusBar.updateReady")}
           </button>
@@ -53,6 +49,7 @@ export function StatusBar() {
         {update?.state === "downloading" ? (
           <output>{t("statusBar.updateDownloading")}</output>
         ) : null}
+        {update?.state === "installing" ? <output>{t("statusBar.updateInstalling")}</output> : null}
         <span>{data ? t("statusBar.version", { version: data.version }) : null}</span>
       </span>
     </footer>

@@ -30,6 +30,7 @@ arden-settings.workspace = true
 arden-windows.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.10"
 specta.workspace = true
 specta-typescript = "=0.0.12"
 tauri = { version = "2.12", features = ["isolation"] }

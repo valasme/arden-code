@@ -180,7 +180,8 @@ export const commands = {
 	 */
 	checkForUpdates: () => __TAURI_INVOKE<CheckResult>("check_for_updates"),
 	/**
-	 *  Installs the update that is ready and restarts into the new version.
+	 *  Installs the update that is ready and restarts into the new version. One that cannot be installed
+	 *  is Ready again, to try again.
 	 * 
 	 *  # Errors
 	 * 
@@ -2617,7 +2618,9 @@ export type UpdateStatus =
 /**  A new version is being downloaded. */
 { state: "downloading"; version: string } | 
 /**  A new version is downloaded and checked. Restarting installs it. */
-{ state: "ready"; version: string };
+{ state: "ready"; version: string } | 
+/**  The downloaded version is being installed. When that fails, it is Ready again. */
+{ state: "installing"; version: string };
 
 /**  Tells the UI when the status changes. */
 export type UpdateStatusChanged = {

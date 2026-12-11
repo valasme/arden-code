@@ -3,8 +3,13 @@
 //! The app looks for a new version ten seconds after it starts and then every six hours, unless the
 //! person turned automatic checks off. An update is downloaded in the background and checked against
 //! the update signing key that is part of the app; one that is not signed by that key is thrown
-//! away. When one is ready the status bar says so, and the person decides when to restart.
+//! away. When one is ready the status bar and About say so, and the person decides when to restart.
+//!
+//! A downloaded update waits on disk, in the app's own folder, not in memory: what is kept is where
+//! it is, its size and its SHA-256, which installing checks before it uses it.
 
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -20,6 +25,13 @@ use tauri_specta::Event;
 pub const FIRST_CHECK_DELAY: Duration = Duration::from_secs(10);
 /// How long between two checks.
 pub const CHECK_INTERVAL: Duration = Duration::from_hours(6);
+/// How long asking whether there is a new version may take before it counts as unavailable.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long downloading a new version may take before it counts as unavailable.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(15);
+/// The largest update that is kept. An installer is a few tens of megabytes; past this, something
+/// is wrong with the release.
+const MAX_UPDATE_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Where an update is in its way to being installed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -35,6 +47,9 @@ pub enum UpdateStatus {
     /// A new version is downloaded and checked. Restarting installs it.
     #[serde(rename_all = "camelCase")]
     Ready { version: String },
+    /// The downloaded version is being installed. When that fails, it is Ready again.
+    #[serde(rename_all = "camelCase")]
+    Installing { version: String },
 }
 
 /// What a check found, for the person who asked for it.
@@ -60,23 +75,76 @@ pub struct UpdateStatusChanged {
     pub status: UpdateStatus,
 }
 
-/// A downloaded update that waits for a restart.
-struct Pending {
+/// A downloaded update that waits for a restart: the release, and where its checked bytes wait.
+pub struct Pending {
     update: Update,
-    bytes: Vec<u8>,
+    staged: Staged,
 }
 
-struct Inner {
+/// Bytes put aside on disk: where, how many, and their SHA-256, to know them again.
+#[derive(Debug)]
+struct Staged {
+    path: PathBuf,
+    len: u64,
+    digest: [u8; 32],
+}
+
+fn sha256(bytes: &[u8]) -> [u8; 32] {
+    use sha2::Digest;
+    sha2::Sha256::digest(bytes).into()
+}
+
+fn too_large(len: u64) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        format!("the update is {len} bytes, more than the {MAX_UPDATE_BYTES} kept"),
+    )
+}
+
+/// Puts the checked bytes of an update aside in `folder`, replacing any put aside before.
+fn stage(folder: &Path, bytes: &[u8]) -> io::Result<Staged> {
+    let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if len > MAX_UPDATE_BYTES {
+        return Err(too_large(len));
+    }
+    std::fs::create_dir_all(folder)?;
+    let path = folder.join("update.bin");
+    std::fs::write(&path, bytes)?;
+    Ok(Staged {
+        path,
+        len,
+        digest: sha256(bytes),
+    })
+}
+
+/// The bytes put aside, once they are known to be the ones that were checked.
+fn unstage(staged: &Staged) -> io::Result<Vec<u8>> {
+    let len = std::fs::metadata(&staged.path)?.len();
+    if len > MAX_UPDATE_BYTES {
+        return Err(too_large(len));
+    }
+    let bytes = std::fs::read(&staged.path)?;
+    if u64::try_from(bytes.len()).ok() != Some(staged.len) || sha256(&bytes) != staged.digest {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the update put aside changed since it was checked",
+        ));
+    }
+    Ok(bytes)
+}
+
+struct Inner<P> {
     status: UpdateStatus,
-    pending: Option<Pending>,
+    pending: Option<P>,
 }
 
-/// The state of updates, shared by the scheduler, the commands and the status bar.
-pub struct Updates {
-    inner: Mutex<Inner>,
+/// The state of updates, shared by the scheduler, the commands and the status bar. `P` is what a
+/// downloaded update keeps.
+pub struct Updates<P = Pending> {
+    inner: Mutex<Inner<P>>,
 }
 
-impl Default for Updates {
+impl<P> Default for Updates<P> {
     fn default() -> Self {
         Self {
             inner: Mutex::new(Inner {
@@ -87,8 +155,8 @@ impl Default for Updates {
     }
 }
 
-impl Updates {
-    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+impl<P> Updates<P> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner<P>> {
         self.inner
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -115,17 +183,31 @@ impl Updates {
         self.lock().status = status;
     }
 
-    fn keep(&self, update: Update, bytes: Vec<u8>) {
+    fn keep(&self, version: String, pending: P) {
         let mut inner = self.lock();
-        inner.status = UpdateStatus::Ready {
-            version: update.version.clone(),
-        };
-        inner.pending = Some(Pending { update, bytes });
+        inner.status = UpdateStatus::Ready { version };
+        inner.pending = Some(pending);
     }
 
-    /// Takes the downloaded update, when there is one.
-    fn take_pending(&self) -> Option<Pending> {
-        self.lock().pending.take()
+    /// Takes the downloaded update to install it, and says it is Installing; none when there is
+    /// none, or one is being installed already.
+    fn begin_install(&self) -> Option<P> {
+        let mut inner = self.lock();
+        let UpdateStatus::Ready { version } = inner.status.clone() else {
+            return None;
+        };
+        let pending = inner.pending.take()?;
+        inner.status = UpdateStatus::Installing { version };
+        Some(pending)
+    }
+
+    /// Puts back an update that could not be installed, Ready to be tried again.
+    fn restore(&self, pending: P) {
+        let mut inner = self.lock();
+        if let UpdateStatus::Installing { version } = inner.status.clone() {
+            inner.status = UpdateStatus::Ready { version };
+        }
+        inner.pending = Some(pending);
     }
 }
 
@@ -183,7 +265,7 @@ pub fn schedule() -> (Duration, Duration) {
 
 fn updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, Error> {
     #[allow(unused_mut)]
-    let mut builder = app.updater_builder();
+    let mut builder = app.updater_builder().timeout(CHECK_TIMEOUT);
     #[cfg(debug_assertions)]
     {
         if let Ok(url) = std::env::var(URL_VARIABLE) {
@@ -196,7 +278,7 @@ fn updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, Error> {
     builder.build()
 }
 
-fn announce(app: &AppHandle, updates: &Updates) {
+fn announce<P>(app: &AppHandle, updates: &Updates<P>) {
     let _ = UpdateStatusChanged {
         status: updates.status(),
     }
@@ -226,7 +308,7 @@ async fn look(app: &AppHandle, updates: &Updates) -> CheckResult {
         Ok(checker) => checker.check().await,
         Err(error) => Err(error),
     };
-    let update = match found {
+    let mut update = match found {
         Ok(Some(update)) => update,
         Ok(None) => {
             tracing::info!("no update: this is the newest version");
@@ -243,15 +325,28 @@ async fn look(app: &AppHandle, updates: &Updates) -> CheckResult {
         version: update.version.clone(),
     });
     announce(app, updates);
-    match update.download(|_, _| {}, || {}).await {
-        Ok(bytes) => {
-            tracing::info!(version = %update.version, "the update is downloaded and its signature is valid");
-            updates.keep(update, bytes);
+    // Downloading takes longer than asking.
+    update.timeout = Some(DOWNLOAD_TIMEOUT);
+    let bytes = match update.download(|_, _| {}, || {}).await {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            tracing::warn!(%error, "the update was not used");
+            return classify(&error);
+        }
+    };
+    tracing::info!(version = %update.version, "the update is downloaded and its signature is valid");
+    let folder = app
+        .state::<arden_core::paths::AppPaths>()
+        .local
+        .join("updates");
+    match stage(&folder, &bytes) {
+        Ok(staged) => {
+            updates.keep(update.version.clone(), Pending { update, staged });
             CheckResult::Ready
         }
         Err(error) => {
-            tracing::warn!(%error, "the update was not used");
-            classify(&error)
+            tracing::warn!(%error, "the update could not be put aside");
+            CheckResult::Unavailable
         }
     }
 }
@@ -301,7 +396,8 @@ pub async fn check_for_updates(
     Ok(check(&app, &updates).await)
 }
 
-/// Installs the update that is ready and restarts into the new version.
+/// Installs the update that is ready and restarts into the new version. One that cannot be installed
+/// is Ready again, to try again.
 ///
 /// # Errors
 ///
@@ -314,20 +410,32 @@ pub fn restart_to_update(app: AppHandle, updates: State<'_, Updates>) -> Result<
         .map_err(|error| AppError::new(ErrorCode::UpdateInstall).with_details(error))
 }
 
-/// Installs the downloaded update and restarts into it.
+/// Installs the downloaded update and restarts into it. While it installs, the status says so; when
+/// it fails, the update is Ready again, and the UI is told both times.
 ///
 /// # Errors
 ///
 /// Returns the reason as text when there is no update, or it cannot be installed.
 pub fn install(app: &AppHandle, updates: &Updates) -> Result<(), String> {
     let pending = updates
-        .take_pending()
+        .begin_install()
         .ok_or_else(|| "there is no update to install".to_owned())?;
+    announce(app, updates);
     tracing::info!(version = %pending.update.version, "installing the update");
-    pending
-        .update
-        .install(&pending.bytes)
-        .map_err(|error| error.to_string())?;
+    let installed = unstage(&pending.staged)
+        .map_err(|error| error.to_string())
+        .and_then(|bytes| {
+            pending
+                .update
+                .install(&bytes)
+                .map_err(|error| error.to_string())
+        });
+    if let Err(error) = installed {
+        tracing::error!(%error, "the update could not be installed");
+        updates.restore(pending);
+        announce(app, updates);
+        return Err(error);
+    }
     // The installer starts the new version. This one ends.
     app.exit(0);
     Ok(())
@@ -337,9 +445,51 @@ pub fn install(app: &AppHandle, updates: &Updates) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// Updates whose downloaded update is only a name, as these tests need no release.
+    type Named = Updates<&'static str>;
+
+    #[test]
+    fn an_update_that_could_not_be_installed_is_ready_to_try_again() {
+        let updates = Named::default();
+        updates.keep("2.0.0".into(), "the download");
+
+        assert_eq!(updates.begin_install(), Some("the download"));
+        assert_eq!(
+            updates.status(),
+            UpdateStatus::Installing {
+                version: "2.0.0".into()
+            }
+        );
+        assert_eq!(
+            updates.begin_install(),
+            None,
+            "it is installed once at a time"
+        );
+
+        updates.restore("the download");
+        assert_eq!(
+            updates.status(),
+            UpdateStatus::Ready {
+                version: "2.0.0".into()
+            }
+        );
+        assert_eq!(updates.begin_install(), Some("the download"));
+    }
+
+    #[test]
+    fn an_update_put_aside_is_read_back_only_as_it_was_checked() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let staged = stage(folder.path(), b"signed installer").expect("put aside");
+
+        assert_eq!(unstage(&staged).expect("read back"), b"signed installer");
+
+        std::fs::write(&staged.path, b"something else!!").expect("changed");
+        assert!(unstage(&staged).is_err(), "changed bytes are refused");
+    }
+
     #[test]
     fn a_new_check_may_start_only_when_nothing_is_going_on() {
-        let updates = Updates::default();
+        let updates = Named::default();
 
         assert!(updates.begin_check());
         assert_eq!(updates.status(), UpdateStatus::Checking);
@@ -351,7 +501,7 @@ mod tests {
 
     #[test]
     fn no_new_check_starts_while_a_download_or_a_ready_update_is_there() {
-        let updates = Updates::default();
+        let updates = Named::default();
         updates.set(UpdateStatus::Downloading {
             version: "2.0.0".into(),
         });
@@ -365,9 +515,10 @@ mod tests {
 
     #[test]
     fn nothing_is_installed_when_there_is_no_update() {
-        let updates = Updates::default();
+        let updates = Named::default();
 
-        assert!(updates.take_pending().is_none());
+        assert!(updates.begin_install().is_none());
+        assert_eq!(updates.status(), UpdateStatus::Idle);
     }
 
     #[test]
