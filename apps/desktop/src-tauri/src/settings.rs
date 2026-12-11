@@ -122,6 +122,7 @@ pub fn open_settings_file(app: AppHandle, paths: State<'_, AppPaths>) -> Result<
 /// # Errors
 ///
 /// `ARD-SET-004` when the file cannot be written.
+/// `ARD-APP-001` when the system's dialog failed.
 // Tauri hands commands their app handle and state by value.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
@@ -130,7 +131,7 @@ pub async fn export_settings(
     app: AppHandle,
     settings: State<'_, SettingsService>,
 ) -> Result<Option<String>, AppError> {
-    let Some(path) = choose_file(&app, FileKind::SettingsToSave).await else {
+    let Some(path) = choose_file(&app, FileKind::SettingsToSave).await? else {
         return Ok(None);
     };
     settings.export_to(&path)?;
@@ -143,6 +144,7 @@ pub async fn export_settings(
 /// # Errors
 ///
 /// `ARD-SET-003` when the file is not valid settings.
+/// `ARD-APP-001` when the system's dialog failed.
 // Tauri hands commands their app handle and state by value.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
@@ -151,7 +153,7 @@ pub async fn import_settings(
     app: AppHandle,
     settings: State<'_, SettingsService>,
 ) -> Result<Option<Settings>, AppError> {
-    let Some(path) = choose_file(&app, FileKind::SettingsToOpen).await else {
+    let Some(path) = choose_file(&app, FileKind::SettingsToOpen).await? else {
         return Ok(None);
     };
     settings.import_from(&path).map(Some)

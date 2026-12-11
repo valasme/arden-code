@@ -130,7 +130,7 @@ pub fn read_logs(paths: State<'_, AppPaths>) -> Result<Vec<entries::Entry>, AppE
 ///
 /// # Errors
 ///
-/// `ARD-LOG-002` when the bundle cannot be written.
+/// `ARD-LOG-002` when the bundle cannot be written, `ARD-APP-001` when the system's dialog failed.
 // Tauri hands commands their app handle and state by value.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
@@ -141,7 +141,7 @@ pub async fn export_diagnostics(
     settings: State<'_, SettingsService>,
     redactor: State<'_, Redactor>,
 ) -> Result<Option<String>, AppError> {
-    let Some(path) = choose_file(&app, FileKind::DiagnosticsToSave).await else {
+    let Some(path) = choose_file(&app, FileKind::DiagnosticsToSave).await? else {
         return Ok(None);
     };
     logging::flush();
