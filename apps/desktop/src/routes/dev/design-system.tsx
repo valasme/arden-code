@@ -4,6 +4,7 @@ import { z } from "zod";
 import { devPagesEnabled } from "@/lib/devPages";
 
 import { DesignSystemPage } from "@/dev/DesignSystemPage";
+import { useSettings } from "@/features/settings/useSettings";
 
 const searchSchema = z.object({
   theme: z.enum(["system", "light", "dark"]).catch("system"),
@@ -22,10 +23,12 @@ export const Route = createFileRoute("/dev/design-system")({
 function DesignSystemRoute() {
   const { theme, zoom } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const appTheme = useSettings().appearance.theme;
 
   return (
     <DesignSystemPage
       theme={theme}
+      appTheme={appTheme}
       zoom={zoom}
       onThemeChange={(next) => {
         void navigate({ search: (previous) => ({ ...previous, theme: next }) });

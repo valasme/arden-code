@@ -10,7 +10,7 @@ import {
 } from "./lib/appearance";
 import { readFirstFrame } from "./lib/firstFrame";
 import { trackFocusSource } from "./lib/focusSource";
-import { applyTheme } from "./lib/theme";
+import { paintTheme } from "./lib/theme";
 import { showWindowWhenPainted } from "./lib/window";
 import "./styles/global.css";
 
@@ -25,7 +25,8 @@ if (!container) {
 // The appearance comes from the settings, which are known before the first render, so the first
 // frame the user sees is already the right one.
 const { settings, systemPreferences } = await readFirstFrame();
-applyTheme(settings.appearance.theme);
+// Painted once: following the system, in system mode, is the settings' to do once the app is up.
+paintTheme(settings.appearance.theme);
 paintAppearance(document.documentElement, settings.appearance, systemPreferences.textScalePercent);
 paintMotion(
   document.documentElement,

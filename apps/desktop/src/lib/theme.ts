@@ -15,8 +15,18 @@ function paint(theme: ResolvedTheme) {
 }
 
 /**
+ * Puts the theme on the page once, as the system is now in system mode, and follows nothing: for
+ * the first frame, before the settings take over, and to put a theme back.
+ */
+export function paintTheme(mode: ThemeMode) {
+  paint(resolveTheme(mode, window.matchMedia(darkQuery).matches));
+}
+
+/**
  * Puts the theme on the page, now and (in system mode) whenever the Windows setting changes.
- * Returns a function that stops following the system.
+ * Returns a function that stops following the system. The app has one owner of it, which follows
+ * the setting (`AppearanceFromSettings`), so a theme chosen later is never undone by a listener
+ * left behind.
  */
 export function applyTheme(mode: ThemeMode = "system"): () => void {
   const system = window.matchMedia(darkQuery);
