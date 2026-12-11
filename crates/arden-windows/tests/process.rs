@@ -52,8 +52,8 @@ fn waiting_for_a_process_lasts_until_what_it_started_has_ended_too() {
     let in_use = fs::remove_file(&held).expect_err("the inner command holds the file");
     assert_eq!(in_use.raw_os_error(), Some(SHARING_VIOLATION));
 
-    assert!(process::wait_for_tree(
-        outer_identity,
+    assert!(process::wait_for_trees(
+        &[outer_identity],
         Duration::from_secs(10)
     ));
 
@@ -79,7 +79,7 @@ fn a_later_process_with_the_same_number_is_not_waited_for() {
     let earlier: Identity = format!("{}:1", later.id()).parse().unwrap();
     let started = Instant::now();
 
-    let ended = process::wait_for_tree(earlier, Duration::from_secs(5));
+    let ended = process::wait_for_trees(&[earlier], Duration::from_secs(5));
 
     let waited = started.elapsed();
     let _ = Command::new("taskkill")
@@ -97,7 +97,7 @@ fn waiting_gives_up_when_the_time_is_up() {
     let identity = Identity::of(&long).unwrap();
     let started = Instant::now();
 
-    let ended = process::wait_for_tree(identity, Duration::from_millis(300));
+    let ended = process::wait_for_trees(&[identity], Duration::from_millis(300));
 
     let waited = started.elapsed();
     let _ = Command::new("taskkill")

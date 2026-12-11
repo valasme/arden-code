@@ -1,7 +1,7 @@
 //! Processes: telling one apart from a later one that gets the same number, and waiting for one and
 //! everything it started to end. Linux keeps both in `/proc`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::io;
 use std::process::Child;
@@ -15,7 +15,7 @@ const POLL: Duration = Duration::from_millis(25);
 
 /// A process: its number, and when it started. Linux gives a number to a new process once the old
 /// one with it has ended, so the number alone can mean another process later.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Identity {
     /// The process id.
     pub id: u32,
@@ -121,64 +121,121 @@ fn every_process() -> HashMap<u32, Stat> {
         .collect()
 }
 
-/// The members of a tree that run now, the first of `known` being its root: the root itself, what it started, what those started, and
-/// so on, as `processes` lists them. `known` holds every member found so far, and gains the new
-/// ones. Linux hands what an ended process started to another parent, so a member is linked to the
-/// root only while its parent runs; `known` keeps the ones that were found while they were. A
-/// process counts as started by another only if it started after it. `me`, the process that asks,
+/// Whether `member` runs now, as `processes` lists them: its number belongs to it still, and it
+/// has not ended.
+fn runs_in(member: Identity, processes: &HashMap<u32, Stat>) -> bool {
+    processes
+        .get(&member.id)
+        .is_some_and(|stat| stat.started == member.started && !stat.ended)
+}
+
+/// The members of a tree that run now: those in `known`, the first being its root, what they
+/// started, what those started, and so on, as `processes` lists them. `known` holds every member
+/// found so far, and gains the new ones. Linux hands what an ended process started to another
+/// parent, so a member is linked to the root only while its parent runs; `known` keeps the ones that
+/// were found while they were. Members are told apart by their identity, not their number, and what
+/// a process started is followed only while that process still has the number it had: a later
+/// process that got the number of an ended member, and what it started, are not part of the tree.
+/// A process counts as started by another only if it started after it. `me`, the process that asks,
 /// is never part of the tree.
 fn running_tree(
     known: &mut Vec<Identity>,
     processes: &HashMap<u32, Stat>,
     me: u32,
 ) -> Vec<Identity> {
-    let mut parents = known.clone();
-    let mut visited: Vec<u32> = known.iter().map(|member| member.id).collect();
+    let mut children: HashMap<u32, Vec<Identity>> = HashMap::new();
+    for (&id, stat) in processes {
+        children.entry(stat.parent).or_default().push(Identity {
+            id,
+            started: stat.started,
+        });
+    }
+    let mut found: HashSet<Identity> = known.iter().copied().collect();
+    let mut parents: Vec<Identity> = known
+        .iter()
+        .copied()
+        .filter(|&member| member.id != me && runs_in(member, processes))
+        .collect();
     while let Some(parent) = parents.pop() {
-        for (&id, stat) in processes {
-            if stat.parent != parent.id
-                || id == me
-                || visited.contains(&id)
-                || stat.started < parent.started
-            {
+        for &child in children.get(&parent.id).into_iter().flatten() {
+            if child.id == me || child.started < parent.started || !found.insert(child) {
                 continue;
             }
-            visited.push(id);
-            let member = Identity {
-                id,
-                started: stat.started,
-            };
-            known.push(member);
-            parents.push(member);
+            known.push(child);
+            if runs_in(child, processes) {
+                parents.push(child);
+            }
         }
     }
     known
         .iter()
         .copied()
-        .filter(|member| member.id != me)
-        .filter(|member| {
-            processes
-                .get(&member.id)
-                .is_some_and(|stat| stat.started == member.started && !stat.ended)
-        })
+        .filter(|&member| member.id != me && runs_in(member, processes))
         .collect()
 }
 
-/// Waits until `root` and every process it started have ended, or until `timeout` has passed.
-/// Returns whether they all ended. The process that waits is never waited for, nor what it started.
+/// The processes of `root`'s tree that run now: the root, if it does, what it started, what those
+/// started, and so on. The process that asks is never part of it. Read it before the root ends, to
+/// wait for the whole tree later: once the root has ended, Linux no longer links what it started to
+/// it.
 #[must_use]
-pub fn wait_for_tree(root: Identity, timeout: Duration) -> bool {
+pub fn tree(root: Identity) -> Vec<Identity> {
+    running_tree(&mut vec![root], &every_process(), std::process::id())
+}
+
+/// What this process started that runs now, and what those started, and so on: to hand to a
+/// process that waits for them once this one has ended.
+#[must_use]
+pub fn descendants() -> Vec<Identity> {
+    let Ok(me) = Identity::current() else {
+        return Vec::new();
+    };
+    // No process has the number 0, so nothing is left out but this process itself.
+    running_tree(&mut vec![me], &every_process(), 0)
+        .into_iter()
+        .filter(|&member| member != me)
+        .collect()
+}
+
+/// Whether `member` runs now, read from its own record alone.
+fn runs(member: Identity) -> bool {
+    stat_of(member.id).is_some_and(|stat| stat.started == member.started && !stat.ended)
+}
+
+/// How often the whole list of processes is read again while members of the trees still run, to
+/// find what they started meanwhile. Between two readings only the members found so far are looked
+/// at.
+const RESCAN: Duration = Duration::from_millis(250);
+
+/// Waits until every process in `roots` and everything each one started have ended, or until
+/// `timeout` has passed. Returns whether they all ended. The process that waits is never waited
+/// for, nor what it started.
+#[must_use]
+pub fn wait_for_trees(roots: &[Identity], timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
     let me = std::process::id();
-    let mut known = vec![root];
+    let mut known = roots.to_vec();
     loop {
-        if running_tree(&mut known, &every_process(), me).is_empty() {
+        let mut running = running_tree(&mut known, &every_process(), me);
+        let scanned = Instant::now();
+        loop {
+            if running.is_empty() {
+                break;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            thread::sleep(POLL);
+            running.retain(|&member| runs(member));
+            if scanned.elapsed() >= RESCAN {
+                break;
+            }
+        }
+        // Either every member found so far has ended or it is time to look again: either way, the
+        // whole list is read once more, for anything they started meanwhile.
+        if running.is_empty() && running_tree(&mut known, &every_process(), me).is_empty() {
             return true;
         }
-        if Instant::now() >= deadline {
-            return false;
-        }
-        thread::sleep(POLL);
     }
 }
 
@@ -271,6 +328,28 @@ mod tests {
     }
 
     #[test]
+    fn what_a_later_process_with_an_ended_members_number_started_is_not_part_of_the_tree() {
+        // The root ended, and a later process got its number and started a program of its own.
+        let root = identity(10, 100);
+        let processes = HashMap::from([(10, stat(1, 500)), (11, stat(10, 510))]);
+
+        assert!(running_tree(&mut vec![root], &processes, 99).is_empty());
+    }
+
+    #[test]
+    fn a_new_member_with_the_number_of_an_ended_one_is_part_of_the_tree() {
+        let root = identity(10, 100);
+        // 11 was found earlier and has ended; the root then started another program, which got 11.
+        let mut known = vec![root, identity(11, 110)];
+        let processes = HashMap::from([(10, stat(1, 100)), (11, stat(10, 700))]);
+
+        let mut running = running_tree(&mut known, &processes, 99);
+        running.sort_unstable_by_key(|member| member.started);
+
+        assert_eq!(running, [root, identity(11, 700)]);
+    }
+
+    #[test]
     fn the_process_that_waits_is_never_part_of_the_tree() {
         let root = identity(10, 100);
         let processes = HashMap::from([(10, stat(1, 100)), (99, stat(10, 150))]);
@@ -289,7 +368,7 @@ mod tests {
         let started = Instant::now();
 
         let collector = thread::spawn(move || shell.wait());
-        assert!(wait_for_tree(root, Duration::from_secs(10)));
+        assert!(wait_for_trees(&[root], Duration::from_secs(10)));
 
         assert!(started.elapsed() >= Duration::from_millis(250));
         let _ = collector.join();
@@ -304,9 +383,69 @@ mod tests {
             .expect("sleep");
         let root = Identity::of(&sleep).expect("an identity");
 
-        assert!(!wait_for_tree(root, Duration::from_millis(200)));
+        assert!(!wait_for_trees(&[root], Duration::from_millis(200)));
         let _ = sleep.kill();
         let _ = sleep.wait();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_a_tree_held_before_its_root_ended_is_waited_for_after_linux_handed_it_on() {
+        let mut shell = std::process::Command::new("/bin/sh")
+            .args(["-c", "sleep 60 & wait"])
+            .spawn()
+            .expect("a shell");
+        let root = Identity::of(&shell).expect("an identity");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let held = loop {
+            let members = tree(root);
+            if members.len() == 2 {
+                break members;
+            }
+            assert!(Instant::now() < deadline, "the shell started its program");
+            thread::sleep(POLL);
+        };
+        let program = *held
+            .iter()
+            .find(|member| member.id != root.id)
+            .expect("the program");
+
+        // The root ends; what it started now belongs to another parent.
+        shell.kill().expect("the shell is killed");
+        shell.wait().expect("the shell is collected");
+
+        assert!(
+            !wait_for_trees(&held, Duration::from_millis(300)),
+            "the program the root started still runs"
+        );
+        kill(program.id);
+        assert!(wait_for_trees(&held, Duration::from_secs(10)));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_this_process_started_is_among_its_descendants() {
+        let mut sleep = std::process::Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .expect("sleep");
+        let started = Identity::of(&sleep).expect("an identity");
+
+        let found = descendants();
+
+        let _ = sleep.kill();
+        let _ = sleep.wait();
+        assert!(found.contains(&started), "{found:?}");
+        assert!(!found.iter().any(|member| member.id == std::process::id()));
+    }
+
+    /// Kills a process this test started, through a program, as the tests use no unsafe code.
+    #[cfg(target_os = "linux")]
+    fn kill(id: u32) {
+        std::process::Command::new("kill")
+            .args(["-KILL", &id.to_string()])
+            .status()
+            .expect("kill runs");
     }
 
     #[cfg(target_os = "linux")]
