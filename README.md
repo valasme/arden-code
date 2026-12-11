@@ -35,6 +35,16 @@ Tauri 2 (Rust) · React 19 · TypeScript 7 · TanStack Router and Query · shadc
 - Windows 11, x64, or Linux x64 (any current desktop, Wayland or X11; `.deb`, `.rpm` or AppImage)
 - The Claude Code and/or Codex CLI, installed and signed in
 
+## The `arden-code` terminal command
+
+`arden-code .` opens the folder a terminal is in; `arden-code --help` lists the rest.
+
+- **Windows:** the installer asks whether to put the command on your user `PATH` (ticked by default).
+  A silent install (`/S`) puts it there without asking unless you add `/NOPATH`. An update leaves
+  your `PATH` as it is. Uninstalling takes off only the entry the installer added, and a warning
+  says so when the `PATH` could not be changed. Terminals that were already open need a restart.
+- **Linux:** the `.deb` and `.rpm` packages put `arden-code` on the `PATH`.
+
 ## Development
 
 Setup, build and test instructions are in [docs/dev-setup.md](docs/dev-setup.md). See also [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md).

@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignoreBinaries": ["typos", "reg"],
+  "ignoreBinaries": ["typos"],
   "ignoreExportsUsedInFile": true,
   "workspaces": {
     "apps/desktop": {

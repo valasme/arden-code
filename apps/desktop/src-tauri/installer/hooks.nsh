@@ -76,17 +76,28 @@ FunctionEnd
   ${If} $UpdateMode = 1
     StrCpy $R9 0
   ${EndIf}
+  ; The command records the entry it adds, so the uninstaller takes off only that one (ADR 0093).
+  ; When it fails, Arden Code is still installed: the person is told how to finish by hand.
   ${If} $R9 == 1
     nsExec::ExecToLog '"$INSTDIR\bin\arden-code.exe" --add-to-path'
     Pop $R8
+    ${If} $R8 != "0"
+      DetailPrint "arden-code --add-to-path ended with $R8"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "$(pathNotAdded)" /SD IDOK
+    ${EndIf}
   ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
   ; Off the PATH, unless this is an update, which puts the new version in the same place.
+  ; Only the entry the installer added, as it recorded it, comes off; one the person wrote stays.
   ${If} $UpdateMode <> 1
     nsExec::ExecToLog '"$INSTDIR\bin\arden-code.exe" --remove-from-path'
     Pop $R8
+    ${If} $R8 != "0"
+      DetailPrint "arden-code --remove-from-path ended with $R8"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "$(pathNotRemoved)" /SD IDOK
+    ${EndIf}
   ${EndIf}
   Delete "$INSTDIR\bin\arden-code.exe"
   RmDir "$INSTDIR\bin"
