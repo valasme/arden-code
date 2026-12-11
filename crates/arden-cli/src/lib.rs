@@ -576,7 +576,7 @@ mod tests {
         use std::os::unix::ffi::OsStringExt;
 
         let root = tempfile::tempdir().expect("a temporary folder");
-        let name = OsString::from_vec(b"caf\xe9".to_vec());
+        let name = OsString::from_vec(b"folder-\xff".to_vec());
         if fs::create_dir(root.path().join(&name)).is_err() {
             // The file system takes only text names.
             return;
