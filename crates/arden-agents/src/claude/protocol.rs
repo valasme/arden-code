@@ -288,6 +288,54 @@ fn request(frame: &Value) -> Frame {
     Frame::Request { id, request }
 }
 
+/// What Claude Code says when it ends a turn. It is a success only when it says so both ways: not
+/// an error, with the `success` subtype. One that says neither, or has a subtype Arden Code does
+/// not know, ends the turn as failed, saying so.
+fn result(frame: &Value) -> Frame {
+    let flagged = frame["is_error"].as_bool();
+    let subtype = frame["subtype"].as_str();
+    let known = subtype.is_some_and(|subtype| subtype == "success" || subtype.starts_with("error"));
+    let malformed = flagged.is_none() || !known;
+    if malformed {
+        tracing::warn!(
+            ?subtype,
+            "Claude Code ended a turn with a result that could not be read"
+        );
+    }
+    let text = text_of(&frame["result"]);
+    Frame::Result {
+        is_error: malformed
+            || flagged == Some(true)
+            || subtype.is_some_and(|subtype| subtype.starts_with("error")),
+        text: if malformed && text.as_deref().is_none_or(str::is_empty) {
+            Some(MALFORMED_RESULT.to_owned())
+        } else {
+            text
+        },
+        by_itself: by_notification(frame),
+    }
+}
+
+/// What the person is told of a turn whose result could not be read.
+const MALFORMED_RESULT: &str =
+    "Claude Code ended the reply with a result Arden Code could not read.";
+
+/// The error in Claude Code's answer to a request: none for `success`, its words for `error`, and
+/// one saying so for an answer of another kind.
+fn response_error(response: &Value) -> Option<String> {
+    match response["subtype"].as_str() {
+        Some("success") => None,
+        Some("error") => Some(text_of(&response["error"]).unwrap_or_default()),
+        subtype => {
+            tracing::warn!(
+                ?subtype,
+                "Claude Code answered a request in a way that could not be read"
+            );
+            Some("Claude Code answered in a way Arden Code could not read".to_owned())
+        }
+    }
+}
+
 /// Reads one line from Claude Code. Answers nothing for a line that is not a JSON object.
 #[must_use]
 pub fn parse(line: &str) -> Option<Frame> {
@@ -359,18 +407,13 @@ pub fn parse(line: &str) -> Option<Frame> {
             id: text_of(&frame["uuid"]).unwrap_or_default(),
         },
         Some("user") => tool_results(&frame),
-        Some("result") => Frame::Result {
-            is_error: frame["is_error"].as_bool().unwrap_or(false),
-            text: text_of(&frame["result"]),
-            by_itself: by_notification(&frame),
-        },
+        Some("result") => result(&frame),
         Some("control_request") => request(&frame),
         Some("control_response") => {
             let response = &frame["response"];
             Frame::Response {
                 id: text_of(&response["request_id"]).unwrap_or_default(),
-                error: (response["subtype"] == "error")
-                    .then(|| text_of(&response["error"]).unwrap_or_default()),
+                error: response_error(response),
                 answer: response["response"].clone(),
             }
         }
@@ -574,6 +617,62 @@ pub fn refuse(id: &str, reason: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn result_of(frame: &serde_json::Value) -> Option<Frame> {
+        parse(&frame.to_string())
+    }
+
+    #[test]
+    fn a_result_is_a_success_only_when_it_says_so_with_a_known_subtype() {
+        let success =
+            json!({ "type": "result", "subtype": "success", "is_error": false, "result": "Done." });
+
+        assert_eq!(
+            result_of(&success),
+            Some(Frame::Result {
+                is_error: false,
+                text: Some("Done.".into()),
+                by_itself: false
+            })
+        );
+    }
+
+    #[test]
+    fn a_result_without_is_error_or_subtype_is_not_a_success() {
+        for malformed in [
+            json!({ "type": "result", "subtype": "success", "result": "Done." }),
+            json!({ "type": "result", "is_error": false, "result": "Done." }),
+            json!({ "type": "result", "subtype": "success", "is_error": "no" }),
+            json!({ "type": "result", "subtype": "finished", "is_error": false }),
+        ] {
+            let Some(Frame::Result { is_error, text, .. }) = result_of(&malformed) else {
+                panic!("a result: {malformed}");
+            };
+            assert!(is_error, "{malformed}");
+            assert!(text.is_some_and(|text| !text.is_empty()), "{malformed}");
+        }
+    }
+
+    #[test]
+    fn an_error_subtype_fails_the_result_whatever_is_error_says() {
+        let frame = json!({ "type": "result", "subtype": "error_max_turns", "is_error": false });
+
+        assert!(matches!(
+            result_of(&frame),
+            Some(Frame::Result { is_error: true, .. })
+        ));
+    }
+
+    #[test]
+    fn an_answer_with_an_unknown_subtype_is_an_error() {
+        let frame = json!({ "type": "control_response", "response": { "subtype": "maybe", "request_id": "r1" } });
+
+        let Some(Frame::Response { id, error, .. }) = result_of(&frame) else {
+            panic!("a response");
+        };
+        assert_eq!(id, "r1");
+        assert!(error.is_some_and(|error| !error.is_empty()));
+    }
 
     /// The frames of the real Claude Code 2.1.286, signed out: its answer to `initialize`, then to
     /// a message. Recorded with no API call, and redacted.

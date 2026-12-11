@@ -829,6 +829,12 @@ impl ClaudePlugins {
         if done.timed_out {
             return Err(PluginError::TooLong);
         }
+        // A catalog or result read from part of Claude Code's answer would be wrong.
+        if let Some(problem) = done.capture.problem() {
+            return Err(PluginError::CouldNotRun(format!(
+                "Claude Code's answer was not read whole: {problem}"
+            )));
+        }
         Ok(done)
     }
 }

@@ -145,7 +145,7 @@ impl VersionCache {
             )
             .map_err(|error| error.to_string())?;
         let version = parse_version(&done.output)
-            .filter(|_| !done.timed_out && done.exit_code == Some(0))
+            .filter(|_| !done.timed_out && done.exit_code == Some(0) && done.capture.is_whole())
             .ok_or_else(|| "Claude Code's version could not be read".to_owned())?;
         *checked = Some(Checked {
             path: program.path.clone(),

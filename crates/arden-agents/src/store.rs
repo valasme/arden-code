@@ -86,6 +86,28 @@ impl Drop for RewindMark<'_> {
     }
 }
 
+/// Marks a session whose agent is being ended for as long as it lives, so it takes no message
+/// meanwhile: a reply that began then, perhaps set up differently, would be ended with it.
+struct EndMark<'a> {
+    store: &'a SessionStore,
+    session_id: &'a str,
+}
+
+impl<'a> EndMark<'a> {
+    /// Marks the session, under the lock the caller holds while it checks that the session may
+    /// have its agent ended.
+    fn new(store: &'a SessionStore, ending: &mut HashSet<String>, session_id: &'a str) -> Self {
+        ending.insert(session_id.to_owned());
+        Self { store, session_id }
+    }
+}
+
+impl Drop for EndMark<'_> {
+    fn drop(&mut self) {
+        self.store.lock().ending.remove(self.session_id);
+    }
+}
+
 fn not_saved(error: DatabaseError) -> StoreError {
     StoreError::NotSaved(error.message)
 }
@@ -277,6 +299,27 @@ fn stop(
     }
 }
 
+/// Whether a reply is settled before it began, and how: `Some(true)` when it is to end as stopped,
+/// as it was stopped or its session archived; `Some(false)` when its turn already ended or is gone;
+/// `None` when it is to begin.
+fn settled_before_it_began(
+    entry: Option<&Entry>,
+    stopping: &HashSet<String>,
+    turn_id: &str,
+) -> Option<bool> {
+    let entry = entry?;
+    let status = entry
+        .session
+        .turns
+        .iter()
+        .find(|known| known.id == turn_id)
+        .map(|known| known.status);
+    if status != Some(TurnStatus::Running) {
+        return Some(false);
+    }
+    (entry.session.archived_at.is_some() || stopping.contains(turn_id)).then_some(true)
+}
+
 fn find<'a>(sessions: &'a mut [Entry], id: &str) -> Result<&'a mut Entry, StoreError> {
     sessions
         .iter_mut()
@@ -400,6 +443,8 @@ struct Inner {
     bypass_allowed: bool,
     /// The sessions being rewound, which take no message until the rewind is done (ADR 0071).
     rewinding: HashSet<String>,
+    /// The sessions whose agent is being ended (`EndMark`).
+    ending: HashSet<String>,
     /// The side question each session is answering, by its number: one at a time (ADR 0075).
     side_questions: HashMap<String, u64>,
     /// The last number given to a side question.
@@ -1040,6 +1085,7 @@ impl SessionStore {
                 last_open,
                 bypass_allowed: false,
                 rewinding: HashSet::new(),
+                ending: HashSet::new(),
                 side_questions: HashMap::new(),
                 side_asked: 0,
                 background: HashMap::new(),
@@ -1454,6 +1500,7 @@ impl SessionStore {
             database,
             stopping,
             controls,
+            ending,
             ..
         } = &mut *inner;
         let entry = find(sessions, session_id)?;
@@ -1478,9 +1525,10 @@ impl SessionStore {
         entry.session.archived_at = header.archived_at;
         entry.order = order;
         let agent = entry.session.agent;
-        if archived {
+        let _ending = archived.then(|| {
             stop_running(&entry.session, stopping, controls);
-        }
+            EndMark::new(self, ending, session_id)
+        });
         drop(inner);
         // An archived session needs no agent running until it is used again (ADR 0039).
         if archived {
@@ -1498,11 +1546,12 @@ impl SessionStore {
     /// [`StoreError::Archived`] when it is archived, and [`StoreError::TurnRunning`] while a reply
     /// runs or waits for an answer, or the session is being rewound.
     pub fn restart_agent(&self, session_id: &str) -> Result<(), StoreError> {
-        let agent = {
+        let (agent, _ending) = {
             let mut inner = self.lock();
             let Inner {
                 sessions,
                 rewinding,
+                ending,
                 ..
             } = &mut *inner;
             let session = &find(sessions, session_id)?.session;
@@ -1518,7 +1567,7 @@ impl SessionStore {
             {
                 return Err(StoreError::TurnRunning);
             }
-            session.agent
+            (session.agent, EndMark::new(self, ending, session_id))
         };
         self.agents().of(agent).end(session_id);
         Ok(())
@@ -1533,7 +1582,7 @@ impl SessionStore {
         session_id: &str,
         change: impl FnOnce(&mut Session, &[Project]) -> Result<(bool, T), StoreError>,
     ) -> Result<T, StoreError> {
-        let answer = {
+        let (answer, _ending) = {
             let mut inner = self.lock();
             let last_id = inner.last_id;
             let Inner {
@@ -1541,6 +1590,7 @@ impl SessionStore {
                 database,
                 projects,
                 rewinding,
+                ending,
                 ..
             } = &mut *inner;
             let entry = find(sessions, session_id)?;
@@ -1557,7 +1607,7 @@ impl SessionStore {
             entry.session.project_id = header.project_id;
             entry.session.added_folders = header.added_folders;
             entry.session.folder_changes = header.folder_changes;
-            answer
+            (answer, EndMark::new(self, ending, session_id))
         };
         self.agents().of(AgentKind::Claude).end(session_id);
         Ok(answer)
@@ -2058,6 +2108,7 @@ impl SessionStore {
             database,
             projects,
             rewinding,
+            ending,
             ..
         } = &mut *inner;
         let entry = find(sessions, session_id)?;
@@ -2075,6 +2126,7 @@ impl SessionStore {
         // A message sent while the agent runs a turn it started by itself waits for it, and gets
         // a turn of its own (ADR 0077).
         if rewinding.contains(session_id)
+            || ending.contains(session_id)
             || entry.session.turns.iter().any(|turn| {
                 turn.status == TurnStatus::Running && turn.origin == TurnOrigin::Message
             })
@@ -2563,6 +2615,26 @@ impl SessionStore {
         }
     }
 
+    /// Settles a reply that never began: as stopped, telling `on_event`, when `stopped`.
+    fn settle_unbegun(
+        &self,
+        session_id: &str,
+        turn_id: &str,
+        stopped: bool,
+        on_event: &mut impl FnMut(&TurnEvent) -> bool,
+    ) -> Result<(), StoreError> {
+        let mut applied = Ok(());
+        if stopped {
+            let event = TurnEvent::Stopped {
+                turn_id: turn_id.to_owned(),
+            };
+            applied = self.apply(session_id, &event);
+            on_event(&event);
+        }
+        self.lock().stopping.remove(turn_id);
+        applied
+    }
+
     /// [`Self::stream_reply`], telling the agent `told`, for a turn the agent started by itself
     /// too, by the driver's id for it.
     fn stream(
@@ -2587,6 +2659,13 @@ impl SessionStore {
                 inner.stopping.remove(&turn.id);
                 return Ok(());
             };
+            // A reply stopped, or whose session was archived, before it began is settled here,
+            // under the same lock that stopping takes, and the agent is never asked: it would be
+            // started only to be stopped. One that already ended has nothing left to do.
+            if let Some(stopped) = settled_before_it_began(entry, &inner.stopping, &turn.id) {
+                drop(inner);
+                return self.settle_unbegun(session_id, &turn.id, stopped, &mut on_event);
+            }
             let folder = entry
                 .and_then(|entry| {
                     inner
@@ -3010,6 +3089,113 @@ mod tests {
 
         assert_eq!(claude.heard(), vec![Heard::Reply(session.id.clone())]);
         assert_eq!(demo.heard(), Vec::new());
+    }
+
+    #[test]
+    fn a_reply_stopped_before_it_began_never_reaches_the_driver_and_ends_as_stopped() {
+        let (store, _demo, claude) = recorded();
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session");
+        let turn = store.start_turn(&session.id, "hello").expect("a turn");
+        store.stop_turn(&session.id).expect("stopped");
+        let mut told = Vec::new();
+
+        store
+            .stream_reply(&session.id, &turn, |event| {
+                told.push(event.clone());
+                true
+            })
+            .expect("saved");
+
+        assert_eq!(claude.heard(), Vec::new());
+        assert_eq!(
+            told,
+            vec![TurnEvent::Stopped {
+                turn_id: turn.id.clone()
+            }]
+        );
+        let status = store.session(&session.id).expect("the session").turns[0].status;
+        assert_eq!(status, TurnStatus::Stopped);
+    }
+
+    #[test]
+    fn a_reply_in_a_session_archived_before_it_began_never_reaches_the_driver() {
+        let (store, _demo, claude) = recorded();
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session");
+        let turn = store.start_turn(&session.id, "hello").expect("a turn");
+        store.set_archived(&session.id, true).expect("archived");
+
+        store
+            .stream_reply(&session.id, &turn, |_| true)
+            .expect("saved");
+
+        assert_eq!(claude.heard(), vec![Heard::End(session.id.clone())]);
+        let status = store.session(&session.id).expect("the session").turns[0].status;
+        assert_eq!(status, TurnStatus::Stopped);
+    }
+
+    /// An agent whose end lasts until the test lets it finish, as Claude Code's does while its
+    /// process stops.
+    struct SlowToEnd {
+        entered: Mutex<mpsc::Sender<()>>,
+        release: Mutex<mpsc::Receiver<()>>,
+    }
+
+    impl AgentDriver for SlowToEnd {
+        fn reply(&self, request: ReplyRequest<'_>, emit: &mut dyn FnMut(TurnEvent) -> Flow) {
+            emit(TurnEvent::Finished {
+                turn_id: request.turn_id.to_owned(),
+            });
+        }
+
+        fn end(&self, _session_id: &str) {
+            let _ = self.entered.lock().expect("the sender").send(());
+            let _ = self.release.lock().expect("the receiver").recv();
+        }
+
+        fn set_permission_mode(&self, _session_id: &str, _mode: PermissionMode) {}
+
+        fn allow_bypass_permissions(&self, _allowed: bool) {}
+
+        fn stop_task(&self, _session_id: &str, _task_id: &str) {}
+
+        fn on_session_changes(&self, _listener: SessionListener) {}
+    }
+
+    #[test]
+    fn a_session_takes_no_message_while_its_agent_is_being_ended() {
+        let (entered, ending) = mpsc::channel();
+        let (release, released) = mpsc::channel();
+        let claude = Arc::new(SlowToEnd {
+            entered: Mutex::new(entered),
+            release: Mutex::new(released),
+        });
+        let store = Arc::new(store_with(Arc::new(Recording::default()), claude));
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session");
+        let restarting = {
+            let store = Arc::clone(&store);
+            let id = session.id.clone();
+            thread::spawn(move || store.restart_agent(&id))
+        };
+        ending.recv().expect("the agent is being ended");
+
+        let refused = store.start_turn(&session.id, "hello");
+
+        release.send(()).expect("the end finishes");
+        restarting
+            .join()
+            .expect("the thread ends")
+            .expect("restarted");
+        assert_eq!(refused.err(), Some(StoreError::TurnRunning));
+        assert!(
+            store.start_turn(&session.id, "hello").is_ok(),
+            "once it has ended"
+        );
     }
 
     #[test]

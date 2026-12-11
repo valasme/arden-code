@@ -42,6 +42,39 @@ pub struct Piped {
     pub log: PathBuf,
 }
 
+/// Whether what a program wrote was captured whole, and if not, why.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Capture {
+    /// It wrote more than is kept, and the end was left out.
+    pub truncated: bool,
+    /// Its output was still held open, by a program it started, when the wait for it gave up.
+    pub drain_incomplete: bool,
+    /// Reading its output failed, with why.
+    pub read_error: Option<String>,
+}
+
+impl Capture {
+    /// Whether nothing it wrote is missing.
+    #[must_use]
+    pub fn is_whole(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Why it is not whole, to say in an error; nothing when it is.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if let Some(error) = &self.read_error {
+            Some(format!("its output could not be read: {error}"))
+        } else if self.truncated {
+            Some("it wrote more than is kept".to_owned())
+        } else if self.drain_incomplete {
+            Some("something it started still held its output".to_owned())
+        } else {
+            None
+        }
+    }
+}
+
 /// What a program did, when it was run to its end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Completed {
@@ -49,6 +82,8 @@ pub struct Completed {
     pub exit_code: Option<i32>,
     /// What it wrote, without the end when there was a great deal.
     pub output: String,
+    /// Whether `output` is all it wrote.
+    pub capture: Capture,
     pub timed_out: bool,
     pub log: PathBuf,
 }
@@ -60,6 +95,8 @@ pub struct Separated {
     pub exit_code: Option<i32>,
     /// What it wrote on its standard output, which its log never holds.
     pub output: String,
+    /// Whether `output` is all it wrote on its standard output.
+    pub capture: Capture,
     /// What it wrote as errors, without the end when there was a great deal. The log has all of it.
     pub errors: String,
     pub timed_out: bool,
@@ -291,8 +328,8 @@ impl Supervisor {
         let (mut child, tree) = self.start_captured(command)?;
 
         let log = Arc::new(Mutex::new(log));
-        let output = Arc::new(Mutex::new(Vec::<u8>::new()));
-        let errors = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let output = Arc::new(Mutex::new(Captured::default()));
+        let errors = Arc::new(Mutex::new(Captured::default()));
         let readers = Arc::new(AtomicUsize::new(0));
         if let Some(stream) = child.stdout.take() {
             copy_in_background(stream, None, &output, OUTPUT_LIMIT, &readers);
@@ -300,11 +337,13 @@ impl Supervisor {
         if let Some(stream) = child.stderr.take() {
             copy_in_background(stream, Some(&log), &errors, CAPTURE_LIMIT, &readers);
         }
-        let (exit_code, timed_out) = wait_for(&mut child, &tree, timeout, &readers)?;
+        let (exit_code, timed_out, drained) = wait_for(&mut child, &tree, timeout, &readers)?;
+        let (output, capture) = finish(&output, drained);
         Ok(Separated {
             exit_code,
-            output: text_of(&output),
-            errors: text_of(&errors),
+            output,
+            capture,
+            errors: finish(&errors, drained).0,
             timed_out,
             log: path,
         })
@@ -328,7 +367,7 @@ impl Supervisor {
         let (mut child, tree) = self.start_captured(command)?;
 
         let log = logged.then(|| Arc::new(Mutex::new(log)));
-        let captured = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let captured = Arc::new(Mutex::new(Captured::default()));
         let readers = Arc::new(AtomicUsize::new(0));
         if let Some(stream) = child.stdout.take() {
             copy_in_background(stream, log.as_ref(), &captured, CAPTURE_LIMIT, &readers);
@@ -336,10 +375,12 @@ impl Supervisor {
         if let Some(stream) = child.stderr.take() {
             copy_in_background(stream, log.as_ref(), &captured, CAPTURE_LIMIT, &readers);
         }
-        let (exit_code, timed_out) = wait_for(&mut child, &tree, timeout, &readers)?;
+        let (exit_code, timed_out, drained) = wait_for(&mut child, &tree, timeout, &readers)?;
+        let (output, capture) = finish(&captured, drained);
         Ok(Completed {
             exit_code,
-            output: text_of(&captured),
+            output,
+            capture,
             timed_out,
             log: path,
         })
@@ -376,13 +417,14 @@ impl Supervisor {
 /// Waits for a program to end, ending it and everything it started once it has taken longer than
 /// `timeout`, then for what is left in its pipes. A program it started that is still running and
 /// still holds them is ended too: the program is done, and what it left behind would keep the
-/// pipes open for ever. Answers its exit code and whether it was ended.
+/// pipes open for ever. Answers its exit code, whether it was ended, and whether its pipes were
+/// read to their end.
 fn wait_for(
     child: &mut Child,
     tree: &Tree,
     timeout: Duration,
     readers: &AtomicUsize,
-) -> Result<(Option<i32>, bool), SpawnError> {
+) -> Result<(Option<i32>, bool, bool), SpawnError> {
     let started = Instant::now();
     let mut timed_out = false;
     let status = loop {
@@ -405,12 +447,13 @@ fn wait_for(
         }
     };
     // What a program that has ended still has in its pipes arrives a moment later.
-    if !drained(readers, DRAIN_TIME) {
+    let mut whole = drained(readers, DRAIN_TIME);
+    if !whole {
         // A program it started holds them open.
         tree.end();
-        drained(readers, DRAIN_TIME);
+        whole = drained(readers, DRAIN_TIME);
     }
-    Ok((status.and_then(|status| status.code()), timed_out))
+    Ok((status.and_then(|status| status.code()), timed_out, whole))
 }
 
 /// Waits for every reader to reach the end of its stream, for at most `patience`. Returns whether
@@ -428,17 +471,34 @@ fn drained(readers: &AtomicUsize, patience: Duration) -> bool {
     }
 }
 
-/// The text of what a stream produced.
-fn text_of(captured: &Mutex<Vec<u8>>) -> String {
-    String::from_utf8_lossy(&captured.lock().unwrap_or_else(PoisonError::into_inner)).into_owned()
+/// What a stream produced, as far as it is kept.
+#[derive(Default)]
+struct Captured {
+    bytes: Vec<u8>,
+    truncated: bool,
+    read_error: Option<String>,
+}
+
+/// The text of what a stream produced, and whether it is whole, given whether it was read to its
+/// end.
+fn finish(captured: &Mutex<Captured>, drained: bool) -> (String, Capture) {
+    let captured = captured.lock().unwrap_or_else(PoisonError::into_inner);
+    (
+        String::from_utf8_lossy(&captured.bytes).into_owned(),
+        Capture {
+            truncated: captured.truncated,
+            drain_incomplete: !drained,
+            read_error: captured.read_error.clone(),
+        },
+    )
 }
 
 /// Copies everything a stream produces to the log and to a buffer, up to `limit` bytes, on a
-/// thread of its own.
+/// thread of its own, noting whether it kept everything.
 fn copy_in_background(
     mut stream: impl Read + Send + 'static,
     log: Option<&Arc<Mutex<File>>>,
-    captured: &Arc<Mutex<Vec<u8>>>,
+    captured: &Arc<Mutex<Captured>>,
     limit: usize,
     readers: &Arc<AtomicUsize>,
 ) {
@@ -448,10 +508,19 @@ fn copy_in_background(
     readers.fetch_add(1, Ordering::AcqRel);
     thread::spawn(move || {
         let mut chunk = [0_u8; 4096];
-        while let Ok(count) = stream.read(&mut chunk) {
-            if count == 0 {
-                break;
-            }
+        loop {
+            let count = match stream.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(count) => count,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => {
+                    captured
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .read_error = Some(error.to_string());
+                    break;
+                }
+            };
             let bytes = &chunk[..count];
             if let Some(log) = &log {
                 let _ = log
@@ -460,8 +529,11 @@ fn copy_in_background(
                     .write_all(bytes);
             }
             let mut kept = captured.lock().unwrap_or_else(PoisonError::into_inner);
-            let room = limit.saturating_sub(kept.len());
-            kept.extend_from_slice(&bytes[..count.min(room)]);
+            let room = limit.saturating_sub(kept.bytes.len());
+            if count > room {
+                kept.truncated = true;
+            }
+            kept.bytes.extend_from_slice(&bytes[..count.min(room)]);
         }
         readers.fetch_sub(1, Ordering::AcqRel);
     });
@@ -1164,5 +1236,61 @@ mod linux_tests {
         assert_eq!(done.exit_code, Some(0));
         assert!(!done.timed_out);
         assert!(ends(number_in(&file)), "the program left behind was ended");
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod capture_tests {
+    use super::*;
+    use crate::resolve::ProgramKind;
+
+    fn supervisor() -> (Supervisor, tempfile::TempDir) {
+        let logs = tempfile::tempdir().expect("a temporary folder");
+        (
+            Supervisor::new(logs.path().join("agents")).expect("a supervisor"),
+            logs,
+        )
+    }
+
+    fn run(script: &str) -> Completed {
+        let (supervisor, _logs) = supervisor();
+        supervisor
+            .run(
+                "sh",
+                &Resolved {
+                    path: PathBuf::from("/bin/sh"),
+                    kind: ProgramKind::Executable,
+                },
+                &[Arg::Literal("-c"), Arg::Untrusted(script.to_owned())],
+                Duration::from_secs(20),
+            )
+            .expect("the program runs")
+    }
+
+    #[test]
+    fn what_a_program_wrote_whole_is_said_to_be_whole() {
+        let done = run("echo hello");
+
+        assert_eq!(done.capture, Capture::default());
+        assert!(done.capture.is_whole());
+    }
+
+    #[test]
+    fn output_past_the_limit_is_said_to_be_cut() {
+        let done = run(&format!("head -c {} /dev/zero", CAPTURE_LIMIT + 1));
+
+        assert!(done.capture.truncated);
+        assert!(!done.capture.is_whole());
+        assert_eq!(done.output.len(), CAPTURE_LIMIT);
+    }
+
+    #[test]
+    fn output_still_held_open_when_the_wait_gives_up_is_said_to_be_unfinished() {
+        // `setsid` takes the sleep out of the program's group, so ending the tree does not end it,
+        // and it holds the output open for a while.
+        let done = run("setsid sleep 3 &");
+
+        assert!(done.capture.drain_incomplete);
+        assert!(!done.capture.is_whole());
     }
 }

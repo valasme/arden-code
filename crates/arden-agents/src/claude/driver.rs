@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -96,6 +96,13 @@ const SIDE_LOOK: Duration = Duration::from_millis(50);
 /// How long a side question's Claude Code may say nothing before it is taken as stuck. It has no
 /// tools to wait for, and streams its thinking.
 const SIDE_SILENCE: Duration = Duration::from_mins(3);
+/// How long a reply goes without a word from Claude Code before it is taken for stalled, while no
+/// tool runs and nothing waits for the person: then the reply fails and that Claude Code is ended.
+/// Claude Code streams as it writes, and says when it tries the model again, so ten minutes of
+/// silence is not thinking.
+const STALL_SILENCE: Duration = Duration::from_mins(10);
+/// How often a reply looks whether it has stalled.
+const STALL_LOOK: Duration = Duration::from_millis(50);
 /// How many earlier side questions go with a new one, as Claude Code sends (ADR 0075).
 const EARLIER_SIDE_QUESTIONS: usize = 20;
 /// What Claude is told when its questions cannot be read, so they cannot be shown.
@@ -293,6 +300,8 @@ type Unclaimed = Arc<Mutex<HashMap<String, ItsOwn>>>;
 struct ItsOwnTurns {
     session: String,
     listening: Option<Listening>,
+    /// Whether the Claude Code is still the session's: a retired one opens no turn.
+    current: Current,
     unclaimed: Unclaimed,
     /// Where the running one's frames go: none when no one shows it.
     running: Option<Sender<Event>>,
@@ -303,6 +312,9 @@ impl ItsOwnTurns {
     /// With no one to show it, it is set aside.
     fn open(&mut self, finished: Vec<String>) {
         self.running = None;
+        if !self.current.load(Ordering::Acquire) {
+            return;
+        }
         let Some(listener) = self
             .listening
             .as_ref()
@@ -382,6 +394,11 @@ impl Sorting {
 
 /// Who hears what the driver says about sessions: one listener, once the app has given it.
 type Listening = Arc<Mutex<Option<SessionListener>>>;
+
+/// Whether a Claude Code is still the one running for its session. Once it is retired, replaced or
+/// ended, what it still says about the session is not told: it would undo what the one after it
+/// says.
+type Current = Arc<AtomicBool>;
 
 /// A session's background work, as one Claude Code reports it (ADR 0077). It is told while that
 /// Claude Code is the session's: it starts empty, and says nothing once it has ended.
@@ -513,9 +530,12 @@ pub struct Reloaded {
 }
 
 /// The answers to one kind of request that no reply hears, as the readers hear them, for whoever
-/// waits for them.
+/// waits for them. Only the answers to requests someone waits for are kept: each is expected before
+/// it is asked, and forgotten, under the same lock, once its waiter has it or gives up. One that
+/// comes late, or that nobody asked for, is dropped.
 struct Awaited<T> {
-    answers: Mutex<HashMap<String, T>>,
+    /// By the id of each request waited for: its answer, once it came.
+    answers: Mutex<HashMap<String, Option<T>>>,
     heard: Condvar,
 }
 
@@ -529,17 +549,45 @@ impl<T> Default for Awaited<T> {
 }
 
 impl<T> Awaited<T> {
-    fn answer(&self, id: &str, answer: T) {
-        lock(&self.answers).insert(id.to_owned(), answer);
+    /// Notes that the answer to `id` is waited for, before the request is written.
+    fn expect(&self, id: &str) {
+        lock(&self.answers).insert(id.to_owned(), None);
+    }
+
+    /// Forgets a request that could not be written.
+    fn forget(&self, id: &str) {
+        lock(&self.answers).remove(id);
+    }
+
+    /// Keeps the answer to `id` for its waiter. Answers whether anyone waits for it: one nobody
+    /// waits for is dropped.
+    fn answer(&self, id: &str, answer: T) -> bool {
+        let mut answers = lock(&self.answers);
+        let Some(slot) = answers.get_mut(id) else {
+            return false;
+        };
+        *slot = Some(answer);
+        drop(answers);
         self.heard.notify_all();
+        true
+    }
+
+    /// [`Self::answer`], for an answer a session's Claude Code gave, noting one nobody waits for.
+    fn answer_for(&self, session: &str, id: &str, answer: T) {
+        if !self.answer(id, answer) {
+            tracing::debug!(%session, %id, "an answer nobody waits for, dropped");
+        }
     }
 
     /// Waits up to `patience` for the answers to `ids`, and takes each out, so none is left
-    /// behind: nothing for one that did not come.
+    /// behind: nothing for one that did not come, which is no longer waited for.
     fn take(&self, ids: &[String], patience: Duration) -> Vec<Option<T>> {
         let deadline = Instant::now() + patience;
         let mut answers = lock(&self.answers);
-        while !ids.iter().all(|id| answers.contains_key(id)) {
+        while !ids
+            .iter()
+            .all(|id| answers.get(id).is_some_and(Option::is_some))
+        {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 break;
@@ -550,7 +598,13 @@ impl<T> Awaited<T> {
                 .unwrap_or_else(PoisonError::into_inner)
                 .0;
         }
-        ids.iter().map(|id| answers.remove(id)).collect()
+        ids.iter().map(|id| answers.remove(id).flatten()).collect()
+    }
+
+    /// How many answers it holds or waits for.
+    #[cfg(test)]
+    fn held(&self) -> usize {
+        lock(&self.answers).len()
     }
 }
 
@@ -604,11 +658,15 @@ struct Live {
     background: Option<Arc<Background>>,
     /// The folder it was started in, whose memory files and skills it loaded (ADR 0079).
     folder: PathBuf,
+    /// Whether it is still the session's.
+    current: Current,
 }
 
 impl Live {
-    /// Ends what it runs in the background as it is ended: it is no longer the session's.
+    /// Ends what it runs in the background as it is ended, and tells nothing more it says about
+    /// the session: it is no longer the session's.
     fn retire(&self) {
+        self.current.store(false, Ordering::Release);
         if let Some(background) = &self.background {
             background.ended();
         }
@@ -624,6 +682,7 @@ struct Hearing {
     modes: Arc<Modes>,
     awaiting: Arc<Awaiting>,
     background: Option<Arc<Background>>,
+    current: Current,
 }
 
 impl Hearing {
@@ -632,7 +691,11 @@ impl Hearing {
     /// name for the session (ADR 0050). Answers whether the frame is done with; any other goes on
     /// to the reply.
     fn heard(&self, frame: &Frame) -> bool {
-        let tell = |change| tell(self.listening.as_ref(), &self.session, change);
+        let tell = |change| {
+            if self.current.load(Ordering::Acquire) {
+                tell(self.listening.as_ref(), &self.session, change);
+            }
+        };
         match frame {
             Frame::Response { id, error, answer } if id.starts_with(USAGE_REQUEST) => {
                 self.usage
@@ -650,14 +713,16 @@ impl Hearing {
                 if !held && let Some(catalog) = &self.catalog {
                     lock(catalog).absorb_initialize(answer);
                 }
-                self.awaiting.reloads.answer(id, held);
+                self.awaiting.reloads.answer_for(&self.session, id, held);
                 true
             }
             // What it loaded, for the Claude Code page, which waits for it (ADR 0079).
             Frame::Response { id, error, answer } if id.starts_with(LOADED_REQUEST) => {
-                self.awaiting
-                    .loads
-                    .answer(id, context::loaded_in(error.as_deref(), answer));
+                self.awaiting.loads.answer_for(
+                    &self.session,
+                    id,
+                    context::loaded_in(error.as_deref(), answer),
+                );
                 true
             }
             // Its skills, reloaded after a change to their overrides (ADR 0079): the
@@ -666,7 +731,9 @@ impl Hearing {
                 if let Some(error) = error {
                     tracing::warn!(session = %self.session, %error, "Claude Code did not reload its skills");
                 }
-                self.awaiting.skill_reloads.answer(id, ());
+                self.awaiting
+                    .skill_reloads
+                    .answer_for(&self.session, id, ());
                 true
             }
             // One a Claude Code could not give changes nothing.
@@ -758,6 +825,7 @@ impl Live {
         });
         let asked = Arc::new(AtomicUsize::new(0));
         let unclaimed: Unclaimed = Arc::new(Mutex::new(HashMap::new()));
+        let current: Current = Arc::new(AtomicBool::new(true));
         let mut sorting = Sorting {
             turns: Turns {
                 asked: Arc::clone(&asked),
@@ -768,6 +836,7 @@ impl Live {
             its_own: ItsOwnTurns {
                 session: session.clone(),
                 listening: listening.clone(),
+                current: Arc::clone(&current),
                 unclaimed: Arc::clone(&unclaimed),
                 running: None,
             },
@@ -785,6 +854,7 @@ impl Live {
             modes: Arc::clone(&modes),
             awaiting,
             background: background.clone(),
+            current: Arc::clone(&current),
         };
         let ending = background.clone();
         thread::spawn(move || {
@@ -839,6 +909,7 @@ impl Live {
             bypass_launched: start.allow_bypass,
             background,
             folder: start.folder.clone(),
+            current,
         }
     }
 
@@ -930,7 +1001,19 @@ fn unheard(id: &str, request: &Request, why: &str) -> String {
 impl Drop for Live {
     /// Closes Claude Code's input, which ends it, and ends it if it has not ended soon after.
     fn drop(&mut self) {
-        *lock(&self.input) = Box::new(io::sink());
+        // A write blocked on a Claude Code that reads nothing holds the input: then it is ended
+        // without waiting for the lock, which its end lets go.
+        match self.input.try_lock() {
+            Ok(mut input) => *input = Box::new(io::sink()),
+            Err(TryLockError::Poisoned(poisoned)) => *poisoned.into_inner() = Box::new(io::sink()),
+            Err(TryLockError::WouldBlock) => {
+                if let Some(mut child) = lock(&self.process).take() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+                return;
+            }
+        }
         if let Some(mut child) = lock(&self.process).take() {
             let deadline = Instant::now() + ENDING_PATIENCE;
             while Instant::now() < deadline {
@@ -1049,6 +1132,8 @@ pub struct ClaudeDriver {
     awaiting: Arc<Awaiting>,
     /// How long a side question's Claude Code may say nothing (ADR 0075).
     side_silence: Duration,
+    /// [`STALL_SILENCE`], shorter in tests.
+    stall_silence: Duration,
     /// When the idle sweeper last looked.
     #[cfg_attr(
         not(test),
@@ -1095,6 +1180,7 @@ impl ClaudeDriver {
             bypass_allowed: AtomicBool::new(false),
             awaiting: Arc::new(Awaiting::default()),
             side_silence: SIDE_SILENCE,
+            stall_silence: STALL_SILENCE,
             sweeps,
         }
     }
@@ -1144,6 +1230,14 @@ impl ClaudeDriver {
     #[must_use]
     pub(crate) fn with_side_silence(mut self, silence: Duration) -> Self {
         self.side_silence = silence;
+        self
+    }
+
+    /// The driver, with a reply taken for stalled after `silence` instead of [`STALL_SILENCE`].
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_stall_silence(mut self, silence: Duration) -> Self {
+        self.stall_silence = silence;
         self
     }
 
@@ -1236,7 +1330,11 @@ impl ClaudeDriver {
             "{LOADED_REQUEST}{}",
             self.requests.fetch_add(1, Ordering::Relaxed) + 1
         );
-        live.write(&protocol::get_context_usage(&id)).ok()?;
+        self.awaiting.loads.expect(&id);
+        if live.write(&protocol::get_context_usage(&id)).is_err() {
+            self.awaiting.loads.forget(&id);
+            return None;
+        }
         self.awaiting
             .loads
             .take(&[id], LOADED_PATIENCE)
@@ -1324,7 +1422,12 @@ impl ClaudeDriver {
             self.warm_with(folder, settle);
             return Reloaded { waiting: false };
         }
-        let asked = self.ask_each(&running, RELOAD_REQUEST, protocol::reload_plugins);
+        let asked = self.ask_each(
+            &running,
+            RELOAD_REQUEST,
+            protocol::reload_plugins,
+            &self.awaiting.reloads,
+        );
         let waiting =
             asked.len() < running.len() || self.awaiting.any_held(&asked, RELOAD_PATIENCE);
         Reloaded { waiting }
@@ -1340,17 +1443,23 @@ impl ClaudeDriver {
             .filter(|live| live.folder == folder)
             .map(Arc::clone)
             .collect();
-        let asked = self.ask_each(&running, SKILLS_REQUEST, protocol::reload_skills);
+        let asked = self.ask_each(
+            &running,
+            SKILLS_REQUEST,
+            protocol::reload_skills,
+            &self.awaiting.skill_reloads,
+        );
         self.awaiting.skill_reloads.take(&asked, SKILLS_PATIENCE);
     }
 
     /// Writes the request `request` makes to each of `running`, with an id of its own that starts
-    /// with `prefix`: the ids of those it reached.
-    fn ask_each(
+    /// with `prefix`, whose answer `awaited` expects: the ids of those it reached.
+    fn ask_each<T>(
         &self,
         running: &[Arc<Live>],
         prefix: &str,
         request: fn(&str) -> String,
+        awaited: &Awaited<T>,
     ) -> Vec<String> {
         running
             .iter()
@@ -1359,7 +1468,13 @@ impl ClaudeDriver {
                     "{prefix}{}",
                     self.requests.fetch_add(1, Ordering::Relaxed) + 1
                 );
-                live.write(&request(&id)).ok().map(|()| id)
+                awaited.expect(&id);
+                if live.write(&request(&id)).is_ok() {
+                    Some(id)
+                } else {
+                    awaited.forget(&id);
+                    None
+                }
             })
             .collect()
     }
@@ -1735,6 +1850,14 @@ enum Next {
 }
 
 impl Answering<'_> {
+    /// Whether the reply has stalled: Claude Code has said nothing for `silence`, no tool it called
+    /// runs, and nothing waits for the person's answer.
+    fn stalled(&self, silence: Duration) -> bool {
+        self.pending.is_empty()
+            && !self.reply.tool_running()
+            && lock(&self.live.heard).elapsed() >= silence
+    }
+
     fn added(&self, item: Item) -> TurnEvent {
         TurnEvent::ItemAdded {
             turn_id: self.turn_id.to_owned(),
@@ -2139,6 +2262,18 @@ fn forward_controls(controls: Receiver<Control>, to: Sender<Event>, turn_id: &st
 }
 
 impl ClaudeDriver {
+    /// Fails a reply whose Claude Code has stalled, and ends that Claude Code: the next message
+    /// starts another, carrying on the conversation.
+    fn stalled(&self, session_id: &str, turn_id: &str, emit: &mut dyn FnMut(TurnEvent) -> Flow) {
+        tracing::warn!(session = %session_id, silence = ?self.stall_silence, "Claude Code said nothing for too long, so the reply failed and it was ended");
+        self.forget(session_id);
+        fail(
+            turn_id,
+            &Problem::Stopped("Claude Code stopped answering".into()),
+            emit,
+        );
+    }
+
     /// Streams a turn the session's Claude Code started by itself, as a reply: its frames, and the
     /// person's answers and stop (ADR 0077). It sends no message and asks for no name.
     fn stream_its_own(
@@ -2176,7 +2311,15 @@ impl ClaudeDriver {
         };
         loop {
             // With no one left to send its frames, the reader is gone, as Claude Code is.
-            let event = events.recv().unwrap_or(Event::Ended);
+            let event = match events.recv_timeout(STALL_LOOK) {
+                Ok(event) => event,
+                Err(RecvTimeoutError::Timeout) if turn.stalled(self.stall_silence) => {
+                    self.stalled(session_id, turn_id, emit);
+                    return;
+                }
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => Event::Ended,
+            };
             match turn.on(event, emit) {
                 Next::Continue => {}
                 Next::Over => {
@@ -2378,8 +2521,15 @@ impl AgentDriver for ClaudeDriver {
         };
         let events = lock(&live.events);
         loop {
-            let Ok(event) = events.recv() else {
-                return;
+            let event = match events.recv_timeout(STALL_LOOK) {
+                Ok(event) => event,
+                Err(RecvTimeoutError::Timeout) if turn.stalled(self.stall_silence) => {
+                    drop(events);
+                    self.stalled(session_id, turn_id, emit);
+                    return;
+                }
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => return,
             };
             match turn.on(event, emit) {
                 Next::Continue => {}
@@ -2537,5 +2687,95 @@ impl AgentDriver for ClaudeDriver {
                 Ok(_) => {}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod hearing_tests {
+    use super::*;
+
+    /// What a reader hears at once, telling `heard` what it tells.
+    fn hearing(heard: &Arc<Mutex<Vec<SessionChange>>>) -> Hearing {
+        let heard = Arc::clone(heard);
+        let listener: SessionListener = Arc::new(move |_session: &str, change| {
+            lock(&heard).push(change);
+        });
+        Hearing {
+            session: "session-1".to_owned(),
+            catalog: None,
+            usage: Arc::new(Usage::default()),
+            listening: Some(Arc::new(Mutex::new(Some(listener)))),
+            modes: Arc::new(Modes {
+                applied: Mutex::new(PermissionMode::default()),
+                wanted: Mutex::new(PermissionMode::default()),
+                asked: Mutex::new(HashMap::new()),
+            }),
+            awaiting: Arc::new(Awaiting::default()),
+            background: None,
+            current: Arc::new(AtomicBool::new(true)),
+        }
+    }
+
+    fn says_it_plans() -> Frame {
+        Frame::Status {
+            permission_mode: Some("plan".to_owned()),
+        }
+    }
+
+    #[test]
+    fn what_the_sessions_claude_code_says_about_the_session_is_told() {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let hearing = hearing(&heard);
+
+        hearing.heard(&says_it_plans());
+
+        assert_eq!(
+            *lock(&heard),
+            vec![SessionChange::PermissionMode(PermissionMode::Plan)]
+        );
+    }
+
+    #[test]
+    fn an_answer_nobody_waits_for_is_dropped() {
+        let awaited = Awaited::<bool>::default();
+
+        assert!(!awaited.answer("reload-1", true));
+
+        assert_eq!(awaited.held(), 0);
+    }
+
+    #[test]
+    fn an_answer_that_comes_after_its_waiter_gave_up_is_dropped() {
+        let awaited = Awaited::<bool>::default();
+        let ids = vec!["reload-1".to_owned()];
+        awaited.expect(&ids[0]);
+
+        assert_eq!(awaited.take(&ids, Duration::ZERO), vec![None]);
+        assert!(!awaited.answer(&ids[0], true), "too late");
+
+        assert_eq!(awaited.held(), 0);
+    }
+
+    #[test]
+    fn an_answer_that_is_waited_for_reaches_its_waiter_and_is_not_kept() {
+        let awaited = Awaited::<bool>::default();
+        let ids = vec!["reload-1".to_owned()];
+        awaited.expect(&ids[0]);
+
+        assert!(awaited.answer(&ids[0], true));
+
+        assert_eq!(awaited.take(&ids, Duration::from_secs(5)), vec![Some(true)]);
+        assert_eq!(awaited.held(), 0);
+    }
+
+    #[test]
+    fn what_a_retired_claude_code_says_about_the_session_is_not_told() {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let hearing = hearing(&heard);
+        hearing.current.store(false, Ordering::Release);
+
+        hearing.heard(&says_it_plans());
+
+        assert!(lock(&heard).is_empty());
     }
 }
