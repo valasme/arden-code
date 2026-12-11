@@ -645,8 +645,8 @@ fn answer_the_terminal_command() {
     if !arden_cli::is_terminal_request(&arguments) {
         return;
     }
-    let working_dir = std::env::current_dir().unwrap_or_default();
-    let outcome = arden_cli::run(arguments, &working_dir);
+    let working_dir = std::env::current_dir();
+    let outcome = arden_cli::run_with(arguments, working_dir.as_deref(), arden_cli::app_path);
     if !outcome.stdout.is_empty() {
         let _ = writeln!(std::io::stdout(), "{}", outcome.stdout.trim_end());
     }
@@ -654,6 +654,35 @@ fn answer_the_terminal_command() {
         let _ = writeln!(std::io::stderr(), "{}", outcome.stderr.trim_end());
     }
     std::process::exit(outcome.exit_code);
+}
+
+/// Opens the folder the arguments ask for, if any. One that cannot be opened is logged with why:
+/// the person who asked from a terminal was told by the command already, when it could tell.
+fn open_folder_asked_for(
+    app: &tauri::AppHandle,
+    arguments: &[std::ffi::OsString],
+    working_dir: Option<&std::path::Path>,
+) {
+    match launch::folder_to_open(arguments, working_dir) {
+        Ok(Some(folder)) => sessions::open_folder(app, &folder),
+        Ok(None) => {}
+        Err(not_opened) => tracing::warn!(
+            reason = %not_opened,
+            "a folder the app was asked to open was not opened"
+        ),
+    }
+}
+
+/// Ends the app at once, saying why, when it was started with an argument that is not Unicode text:
+/// it cannot take one (`launch::not_unicode`), and the single-instance mechanism would stop on it.
+fn refuse_arguments_that_are_not_text() {
+    if let Some(argument) = launch::not_unicode(std::env::args_os().skip(1)) {
+        eprintln!(
+            "Arden Code cannot take an argument that is not Unicode text: {}",
+            argument.to_string_lossy()
+        );
+        std::process::exit(2);
+    }
 }
 
 /// How long a reset keeps trying a file that another program has open for a moment.
@@ -730,6 +759,7 @@ pub fn run() {
     refuse_automation();
     #[cfg(target_os = "linux")]
     answer_the_terminal_command();
+    refuse_arguments_that_are_not_text();
     if restarter::wanted() {
         restarter::run();
     }
@@ -740,12 +770,13 @@ pub fn run() {
         // This plugin must come first. A second launch ends here and brings the first window forward.
         .plugin(tauri_plugin_single_instance::init(
             |app, arguments, working_directory| {
-                if let Some(folder) = launch::folder_to_open(
+                let arguments: Vec<std::ffi::OsString> =
+                    arguments.into_iter().map(Into::into).collect();
+                open_folder_asked_for(
+                    app,
                     &arguments,
                     Some(std::path::Path::new(&working_directory)),
-                ) {
-                    sessions::open_folder(app, &folder);
-                }
+                );
                 window::focus_main_window(app);
             },
         ))
@@ -804,12 +835,12 @@ pub fn run() {
             stop_on_signals(app.handle());
             updates::start(app.handle().clone());
             // The terminal command starts the app with a folder to open.
-            let arguments: Vec<String> = std::env::args().collect();
-            if let Some(folder) =
-                launch::folder_to_open(&arguments, std::env::current_dir().ok().as_deref())
-            {
-                sessions::open_folder(app.handle(), &folder);
-            }
+            let arguments: Vec<std::ffi::OsString> = std::env::args_os().collect();
+            open_folder_asked_for(
+                app.handle(),
+                &arguments,
+                std::env::current_dir().ok().as_deref(),
+            );
             Ok(())
         })
         .build(tauri::generate_context!())

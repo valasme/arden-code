@@ -100,7 +100,7 @@ pub fn resolve(name: &str, search_path: &OsStr, path_ext: &OsStr) -> Option<Reso
 }
 
 /// Finds `name` in the folders of `search_path` the way Linux does: a file with that very name,
-/// which may be a link, that the person may run. Every such file gets its arguments as they are,
+/// which may be a link, that this process may run as the user it runs as. Every such file gets its arguments as they are,
 /// a script included, as no shell reads them. Returns nothing for a name that is a path.
 #[must_use]
 pub fn resolve_executable(name: &str, search_path: &OsStr) -> Option<Resolved> {
@@ -117,8 +117,28 @@ pub fn resolve_executable(name: &str, search_path: &OsStr) -> Option<Resolved> {
         })
 }
 
+/// Whether the path is a file, or a link to one, that this process may run, as the user it runs
+/// as: a file only others may run is passed over for one in a later folder.
+#[cfg(target_os = "linux")]
+fn may_run(path: &Path) -> bool {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    if !std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
+        return false;
+    }
+    let Ok(path) = CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // SAFETY: a plain system call; `path` is a C string that lives for the call.
+    #[allow(unsafe_code)]
+    let allowed =
+        unsafe { libc::faccessat(libc::AT_FDCWD, path.as_ptr(), libc::X_OK, libc::AT_EACCESS) };
+    allowed == 0
+}
+
 /// Whether the path is a file, or a link to one, that someone may run.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "linux")))]
 fn may_run(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
 
@@ -392,6 +412,41 @@ mod tests {
             found.map(|found| found.path),
             Some(second.path().join("claude"))
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_skips_a_file_others_may_run_but_this_user_may_not() {
+        use std::os::unix::fs::PermissionsExt;
+
+        // Its owner, this user, may not run it, though its group may: the owner's bits are the
+        // ones that count for the owner. Except for the superuser, who may run anything someone may.
+        if effective_user_is_root() {
+            return;
+        }
+        let first = folder_with(&["claude"]);
+        fs::set_permissions(
+            first.path().join("claude"),
+            fs::Permissions::from_mode(0o610),
+        )
+        .expect("the mode");
+        let second = folder_with_programs(&["claude"], &[]);
+
+        let found = resolve_executable("claude", &search(&[first.path(), second.path()]));
+
+        assert_eq!(
+            found.map(|found| found.path),
+            Some(second.path().join("claude"))
+        );
+    }
+
+    /// Whether the tests run as the superuser.
+    #[cfg(target_os = "linux")]
+    fn effective_user_is_root() -> bool {
+        // SAFETY: a plain system call that reads nothing.
+        #[allow(unsafe_code)]
+        let user = unsafe { libc::geteuid() };
+        user == 0
     }
 
     #[cfg(unix)]

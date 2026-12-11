@@ -87,66 +87,105 @@ pub fn plain_path(path: &Path) -> PathBuf {
     }
 }
 
-/// The folder an argument names, as a full path, when it exists and is a folder.
-fn folder(argument: &OsString, working_dir: &Path) -> Result<PathBuf, Refusal> {
+/// The folder an argument names, as a full path, when it exists and is a folder. A relative one
+/// is read from `working_dir`, the folder the terminal is in, which may not be known.
+fn folder(argument: &OsString, working_dir: Result<&Path, &io::Error>) -> Result<PathBuf, Refusal> {
+    let refused = |message: String| Refusal {
+        message: format!("arden-code: {message}"),
+        exit_code: 1,
+    };
     let given = Path::new(argument);
     let full = if given.is_absolute() {
         given.to_path_buf()
     } else {
-        working_dir.join(given)
+        match working_dir {
+            Ok(working_dir) => working_dir.join(given),
+            Err(error) => {
+                return Err(refused(format!(
+                    "could not tell which folder the terminal is in, to find {}: {error}",
+                    given.display()
+                )));
+            }
+        }
     };
     match full.canonicalize() {
+        // Arden Code keeps a project's folder as text.
+        Ok(path) if path.is_dir() && path.to_str().is_none() => Err(refused(format!(
+            "the name of the folder {} is not Unicode text, which Arden Code cannot keep",
+            given.display()
+        ))),
         Ok(path) if path.is_dir() => Ok(plain_path(&path)),
-        Ok(_) => Err(Refusal {
-            message: format!("arden-code: {} is not a folder", given.display()),
-            exit_code: 1,
-        }),
-        Err(_) => Err(Refusal {
-            message: format!("arden-code: the folder {} does not exist", given.display()),
-            exit_code: 1,
-        }),
+        Ok(_) => Err(refused(format!("{} is not a folder", given.display()))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(refused(format!(
+            "the folder {} does not exist",
+            given.display()
+        ))),
+        Err(error) => Err(refused(format!(
+            "the folder {} cannot be opened: {error}",
+            given.display()
+        ))),
     }
 }
 
-/// Reads the arguments the command was started with.
+/// Reads the arguments the command was started with, in the folder the terminal is in.
 ///
 /// # Errors
 ///
-/// Returns a [`Refusal`] for an option that does not exist, more than one folder, or a folder that
-/// does not exist.
+/// As [`parse_from`].
 pub fn parse(
     arguments: impl IntoIterator<Item = OsString>,
     working_dir: &Path,
 ) -> Result<Request, Refusal> {
-    let mut request = Request::OpenApp;
-    let mut folder_seen = false;
+    parse_from(arguments, Ok(working_dir))
+}
+
+/// Reads the arguments the command was started with. `--` ends the options: what follows is a
+/// folder, even when its name starts with a dash. One folder at most is taken.
+///
+/// # Errors
+///
+/// Returns a [`Refusal`] for an option that does not exist, more than one folder, or a folder that
+/// does not exist, cannot be reached, or is relative while the terminal's folder is not known.
+pub fn parse_from(
+    arguments: impl IntoIterator<Item = OsString>,
+    working_dir: Result<&Path, &io::Error>,
+) -> Result<Request, Refusal> {
+    let mut named: Option<OsString> = None;
+    let mut options_ended = false;
     for argument in arguments {
-        match argument.to_str() {
-            Some("-h" | "--help") => return Ok(Request::Help),
-            Some("-V" | "--version") => return Ok(Request::Version),
-            Some("--add-to-path") => return Ok(Request::AddToPath),
-            Some("--remove-from-path") => return Ok(Request::RemoveFromPath),
-            Some(option) if option.starts_with('-') && option.len() > 1 => {
-                return Err(Refusal {
-                    message: format!(
-                        "arden-code: unknown option {option}\nTry 'arden-code --help'."
-                    ),
-                    exit_code: 2,
-                });
-            }
-            _ if folder_seen => {
-                return Err(Refusal {
-                    message: "arden-code: only one folder can be opened at a time".to_owned(),
-                    exit_code: 2,
-                });
-            }
-            _ => {
-                request = Request::OpenFolder(folder(&argument, working_dir)?);
-                folder_seen = true;
+        if !options_ended {
+            match argument.to_str() {
+                Some("--") => {
+                    options_ended = true;
+                    continue;
+                }
+                Some("-h" | "--help") => return Ok(Request::Help),
+                Some("-V" | "--version") => return Ok(Request::Version),
+                Some("--add-to-path") => return Ok(Request::AddToPath),
+                Some("--remove-from-path") => return Ok(Request::RemoveFromPath),
+                Some(option) if option.starts_with('-') && option.len() > 1 => {
+                    return Err(Refusal {
+                        message: format!(
+                            "arden-code: unknown option {option}\nTry 'arden-code --help'."
+                        ),
+                        exit_code: 2,
+                    });
+                }
+                _ => {}
             }
         }
+        if named.is_some() {
+            return Err(Refusal {
+                message: "arden-code: only one folder can be opened at a time".to_owned(),
+                exit_code: 2,
+            });
+        }
+        named = Some(argument);
     }
-    Ok(request)
+    match named {
+        Some(argument) => Ok(Request::OpenFolder(folder(&argument, working_dir)?)),
+        None => Ok(Request::OpenApp),
+    }
 }
 
 /// Whether the arguments the app was started with ask for the terminal command rather than the
@@ -188,6 +227,45 @@ pub fn app_path() -> io::Result<PathBuf> {
     }
 }
 
+/// Where the app is, for this command when it runs as a program of its own (`arden-cli`) rather
+/// than as the app. It must be another file than `own`, the command itself, or the command would
+/// start itself again and again. On Windows it is next to the command's folder, unless
+/// [`APP_VARIABLE`] says; on Linux the app is the command itself, so only [`APP_VARIABLE`] can say.
+///
+/// # Errors
+///
+/// Returns an error when no app is named, the one named is not a file, or it is the command.
+pub fn standalone_app(own: &Path, given: Option<PathBuf>) -> io::Result<PathBuf> {
+    #[cfg(windows)]
+    let app = match given {
+        Some(app) => app,
+        None => own
+            .parent()
+            .and_then(Path::parent)
+            .map(|install| install.join("arden-code.exe"))
+            .ok_or_else(|| io::Error::other("the command is not inside the app's folder"))?,
+    };
+    #[cfg(not(windows))]
+    let app = given.ok_or_else(|| {
+        io::Error::other(format!(
+            "on Linux the app itself is the arden-code command; set {APP_VARIABLE} to run this one"
+        ))
+    })?;
+    if !app.is_file() {
+        return Err(io::Error::other(format!(
+            "Arden Code is not at {}",
+            app.display()
+        )));
+    }
+    let same = |path: &Path| path.canonicalize().ok();
+    if same(&app).is_some() && same(&app) == same(own) {
+        return Err(io::Error::other(
+            "the command would start itself instead of Arden Code",
+        ));
+    }
+    Ok(app)
+}
+
 /// Starts the app, apart from this terminal, with a folder to open when there is one. A copy that
 /// is already running gets the folder instead, through its single-instance mechanism.
 ///
@@ -222,10 +300,22 @@ pub fn launch(app: &Path, folder: Option<&Path>) -> io::Result<()> {
     command.spawn().map(drop)
 }
 
-/// Runs the command with the given arguments. Says what to print and how to end.
+/// Runs the command with the given arguments, as the app, which it starts as found by
+/// [`app_path`]. Says what to print and how to end.
 #[must_use]
 pub fn run(arguments: impl IntoIterator<Item = OsString>, working_dir: &Path) -> Outcome {
-    let request = match parse(arguments, working_dir) {
+    run_with(arguments, Ok(working_dir), app_path)
+}
+
+/// Runs the command with the given arguments, in the folder the terminal is in when it is known,
+/// starting the app `app` finds. Says what to print and how to end.
+#[must_use]
+pub fn run_with(
+    arguments: impl IntoIterator<Item = OsString>,
+    working_dir: Result<&Path, &io::Error>,
+    app: impl FnOnce() -> io::Result<PathBuf>,
+) -> Outcome {
+    let request = match parse_from(arguments, working_dir) {
         Ok(request) => request,
         Err(refusal) => {
             return Outcome {
@@ -253,7 +343,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, working_dir: &Path) ->
                 Request::OpenFolder(path) => Some(path.as_path()),
                 _ => None,
             };
-            match app_path().and_then(|app| launch(&app, folder)) {
+            match app().and_then(|app| launch(&app, folder)) {
                 Ok(()) => done(String::new()),
                 Err(error) => failed(&format!("could not start Arden Code: {error}")),
             }
@@ -376,6 +466,135 @@ mod tests {
         assert_eq!(unknown.exit_code, 2);
         assert!(unknown.message.contains("--frobnicate") && unknown.message.contains("--help"));
         assert_eq!(two.exit_code, 2);
+    }
+
+    #[test]
+    fn after_two_dashes_a_name_that_starts_with_a_dash_is_a_folder() {
+        let root = tempfile::tempdir().expect("a temporary folder");
+        fs::create_dir(root.path().join("-odd")).expect("a folder");
+        fs::create_dir(root.path().join("--help")).expect("a folder");
+
+        let odd = parse(args(&["--", "-odd"]), root.path()).expect("a request");
+        let help = parse(args(&["--", "--help"]), root.path()).expect("a request");
+
+        assert!(matches!(odd, Request::OpenFolder(path) if path.ends_with("-odd")));
+        assert!(matches!(help, Request::OpenFolder(path) if path.ends_with("--help")));
+        assert_eq!(parse(args(&["--"]), root.path()), Ok(Request::OpenApp));
+    }
+
+    #[test]
+    fn two_dashes_still_take_one_folder_only() {
+        let root = tempfile::tempdir().expect("a temporary folder");
+        fs::create_dir(root.path().join("a")).expect("a folder");
+        fs::create_dir(root.path().join("b")).expect("a folder");
+
+        for list in [
+            &["--", "a", "b"][..],
+            &["a", "--", "b"][..],
+            &["--", "a", "--"][..],
+        ] {
+            let refused = parse(args(list), root.path()).expect_err("refused");
+            assert_eq!(refused.exit_code, 2, "{list:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_reached_is_not_said_to_be_missing() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().expect("a temporary folder");
+        let locked = root.path().join("locked");
+        fs::create_dir_all(locked.join("project")).expect("a folder");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).expect("the mode");
+        // The superuser reaches every folder.
+        let reachable = locked.join("project").exists();
+
+        let outcome = parse(args(&["locked/project"]), root.path());
+
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("the mode");
+        if reachable {
+            return;
+        }
+        let refused = outcome.expect_err("refused");
+        assert_eq!(refused.exit_code, 1);
+        assert!(
+            !refused.message.contains("does not exist"),
+            "{}",
+            refused.message
+        );
+        assert!(
+            refused.message.contains("cannot be opened"),
+            "{}",
+            refused.message
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_whose_name_is_not_text_is_refused() {
+        use std::os::unix::ffi::OsStringExt;
+
+        let root = tempfile::tempdir().expect("a temporary folder");
+        let name = OsString::from_vec(b"caf\xe9".to_vec());
+        if fs::create_dir(root.path().join(&name)).is_err() {
+            // The file system takes only text names.
+            return;
+        }
+
+        let refused = parse(vec![name], root.path()).expect_err("refused");
+
+        assert_eq!(refused.exit_code, 1);
+        assert!(
+            refused.message.contains("not Unicode text"),
+            "{}",
+            refused.message
+        );
+    }
+
+    #[test]
+    fn a_relative_folder_is_refused_when_the_terminal_s_folder_cannot_be_read() {
+        let root = tempfile::tempdir().expect("a temporary folder");
+        let unreadable = Err(io::Error::from(io::ErrorKind::NotFound));
+
+        let refused = parse_from(
+            args(&["project"]),
+            unreadable.as_ref().map(PathBuf::as_path),
+        )
+        .expect_err("refused");
+        let absolute = parse_from(
+            vec![root.path().as_os_str().to_owned()],
+            Err(&io::Error::from(io::ErrorKind::NotFound)),
+        );
+
+        assert_eq!(refused.exit_code, 1);
+        assert!(
+            refused.message.contains("folder the terminal is in"),
+            "{}",
+            refused.message
+        );
+        assert!(matches!(absolute, Ok(Request::OpenFolder(_))));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn the_command_on_its_own_never_starts_itself_on_linux() {
+        let own = tempfile::NamedTempFile::new().expect("a file");
+        let app = tempfile::NamedTempFile::new().expect("a file");
+
+        assert!(standalone_app(own.path(), None).is_err(), "no app named");
+        assert!(
+            standalone_app(own.path(), Some(own.path().to_path_buf())).is_err(),
+            "itself"
+        );
+        assert!(
+            standalone_app(own.path(), Some(PathBuf::from("/nowhere/arden-code"))).is_err(),
+            "nothing there"
+        );
+        assert_eq!(
+            standalone_app(own.path(), Some(app.path().to_path_buf())).expect("the app"),
+            app.path()
+        );
     }
 
     #[test]

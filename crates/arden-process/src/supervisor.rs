@@ -75,25 +75,13 @@ impl Capture {
     }
 }
 
-/// What a program did, when it was run to its end.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Completed {
-    /// The exit code, or nothing when the program was ended for taking too long.
-    pub exit_code: Option<i32>,
-    /// What it wrote, without the end when there was a great deal.
-    pub output: String,
-    /// Whether `output` is all it wrote.
-    pub capture: Capture,
-    pub timed_out: bool,
-    pub log: PathBuf,
-}
-
-/// What a program run in a folder did, its standard output apart from its errors.
+/// What a program run to its end did, its standard output apart from its errors.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Separated {
     /// The exit code, or nothing when the program was ended for taking too long.
     pub exit_code: Option<i32>,
-    /// What it wrote on its standard output, which its log never holds.
+    /// What it wrote on its standard output: its answer. A program run in a folder or privately
+    /// never has it in its log.
     pub output: String,
     /// Whether `output` is all it wrote on its standard output.
     pub capture: Capture,
@@ -264,7 +252,8 @@ impl Supervisor {
         })
     }
 
-    /// Runs a program until it ends or takes longer than `timeout`, and returns what it wrote.
+    /// Runs a program until it ends or takes longer than `timeout`, and returns what it wrote, its
+    /// answer apart from its errors, both of which its log has.
     ///
     /// # Errors
     ///
@@ -275,13 +264,14 @@ impl Supervisor {
         program: &Resolved,
         args: &[Arg],
         timeout: Duration,
-    ) -> Result<Completed, SpawnError> {
+    ) -> Result<Separated, SpawnError> {
         self.run_with(name, program, args, timeout, true)
     }
 
     /// Runs a program as [`Supervisor::run`] does, but leaves what it wrote out of its log, which
     /// only says that it was withheld: for a program whose answer can hold private details, such
-    /// as the email of the account an agent is signed in to.
+    /// as the email of the account an agent is signed in to. Its errors come back apart from its
+    /// answer, for saying why it failed.
     ///
     /// # Errors
     ///
@@ -292,7 +282,7 @@ impl Supervisor {
         program: &Resolved,
         args: &[Arg],
         timeout: Duration,
-    ) -> Result<Completed, SpawnError> {
+    ) -> Result<Separated, SpawnError> {
         self.run_with(name, program, args, timeout, false)
     }
 
@@ -356,7 +346,7 @@ impl Supervisor {
         args: &[Arg],
         timeout: Duration,
         logged: bool,
-    ) -> Result<Completed, SpawnError> {
+    ) -> Result<Separated, SpawnError> {
         let command = command::build(program, args)?;
         let (mut log, path) = self
             .open_log(name, program, args)
@@ -367,20 +357,22 @@ impl Supervisor {
         let (mut child, tree) = self.start_captured(command)?;
 
         let log = logged.then(|| Arc::new(Mutex::new(log)));
-        let captured = Arc::new(Mutex::new(Captured::default()));
+        let output = Arc::new(Mutex::new(Captured::default()));
+        let errors = Arc::new(Mutex::new(Captured::default()));
         let readers = Arc::new(AtomicUsize::new(0));
         if let Some(stream) = child.stdout.take() {
-            copy_in_background(stream, log.as_ref(), &captured, CAPTURE_LIMIT, &readers);
+            copy_in_background(stream, log.as_ref(), &output, CAPTURE_LIMIT, &readers);
         }
         if let Some(stream) = child.stderr.take() {
-            copy_in_background(stream, log.as_ref(), &captured, CAPTURE_LIMIT, &readers);
+            copy_in_background(stream, log.as_ref(), &errors, CAPTURE_LIMIT, &readers);
         }
         let (exit_code, timed_out, drained) = wait_for(&mut child, &tree, timeout, &readers)?;
-        let (output, capture) = finish(&captured, drained);
-        Ok(Completed {
+        let (output, capture) = finish(&output, drained);
+        Ok(Separated {
             exit_code,
             output,
             capture,
+            errors: finish(&errors, drained).0,
             timed_out,
             log: path,
         })
@@ -1252,7 +1244,7 @@ mod capture_tests {
         )
     }
 
-    fn run(script: &str) -> Completed {
+    fn run(script: &str) -> Separated {
         let (supervisor, _logs) = supervisor();
         supervisor
             .run(
@@ -1273,6 +1265,14 @@ mod capture_tests {
 
         assert_eq!(done.capture, Capture::default());
         assert!(done.capture.is_whole());
+    }
+
+    #[test]
+    fn a_run_keeps_what_a_program_writes_as_errors_apart_from_its_answer() {
+        let done = run("echo 1.2.3; echo 'a warning' >&2");
+
+        assert_eq!(done.output.trim(), "1.2.3");
+        assert_eq!(done.errors.trim(), "a warning");
     }
 
     #[test]

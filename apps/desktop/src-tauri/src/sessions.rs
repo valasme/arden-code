@@ -1195,11 +1195,25 @@ pub struct SessionRequested {
 /// (ADR 0039), and asks the page to show it.
 pub fn open_folder(app: &tauri::AppHandle, folder: &std::path::Path) {
     use tauri::Manager;
+
+    // A new session's agent is Claude Code when it is installed, so it waits for the first look
+    // for it to settle: before, Claude Code would always seem missing.
+    let (app, folder) = (app.clone(), folder.to_path_buf());
+    app.clone()
+        .state::<crate::agents::Detections>()
+        .when_settled(move |claude_installed| {
+            open_folder_with(&app, &folder, claude_installed);
+        });
+}
+
+/// Opens a folder as a project, with a new session in it whose agent depends on whether Claude
+/// Code is installed.
+fn open_folder_with(app: &tauri::AppHandle, folder: &std::path::Path, claude_installed: bool) {
+    use tauri::Manager;
     use tauri_specta::Event;
 
     let store = app.state::<Sessions>();
     let session = store.open_folder(folder).and_then(|project| {
-        let claude_installed = app.state::<crate::agents::Detections>().claude_installed();
         store.create_session(
             &project.id,
             store.new_session(&project.id, None, claude_installed),

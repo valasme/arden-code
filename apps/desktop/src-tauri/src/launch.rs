@@ -3,6 +3,7 @@
 //! The `arden-code` terminal command starts the app with `--open <folder>`. When the app is already
 //! running, its single-instance mechanism hands those arguments to the running copy.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// Removes the `\\?\` prefix that `canonicalize` puts on a path.
@@ -17,27 +18,111 @@ fn plain(path: &Path) -> PathBuf {
     }
 }
 
-/// The folder to open, when the arguments ask for one and it exists. A relative path is read from
-/// `working_dir`, the folder the copy that was started second was started in.
-#[must_use]
-pub fn folder_to_open(arguments: &[String], working_dir: Option<&Path>) -> Option<PathBuf> {
-    let position = arguments.iter().position(|argument| argument == "--open")?;
-    let given = Path::new(arguments.get(position + 1)?);
+/// Why the folder the arguments asked for is not opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotOpened {
+    /// `--open` came with no folder after it.
+    NoFolderGiven,
+    /// The folder is relative, and the folder it was named from is not known.
+    NoWorkingFolder(PathBuf),
+    /// Nothing is at that path.
+    Missing(PathBuf),
+    /// What is at that path is not a folder.
+    NotAFolder(PathBuf),
+    /// The folder cannot be reached, with why.
+    Unreachable { folder: PathBuf, why: String },
+    /// Its name is not Unicode text, which the sessions cannot keep.
+    NotUnicode(PathBuf),
+}
+
+impl std::fmt::Display for NotOpened {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoFolderGiven => write!(formatter, "--open came with no folder"),
+            Self::NoWorkingFolder(folder) => write!(
+                formatter,
+                "{} is relative, and the folder it was named from is not known",
+                folder.display()
+            ),
+            Self::Missing(folder) => write!(formatter, "{} does not exist", folder.display()),
+            Self::NotAFolder(folder) => write!(formatter, "{} is not a folder", folder.display()),
+            Self::Unreachable { folder, why } => {
+                write!(formatter, "{} cannot be opened: {why}", folder.display())
+            }
+            Self::NotUnicode(folder) => write!(
+                formatter,
+                "the name of {} is not Unicode text",
+                folder.display()
+            ),
+        }
+    }
+}
+
+/// The folder to open: none when the arguments ask for none, and otherwise the folder, or why it
+/// is not opened. A relative path is read from `working_dir`, the folder the copy that was started
+/// second was started in.
+///
+/// # Errors
+///
+/// Returns why the folder asked for is not opened.
+pub fn folder_to_open(
+    arguments: &[OsString],
+    working_dir: Option<&Path>,
+) -> Result<Option<PathBuf>, NotOpened> {
+    let Some(position) = arguments.iter().position(|argument| argument == "--open") else {
+        return Ok(None);
+    };
+    let given = Path::new(
+        arguments
+            .get(position + 1)
+            .ok_or(NotOpened::NoFolderGiven)?,
+    );
     let full = if given.is_absolute() {
         given.to_path_buf()
     } else {
-        working_dir?.join(given)
+        working_dir
+            .ok_or_else(|| NotOpened::NoWorkingFolder(given.to_path_buf()))?
+            .join(given)
     };
-    let folder = full.canonicalize().ok()?;
-    folder.is_dir().then(|| plain(&folder))
+    let folder = full.canonicalize().map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            NotOpened::Missing(full.clone())
+        } else {
+            NotOpened::Unreachable {
+                folder: full.clone(),
+                why: error.to_string(),
+            }
+        }
+    })?;
+    if !folder.is_dir() {
+        return Err(NotOpened::NotAFolder(full));
+    }
+    if folder.to_str().is_none() {
+        return Err(NotOpened::NotUnicode(folder));
+    }
+    Ok(Some(plain(&folder)))
+}
+
+/// The first of the arguments that is not Unicode text, if one is. The app cannot take such an
+/// argument: the single-instance mechanism reads the arguments as text, and the sessions keep
+/// folders as text.
+#[must_use]
+pub fn not_unicode(arguments: impl IntoIterator<Item = OsString>) -> Option<OsString> {
+    arguments
+        .into_iter()
+        .find(|argument| argument.to_str().is_none())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn arguments(list: &[&str]) -> Vec<String> {
-        list.iter().map(|text| (*text).to_owned()).collect()
+    fn arguments(list: &[&str]) -> Vec<OsString> {
+        list.iter().map(OsString::from).collect()
+    }
+
+    fn text(path: &Path) -> &str {
+        path.to_str().expect("text")
     }
 
     #[test]
@@ -46,15 +131,11 @@ mod tests {
         let folder = root.path().canonicalize().expect("a path");
 
         let found = folder_to_open(
-            &arguments(&[
-                "arden-code.exe",
-                "--open",
-                root.path().to_str().expect("text"),
-            ]),
+            &arguments(&["arden-code.exe", "--open", text(root.path())]),
             None,
         );
 
-        assert_eq!(found, Some(plain(&folder)));
+        assert_eq!(found, Ok(Some(plain(&folder))));
     }
 
     #[test]
@@ -66,43 +147,73 @@ mod tests {
 
         assert_eq!(
             found,
-            Some(plain(
+            Ok(Some(plain(
                 &root.path().join("project").canonicalize().expect("a path")
-            ))
+            )))
         );
         assert_eq!(
             folder_to_open(&arguments(&["--open", "project"]), None),
-            None
+            Err(NotOpened::NoWorkingFolder(PathBuf::from("project")))
         );
     }
 
     #[test]
-    fn asks_for_nothing_without_open_or_for_a_folder_that_is_not_there() {
+    fn asks_for_nothing_without_open() {
+        assert_eq!(
+            folder_to_open(&arguments(&["arden-code.exe"]), None),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn says_why_a_folder_asked_for_is_not_opened() {
         let root = tempfile::tempdir().expect("a temporary folder");
         std::fs::write(root.path().join("file.txt"), "x").expect("a file");
 
-        assert_eq!(folder_to_open(&arguments(&["arden-code.exe"]), None), None);
-        assert_eq!(folder_to_open(&arguments(&["--open"]), None), None);
+        assert_eq!(
+            folder_to_open(&arguments(&["--open"]), None),
+            Err(NotOpened::NoFolderGiven)
+        );
         assert_eq!(
             folder_to_open(&arguments(&["--open", "nowhere"]), Some(root.path())),
-            None
+            Err(NotOpened::Missing(root.path().join("nowhere")))
         );
         assert_eq!(
             folder_to_open(&arguments(&["--open", "file.txt"]), Some(root.path())),
-            None,
+            Err(NotOpened::NotAFolder(root.path().join("file.txt"))),
             "a file is not a folder"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_whose_name_is_not_text_is_not_opened() {
+        use std::os::unix::ffi::OsStringExt;
+
+        let root = tempfile::tempdir().expect("a temporary folder");
+        let name = OsString::from_vec(b"caf\xe9".to_vec());
+        if std::fs::create_dir(root.path().join(&name)).is_err() {
+            // The file system takes only text names.
+            return;
+        }
+
+        let found = folder_to_open(&[OsString::from("--open"), name.clone()], Some(root.path()));
+
+        assert!(matches!(found, Err(NotOpened::NotUnicode(_))), "{found:?}");
+        assert_eq!(
+            not_unicode([OsString::from("--open"), name.clone()]),
+            Some(name)
+        );
+        assert_eq!(not_unicode(arguments(&["--open", "text"])), None);
     }
 
     #[test]
     fn the_path_has_no_verbatim_prefix() {
         let root = tempfile::tempdir().expect("a temporary folder");
 
-        let found = folder_to_open(
-            &arguments(&["--open", root.path().to_str().expect("text")]),
-            None,
-        )
-        .expect("a folder");
+        let found = folder_to_open(&arguments(&["--open", text(root.path())]), None)
+            .expect("a request")
+            .expect("a folder");
 
         assert!(!found.to_string_lossy().starts_with(r"\\?\"));
     }
