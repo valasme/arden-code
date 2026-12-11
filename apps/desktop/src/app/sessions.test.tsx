@@ -646,6 +646,22 @@ async function sessionWithEverything() {
 const box = (element: Element) => element.getBoundingClientRect();
 
 describe("The session view's layout", () => {
+  it("says the session is opening while it is read, in the main area", async () => {
+    const rust = startSessionsRust({
+      sessions: [sessionNamed("s-slow", "Slow to read")],
+      holdSessionReads: true,
+    });
+    renderApp("/session/s-slow");
+
+    const status = await screen.findByText("Opening the session…");
+    expect(status).toHaveAttribute("role", "status");
+    expect(screen.getByRole("main")).toContainElement(status);
+
+    rust.answerSessionReads();
+    expect(await screen.findByRole("heading", { level: 1, name: "Slow to read" })).toBeVisible();
+    expect(screen.queryByText("Opening the session…")).toBeNull();
+  });
+
   it("sets the turns in a centered reading column, 45rem at most", async () => {
     await sessionWithEverything();
     const transcript = screen.getByRole("main", { name: "Session" });

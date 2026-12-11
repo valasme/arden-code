@@ -10,10 +10,8 @@ import { appInfoQuery } from "@/ipc/queries";
 import { writeClipboard } from "@/lib/clipboard";
 import { errorDetails } from "@/lib/copyDetails";
 import { toAppError } from "@/lib/errors";
+import { errorWords } from "@/lib/errorWords";
 import { logger } from "@/lib/logger";
-
-/** The text to use when this version of the UI has no words for a code. */
-const fallbackCode = "ARD-APP-001";
 
 const reloadWindow = () => {
   window.location.reload();
@@ -27,7 +25,7 @@ interface ErrorScreenProps {
 
 /** What a page shows when it fails: the error code, what to do, and ways to get help. */
 export function ErrorScreen({ error, onReload = reloadWindow }: ErrorScreenProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const appError = toAppError(error);
   const { data: info } = useQuery(appInfoQuery);
   /** What the last action came to, said under the buttons. */
@@ -46,10 +44,7 @@ export function ErrorScreen({ error, onReload = reloadWindow }: ErrorScreenProps
   }, [appError.code, appError.details, appError.messageKey]);
 
   /** The words for this code, or the generic ones when the UI has none for it. */
-  const words = (part: "what" | "why" | "action") =>
-    i18n.exists(`errors.${appError.code}.${part}`)
-      ? t(`errors.${appError.code}.${part}`)
-      : t(`errors.${fallbackCode}.${part}`);
+  const words = (part: "what" | "why" | "action") => errorWords(appError.code, part);
 
   const copyDetails = async () => {
     const details = await errorDetails(appError, { what: words("what"), version: info?.version });

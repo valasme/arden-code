@@ -46,24 +46,28 @@ export function App({ history, initialSettings, initialSystemPreferences }: AppP
   // Errors and rejected promises that nothing else catches are logged and shown as a notice.
   useEffect(() => installGlobalErrorHandlers(showErrorToast), []);
 
+  // Everything is inside a boundary, the providers and the services beside the pages too, so a
+  // failure in any of them shows the error screen rather than a blank window.
   return (
-    <QueryClientProvider client={queryClient}>
-      <StartupSettingsProvider settings={initialSettings}>
-        <SettingsSync />
-        <SystemPreferencesSync />
-        <UpdateSync />
-        <UsageLimitsSync />
-        <WebEngineNotice />
-        <ResetNotice />
-        <AppearanceFromSettings />
-        <MotionFromSettings>
-          <AppErrorBoundary>
-            <RouterProvider router={router} />
-          </AppErrorBoundary>
-        </MotionFromSettings>
-        <Toaster />
-        <CrashRecovery />
-      </StartupSettingsProvider>
-    </QueryClientProvider>
+    <AppErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <StartupSettingsProvider settings={initialSettings}>
+          <SettingsSync />
+          <SystemPreferencesSync />
+          <UpdateSync />
+          <UsageLimitsSync />
+          <WebEngineNotice />
+          <ResetNotice />
+          <AppearanceFromSettings />
+          <MotionFromSettings>
+            <AppErrorBoundary>
+              <RouterProvider router={router} />
+            </AppErrorBoundary>
+          </MotionFromSettings>
+          <Toaster />
+          <CrashRecovery />
+        </StartupSettingsProvider>
+      </QueryClientProvider>
+    </AppErrorBoundary>
   );
 }

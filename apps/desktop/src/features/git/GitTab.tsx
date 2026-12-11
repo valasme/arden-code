@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { commands, type GitCliDetection } from "@/ipc/bindings";
 import { gitClisQuery } from "@/ipc/queries";
@@ -107,14 +108,12 @@ export function GitTab() {
   const git = data?.filter((found) => found.cli === "git") ?? [];
   const hosts = data?.filter((found) => found.cli !== "git") ?? [];
 
+  const failure = error ? toAppError(error) : undefined;
+
   return (
     <div>
       <p className="mb-4 text-sm text-muted-foreground">{t("settings.git.description")}</p>
-      {error ? (
-        <p className="py-2 text-sm">
-          {t(`errors.${toAppError(error).code}.what`)} ({toAppError(error).code})
-        </p>
-      ) : null}
+      {failure ? <ErrorNote error={failure} className="py-2 text-sm" /> : null}
       {data === undefined && !error ? (
         <output className="block py-4 text-sm text-muted-foreground">
           {t("settings.git.looking")}

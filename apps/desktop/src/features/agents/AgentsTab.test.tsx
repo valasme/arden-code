@@ -324,7 +324,10 @@ describe("Settings → Agents", () => {
     startApp("fail");
     renderTab();
 
-    expect(await screen.findByText(/ARD-PROC-001/)).toBeVisible();
+    // Said as an alert, so a screen reader announces it.
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("ARD-PROC-001");
+    expect(alert).toBeVisible();
   });
 
   it("has no accessibility violations", async () => {

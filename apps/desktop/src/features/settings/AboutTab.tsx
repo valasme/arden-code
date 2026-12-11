@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { Logo } from "@/components/brand/Logo";
+import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { writeClipboard } from "@/lib/clipboard";
@@ -108,8 +109,17 @@ function OpenSourceLicenses() {
 /** About: what is running, where it came from, and what it is built with. */
 export function AboutTab() {
   const { t } = useTranslation();
-  const { data: app } = useQuery(appInfoQuery);
-  const { data: system } = useQuery(systemInfoQuery);
+  const appQuery = useQuery(appInfoQuery);
+  const systemQuery = useQuery(systemInfoQuery);
+  const { data: app } = appQuery;
+  const { data: system } = systemQuery;
+  // A failed read says why and offers to read again, rather than leaving the details at "…".
+  const failure = appQuery.error ?? systemQuery.error;
+  const reading = !failure && (appQuery.isPending || systemQuery.isPending);
+  const readAgain = () => {
+    if (appQuery.isError) appQuery.refetch().catch(() => {});
+    if (systemQuery.isError) systemQuery.refetch().catch(() => {});
+  };
 
   const copySystemInfo = () => {
     if (!app || !system) return;
@@ -173,6 +183,19 @@ export function AboutTab() {
           value={system?.webEngine}
         />
       </dl>
+      {reading ? (
+        <p role="status" className="py-2 text-sm text-muted-foreground">
+          {t("settings.about.reading")}
+        </p>
+      ) : null}
+      {failure ? (
+        <div className="flex flex-col items-start gap-2 border-b border-border py-4 text-sm">
+          <ErrorNote error={toAppError(failure)} />
+          <Button variant="outline" onClick={readAgain}>
+            {t("settings.about.readAgain")}
+          </Button>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-2 border-b border-border py-4">
         <Button variant="outline" disabled={!app || !system} onClick={copySystemInfo}>

@@ -4,12 +4,12 @@ import { toast } from "sonner";
 import type { AppError } from "@/ipc/bindings";
 
 import { copyErrorDetails } from "./copyDetails";
+import { errorWords } from "./errorWords";
 import { reportError } from "./globalErrors";
 
 /** The text for a code, or the generic text when this version of the UI has none for it. */
 function what(error: AppError): string {
-  const key = `errors.${error.code}.what` as const;
-  return t(key, { defaultValue: t("errors.ARD-APP-001.what") });
+  return errorWords(error.code, "what");
 }
 
 function copyAction(error: AppError, description: string) {

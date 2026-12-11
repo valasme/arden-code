@@ -179,7 +179,10 @@ describe("Settings → Git (#227)", () => {
     startApp("fail");
     renderTab();
 
-    expect(await screen.findByText(/ARD-PROC-001/u)).toBeVisible();
+    // Said as an alert, so a screen reader announces it.
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("ARD-PROC-001");
+    expect(alert).toBeVisible();
     expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
   });
 

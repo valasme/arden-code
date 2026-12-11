@@ -2,6 +2,7 @@ import { CircleAlertIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { AppError } from "@/ipc/bindings";
+import { errorWords } from "@/lib/errorWords";
 import { cn } from "@/lib/utils";
 
 /**
@@ -19,7 +20,8 @@ export function ErrorNote({
   ownWords?: string | null | undefined;
   className?: string;
 }) {
-  const { t } = useTranslation();
+  // Its words change with the language.
+  useTranslation();
 
   return (
     <div role="alert" className={cn("flex items-start gap-2", className)}>
@@ -29,8 +31,8 @@ export function ErrorNote({
         strokeWidth={1.5}
       />
       <div className="flex min-w-0 flex-col gap-1 break-words">
-        <p className="font-medium">{t(`errors.${error.code}.what`)}</p>
-        <p>{action ?? t(`errors.${error.code}.action`)}</p>
+        <p className="font-medium">{errorWords(error.code, "what")}</p>
+        <p>{action ?? errorWords(error.code, "action")}</p>
         {ownWords ? <p className="font-mono text-muted-foreground">{ownWords}</p> : null}
         <p className="text-2xs text-muted-foreground">{error.code}</p>
       </div>

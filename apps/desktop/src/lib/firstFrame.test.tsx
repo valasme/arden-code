@@ -96,4 +96,35 @@ describe("readFirstFrame", () => {
     expect(settings).toEqual(defaultSettings);
     expect(systemPreferences.textScalePercent).toBe(100);
   });
+
+  it("asks Rust when what was handed over cannot draw the first frame", async () => {
+    const commands = runInTauri();
+    Object.assign(globalThis, {
+      [FIRST_FRAME_GLOBAL]: {
+        settings: { ...darkSettings, appearance: { theme: "dark" } },
+        systemPreferences: { locale: "el-GR" },
+      },
+    });
+
+    await expect(readFirstFrame({ reloaded: false })).resolves.toEqual({
+      settings: darkSettings,
+      systemPreferences: greek,
+    });
+    expect(commands.toSorted()).toEqual(["get_settings", "get_system_preferences"]);
+  });
+
+  it("starts with the defaults when Rust takes too long to answer", async () => {
+    Object.assign(globalThis, { isTauri: true });
+    mockIPC(
+      () =>
+        new Promise(() => {
+          // Rust never answers.
+        }),
+    );
+
+    const { settings, systemPreferences } = await readFirstFrame({ deadlineMs: 50 });
+
+    expect(settings).toEqual(defaultSettings);
+    expect(systemPreferences.textScalePercent).toBe(100);
+  });
 });
