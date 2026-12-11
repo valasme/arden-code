@@ -245,7 +245,9 @@ describe("The signature of the final installer", () => {
   });
 });
 
-describe("Making latest.json from the command line", () => {
+// Each test starts Node on the script, which on a busy Windows runner can take longer than the
+// usual five seconds.
+describe("Making latest.json from the command line", { timeout: 60_000 }, () => {
   const script = fileURLToPath(new URL("../../../../scripts/latest-json.ts", import.meta.url));
   const run = (...args: string[]) =>
     spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
