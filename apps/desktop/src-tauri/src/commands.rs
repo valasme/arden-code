@@ -237,51 +237,77 @@ pub(crate) enum FileKind {
     DiagnosticsToSave,
 }
 
-/// Asks the person for a folder. A debug build can be told the answer, so tests need no dialog.
-pub(crate) async fn choose_folder(app: &AppHandle) -> Option<PathBuf> {
-    #[cfg(debug_assertions)]
-    if let Some(answer) = std::env::var_os("ARDEN_CODE_FOLDER_DIALOG_ANSWER") {
-        return Some(PathBuf::from(answer));
+/// What a dialog answered: the path chosen, or nothing when the person cancelled. A dialog that
+/// failed, or answered with something that is not a path, is an error, never taken for a cancel.
+fn dialog_answer<E: std::fmt::Display>(
+    answer: Result<Option<tauri_plugin_dialog::FilePath>, E>,
+) -> Result<Option<PathBuf>, AppError> {
+    let failed = |details: String| {
+        tracing::error!(%details, "the system's dialog failed");
+        AppError::new(ErrorCode::Unexpected).with_details(details)
+    };
+    match answer {
+        Ok(None) => Ok(None),
+        Ok(Some(path)) => path
+            .into_path()
+            .map(Some)
+            .map_err(|error| failed(format!("the dialog answered with no path: {error}"))),
+        Err(error) => Err(failed(format!("the dialog could not be shown: {error}"))),
     }
-    let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .blocking_pick_folder()
-            .and_then(|path| path.into_path().ok())
-    })
-    .await
-    .ok()
-    .flatten()
 }
 
-/// Asks the person for a file. A debug build can be told the answer, so tests need no dialog.
-pub(crate) async fn choose_file(app: &AppHandle, kind: FileKind) -> Option<PathBuf> {
+/// Asks the person for a folder: the folder, or nothing when they cancel. A debug build can be told
+/// the answer, so tests need no dialog.
+///
+/// # Errors
+///
+/// `ARD-APP-001` when the dialog failed.
+pub(crate) async fn choose_folder(app: &AppHandle) -> Result<Option<PathBuf>, AppError> {
     #[cfg(debug_assertions)]
-    if let Some(answer) = std::env::var_os("ARDEN_CODE_FILE_DIALOG_ANSWER") {
-        return Some(PathBuf::from(answer));
+    if let Some(answer) = std::env::var_os("ARDEN_CODE_FOLDER_DIALOG_ANSWER") {
+        return Ok(Some(PathBuf::from(answer)));
     }
     let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let dialog = app.dialog().file();
-        let chosen = match kind {
-            FileKind::SettingsToSave => dialog
-                .add_filter("Settings", &["json"])
-                .set_file_name("arden-code-settings.json")
-                .blocking_save_file(),
-            FileKind::SettingsToOpen => dialog
-                .add_filter("Settings", &["json"])
-                .blocking_pick_file(),
-            FileKind::DiagnosticsToSave => dialog
-                .add_filter("Diagnostics", &["zip"])
-                .set_file_name("arden-code-diagnostics.zip")
-                .blocking_save_file(),
-        };
-        chosen.and_then(|path| path.into_path().ok())
-    })
-    .await
-    .ok()
-    .flatten()
+    dialog_answer(
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+            .await,
+    )
+}
+
+/// Asks the person for a file: the file, or nothing when they cancel. A debug build can be told the
+/// answer, so tests need no dialog.
+///
+/// # Errors
+///
+/// `ARD-APP-001` when the dialog failed.
+pub(crate) async fn choose_file(
+    app: &AppHandle,
+    kind: FileKind,
+) -> Result<Option<PathBuf>, AppError> {
+    #[cfg(debug_assertions)]
+    if let Some(answer) = std::env::var_os("ARDEN_CODE_FILE_DIALOG_ANSWER") {
+        return Ok(Some(PathBuf::from(answer)));
+    }
+    let app = app.clone();
+    dialog_answer(
+        tauri::async_runtime::spawn_blocking(move || {
+            let dialog = app.dialog().file();
+            match kind {
+                FileKind::SettingsToSave => dialog
+                    .add_filter("Settings", &["json"])
+                    .set_file_name("arden-code-settings.json")
+                    .blocking_save_file(),
+                FileKind::SettingsToOpen => dialog
+                    .add_filter("Settings", &["json"])
+                    .blocking_pick_file(),
+                FileKind::DiagnosticsToSave => dialog
+                    .add_filter("Diagnostics", &["zip"])
+                    .set_file_name("arden-code-diagnostics.zip")
+                    .blocking_save_file(),
+            }
+        })
+        .await,
+    )
 }
 
 /// Wipes the settings, sessions, logs, crash reports and caches, and starts the app again. The
@@ -360,6 +386,30 @@ pub fn restart_app(app: AppHandle) -> Result<(), AppError> {
 
 #[cfg(test)]
 mod tests {
+    use tauri_plugin_dialog::FilePath;
+
+    #[test]
+    fn a_dialog_answer_is_the_path_chosen_or_nothing_when_cancelled() {
+        let chosen = dialog_answer::<String>(Ok(Some(FilePath::Path(PathBuf::from("/home/ada")))));
+        assert_eq!(chosen.expect("an answer"), Some(PathBuf::from("/home/ada")));
+
+        let cancelled = dialog_answer::<String>(Ok(None));
+        assert_eq!(cancelled.expect("an answer"), None);
+    }
+
+    #[test]
+    fn a_dialog_that_failed_is_an_error_not_a_cancel() {
+        let failed = dialog_answer(Err("the dialog's thread stopped"));
+        assert_eq!(failed.expect_err("a failure").code, ErrorCode::Unexpected);
+
+        let url = "https://example.com/file".parse().expect("a url");
+        let not_a_path = dialog_answer::<String>(Ok(Some(FilePath::Url(url))));
+        assert_eq!(
+            not_a_path.expect_err("a failure").code,
+            ErrorCode::Unexpected
+        );
+    }
+
     use super::*;
 
     #[test]

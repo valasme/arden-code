@@ -495,13 +495,14 @@ pub fn set_session_project(
 /// # Errors
 ///
 /// Returns an error when the project cannot be saved.
+/// `ARD-APP-001` when the system's dialog failed.
 #[tauri::command]
 #[specta::specta]
 pub async fn pick_folder(
     app: tauri::AppHandle,
     sessions: State<'_, Sessions>,
 ) -> Result<Option<Project>, AppError> {
-    let Some(folder) = crate::commands::choose_folder(&app).await else {
+    let Some(folder) = crate::commands::choose_folder(&app).await? else {
         return Ok(None);
     };
     let project = sessions.open_folder(&folder).map_err(app_error)?;

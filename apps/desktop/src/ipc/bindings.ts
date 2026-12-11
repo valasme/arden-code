@@ -221,7 +221,7 @@ export const commands = {
 	 * 
 	 *  # Errors
 	 * 
-	 *  `ARD-LOG-002` when the bundle cannot be written.
+	 *  `ARD-LOG-002` when the bundle cannot be written, `ARD-APP-001` when the system's dialog failed.
 	 */
 	exportDiagnostics: () => __TAURI_INVOKE<string | null>("export_diagnostics"),
 	/**
@@ -262,6 +262,7 @@ export const commands = {
 	 *  # Errors
 	 * 
 	 *  `ARD-SET-004` when the file cannot be written.
+	 *  `ARD-APP-001` when the system's dialog failed.
 	 */
 	exportSettings: () => __TAURI_INVOKE<string | null>("export_settings"),
 	/**
@@ -271,6 +272,7 @@ export const commands = {
 	 *  # Errors
 	 * 
 	 *  `ARD-SET-003` when the file is not valid settings.
+	 *  `ARD-APP-001` when the system's dialog failed.
 	 */
 	importSettings: () => __TAURI_INVOKE<{
 	/**  The version of this file's layout. Written by the app; do not change it by hand. */
@@ -665,6 +667,7 @@ export const commands = {
 	 *  # Errors
 	 * 
 	 *  Returns an error when the project cannot be saved.
+	 *  `ARD-APP-001` when the system's dialog failed.
 	 */
 	pickFolder: () => __TAURI_INVOKE<{
 	id: string,
