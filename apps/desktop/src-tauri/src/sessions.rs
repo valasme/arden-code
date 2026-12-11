@@ -15,8 +15,8 @@ use arden_agents::files::{FileMatch, ProjectFiles};
 use arden_agents::folders::FolderProblem;
 use arden_agents::model::{
     AgentKind, ApprovalAction, ApprovalState, Effort, Item, Model, NewSession, PermissionMode,
-    PlanState, Project, ProjectKind, QuestionAnswer, QuestionState, Session, SessionList,
-    SessionSummary, TurnEvent,
+    PlanState, Project, QuestionAnswer, QuestionState, Session, SessionList, SessionSummary,
+    TurnEvent,
 };
 use arden_agents::playground::PLAYGROUND_ID;
 use arden_agents::rewind::{FilesRefusal, RewindPreview, RewindScope, Rewound};
@@ -231,11 +231,8 @@ pub async fn find_files(
     files: State<'_, Files>,
 ) -> Result<Vec<FileMatch>, AppError> {
     let Some(folder) = sessions
-        .list()
-        .projects
-        .into_iter()
-        .find(|listing| listing.project.id == project_id)
-        .map(|listing| std::path::PathBuf::from(listing.project.path))
+        .project(&project_id)
+        .map(|project| std::path::PathBuf::from(project.path))
     else {
         return Ok(Vec::new());
     };
@@ -251,11 +248,8 @@ pub async fn find_files(
 /// what it can do or to ask for the usage limits.
 pub fn playground_folder(sessions: &Sessions) -> Option<std::path::PathBuf> {
     sessions
-        .list()
-        .projects
-        .into_iter()
-        .find(|listing| listing.project.kind == ProjectKind::Playground)
-        .map(|listing| std::path::PathBuf::from(listing.project.path))
+        .project(arden_agents::playground::PLAYGROUND_ID)
+        .map(|project| std::path::PathBuf::from(project.path))
 }
 
 /// Changes the model a session works with, none for the agent's own setting (ADR 0041). It applies
@@ -816,11 +810,7 @@ pub fn resolve_folder(
     use tauri::Manager;
 
     let project = sessions
-        .list()
-        .projects
-        .into_iter()
-        .map(|listing| listing.project)
-        .find(|project| project.id == project_id)
+        .project(&project_id)
         .ok_or_else(|| AppError::new(ErrorCode::SessionNotFound))?;
     let home = app.path().home_dir().ok();
     let folder = arden_agents::folders::resolve(&typed, Path::new(&project.path), home.as_deref())

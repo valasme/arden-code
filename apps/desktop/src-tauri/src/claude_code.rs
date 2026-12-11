@@ -31,11 +31,7 @@ impl Configuration {
 /// The project with this id, of either kind.
 fn project(sessions: &Sessions, project_id: &str) -> Result<Project, AppError> {
     sessions
-        .list()
-        .projects
-        .into_iter()
-        .map(|listing| listing.project)
-        .find(|project| project.id == project_id)
+        .project(project_id)
         .ok_or_else(|| AppError::new(ErrorCode::SessionNotFound))
 }
 

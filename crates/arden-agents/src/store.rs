@@ -1254,6 +1254,17 @@ impl SessionStore {
         }
     }
 
+    /// The project with this id, of either kind, as it is now: the one project, without the
+    /// listing of every session.
+    #[must_use]
+    pub fn project(&self, project_id: &str) -> Option<Project> {
+        self.lock()
+            .projects
+            .iter()
+            .find(|project| project.id == project_id)
+            .cloned()
+    }
+
     /// Adds a folder as a project, and returns it. A folder that is a project already (the same
     /// path, whatever the case of its letters or a closing backslash) is returned as it is.
     ///
@@ -3264,6 +3275,25 @@ mod tests {
             vec![Heard::End(put_away.id)],
             "only archiving ended one"
         );
+    }
+
+    #[test]
+    fn a_project_is_found_by_its_id_as_it_is_now() {
+        let store = store();
+        let opened = store.open_folder(&work("found")).expect("a project");
+        store.trust_project(&opened.id).expect("trusted");
+
+        let found = store.project(&opened.id).expect("found");
+
+        assert_eq!(found.path, opened.path);
+        assert!(found.trusted, "as it is now, not as it was opened");
+        assert_eq!(
+            store
+                .project(playground::PLAYGROUND_ID)
+                .map(|project| project.kind),
+            Some(ProjectKind::Playground)
+        );
+        assert_eq!(store.project("no-such-project"), None);
     }
 
     /// A folder of the person's, opened and trusted as a project of `store` (ADR 0074).

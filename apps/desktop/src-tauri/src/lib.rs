@@ -47,219 +47,140 @@ use tauri::Manager;
 use tauri_specta::Event;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands, collect_events};
 
+/// Hands every command a release build has, the one list of them, to the macro `$then`, followed by
+/// `$extra`.
+macro_rules! release_commands {
+    ($then:ident ! [ $($extra:tt)* ]) => {
+        $then![
+            commands::app_info,
+            commands::show_system_menu,
+            snap_layouts::set_maximize_button,
+            diagnostics::log_from_ui,
+            diagnostics::open_logs_folder,
+            diagnostics::redact_text,
+            settings::get_settings,
+            settings::change_setting,
+            settings::reset_setting,
+            settings::set_shortcuts,
+            settings::reset_shortcuts,
+            settings::take_settings_notice,
+            settings::get_system_preferences,
+            commands::get_system_info,
+            settings::open_settings_file,
+            commands::open_project_page,
+            commands::open_link,
+            updates::get_update_status,
+            updates::check_for_updates,
+            updates::restart_to_update,
+            commands::send_test_notification,
+            diagnostics::open_bug_report,
+            diagnostics::read_logs,
+            diagnostics::export_diagnostics,
+            diagnostics::pending_crashes,
+            diagnostics::acknowledge_crashes,
+            diagnostics::take_web_engine_notice,
+            settings::export_settings,
+            settings::import_settings,
+            settings::reset_settings,
+            commands::reset_app,
+            commands::take_reset_notice,
+            commands::restart_app,
+            sessions::list_sessions,
+            sessions::take_sessions_notice,
+            sessions::remember_open_session,
+            sessions::rename_session,
+            sessions::set_session_pinned,
+            sessions::set_session_archived,
+            sessions::delete_session,
+            sessions::create_session,
+            sessions::create_linked_session,
+            sessions::copy_session,
+            sessions::get_session,
+            sessions::send_message,
+            sessions::stop_reply,
+            sessions::ask_side_question,
+            sessions::stop_side_question,
+            sessions::restart_agent,
+            sessions::background_work,
+            sessions::live_background_tasks,
+            sessions::stop_background_task,
+            sessions::resolve_folder,
+            sessions::add_folder,
+            sessions::move_to_folder,
+            sessions::remove_folder,
+            sessions::added_folders,
+            sessions::trust_project,
+            sessions::remove_project,
+            sessions::answer_approval,
+            sessions::answer_questions,
+            sessions::answer_plan,
+            sessions::take_pending_open,
+            sessions::set_session_agent,
+            sessions::set_session_model,
+            sessions::set_session_effort,
+            sessions::set_session_permission_mode,
+            sessions::set_session_project,
+            sessions::pick_folder,
+            sessions::new_session,
+            sessions::claude_catalog,
+            sessions::find_files,
+            sessions::preview_rewind,
+            sessions::rewind_session,
+            changes::project_changes,
+            agents::detect_agents,
+            git_clis::detect_git_clis,
+            agents::usage_limits,
+            agents::refresh_usage_limits,
+            plugins::installed_plugins,
+            plugins::plugin_catalog,
+            plugins::install_plugin,
+            plugins::change_plugin,
+            plugins::marketplaces,
+            plugins::add_marketplace,
+            plugins::change_marketplace,
+            claude_code::memory_files,
+            claude_code::open_memory_file,
+            claude_code::open_auto_memory_folder,
+            claude_code::claude_hooks,
+            claude_code::open_claude_settings_file,
+            claude_code::claude_permission_rules,
+            claude_code::add_claude_permission_rule,
+            claude_code::remove_claude_permission_rule,
+            claude_code::claude_skills,
+            claude_code::set_claude_skill_state,
+            $($extra)*
+        ]
+    };
+}
+
 /// Every command the UI can call. A debug build also has the ones that make test data and
-/// failures on purpose.
-// One line for each command: the list grows with the app, and splitting it would hide one.
-#[allow(clippy::too_many_lines)]
+/// failures on purpose, and only those.
 #[cfg(debug_assertions)]
 fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
-    collect_commands![
-        commands::app_info,
-        commands::show_system_menu,
-        snap_layouts::set_maximize_button,
-        diagnostics::log_from_ui,
-        diagnostics::open_logs_folder,
-        diagnostics::redact_text,
-        settings::get_settings,
-        settings::change_setting,
-        settings::reset_setting,
-        settings::set_shortcuts,
-        settings::reset_shortcuts,
-        settings::take_settings_notice,
-        settings::get_system_preferences,
-        commands::get_system_info,
-        settings::open_settings_file,
-        commands::open_project_page,
-        commands::open_link,
-        updates::get_update_status,
-        updates::check_for_updates,
-        updates::restart_to_update,
-        commands::send_test_notification,
-        diagnostics::open_bug_report,
-        diagnostics::read_logs,
-        diagnostics::export_diagnostics,
-        diagnostics::pending_crashes,
-        diagnostics::acknowledge_crashes,
-        diagnostics::take_web_engine_notice,
-        settings::export_settings,
-        settings::import_settings,
-        settings::reset_settings,
-        commands::reset_app,
-        commands::take_reset_notice,
-        commands::restart_app,
-        sessions::list_sessions,
-        sessions::take_sessions_notice,
-        sessions::remember_open_session,
-        sessions::rename_session,
-        sessions::set_session_pinned,
-        sessions::set_session_archived,
-        sessions::delete_session,
-        sessions::create_session,
-        sessions::create_linked_session,
-        sessions::copy_session,
-        sessions::get_session,
-        sessions::send_message,
-        sessions::stop_reply,
-        sessions::ask_side_question,
-        sessions::stop_side_question,
-        sessions::restart_agent,
-        sessions::background_work,
-        sessions::live_background_tasks,
-        sessions::stop_background_task,
-        sessions::resolve_folder,
-        sessions::add_folder,
-        sessions::move_to_folder,
-        sessions::remove_folder,
-        sessions::added_folders,
-        sessions::trust_project,
-        sessions::remove_project,
-        sessions::answer_approval,
-        sessions::answer_questions,
-        sessions::answer_plan,
-        sessions::take_pending_open,
-        sessions::set_session_agent,
-        sessions::set_session_model,
-        sessions::set_session_effort,
-        sessions::set_session_permission_mode,
-        sessions::set_session_project,
-        sessions::pick_folder,
-        sessions::new_session,
-        sessions::claude_catalog,
-        sessions::find_files,
-        sessions::preview_rewind,
-        sessions::rewind_session,
-        changes::project_changes,
-        agents::detect_agents,
-        git_clis::detect_git_clis,
-        agents::usage_limits,
-        agents::refresh_usage_limits,
-        plugins::installed_plugins,
-        plugins::plugin_catalog,
-        plugins::install_plugin,
-        plugins::change_plugin,
-        plugins::marketplaces,
-        plugins::add_marketplace,
-        plugins::change_marketplace,
-        claude_code::memory_files,
-        claude_code::open_memory_file,
-        claude_code::open_auto_memory_folder,
-        claude_code::claude_hooks,
-        claude_code::open_claude_settings_file,
-        claude_code::claude_permission_rules,
-        claude_code::add_claude_permission_rule,
-        claude_code::remove_claude_permission_rule,
-        claude_code::claude_skills,
-        claude_code::set_claude_skill_state,
+    release_commands!(collect_commands![
         sessions::debug_fill_session,
         agents::debug_spawn_sleeper,
         diagnostics::debug_fail,
         diagnostics::debug_panic,
-    ]
+    ])
 }
 
 /// Every command the UI can call.
-// One line for each command: the list grows with the app, and splitting it would hide one.
-#[allow(clippy::too_many_lines)]
 #[cfg(not(debug_assertions))]
 fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
-    collect_commands![
-        commands::app_info,
-        commands::show_system_menu,
-        snap_layouts::set_maximize_button,
-        diagnostics::log_from_ui,
-        diagnostics::open_logs_folder,
-        diagnostics::redact_text,
-        settings::get_settings,
-        settings::change_setting,
-        settings::reset_setting,
-        settings::set_shortcuts,
-        settings::reset_shortcuts,
-        settings::take_settings_notice,
-        settings::get_system_preferences,
-        commands::get_system_info,
-        settings::open_settings_file,
-        commands::open_project_page,
-        commands::open_link,
-        updates::get_update_status,
-        updates::check_for_updates,
-        updates::restart_to_update,
-        commands::send_test_notification,
-        diagnostics::open_bug_report,
-        diagnostics::read_logs,
-        diagnostics::export_diagnostics,
-        diagnostics::pending_crashes,
-        diagnostics::acknowledge_crashes,
-        diagnostics::take_web_engine_notice,
-        settings::export_settings,
-        settings::import_settings,
-        settings::reset_settings,
-        commands::reset_app,
-        commands::take_reset_notice,
-        commands::restart_app,
-        sessions::list_sessions,
-        sessions::take_sessions_notice,
-        sessions::remember_open_session,
-        sessions::rename_session,
-        sessions::set_session_pinned,
-        sessions::set_session_archived,
-        sessions::delete_session,
-        sessions::create_session,
-        sessions::create_linked_session,
-        sessions::copy_session,
-        sessions::get_session,
-        sessions::send_message,
-        sessions::stop_reply,
-        sessions::ask_side_question,
-        sessions::stop_side_question,
-        sessions::restart_agent,
-        sessions::background_work,
-        sessions::live_background_tasks,
-        sessions::stop_background_task,
-        sessions::resolve_folder,
-        sessions::add_folder,
-        sessions::move_to_folder,
-        sessions::remove_folder,
-        sessions::added_folders,
-        sessions::trust_project,
-        sessions::remove_project,
-        sessions::answer_approval,
-        sessions::answer_questions,
-        sessions::answer_plan,
-        sessions::take_pending_open,
-        sessions::set_session_agent,
-        sessions::set_session_model,
-        sessions::set_session_effort,
-        sessions::set_session_permission_mode,
-        sessions::set_session_project,
-        sessions::pick_folder,
-        sessions::new_session,
-        sessions::claude_catalog,
-        sessions::find_files,
-        sessions::preview_rewind,
-        sessions::rewind_session,
-        changes::project_changes,
-        agents::detect_agents,
-        git_clis::detect_git_clis,
-        agents::usage_limits,
-        agents::refresh_usage_limits,
-        plugins::installed_plugins,
-        plugins::plugin_catalog,
-        plugins::install_plugin,
-        plugins::change_plugin,
-        plugins::marketplaces,
-        plugins::add_marketplace,
-        plugins::change_marketplace,
-        claude_code::memory_files,
-        claude_code::open_memory_file,
-        claude_code::open_auto_memory_folder,
-        claude_code::claude_hooks,
-        claude_code::open_claude_settings_file,
-        claude_code::claude_permission_rules,
-        claude_code::add_claude_permission_rule,
-        claude_code::remove_claude_permission_rule,
-        claude_code::claude_skills,
-        claude_code::set_claude_skill_state,
-    ]
+    release_commands!(collect_commands![])
+}
+
+/// The names of the commands a release build has, for a test that checks them against the
+/// bindings.
+#[cfg(test)]
+fn release_command_names() -> Vec<&'static str> {
+    macro_rules! names {
+        ($($module:ident :: $name:ident),* $(,)?) => {
+            vec![$(stringify!($name)),*]
+        };
+    }
+    release_commands!(names![])
 }
 
 /// The typed contract between Rust and the UI.
@@ -856,6 +777,45 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The names of the commands the UI calls in generated bindings.
+    fn bound_commands(bindings: &str) -> std::collections::BTreeSet<String> {
+        bindings
+            .split("__TAURI_INVOKE<")
+            .skip(1)
+            .filter_map(|call| {
+                let name = &call[call.find(">(\"")? + 3..];
+                Some(name[..name.find('"')?].to_owned())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_release_build_has_every_command_in_the_bindings_but_the_debug_ones() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let path = folder.path().join("bindings.ts");
+        export_bindings(&path).expect("bindings export");
+        let bound = bound_commands(&std::fs::read_to_string(&path).expect("readable"));
+        let release: std::collections::BTreeSet<String> = release_command_names()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        assert!(release.len() > 50, "only {} commands found", release.len());
+
+        let missing: Vec<_> = release.difference(&bound).collect();
+        assert!(missing.is_empty(), "registered but not bound: {missing:?}");
+        let debug_only: Vec<_> = bound.difference(&release).collect();
+        assert_eq!(
+            debug_only,
+            [
+                "debug_fail",
+                "debug_fill_session",
+                "debug_panic",
+                "debug_spawn_sleeper"
+            ],
+            "only the commands that make test data and failures are left out of a release build"
+        );
+    }
 
     /// The settings with hardware acceleration and smooth scrolling as given.
     fn settings(hardware_acceleration: bool, smooth_scrolling: bool) -> Settings {

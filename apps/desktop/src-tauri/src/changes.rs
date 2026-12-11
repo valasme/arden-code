@@ -28,11 +28,7 @@ pub async fn project_changes(
     changes: State<'_, ProjectChanges>,
 ) -> Result<Changes, AppError> {
     let project = sessions
-        .list()
-        .projects
-        .into_iter()
-        .map(|listing| listing.project)
-        .find(|project| project.id == project_id)
+        .project(&project_id)
         .ok_or_else(|| AppError::new(ErrorCode::SessionNotFound))?;
     if !project.trusted {
         return Ok(Changes::Untrusted);
