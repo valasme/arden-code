@@ -103,6 +103,21 @@ pub fn folder_to_open(
     Ok(Some(plain(&folder)))
 }
 
+/// The arguments without what they ask the app to do once, such as `--open <folder>`, for a start
+/// that replaces this one: what was asked was done, and must not be done again.
+pub fn without_requests(arguments: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
+    let mut kept = Vec::new();
+    let mut arguments = arguments.into_iter();
+    while let Some(argument) = arguments.next() {
+        if argument == "--open" {
+            arguments.next();
+        } else {
+            kept.push(argument);
+        }
+    }
+    kept
+}
+
 /// The first of the arguments that is not Unicode text, if one is. The app cannot take such an
 /// argument: the single-instance mechanism reads the arguments as text, and the sessions keep
 /// folders as text.
@@ -119,6 +134,24 @@ mod tests {
 
     fn arguments(list: &[&str]) -> Vec<OsString> {
         list.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn a_restart_is_not_asked_again_to_open_the_folder_the_first_start_was() {
+        let kept = without_requests(arguments(&["--open", "/home/ada/app", "--verbose"]));
+
+        assert_eq!(kept, arguments(&["--verbose"]));
+    }
+
+    #[test]
+    fn arguments_that_ask_nothing_are_all_kept() {
+        let given = arguments(&["--verbose", "--open"]);
+
+        assert_eq!(without_requests(given.clone()), arguments(&["--verbose"]));
+        assert_eq!(
+            without_requests(arguments(&["--verbose"])),
+            arguments(&["--verbose"])
+        );
     }
 
     fn text(path: &Path) -> &str {

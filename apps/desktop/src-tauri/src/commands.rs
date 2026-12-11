@@ -296,9 +296,17 @@ pub(crate) async fn choose_file(app: &AppHandle, kind: FileKind) -> Option<PathB
 #[tauri::command]
 #[specta::specta]
 pub fn reset_app(app: AppHandle, paths: State<'_, AppPaths>) -> Result<(), AppError> {
+    // A reset asked for is done by the next start, so none is asked for when none can follow.
+    restart::check().map_err(not_restarted)?;
     reset::request(&paths)?;
-    restart::request(&app);
-    Ok(())
+    restart::request(&app).map_err(not_restarted)
+}
+
+/// The error for a start that could not be started again: the app goes on running.
+#[allow(clippy::needless_pass_by_value)] // It is handed over by `map_err`.
+fn not_restarted(error: std::io::Error) -> AppError {
+    tracing::error!(%error, "could not start Arden Code again");
+    AppError::new(ErrorCode::Unexpected).with_details(error.to_string())
 }
 
 /// A reset that could not finish at this start, for the page to tell the person about once.
@@ -340,14 +348,14 @@ pub fn take_reset_notice(notice: State<'_, ResetNotice>) -> Result<Option<AppErr
 ///
 /// # Errors
 ///
-/// Never fails: the app is on its way out.
-// Tauri hands commands their app handle by value; every command returns a `Result` (ADR 0008).
-#[allow(clippy::needless_pass_by_value, clippy::unnecessary_wraps)]
+/// `ARD-APP-001` when this program could not be started again, such as when it was removed while
+/// it ran: the app goes on running.
+// Tauri hands commands their app handle by value.
+#[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
 #[specta::specta]
 pub fn restart_app(app: AppHandle) -> Result<(), AppError> {
-    restart::request(&app);
-    Ok(())
+    restart::request(&app).map_err(not_restarted)
 }
 
 #[cfg(test)]

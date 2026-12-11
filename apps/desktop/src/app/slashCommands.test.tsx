@@ -654,6 +654,27 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
     },
   );
 
+  it("/restart that Claude Code could not be ended for says so, and keeps the command in the box", async () => {
+    const rust = startSessionsRust({
+      sessions: [answered("claude")],
+      catalog,
+      failing: { restart_agent: "ARD-AGT-001" },
+    });
+    const user = userEvent.setup();
+    render(<App history={createMemoryHistory({ initialEntries: ["/session/session-1"] })} />);
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    await screen.findByRole("button", { name: /^Model:/ });
+
+    await user.type(box, "/restart{Enter}");
+
+    expect(await screen.findByText("Something went wrong (ARD-AGT-001)")).toBeInTheDocument();
+    expect(rust.callsTo("restart_agent")).toEqual([{ sessionId: "session-1" }]);
+    expect(
+      screen.queryByText("Claude Code starts again, with any update, at your next message."),
+    ).toBeNull();
+    expect(box).toHaveValue("/restart");
+  });
+
   it("/restart before there is a session says the same, with nothing to end (ADR 0072)", async () => {
     const rust = startSessionsRust({
       catalog,

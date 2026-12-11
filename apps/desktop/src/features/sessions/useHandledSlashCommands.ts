@@ -218,10 +218,14 @@ export function useHandledSlashCommands() {
       }
       case "restart": {
         const restarted = () => toast.info(t("sessions.slash.restarted"));
+        // With no session, no Claude Code runs, and the next message starts one: the same notice
+        // holds (#222).
         if (!actions.restart) {
           restarted();
           return true;
         }
+        // The notice says a restart is coming only when Claude Code was ended; when it was not,
+        // the error says why, and the command stays in the box to try again.
         return actions.restart().then(
           (ended) => {
             if (ended) restarted();
@@ -229,7 +233,7 @@ export function useHandledSlashCommands() {
           },
           (error: unknown) => {
             showErrorToast(toAppError(error));
-            return true;
+            return false;
           },
         );
       }

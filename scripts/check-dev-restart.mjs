@@ -1,6 +1,7 @@
 // Checks by hand what CI cannot: that `pnpm dev` keeps serving Arden Code when the app
 // starts itself again, after a plain restart and after Reset Arden Code, and ends when the app is
 // closed. Run it after changing how the app restarts: `pnpm check:dev-restart` (docs/dev-setup.md).
+// This check runs on Windows only: it drives WebView2 and reads processes through PowerShell.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -239,7 +240,10 @@ async function run(scenario) {
   }
 }
 
-if (process.platform !== "win32") throw new Error("Arden Code runs on Windows only.");
+if (process.platform !== "win32")
+  throw new Error(
+    "This check runs on Windows only. On Linux, `cargo test -p arden-desktop restart` checks the restart (docs/dev-setup.md).",
+  );
 if (appProcesses(false).length > 0) {
   throw new Error(
     "Arden Code is running: close it first, or the check's app would hand over to it.",
