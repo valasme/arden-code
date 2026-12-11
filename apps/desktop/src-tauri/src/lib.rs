@@ -172,9 +172,10 @@ fn ui_commands() -> tauri_specta::Commands<tauri::Wry> {
 }
 
 /// The names of the commands a release build has, for a test that checks them against the
-/// bindings.
-#[cfg(test)]
-fn release_command_names() -> Vec<&'static str> {
+/// bindings (`tests/contract.rs`).
+#[doc(hidden)]
+#[must_use]
+pub fn release_command_names() -> Vec<&'static str> {
     macro_rules! names {
         ($($module:ident :: $name:ident),* $(,)?) => {
             vec![$(stringify!($name)),*]
@@ -777,45 +778,6 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The names of the commands the UI calls in generated bindings.
-    fn bound_commands(bindings: &str) -> std::collections::BTreeSet<String> {
-        bindings
-            .split("__TAURI_INVOKE<")
-            .skip(1)
-            .filter_map(|call| {
-                let name = &call[call.find(">(\"")? + 3..];
-                Some(name[..name.find('"')?].to_owned())
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_release_build_has_every_command_in_the_bindings_but_the_debug_ones() {
-        let folder = tempfile::tempdir().expect("a temporary folder");
-        let path = folder.path().join("bindings.ts");
-        export_bindings(&path).expect("bindings export");
-        let bound = bound_commands(&std::fs::read_to_string(&path).expect("readable"));
-        let release: std::collections::BTreeSet<String> = release_command_names()
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
-        assert!(release.len() > 50, "only {} commands found", release.len());
-
-        let missing: Vec<_> = release.difference(&bound).collect();
-        assert!(missing.is_empty(), "registered but not bound: {missing:?}");
-        let debug_only: Vec<_> = bound.difference(&release).collect();
-        assert_eq!(
-            debug_only,
-            [
-                "debug_fail",
-                "debug_fill_session",
-                "debug_panic",
-                "debug_spawn_sleeper"
-            ],
-            "only the commands that make test data and failures are left out of a release build"
-        );
-    }
 
     /// The settings with hardware acceleration and smooth scrolling as given.
     fn settings(hardware_acceleration: bool, smooth_scrolling: bool) -> Settings {
