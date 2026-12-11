@@ -319,7 +319,8 @@ export const commands = {
 	 * 
 	 *  # Errors
 	 * 
-	 *  Never fails: the app is on its way out.
+	 *  `ARD-APP-001` when this program could not be started again, such as when it was removed while
+	 *  it ran: the app goes on running.
 	 */
 	restartApp: () => __TAURI_INVOKE<null>("restart_app"),
 	/**

@@ -127,9 +127,11 @@ to either command. On CI, start the CI workflow by hand on the branch with how m
 times (about 12 minutes a time on Windows).
 
 `pnpm check:dev-restart` runs `pnpm dev` through a restart and a reset, and checks that it keeps serving the app, and
-ends when the app is closed. CI cannot run it; run it after changing how the app restarts. It builds the app in
-`target\dev-check` (a few minutes the first time), on a dev server port of its own, so your own `pnpm dev` can
-keep running; Arden Code itself must be closed. It ends only the processes it started.
+ends when the app is closed. It runs on Windows only. CI cannot run it; run it after changing how the app restarts.
+It builds the app in `target\dev-check` (a few minutes the first time), on a dev server port of its own, so your
+own `pnpm dev` can keep running; Arden Code itself must be closed. It ends only the processes it started. On Linux,
+`cargo test -p arden-desktop restart` checks what a restart hands the new start and the restarter's loop, which
+`pnpm test:rust` runs too.
 
 `pnpm test:perf` builds the release app and measures start-up time, idle memory and CPU, and how long a
 settings change takes, against the plan's targets: see [performance.md](performance.md).

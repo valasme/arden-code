@@ -369,6 +369,13 @@ fn manage_sessions(app: &tauri::App, paths: &AppPaths, on_startup: OnStartup, ag
     });
     let opened = SessionStore::open(&paths.sessions_file(), &playground, agents);
     app.manage(sessions::SessionsNotice::after(opened.problem.as_ref()));
+    // A start that replaces one asked to start again opens the session that was open, whatever the
+    // setting: the person did not leave it.
+    let on_startup = if restart::replaces_another() {
+        OnStartup::Restore
+    } else {
+        on_startup
+    };
     app.manage(sessions::PendingOpen::at_start(on_startup, &opened.store));
     let store: sessions::Sessions = Arc::new(opened.store);
     sessions::report_events_to(app.handle(), &store);
