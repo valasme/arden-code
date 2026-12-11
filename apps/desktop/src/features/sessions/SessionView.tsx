@@ -554,10 +554,7 @@ export function SessionView({ id }: { id: string }) {
             const { send: message, instruction } = handled === false ? { send: text } : handled;
             stuck.current = true;
             setAtEnd(true);
-            const sent = () => {
-              void send(id, message, instruction);
-              return true;
-            };
+            const sent = () => send(id, message, instruction);
             // After a change of model, effort or Bypass permissions, the message starts Claude Code
             // again, which stops its background work, so it asks first (ADR 0077).
             return gate(agent, project, () => (agent === "claude" ? keepWork(sent, true) : sent()));

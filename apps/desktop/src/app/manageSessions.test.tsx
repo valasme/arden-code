@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { page, userEvent as realInput } from "vitest/browser";
 
 import type { ErrorCode } from "@/ipc/bindings";
+import { useDraftsStore } from "@/state/drafts";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
@@ -386,6 +387,17 @@ describe("Deleting a session", () => {
     expect(rust.callsTo("delete_session")).toEqual([{ id: "session-1" }]);
     expect(within(sidebar()).queryByRole("link", { name: "Fix the build" })).toBeNull();
     expect(await screen.findByText("Session deleted")).toBeInTheDocument();
+  });
+
+  it("forgets the deleted session's draft (#289)", async () => {
+    const { user } = await twoSessions();
+    useDraftsStore.getState().setText("session-1", "Fix the tests too");
+
+    const question = await deleteFromTheMenu(user, "Fix the build");
+    await user.click(within(question).getByRole("button", { name: "Delete session" }));
+
+    expect(await screen.findByText("Session deleted")).toBeInTheDocument();
+    expect(useDraftsStore.getState().texts["session-1"]).toBeUndefined();
   });
 
   it("deletes nothing when the question is cancelled, or left with Esc", async () => {

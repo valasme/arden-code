@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { page } from "vitest/browser";
 
+import { useDraftsStore } from "@/state/drafts";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone } from "@/test/animations";
@@ -91,6 +92,21 @@ describe("Removing a project", () => {
     });
     expect(within(sidebar()).getByRole("link", { name: "Try a prompt" })).toBeVisible();
     expect(await screen.findByText("Project removed")).toBeInTheDocument();
+  });
+
+  it("forgets the drafts of its sessions, archived ones included, and keeps the others (#289)", async () => {
+    const { user } = await withProject();
+    const drafts = useDraftsStore.getState();
+    drafts.setText("s1", "Try another");
+    drafts.setText("s2", "Fix logout too");
+    drafts.setUltrathink("s4", true);
+
+    const question = await askToRemove(user);
+    await user.click(within(question).getByRole("button", { name: "Remove project" }));
+
+    expect(await screen.findByText("Project removed")).toBeInTheDocument();
+    expect(useDraftsStore.getState().texts).toEqual({ s1: "Try another" });
+    expect(useDraftsStore.getState().ultrathink).toEqual({});
   });
 
   it("goes to the welcome state when the open session was in it", async () => {

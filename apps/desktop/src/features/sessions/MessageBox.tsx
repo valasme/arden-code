@@ -57,7 +57,10 @@ interface MessageBoxProps {
    * absent) for an agent without, which then has no line for them.
    */
   figures?: ReactNode;
-  /** Sends the message. Answering `false` (now or later) says it was not sent: the text comes back. */
+  /**
+   * Sends the message. Answering `false` (now or later), or failing, says it was not sent: the text
+   * comes back, before anything written since. Until a later answer comes, no other message is sent.
+   */
   onSend: (text: string) => boolean | Promise<boolean>;
   /**
    * Whether a message is sent even while a reply runs, such as a side question (ADR 0075). Any
@@ -137,7 +140,12 @@ export function MessageBox({
   const setText = (value: string) => {
     setDraftText(draft, value);
   };
+  const giveBack = useDraftsStore((state) => state.giveBack);
   const box = useRef<HTMLTextAreaElement>(null);
+  // A message on its way, until it is sent or comes back: another waits for it, so one Enter
+  // pressed twice, or a second message written fast, never starts two sessions or two replies.
+  const [sending, setSending] = useState(false);
+  const onItsWay = useRef(false);
 
   // A session opens ready to be written in, at the end of its draft.
   useEffect(() => {
@@ -146,7 +154,7 @@ export function MessageBox({
     element.focus();
     element.setSelectionRange(element.value.length, element.value.length);
   }, []);
-  const canSend = !busy && text.trim() !== "";
+  const canSend = !busy && !sending && text.trim() !== "";
   const hasFigures = figures !== undefined && figures !== null;
   // The next message will carry the word: the switch is on, or the word is in it. A slash command
   // never does.
@@ -154,11 +162,43 @@ export function MessageBox({
     ultrathink !== undefined && !text.startsWith("/") && (ultrathink.on || holdsUltrathink(text));
 
   const send = (message = text.trim()) => {
-    if (message === "" || (busy && !sendsWhileBusy(message))) return;
+    if (message === "") return;
+    // A message sent even while a reply runs, such as a side question, does not wait for one on
+    // its way either (ADR 0075).
+    const alongside = sendsWhileBusy(message);
+    if ((busy || onItsWay.current) && !alongside) return;
     setText("");
-    void Promise.resolve(onSend(message)).then((sent) => {
-      if (!sent) setText(message);
-    });
+    // A message that was not sent comes back, before whatever was written since (#289).
+    let sent: boolean | Promise<boolean>;
+    try {
+      sent = onSend(message);
+    } catch (error) {
+      giveBack(draft, message);
+      throw error;
+    }
+    if (typeof sent === "boolean") {
+      if (!sent) giveBack(draft, message);
+      return;
+    }
+    if (!alongside) {
+      onItsWay.current = true;
+      setSending(true);
+    }
+    void sent
+      .then(
+        (done) => {
+          if (!done) giveBack(draft, message);
+        },
+        (error: unknown) => {
+          giveBack(draft, message);
+          throw error;
+        },
+      )
+      .finally(() => {
+        if (alongside) return;
+        onItsWay.current = false;
+        setSending(false);
+      });
   };
 
   // The list, while the cursor is in a word that starts with a slash or an `@` (ADR 0052).

@@ -22,10 +22,11 @@ export function withUltrathink(text: string): string {
 
 /**
  * The Ultrathink switch of a message box: the next message carries the word, and the switch turns
- * itself off once that message is sent. A message that was not sent, such as one that asked to
- * trust a folder and was cancelled, leaves the switch as it was. `carrying` makes the function
- * that sends a message send it with the word when the switch is on. The switch belongs to the
- * draft of a message box, the session's or the welcome state's, and stays with it (ADR 0046).
+ * itself off as that message goes. A message that was not sent, such as one that asked to trust a
+ * folder and was cancelled, gives it back, unless the person changed the switch meanwhile, whose
+ * choice stands (#289). `carrying` makes the function that sends a message send it with the word
+ * when the switch is on. The switch belongs to the draft of a message box, the session's or the
+ * welcome state's, and stays with it (ADR 0046).
  */
 export function useUltrathink(draft: string) {
   const ultrathink = useDraftsStore((state) => state.ultrathink[draft] ?? false);
@@ -37,12 +38,40 @@ export function useUltrathink(draft: string) {
   const carrying =
     (send: (text: string) => boolean | Promise<boolean>) =>
     (text: string): boolean | Promise<boolean> => {
-      const sent = send(ultrathink ? withUltrathink(text) : text);
-      void Promise.resolve(sent).then((done) => {
-        // A slash command takes no word, so it leaves the switch for the next message.
-        if (done && !text.startsWith("/")) setUltrathink(false);
+      // Read as the message goes, not from a render: the switch may have changed since.
+      const on = useDraftsStore.getState().ultrathink[draft] ?? false;
+      // A slash command takes no word, so it leaves the switch for the next message.
+      if (!on || text.startsWith("/")) return send(text);
+      setSwitch(draft, false);
+      let changed = false;
+      const stopWatching = useDraftsStore.subscribe((state, before) => {
+        if (state.ultrathink[draft] !== before.ultrathink[draft]) changed = true;
       });
-      return sent;
+      const settle = (sent: boolean) => {
+        stopWatching();
+        if (!sent && !changed) setSwitch(draft, true);
+      };
+      let sent: boolean | Promise<boolean>;
+      try {
+        sent = send(withUltrathink(text));
+      } catch (error) {
+        settle(false);
+        throw error;
+      }
+      if (typeof sent === "boolean") {
+        settle(sent);
+        return sent;
+      }
+      return sent.then(
+        (done) => {
+          settle(done);
+          return done;
+        },
+        (error: unknown) => {
+          settle(false);
+          throw error;
+        },
+      );
     };
 
   return { ultrathink, setUltrathink, carrying };
