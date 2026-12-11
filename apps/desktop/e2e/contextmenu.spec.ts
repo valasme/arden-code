@@ -12,6 +12,7 @@ async function openSettingsSearch(page: Page) {
 test.describe("context menus and area navigation in the real app", () => {
   test("a right click in a text field offers cut, copy, paste and select all, through the real clipboard", async ({
     appPage,
+    clipboard: _clipboard,
   }) => {
     const search = await openSettingsSearch(appPage);
     await search.fill("clipboard round trip");

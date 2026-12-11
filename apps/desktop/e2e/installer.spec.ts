@@ -18,10 +18,24 @@ import { expect, test } from "@playwright/test";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const bundle = path.join(repoRoot, "target", "release", "bundle", "nsis");
 
+/**
+ * The installer under test: the one ARDEN_E2E_INSTALLER names, or the only one tauri build left in
+ * its folder. Builds of several versions there would leave it to chance which one is tested.
+ */
 function installerPath(): string {
-  const name = readdirSync(bundle).find((file) => file.endsWith("-setup.exe"));
-  if (!name) throw new Error(`No installer in ${bundle}. Build it with tauri build.`);
-  return path.join(bundle, name);
+  const named = process.env["ARDEN_E2E_INSTALLER"];
+  if (named) return path.resolve(named);
+  const names = existsSync(bundle)
+    ? readdirSync(bundle).filter((file) => file.endsWith("-setup.exe"))
+    : [];
+  const [only, ...others] = names;
+  if (only === undefined) throw new Error(`No installer in ${bundle}. Build it with tauri build.`);
+  if (others.length > 0) {
+    throw new Error(
+      `More than one installer in ${bundle} (${names.join(", ")}). Name one with ARDEN_E2E_INSTALLER.`,
+    );
+  }
+  return path.join(bundle, only);
 }
 
 /** A value under HKEY_CURRENT_USER, as it is stored: its kind and its exact text. */

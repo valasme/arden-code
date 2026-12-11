@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -13,6 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { Owned, startProcess } from "../e2e/owned";
 import { Session } from "./webdriver";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -224,21 +225,38 @@ export async function launchApp({
   path: searchPath = pathWithoutAgents(),
   env = {},
 }: LaunchOptions = {}): Promise<RunningApp> {
+  const owned = new Owned();
   const data = dataDir ?? mkdtempSync(path.join(tmpdir(), "arden-e2e-data-"));
-  const [port, nativePort] = await twoFreePorts();
+  if (!dataDir) {
+    owned.add(() => {
+      rmSync(data, { recursive: true, force: true });
+    });
+  }
   const appEnv = { ...process.env, ...env, ARDEN_CODE_DATA_DIR: data, PATH: searchPath };
-  const driver = spawn(tauriDriver, ["--port", String(port), "--native-port", String(nativePort)], {
-    env: appEnv,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
   const chunks: string[] = [];
-  driver.stdout.on("data", (chunk: Buffer) => chunks.push(chunk.toString()));
-  driver.stderr.on("data", (chunk: Buffer) => chunks.push(chunk.toString()));
   const output = () => chunks.join("").trim();
   /** What tauri-driver and the app wrote, for the message of a failure. */
-  const logs = () => `--- tauri-driver ---\n${output()}\n--- app log ---\n${logText(data)}`;
-  const url = `http://127.0.0.1:${port}`;
+  const logs = () => {
+    let log: string;
+    try {
+      log = logText(data);
+    } catch (error) {
+      // What a failure says is best effort: it must never hide the failure itself.
+      log = `(could not read the log: ${String(error)})`;
+    }
+    return `--- tauri-driver ---\n${output()}\n--- app log ---\n${log}`;
+  };
   try {
+    const [port, nativePort] = await twoFreePorts();
+    const driver = await startProcess(
+      tauriDriver,
+      ["--port", String(port), "--native-port", String(nativePort)],
+      { env: appEnv, stdio: ["ignore", "pipe", "pipe"] },
+    );
+    owned.add(() => driver.kill());
+    driver.stdout?.on("data", (chunk: Buffer) => chunks.push(chunk.toString()));
+    driver.stderr?.on("data", (chunk: Buffer) => chunks.push(chunk.toString()));
+    const url = `http://127.0.0.1:${port}`;
     await waitForDriver(url, driver, output);
     const session = await Session.start(url, {
       "tauri:options": { application: executable },
@@ -267,14 +285,21 @@ export async function launchApp({
         try {
           await session.end();
         } finally {
-          await waitForAppToEnd(data);
-          driver.kill();
-          if (!dataDir) rmSync(data, { recursive: true, force: true });
+          try {
+            await waitForAppToEnd(data);
+          } finally {
+            owned.release();
+          }
         }
       },
     };
   } catch (error) {
-    driver.kill();
-    throw new Error(`${String(error)}\n${logs()}`, { cause: error });
+    const message = `${String(error)}\n${logs()}`;
+    try {
+      await waitForAppToEnd(data);
+    } finally {
+      owned.release();
+    }
+    throw new Error(message, { cause: error });
   }
 }

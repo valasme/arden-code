@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -263,10 +263,7 @@ test.describe("updates in the real app", () => {
     // The setting is in the file before the app starts, as if the person had turned it off.
     const dataDir = mkdtempSync(path.join(folder, "off-"));
     const config = path.join(dataDir, "config");
-    execFileSync("node", [
-      "-e",
-      `require("node:fs").mkdirSync(${JSON.stringify(config)}, { recursive: true })`,
-    ]);
+    mkdirSync(config, { recursive: true });
     writeFileSync(
       path.join(config, "settings.json"),
       JSON.stringify({ version: 1, general: { checkForUpdates: false } }),

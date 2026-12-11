@@ -396,12 +396,16 @@ test.describe("Claude in the real app", () => {
     const claude = claudeOnPath({ log });
     try {
       const first = await launchApp({ dataDir, env: claude.env });
-      const session = await claudeSession(first.page);
-      await say(first.page, "Hello from the test");
-      await expect(session.getByText("You said: Hello from the test")).toBeVisible({
-        timeout: 30_000,
-      });
-      await first.close();
+      try {
+        const session = await claudeSession(first.page);
+        await say(first.page, "Hello from the test");
+        await expect(session.getByText("You said: Hello from the test")).toBeVisible({
+          timeout: 30_000,
+        });
+        await first.close();
+      } finally {
+        first.kill();
+      }
 
       const second = await launchApp({ dataDir, env: claude.env });
       try {

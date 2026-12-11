@@ -292,7 +292,9 @@ test.describe("rich replies in the real app", () => {
     }
   });
 
-  test("draws Markdown, highlights code and copies it with the button", async () => {
+  test("draws Markdown, highlights code and copies it with the button", async ({
+    clipboard: _clipboard,
+  }) => {
     const app = await launchApp();
     try {
       const session = await ask(app.page, "Show me code");

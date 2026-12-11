@@ -28,23 +28,27 @@ test("a shortcut changed in the Keyboard tab works at once, and after a restart"
   const dataDir = mkdtempSync(path.join(tmpdir(), "arden-e2e-keyboard-"));
   try {
     const first = await launchApp({ dataDir });
-    await openKeyboard(first.page);
+    try {
+      await openKeyboard(first.page);
 
-    await first.page
-      .getByRole("button", { name: "Change shortcut Ctrl+K for Command palette" })
-      .click();
-    await first.page.keyboard.press("Control+Shift+O");
+      await first.page
+        .getByRole("button", { name: "Change shortcut Ctrl+K for Command palette" })
+        .click();
+      await first.page.keyboard.press("Control+Shift+O");
 
-    await expect
-      .poll(() => shortcutsInFile(dataDir)["palette.open"])
-      .toEqual(["Ctrl+Shift+O", "Ctrl+Shift+P"]);
-    // The old shortcut no longer opens the palette; the new one does.
-    await first.page.keyboard.press("Control+k");
-    await expect(palette(first.page)).toBeHidden();
-    await first.page.keyboard.press("Control+Shift+O");
-    await expect(palette(first.page)).toBeVisible();
-    await first.page.keyboard.press("Escape");
-    await first.close();
+      await expect
+        .poll(() => shortcutsInFile(dataDir)["palette.open"])
+        .toEqual(["Ctrl+Shift+O", "Ctrl+Shift+P"]);
+      // The old shortcut no longer opens the palette; the new one does.
+      await first.page.keyboard.press("Control+k");
+      await expect(palette(first.page)).toBeHidden();
+      await first.page.keyboard.press("Control+Shift+O");
+      await expect(palette(first.page)).toBeVisible();
+      await first.page.keyboard.press("Escape");
+      await first.close();
+    } finally {
+      first.kill();
+    }
 
     const second = await launchApp({ dataDir });
     try {

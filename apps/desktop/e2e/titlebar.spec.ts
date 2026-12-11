@@ -111,11 +111,11 @@ test.describe("the title bar in the real app", () => {
     const app = await launchApp();
     try {
       await expect.poll(() => getWindow(app.pid), { timeout: 15_000 }).toBeDefined();
-      expect(isMenuOpen()).toBe(false);
+      expect(isMenuOpen(app.pid)).toBe(false);
 
       await app.page.keyboard.press("Alt+Space");
 
-      await expect.poll(isMenuOpen, { timeout: 5000 }).toBe(true);
+      await expect.poll(() => isMenuOpen(app.pid), { timeout: 5000 }).toBe(true);
     } finally {
       app.kill();
     }
@@ -128,7 +128,7 @@ test.describe("the title bar in the real app", () => {
 
       await app.page.getByRole("button", { name: "Window menu" }).click();
 
-      await expect.poll(isMenuOpen, { timeout: 5000 }).toBe(true);
+      await expect.poll(() => isMenuOpen(app.pid), { timeout: 5000 }).toBe(true);
     } finally {
       app.kill();
     }
@@ -147,8 +147,8 @@ test.describe("the title bar in the real app", () => {
 
       await button.click();
 
-      await expect.poll(openMenuRect, { timeout: 5000 }).toBeDefined();
-      const menu = openMenuRect();
+      await expect.poll(() => openMenuRect(app.pid), { timeout: 5000 }).toBeDefined();
+      const menu = openMenuRect(app.pid);
       expect(Math.abs((menu?.x ?? 0) - below.x)).toBeLessThanOrEqual(2);
       expect(Math.abs((menu?.y ?? 0) - below.y)).toBeLessThanOrEqual(2);
 

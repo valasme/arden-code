@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -6,9 +5,11 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 
 import { appEnvironment, executable, expect, launchApp, test } from "./fixtures";
+import { startProcess } from "./owned";
 import {
   countAppProcesses,
   dragOnScreen,
+  endTree,
   getWindow,
   moveWindow,
   showWindow,
@@ -197,18 +198,34 @@ test("launching the app again brings the running window forward instead of openi
     showWindow(first.pid, "minimize");
     await expect.poll(() => getWindow(first.pid)?.minimized).toBe(true);
 
-    const second = spawn(executable, [], {
+    const second = await startProcess(executable, [], {
       env: appEnvironment(dataDir, 0),
       stdio: "ignore",
     });
-    const exitCode = await new Promise<number | null>((resolve) => {
-      second.once("exit", (code) => resolve(code));
-      setTimeout(() => resolve(null), 15_000);
-    });
+    try {
+      const exitCode = await new Promise<number | null>((resolve) => {
+        if (second.exitCode !== null) {
+          resolve(second.exitCode);
+          return;
+        }
+        const timer = setTimeout(() => {
+          resolve(null);
+        }, 15_000);
+        second.once("exit", (code) => {
+          clearTimeout(timer);
+          resolve(code);
+        });
+      });
 
-    expect(exitCode, "the second launch should end by itself").toBe(0);
-    await expect.poll(() => getWindow(first.pid)?.minimized).toBe(false);
-    expect(countAppProcesses()).toBe(1);
+      expect(exitCode, "the second launch should end by itself").toBe(0);
+      await expect.poll(() => getWindow(first.pid)?.minimized).toBe(false);
+      expect(countAppProcesses()).toBe(1);
+    } finally {
+      // A second launch that did not end by itself is ended with everything it started.
+      if (second.exitCode === null && second.signalCode === null && second.pid !== undefined) {
+        endTree(second.pid);
+      }
+    }
   } finally {
     first.kill();
     rmSync(dataDir, { recursive: true, force: true });
