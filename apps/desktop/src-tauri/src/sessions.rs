@@ -1174,12 +1174,11 @@ impl PendingOpen {
     }
 }
 
-/// Tells the page to show a session, such as the one made for a folder that was opened.
+/// Tells the page a session is waiting for it, such as the one made for a folder that was opened.
+/// It carries no session: the page takes the waiting one with `take_pending_open`, the only way it
+/// is handed over, so it is shown once however the event and the page's start cross.
 #[derive(Debug, Clone, serde::Serialize, specta::Type, tauri_specta::Event)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionRequested {
-    pub session_id: String,
-}
+pub struct SessionRequested;
 
 /// Opens a folder as a project, starts a session in it as a new session there starts
 /// (ADR 0039), and asks the page to show it.
@@ -1225,15 +1224,13 @@ fn open_folder_with(app: &tauri::AppHandle, folder: &std::path::Path, claude_ins
     *app.state::<PendingOpen>()
         .0
         .lock()
-        .unwrap_or_else(PoisonError::into_inner) = Some(session.id.clone());
-    let _ = SessionRequested {
-        session_id: session.id,
-    }
-    .emit(app);
+        .unwrap_or_else(PoisonError::into_inner) = Some(session.id);
+    let _ = SessionRequested.emit(app);
 }
 
-/// The session the page should show because a folder was opened before the page was ready. Asking
-/// takes it: it is never returned twice.
+/// The session the page should show: the one open last time, or one made for a folder that was
+/// opened. Asking takes it: it is never returned twice, so a page that comes up later, after a
+/// reload, does not open it again.
 ///
 /// # Errors
 ///

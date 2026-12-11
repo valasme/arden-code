@@ -1,8 +1,6 @@
-import { isTauri } from "@tauri-apps/api/core";
-import { useEffect } from "react";
-
 import { commands } from "@/ipc/bindings";
 import { showNoticeToast } from "@/lib/errorToasts";
+import { useTakeOnce } from "@/lib/useTakeOnce";
 
 /**
  * Tells the person when the reset they asked for could not finish. Rust tries it before the window
@@ -10,15 +8,9 @@ import { showNoticeToast } from "@/lib/errorToasts";
  * Draws nothing.
  */
 export function ResetNotice() {
-  useEffect(() => {
-    if (!isTauri()) return;
-    commands
-      .takeResetNotice()
-      .then((notice) => {
-        if (notice) showNoticeToast(notice);
-      })
-      .catch(() => {});
-  }, []);
+  useTakeOnce(commands.takeResetNotice, (notice) => {
+    if (notice) showNoticeToast(notice);
+  });
 
   return null;
 }

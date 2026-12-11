@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { isTauri } from "@tauri-apps/api/core";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffectEvent, useRef } from "react";
 
 import { commands, events, type TurnEvent } from "@/ipc/bindings";
 import {
@@ -12,6 +11,7 @@ import {
   sessionQuery,
 } from "@/ipc/queries";
 import { showNoticeToast } from "@/lib/errorToasts";
+import { useTakeOnce } from "@/lib/useTakeOnce";
 import { useTauriListener } from "@/lib/useTauriListener";
 
 import { applyTurnEvent, hasTurn } from "./turnEvents";
@@ -36,10 +36,27 @@ export function SessionsSync() {
       .catch(() => {});
   });
 
-  useTauriListener(() =>
-    events.sessionRequested.listen(({ payload }) => {
-      show(payload.sessionId);
-    }),
+  // The session waiting for the page, such as the one open last time or one made for a folder that
+  // was opened, is only ever taken: the event says one is waiting, and the page takes it then, and
+  // once more as soon as it listens, for one that started waiting before. Whichever asks first gets
+  // it, so it is shown once, and never again on a later start of the page.
+  const showWaiting = useEffectEvent(() => {
+    commands
+      .takePendingOpen()
+      .then((id) => {
+        if (id !== null) show(id);
+      })
+      .catch(() => {});
+  });
+  useTauriListener(
+    async () => {
+      const stopListening = await events.sessionRequested.listen(() => {
+        showWaiting();
+      });
+      showWaiting();
+      return stopListening;
+    },
+    { critical: true },
   );
 
   // What Rust found about the agent programs after it started can change the agent of a new
@@ -121,27 +138,10 @@ export function SessionsSync() {
     }),
   );
 
-  // A folder opened before the page was ready left its session waiting, and a problem with the
-  // sessions file found while starting waited for the page too.
-  useEffect(() => {
-    if (!isTauri()) return undefined;
-    let active = true;
-    commands
-      .takePendingOpen()
-      .then((id) => {
-        if (id !== null && active) show(id);
-      })
-      .catch(() => {});
-    commands
-      .takeSessionsNotice()
-      .then((notice) => {
-        if (notice && active) showNoticeToast(notice);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  // A problem with the sessions file found while starting waited for the page.
+  useTakeOnce(commands.takeSessionsNotice, (notice) => {
+    if (notice) showNoticeToast(notice);
+  });
 
   return null;
 }

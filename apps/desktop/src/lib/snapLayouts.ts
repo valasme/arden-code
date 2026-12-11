@@ -95,7 +95,7 @@ export function useSnapLayouts(
       events.maximizeButtonChanged.listen(({ payload }) => {
         setLook(payload.look);
       }),
-    enabled,
+    { enabled },
   );
 
   return enabled ? look : "normal";
