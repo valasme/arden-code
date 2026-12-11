@@ -1,4 +1,7 @@
-import { renderHook } from "@testing-library/react";
+import { renderHook, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+
+import { Toaster } from "@/components/Toaster";
 
 import { useTauriListener } from "./useTauriListener";
 
@@ -10,8 +13,13 @@ function pretendListener() {
   const stop = () => {
     listening -= 1;
   };
+  let failuresLeft = 0;
   const listen = (delayed = false) => {
     started += 1;
+    if (failuresLeft > 0) {
+      failuresLeft -= 1;
+      return Promise.reject(new Error("the event system did not answer"));
+    }
     if (!delayed) {
       listening += 1;
       return Promise.resolve(stop);
@@ -28,8 +36,20 @@ function pretendListener() {
     listening: () => listening,
     started: () => started,
     finishStarting: () => finishStarting?.(),
+    /** Makes the next starts fail, as when Tauri's event system does not answer. */
+    failNext: (times: number) => {
+      failuresLeft = times;
+    },
   };
 }
+
+/** Renders a hook beside the notices, so what it tells the person can be seen. */
+const withToaster = ({ children }: { children: ReactNode }) => (
+  <>
+    {children}
+    <Toaster />
+  </>
+);
 
 beforeEach(() => {
   Object.assign(globalThis, { isTauri: true });
@@ -76,7 +96,7 @@ describe("useTauriListener", () => {
   it("does not listen while it is not enabled, or outside Tauri", () => {
     const listener = pretendListener();
     renderHook(() => {
-      useTauriListener(() => listener.listen(), false);
+      useTauriListener(() => listener.listen(), { enabled: false });
     });
     Reflect.deleteProperty(globalThis, "isTauri");
     renderHook(() => {
@@ -84,5 +104,52 @@ describe("useTauriListener", () => {
     });
 
     expect(listener.started()).toBe(0);
+  });
+
+  it("tries again when it could not start listening, and listens once it can", async () => {
+    const listener = pretendListener();
+    listener.failNext(1);
+    renderHook(() => {
+      useTauriListener(() => listener.listen());
+    });
+
+    await vi.waitFor(() => {
+      expect(listener.listening()).toBe(1);
+    });
+    expect(listener.started()).toBe(2);
+  });
+
+  it("stops trying after a few times, and says so for a listener the app cannot do without", async () => {
+    const listener = pretendListener();
+    listener.failNext(Number.POSITIVE_INFINITY);
+    renderHook(
+      () => {
+        useTauriListener(() => listener.listen(), { critical: true });
+      },
+      { wrapper: withToaster },
+    );
+
+    expect(await screen.findByText("Something went wrong (ARD-APP-002)")).toBeInTheDocument();
+    const tries = listener.started();
+    expect(tries).toBeGreaterThan(1);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(listener.started()).toBe(tries);
+    expect(listener.listening()).toBe(0);
+  });
+
+  it("does not try again once the component has gone", async () => {
+    const listener = pretendListener();
+    listener.failNext(1);
+    const { unmount } = renderHook(() => {
+      useTauriListener(() => listener.listen());
+    });
+    await vi.waitFor(() => {
+      expect(listener.started()).toBe(1);
+    });
+
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+
+    expect(listener.started()).toBe(1);
   });
 });

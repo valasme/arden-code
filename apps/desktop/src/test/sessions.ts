@@ -59,9 +59,7 @@ const infrastructure = new Set<string>([
   "get_system_preferences",
   "get_update_status",
   "pending_crashes",
-  "take_pending_open",
   "take_reset_notice",
-  "take_settings_notice",
   "take_web_engine_notice",
   // The window's own buttons.
   "plugin:window|is_maximized",
@@ -154,6 +152,10 @@ interface Options {
   failCreate?: boolean;
   /** What went wrong with the sessions file when Rust started. */
   sessionsNotice?: AppError | null;
+  /** What went wrong with the settings file when Rust started. */
+  settingsNotice?: AppError | null;
+  /** The session waiting for the page when it comes up, as one restored or opened from the terminal. */
+  pendingOpen?: string | null;
   /** The sessions Rust has when the page comes up, the oldest first. */
   sessions?: Session[];
   /** Commands that fail, each with the code it fails with. */
@@ -242,6 +244,8 @@ export function startSessionsRust({
   failCreate = false,
   regionalFormat = "windows",
   sessionsNotice = null,
+  settingsNotice = null,
+  pendingOpen = null,
   sessions: kept = [],
   failing = {},
   folders: opened = [],
@@ -313,6 +317,9 @@ export function startSessionsRust({
   const calls: { command: string; payload: unknown }[] = [];
   let made = sessions.length;
   let notice = sessionsNotice;
+  let settingsNoticeLeft = settingsNotice;
+  /** The session waiting for the page, as Rust keeps it until the page takes it. */
+  let waitingToOpen = pendingOpen;
   /**
    * Where each session's reply streams: the channel of the latest message in each session, which
    * Rust can still use once the reply has ended, to say how full the context window is.
@@ -382,6 +389,16 @@ export function startSessionsRust({
         case "take_sessions_notice": {
           const taken = notice;
           notice = null;
+          return taken;
+        }
+        case "take_settings_notice": {
+          const taken = settingsNoticeLeft;
+          settingsNoticeLeft = null;
+          return taken;
+        }
+        case "take_pending_open": {
+          const taken = waitingToOpen;
+          waitingToOpen = null;
           return taken;
         }
         case "new_session": {
@@ -908,6 +925,15 @@ export function startSessionsRust({
   );
   return {
     calls,
+    /**
+     * Opens a folder as Rust does when the terminal command asks: makes a session for it, leaves it
+     * waiting for the page, and tells the page one is waiting.
+     */
+    async requestSession(session: Session) {
+      sessions.push(structuredClone(session));
+      waitingToOpen = session.id;
+      await emit("session-requested", null);
+    },
     /** The calls of one command, with what each was given. */
     callsTo: (command: string) =>
       calls.filter((call) => call.command === command).map((call) => call.payload),
