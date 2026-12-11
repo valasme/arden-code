@@ -50,6 +50,40 @@ export const playground = {
   trusted: true,
 } as const;
 
+/**
+ * Commands the page may call that no test here is about, answered with nothing. Any other command
+ * the stand-in does not know fails, and fails the test (see `takeUnexpectedCommands`).
+ */
+const infrastructure = new Set<string>([
+  // What the window shell asks when it comes up: notices, preferences, updates, crashes.
+  "get_system_preferences",
+  "get_update_status",
+  "pending_crashes",
+  "take_pending_open",
+  "take_reset_notice",
+  "take_settings_notice",
+  "take_web_engine_notice",
+  // The window's own buttons.
+  "plugin:window|is_maximized",
+  "set_maximize_button",
+  // Claude Code's usage limits, asked for after a reply (ADR 0062).
+  "refresh_usage_limits",
+]);
+
+/** The commands called since the last look that the stand-in does not know. */
+let unexpected: string[] = [];
+
+/**
+ * The commands the page called that the stand-in does not know, since the last call; the test
+ * setup fails every test that leaves one. A page often swallows a failed command, so its error
+ * alone would go unseen.
+ */
+export function takeUnexpectedCommands(): string[] {
+  const taken = unexpected;
+  unexpected = [];
+  return taken;
+}
+
 /** What a command that fails throws, as it reaches the UI through the isolation frame. */
 function failure(code: ErrorCode, details: string | null = null): string {
   const error: AppError = { code, messageKey: `errors.${code}`, details };
@@ -279,11 +313,13 @@ export function startSessionsRust({
   const calls: { command: string; payload: unknown }[] = [];
   let made = sessions.length;
   let notice = sessionsNotice;
-  let channel: Channel<TurnEvent> | undefined;
+  /**
+   * Where each session's reply streams: the channel of the latest message in each session, which
+   * Rust can still use once the reply has ended, to say how full the context window is.
+   */
+  const replies = new Map<string, Channel<TurnEvent>>();
   /** Where the side question being answered streams (ADR 0075). */
   let sideChannel: Channel<SideAnswerEvent> | undefined;
-  /** The session the reply streams into. */
-  let replying: string | undefined;
   /** The answers to `get_session` that are held, each waiting to be given. */
   let heldReads: (() => void)[] = [];
 
@@ -312,6 +348,17 @@ export function startSessionsRust({
     };
   };
   const withId = z.object({ id: z.string() });
+  /** The session a message was sent in, when it was sent in only one. */
+  const onlyReply = (): string => {
+    const [only, ...others] = replies.keys();
+    if (only === undefined) throw new Error("no message was sent yet");
+    if (others.length > 0) {
+      throw new Error(
+        `messages were sent in ${replies.size} sessions: say which session the event is for`,
+      );
+    }
+    return only;
+  };
 
   mockIPC(
     (command, payload) => {
@@ -388,8 +435,16 @@ export function startSessionsRust({
           const { fromId } = z.object({ fromId: z.string() }).parse(payload);
           const original = find(fromId);
           made += 1;
-          const session = {
-            ...sessionNamed(`session-${made}`, null, original.projectId),
+          // As Rust passes them on: Bypass permissions is never passed on (ADR 0044).
+          const session: Session = {
+            ...sessionNamed(`session-${made}`, null, original.projectId, original.agent),
+            model: original.model ?? null,
+            effort: original.effort ?? null,
+            permissionMode:
+              original.permissionMode === "bypassPermissions"
+                ? "manual"
+                : (original.permissionMode ?? "manual"),
+            addedFolders: [...(original.addedFolders ?? [])],
             linkedFrom: fromId,
           };
           sessions.push(session);
@@ -506,6 +561,7 @@ export function startSessionsRust({
         case "set_session_pinned": {
           const { id, pinned } = z.object({ id: z.string(), pinned: z.boolean() }).parse(payload);
           const session = find(id);
+          if (pinned && session.archivedAt !== null) throw failure("ARD-AGT-005");
           if (pinned && !session.pinned) pins.push(id);
           if (!pinned && session.pinned) pins.splice(pins.indexOf(id), 1);
           session.pinned = pinned;
@@ -559,10 +615,15 @@ export function startSessionsRust({
           const project = folders.find((candidate) => candidate.id === projectId);
           if (!project) throw failure("ARD-AGT-001");
           folders.splice(folders.indexOf(project), 1);
-          for (const gone of sessions.filter((session) => session.projectId === projectId)) {
+          const removed = sessions.filter((session) => session.projectId === projectId);
+          for (const gone of removed) {
             sessions.splice(sessions.indexOf(gone), 1);
             if (pins.includes(gone.id)) pins.splice(pins.indexOf(gone.id), 1);
             if (archives.includes(gone.id)) archives.splice(archives.indexOf(gone.id), 1);
+          }
+          // Rust drops the links to the removed sessions.
+          for (const other of sessions) {
+            if (removed.some((gone) => gone.id === other.linkedFrom)) other.linkedFrom = null;
           }
           return null;
         }
@@ -810,10 +871,9 @@ export function startSessionsRust({
             .parse(payload);
           const session = find(sessionId);
           if (session.archivedAt !== null) throw failure("ARD-AGT-005");
-          channel = onEvent;
+          replies.set(sessionId, onEvent);
           // A Claude Code with the session's choices answers it, started again if need be.
           startClaudeCode(session);
-          replying = sessionId;
           session.title ??= text;
           session.turns.push({
             id: `turn-${session.turns.length + 1}`,
@@ -828,8 +888,19 @@ export function startSessionsRust({
           for (const event of emitBeforeAnswering) onEvent.onmessage(event);
           return answer;
         }
-        default: {
+        // What the page asks Rust to do, which tests check through `calls`.
+        case "change_setting":
+        case "open_link":
+        case "plugin:clipboard-manager|write_text":
+        case "restart_agent":
+        case "stop_reply":
+        case "stop_side_question": {
           return null;
+        }
+        default: {
+          if (infrastructure.has(command)) return null;
+          unexpected.push(command);
+          throw new Error(`the stand-in for Rust's sessions has no answer for ${command}`);
         }
       }
     },
@@ -865,11 +936,16 @@ export function startSessionsRust({
       if (!sideChannel) throw new Error("no side question was asked yet");
       sideChannel.onmessage(event);
     },
-    /** Streams an event of the reply, as Rust would through the channel. */
-    emit(event: TurnEvent) {
-      if (!channel || replying === undefined) throw new Error("no message was sent yet");
+    /**
+     * Streams an event of a session's reply, as Rust would through its channel. The session may go
+     * unsaid while messages were sent in only one.
+     */
+    emit(event: TurnEvent, sessionId?: string) {
+      const id = sessionId ?? onlyReply();
+      const channel = replies.get(id);
+      if (!channel) throw new Error(`no message was sent in ${id}`);
       // Rust keeps the turn as it streams, so what the page asks for later agrees with it.
-      const session = sessions.find((candidate) => candidate.id === replying);
+      const session = sessions.find((candidate) => candidate.id === id);
       if (session) Object.assign(session, applyTurnEvent(session, event));
       channel.onmessage(event);
     },

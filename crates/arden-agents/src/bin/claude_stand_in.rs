@@ -36,12 +36,16 @@
 //! tool results and results of its usual replies (`tool-1`, `result-1`, …). Its log says the value
 //! of the variable that turns file checkpoints on, as `checkpointing` (ADR 0071).
 //!
-//! It keeps each conversation in `conversations-state.json` beside it: its entries, the ids it has
-//! given, and, for each message sent while that variable was set, a checkpoint of the files its
-//! own file tool wrote since. Asked to "write NAME with TEXT", it writes TEXT to NAME in its folder
-//! with `Write`; asked to "list my messages", it lists those its conversation holds. It answers
-//! `rewind_files` (with `dry_run`) as Claude Code does, and `--resume-session-at` drops the entries
-//! after the one named, as Claude Code does (ADR 0071). With `fileCheckpointing` false in
+//! It keeps each conversation in a file of its own in `conversations/` beside it: its entries, the
+//! ids it has given, and, for each message sent while that variable was set, a checkpoint of the
+//! files its own file tool wrote since. With `--fork-session` it starts from the conversation it
+//! resumes and carries on in another, named by `--session-id` or of its own, leaving the first as
+//! it was; with `--no-session-persistence` it keeps nothing. Asked to "write NAME with TEXT", it
+//! writes TEXT to NAME in its folder with `Write`, a failed tool when the file cannot be written;
+//! asked to "list my messages", it lists those its conversation holds. It answers `rewind_files`
+//! (with `dry_run`, counting lines as a line diff does) as Claude Code does, with an error when a
+//! file cannot be put back, and `--resume-session-at` drops the entries after the one named, as
+//! Claude Code does (ADR 0071). With `fileCheckpointing` false in
 //! `stand-in.json`, its file checkpoints are off, as Claude Code's own setting turns them off.
 //!
 //! Asked to work "in the background", it starts background work in its reply, and a moment after
@@ -214,12 +218,23 @@ fn main() {
         );
         return;
     }
-    let session = args
-        .iter()
-        .position(|arg| arg == "--session-id" || arg == "--resume")
-        .and_then(|at| args.get(at + 1))
-        .cloned()
+    let value_of = |flag: &str| {
+        args.iter()
+            .position(|arg| arg == flag)
+            .and_then(|at| args.get(at + 1))
+            .cloned()
+    };
+    let (resumed, named) = (value_of("--resume"), value_of("--session-id"));
+    // The conversation it starts from, and the one it carries on in: a fork carries on in a new
+    // one, named by `--session-id` or of its own, and leaves the one it started from as it was.
+    let from = resumed
+        .or_else(|| named.clone())
         .unwrap_or_else(|| "stand-in".to_owned());
+    let session = if args.iter().any(|arg| arg == "--fork-session") {
+        named.unwrap_or_else(|| format!("fork-{}", std::process::id()))
+    } else {
+        from.clone()
+    };
     let mode = args
         .iter()
         .position(|arg| arg == "--permission-mode")
@@ -234,7 +249,7 @@ fn main() {
         .position(|arg| arg == "--resume-session-at")
         .and_then(|at| args.get(at + 1))
         .cloned();
-    let mut conversation = Conversation::new(settings, session, mode, bypass_launched);
+    let mut conversation = Conversation::new(settings, &from, session, mode, bypass_launched);
     // Claude Code ends at once when the conversation has no such entry.
     if let Some(entry) = resume_at
         && !conversation.resume_at(&entry)
@@ -661,6 +676,8 @@ struct Conversation {
     bypass_launched: bool,
     /// Whether it sends each message back with its id (`--replay-user-messages`, ADR 0071).
     replays: bool,
+    /// Where it keeps the conversation for the next start: nowhere with `--no-session-persistence`.
+    state: Option<PathBuf>,
     /// What it keeps of the conversation between starts: its `entries`, how many `ids` it has given
     /// each kind of entry, and its file `checkpoints` (ADR 0071).
     kept: Value,
@@ -676,39 +693,63 @@ fn text_of(frame: &Value) -> String {
         .to_owned()
 }
 
-/// Where the stand-in keeps its conversations between starts.
-fn conversations_state() -> Option<PathBuf> {
+/// Where the stand-in keeps a conversation between starts: a file of its own for each, so that
+/// stand-ins answering other sessions at the same time never write over each other's.
+fn conversation_state(session: &str) -> Option<PathBuf> {
+    let name: String = session
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
     std::env::current_exe().ok().and_then(|exe| {
         exe.parent()
-            .map(|folder| folder.join("conversations-state.json"))
+            .map(|folder| folder.join("conversations").join(format!("{name}.json")))
     })
 }
 
-/// Every conversation the stand-in keeps, by its id.
-fn kept_conversations() -> Value {
-    conversations_state()
+/// The conversation the stand-in keeps under this id, if it keeps one.
+fn kept_conversation(session: &str) -> Option<Value> {
+    conversation_state(session)
         .and_then(|file| std::fs::read_to_string(file).ok())
         .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_else(|| json!({}))
 }
 
-/// The lines a rewind of a file from `now` back to `was` adds and removes.
+/// The lines a rewind of a file from `now` back to `was` adds and removes, as a line diff counts
+/// them: the lines of each outside their longest common run, in order.
 fn lines_changed(was: &str, now: &str) -> (usize, usize) {
-    let mut left: Vec<&str> = was.lines().collect();
-    let mut removed = 0;
-    for line in now.lines() {
-        match left.iter().position(|kept| *kept == line) {
-            Some(at) => {
-                left.remove(at);
-            }
-            None => removed += 1,
+    let (was, now): (Vec<&str>, Vec<&str>) = (was.lines().collect(), now.lines().collect());
+    // The longest common subsequence, one row at a time.
+    let mut row = vec![0usize; now.len() + 1];
+    for line in &was {
+        let mut diagonal = 0;
+        for (at, other) in now.iter().enumerate() {
+            let above = row[at + 1];
+            row[at + 1] = if line == other {
+                diagonal + 1
+            } else {
+                above.max(row[at])
+            };
+            diagonal = above;
         }
     }
-    (left.len(), removed)
+    let common = row[now.len()];
+    (was.len() - common, now.len() - common)
 }
 
 impl Conversation {
-    fn new(settings: Settings, session: String, mode: String, bypass_launched: bool) -> Self {
+    /// A conversation that starts from the one kept as `from` and carries on as `session`.
+    fn new(
+        settings: Settings,
+        from: &str,
+        session: String,
+        mode: String,
+        bypass_launched: bool,
+    ) -> Self {
         let (sender, lines) = mpsc::channel();
         thread::spawn(move || {
             for line in io::stdin().lock().lines() {
@@ -718,10 +759,10 @@ impl Conversation {
                 }
             }
         });
-        let kept = match &kept_conversations()[&session] {
-            Value::Null => json!({ "entries": [], "ids": {}, "checkpoints": [] }),
-            kept => kept.clone(),
-        };
+        let kept = kept_conversation(from)
+            .unwrap_or_else(|| json!({ "entries": [], "ids": {}, "checkpoints": [] }));
+        let state = conversation_state(&session)
+            .filter(|_| !std::env::args().any(|argument| argument == "--no-session-persistence"));
         Self {
             settings,
             session,
@@ -730,6 +771,7 @@ impl Conversation {
             mode,
             bypass_launched,
             replays: std::env::args().any(|argument| argument == "--replay-user-messages"),
+            state,
             kept,
             background: false,
         }
@@ -737,15 +779,16 @@ impl Conversation {
 
     /// Keeps the conversation as it is now, for the next start.
     fn keep(&self) {
-        let Some(file) = conversations_state() else {
+        let Some(file) = &self.state else {
             return;
         };
-        let mut all = kept_conversations();
-        all[&self.session] = self.kept.clone();
+        if let Some(folder) = file.parent() {
+            let _ = std::fs::create_dir_all(folder);
+        }
         // Written beside it and moved over it, so another stand-in never reads half of it.
         let written = file.with_extension(format!("{}.json", std::process::id()));
-        if std::fs::write(&written, all.to_string()).is_ok() {
-            let _ = std::fs::rename(&written, &file);
+        if std::fs::write(&written, self.kept.to_string()).is_ok() {
+            let _ = std::fs::rename(&written, file);
         }
     }
 
@@ -805,15 +848,28 @@ impl Conversation {
             .join(name)
             .display()
             .to_string();
+        let held = std::fs::read_to_string(&path).ok();
+        if let Err(error) = std::fs::write(&path, text) {
+            // As Claude Code's file tool: the tool fails, and nothing is kept to rewind.
+            self.failed_tool(
+                "toolu_write",
+                "Write",
+                &json!({ "file_path": path, "content": text }),
+                &format!("Could not write {path}: {error}"),
+            );
+            let said = format!("I could not write {name}.");
+            self.say(&said);
+            self.result(&said, false);
+            return;
+        }
         if let Some(checkpoint) = self.kept["checkpoints"]
             .as_array_mut()
             .and_then(|checkpoints| checkpoints.last_mut())
             .filter(|checkpoint| checkpoint["message"] == message)
             && checkpoint["files"].get(&path).is_none()
         {
-            checkpoint["files"][&path] = json!(std::fs::read_to_string(&path).ok());
+            checkpoint["files"][&path] = json!(held);
         }
-        let _ = std::fs::write(&path, text);
         self.tool(
             "toolu_write",
             "Write",
@@ -880,11 +936,22 @@ impl Conversation {
             );
             return;
         }
-        for (path, was, _) in &changed {
-            let _ = match was {
-                Some(text) => std::fs::write(path, text),
-                None => std::fs::remove_file(path),
-            };
+        let failed: Vec<String> = changed
+            .iter()
+            .filter_map(|(path, was, _)| {
+                let put_back = match was {
+                    Some(text) => std::fs::write(path, text),
+                    None => std::fs::remove_file(path),
+                };
+                put_back.err().map(|error| format!("{path}: {error}"))
+            })
+            .collect();
+        if !failed.is_empty() {
+            refuse(
+                request,
+                &format!("Could not rewind every file: {}", failed.join("; ")),
+            );
+            return;
         }
         respond(request, &json!({ "canRewind": true, "skippedLinks": 0 }));
     }
@@ -1016,6 +1083,23 @@ impl Conversation {
             frame["tool_use_result"] = outcome.clone();
         }
         send(&frame);
+    }
+
+    /// A tool that failed, with the error Claude Code's tool gives.
+    fn failed_tool(&mut self, id: &str, name: &str, input: &Value, error: &str) {
+        self.messages += 1;
+        let message = format!("msg_{}", self.messages);
+        self.assistant(
+            &message,
+            &json!([{ "type": "tool_use", "id": id, "name": name, "input": input }]),
+        );
+        send(&json!({
+            "type": "user",
+            "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": id, "content": error, "is_error": true }] },
+            "parent_tool_use_id": null,
+            "session_id": self.session,
+            "uuid": self.next_id("tool")
+        }));
     }
 
     /// Asks permission to use a tool, and waits for the answer. A stop interrupts it.
@@ -1306,5 +1390,22 @@ impl Conversation {
         let said = format!("You chose {chosen}.");
         self.say(&said);
         self.result(&said, false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lines_changed;
+
+    #[test]
+    fn a_rewind_counts_the_lines_a_line_diff_adds_and_removes() {
+        // From what the file holds now back to what it held: (insertions, deletions).
+        assert_eq!(lines_changed("a\nb\nc\n", "a\nb\nc\n"), (0, 0));
+        assert_eq!(lines_changed("one\n", "two\n"), (1, 1));
+        assert_eq!(lines_changed("", "new\nlines\n"), (0, 2));
+        // Lines that only moved are a removal and an addition, as git counts them.
+        assert_eq!(lines_changed("a\nb\n", "b\na\n"), (1, 1));
+        // A repeated line is counted where it is, not matched with any other copy of it.
+        assert_eq!(lines_changed("x\ny\nx\n", "x\nx\ny\n"), (1, 1));
     }
 }
