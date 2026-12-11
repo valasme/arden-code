@@ -12,7 +12,7 @@ use arden_agents::claude::driver::ClaudeDriver;
 use arden_agents::claude::launch::ProgramLauncher;
 use arden_agents::demo::DemoDriver;
 use arden_agents::driver::Agents;
-use arden_agents::model::{AgentKind, Item, Turn, TurnStatus};
+use arden_agents::model::{AgentKind, Item, ToolStatus, Turn, TurnStatus};
 use arden_agents::playground;
 use arden_agents::rewind::{FilesRefusal, FilesRewind, RewindScope};
 use arden_agents::store::{SessionStore, StoreError};
@@ -82,23 +82,29 @@ impl Rig {
 
     /// Sends a message and waits for the reply. Answers the turn as it ended.
     fn send(&self, prompt: &str) -> Turn {
-        let turn = self
-            .store
-            .start_turn(&self.session, prompt)
-            .expect("a turn");
+        self.send_in(&self.session, prompt)
+    }
+
+    /// Sends a message in another session of the rig, and waits for the reply.
+    fn send_in(&self, session: &str, prompt: &str) -> Turn {
+        let ended = self.reply_in(session, prompt);
+        assert_eq!(ended.status, TurnStatus::Done, "{:#?}", ended.items);
+        ended
+    }
+
+    /// Sends a message in a session and answers the turn as it ended, however it ended.
+    fn reply_in(&self, session: &str, prompt: &str) -> Turn {
+        let turn = self.store.start_turn(session, prompt).expect("a turn");
         self.store
-            .stream_reply(&self.session, &turn, |_| true)
+            .stream_reply(session, &turn, |_| true)
             .expect("saved");
-        let ended = self
-            .store
-            .session(&self.session)
+        self.store
+            .session(session)
             .expect("the session")
             .turns
             .into_iter()
             .find(|kept| kept.id == turn.id)
-            .expect("the turn");
-        assert_eq!(ended.status, TurnStatus::Done, "{:#?}", ended.items);
-        ended
+            .expect("the turn")
     }
 
     fn turn_ids(&self) -> Vec<String> {
@@ -113,12 +119,14 @@ impl Rig {
 
     /// Ends the session's Claude Code, as archiving does, so the next message starts another.
     fn end_claude_code(&self) {
-        self.store
-            .set_archived(&self.session, true)
-            .expect("archived");
-        self.store
-            .set_archived(&self.session, false)
-            .expect("unarchived");
+        self.end_claude_code_of(&self.session);
+    }
+
+    /// Ends a session's Claude Code: the next message starts another, which reads the conversation
+    /// as the stand-in kept it between starts.
+    fn end_claude_code_of(&self, session: &str) {
+        self.store.set_archived(session, true).expect("archived");
+        self.store.set_archived(session, false).expect("unarchived");
     }
 
     fn file(&self, name: &str) -> Option<String> {
@@ -405,4 +413,127 @@ fn a_session_is_not_rewound_while_claude_is_replying_nor_while_it_is_archived() 
     assert_eq!(while_archived, Err(StoreError::Archived));
     assert_eq!(rig.file("notes.txt").as_deref(), Some("one"));
     assert_eq!(rig.turn_ids().len(), 2);
+}
+
+#[test]
+fn a_side_question_leaves_the_session_s_own_conversation_as_it_was() {
+    let rig = Rig::new();
+    rig.send("Hello");
+
+    let mut answered = false;
+    rig.store
+        .ask_side_question(&rig.session, "Which word?", &[], |event| {
+            answered |= matches!(event, arden_agents::driver::SideAnswerEvent::Finished);
+            true
+        })
+        .expect("asked");
+    assert!(answered, "the side question was answered");
+    rig.end_claude_code();
+
+    assert_eq!(
+        said(&rig.send("List my messages")),
+        "Your messages: Hello | List my messages"
+    );
+}
+
+#[test]
+fn a_copy_carries_on_in_a_conversation_of_its_own_and_the_original_s_is_left_as_it_was() {
+    let rig = Rig::new();
+    rig.send("Hello");
+    let copy = rig
+        .store
+        .copy_session(&rig.session, Some("The copy"))
+        .expect("copied")
+        .id;
+
+    assert_eq!(
+        said(&rig.send_in(&copy, "List my messages")),
+        "Your messages: Hello | List my messages"
+    );
+    rig.end_claude_code();
+    rig.end_claude_code_of(&copy);
+    assert_eq!(
+        said(&rig.send_in(&copy, "List my messages")),
+        "Your messages: Hello | List my messages | List my messages"
+    );
+    assert_eq!(
+        said(&rig.send("List my messages")),
+        "Your messages: Hello | List my messages"
+    );
+}
+
+#[test]
+fn two_sessions_that_answer_at_once_each_keep_their_own_conversation() {
+    let rig = Rig::new();
+    let other = rig
+        .store
+        .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+        .expect("a session")
+        .id;
+
+    std::thread::scope(|scope| {
+        for (session, word) in [(rig.session.as_str(), "one"), (other.as_str(), "two")] {
+            let rig = &rig;
+            scope.spawn(move || {
+                for round in 0..5 {
+                    rig.send_in(session, &format!("{word} {round}"));
+                }
+            });
+        }
+    });
+    rig.end_claude_code();
+    rig.end_claude_code_of(&other);
+
+    assert_eq!(
+        said(&rig.send("List my messages")),
+        "Your messages: one 0 | one 1 | one 2 | one 3 | one 4 | List my messages"
+    );
+    assert_eq!(
+        said(&rig.send_in(&other, "List my messages")),
+        "Your messages: two 0 | two 1 | two 2 | two 3 | two 4 | List my messages"
+    );
+}
+
+#[test]
+fn a_file_claude_could_not_write_is_a_failed_tool_and_no_success() {
+    let rig = Rig::new();
+    // A folder where the file would go: writing it fails.
+    std::fs::create_dir(rig.project.path().join("notes.txt")).expect("a folder");
+
+    let turn = rig.reply_in(&rig.session, "Write notes.txt with one");
+
+    let failed = turn.items.iter().any(|item| {
+        matches!(
+            item,
+            Item::ToolCall {
+                status: ToolStatus::Failed,
+                ..
+            }
+        )
+    });
+    assert!(failed, "the write is a failed tool: {:#?}", turn.items);
+    assert!(
+        !said(&turn).starts_with("Wrote"),
+        "it does not say it wrote the file: {:#?}",
+        turn.items
+    );
+}
+
+#[test]
+fn a_rewind_whose_file_cannot_be_put_back_fails_and_says_so() {
+    let rig = Rig::new();
+    let file = rig.project.path().join("notes.txt");
+    std::fs::write(&file, "before").expect("the file as it was");
+    let first = rig.send("Write notes.txt with one");
+    // The file Claude rewrote is now a folder, which a rewind cannot write the file back over.
+    std::fs::remove_file(&file).expect("removed");
+    std::fs::create_dir(&file).expect("a folder");
+    std::fs::write(file.join("inside.txt"), "kept").expect("a file inside");
+
+    let rewound = rig
+        .store
+        .rewind(&rig.session, &first.id, RewindScope::FilesOnly);
+
+    assert!(rewound.is_err(), "the rewind fails: {rewound:?}");
+    assert!(file.join("inside.txt").exists());
 }
