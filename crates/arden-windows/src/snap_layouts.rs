@@ -11,21 +11,23 @@
 
 use std::cell::Cell;
 use std::ffi::c_void;
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{GetStockObject, HBRUSH, NULL_BRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, GWLP_USERDATA, GetClientRect, GetWindowLongPtrW, HTMAXBUTTON,
-    HWND_TOP, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, RegisterClassExW, SW_HIDE, SWP_NOACTIVATE,
-    SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOW_EX_STYLE,
-    WM_CAPTURECHANGED, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NCHITTEST,
-    WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
-    WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS,
+    CreateWindowExW, DefWindowProcW, GWLP_USERDATA, GetClientRect, GetWindowLongPtrW,
+    GetWindowThreadProcessId, HTMAXBUTTON, HWND_TOP, IDC_ARROW, LoadCursorW, MA_NOACTIVATE,
+    RegisterClassExW, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, WINDOW_EX_STYLE, WM_CAPTURECHANGED, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCDESTROY,
+    WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
+    WM_NCMOUSEMOVE, WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS,
 };
 use windows::core::{PCWSTR, w};
 
@@ -78,24 +80,52 @@ impl State {
     }
 }
 
-/// The state of an overlay window, while it exists.
-fn state<'a>(window: HWND) -> Option<&'a State> {
-    // SAFETY: the value is either 0 or the pointer `MaximizeOverlay::new` stored, which stays valid
-    // until `WM_NCDESTROY` clears it. Only the window's own thread calls this.
-    unsafe { (GetWindowLongPtrW(window, GWLP_USERDATA) as *const State).as_ref() }
+/// The state of an overlay window, while it exists. The window holds one reference to it, which it
+/// gives up as it goes away (`WM_NCDESTROY`); each caller gets one of its own, so the state outlives
+/// a message whose handling destroys the window midway, as the app may do when it is told something.
+fn state(window: HWND) -> Option<Rc<State>> {
+    // SAFETY: the value is either 0 or the pointer `MaximizeOverlay::new` took from `Rc::into_raw`,
+    // whose reference the window holds until `WM_NCDESTROY` clears the value. Only the window's own
+    // thread calls this, so the reference cannot be given up between reading and counting it.
+    unsafe {
+        let pointer = GetWindowLongPtrW(window, GWLP_USERDATA) as *const State;
+        if pointer.is_null() {
+            return None;
+        }
+        Rc::increment_strong_count(pointer);
+        Some(Rc::from_raw(pointer))
+    }
 }
 
-/// Asks Windows to say when the pointer leaves the overlay (`WM_NCMOUSELEAVE`).
-fn track_leaving(window: HWND) {
+/// Whether this thread is the window's, the only one that may touch its state.
+fn on_its_thread(window: HWND) -> bool {
+    // SAFETY: both calls only read; a window that is gone has no thread, which is never this one.
+    unsafe { GetWindowThreadProcessId(window, None) == GetCurrentThreadId() }
+}
+
+/// Ends what the pointer was doing on the overlay, without a click: a press lets go of the pointer,
+/// and Windows' watch for it leaving is forgotten, to be asked for again on its next visit.
+fn let_go(state: &State) {
+    state.tracking.set(false);
+    // Cleared first: letting go of the pointer sends `WM_CAPTURECHANGED`, which must not see a press.
+    if state.pressed.replace(false) {
+        // SAFETY: only this thread's window holds the pointer, if any window does.
+        let _ = unsafe { ReleaseCapture() };
+    }
+}
+
+/// Asks Windows to say when the pointer leaves the overlay (`WM_NCMOUSELEAVE`). Answers whether it
+/// will: if not, it is asked again on the pointer's next move.
+fn track_leaving(window: HWND) -> bool {
     let mut request = TRACKMOUSEEVENT {
         cbSize: u32::try_from(size_of::<TRACKMOUSEEVENT>()).unwrap_or(u32::MAX),
         dwFlags: TME_LEAVE | TME_NONCLIENT,
         hwndTrack: window,
         dwHoverTime: 0,
     };
-    // SAFETY: the structure is fully initialized and names a live window. If Windows refuses, the
-    // button only keeps its hovered look until the pointer comes back.
-    let _ = unsafe { TrackMouseEvent(&raw mut request) };
+    // SAFETY: the structure is fully initialized and names a window of this thread; one that is gone
+    // makes the call fail.
+    unsafe { TrackMouseEvent(&raw mut request) }.is_ok()
 }
 
 /// The overlay over the page's Maximize button. It belongs to its parent window and goes away with it.
@@ -105,8 +135,8 @@ pub struct MaximizeOverlay {
 
 impl MaximizeOverlay {
     /// Makes the overlay inside `parent`, hidden until it is placed. `on_event` is called on the
-    /// window's thread, from inside its message handling, so it must not destroy the parent window
-    /// there and then.
+    /// window's thread, from inside its message handling; it may destroy the overlay, or its parent,
+    /// there and then, and the overlay ends the message without touching what went with it.
     ///
     /// # Errors
     ///
@@ -131,15 +161,15 @@ impl MaximizeOverlay {
                 None,
             )?
         };
-        let state = Box::new(State {
+        let state = Rc::new(State {
             on_event: Box::new(on_event),
             look: Cell::new(Look::Normal),
             tracking: Cell::new(false),
             pressed: Cell::new(false),
         });
-        // SAFETY: the window was just made on this thread. The state is freed when it is destroyed
-        // (`WM_NCDESTROY`), and until then only its window procedure reads it.
-        unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, Box::into_raw(state) as isize) };
+        // SAFETY: the window was just made on this thread. It gives up its reference to the state as
+        // it is destroyed (`WM_NCDESTROY`), and only this thread reads it.
+        unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, Rc::into_raw(state) as isize) };
         Ok(Self {
             window: window.0 as isize,
         })
@@ -152,12 +182,20 @@ impl MaximizeOverlay {
     }
 
     /// Puts the overlay over `area`, above the page, or hides it when there is no button to cover.
+    /// Hidden, it lets go of the pointer a press held, and the button looks normal again. Called on
+    /// the overlay's thread, as the app's commands are.
     ///
     /// # Errors
     ///
     /// Returns an error when Windows cannot move the window.
     pub fn place(&self, area: Option<Area>) -> windows::core::Result<()> {
         let Some(area) = area else {
+            if on_its_thread(self.hwnd())
+                && let Some(state) = state(self.hwnd())
+            {
+                let_go(&state);
+                state.show(Look::Normal);
+            }
             // SAFETY: the overlay is a live window. The result only says whether it was visible.
             let _ = unsafe { ShowWindow(self.hwnd(), SW_HIDE) };
             return Ok(());
@@ -224,8 +262,8 @@ extern "system" fn window_procedure(
         // Both go on to Windows as well, which shows its layouts from them.
         WM_NCMOUSEMOVE => {
             if let Some(state) = state(window) {
-                if !state.tracking.replace(true) {
-                    track_leaving(window);
+                if !state.tracking.get() {
+                    state.tracking.set(track_leaving(window));
                 }
                 state.show(Look::Hover);
             }
@@ -254,7 +292,7 @@ extern "system" fn window_procedure(
             if let Some(state) = state(window) {
                 release(
                     window,
-                    state,
+                    &state,
                     message == WM_NCLBUTTONUP || contains(window, lparam),
                 );
             }
@@ -268,7 +306,12 @@ extern "system" fn window_procedure(
                 state.show(Look::Normal);
             }
         }
-        WM_NCDESTROY => free_state(window),
+        WM_NCDESTROY => {
+            if let Some(state) = state(window) {
+                let_go(&state);
+            }
+            free_state(window);
+        }
         _ => {}
     }
     // SAFETY: Windows calls this with a valid window and message, which are passed on unchanged.
@@ -287,8 +330,7 @@ fn release(window: HWND, state: &State, on_it: bool) {
         state.show(Look::Hover);
         // Holding the pointer ended the watch for it leaving. Asked again, Windows says at once if it
         // has already gone, for example because the window was maximized under it.
-        state.tracking.set(true);
-        track_leaving(window);
+        state.tracking.set(track_leaving(window));
         (state.on_event)(Event::Click);
     } else {
         state.tracking.set(false);
@@ -324,14 +366,15 @@ fn point(lparam: LPARAM) -> (i32, i32) {
     (i32::from(x), i32::from(y))
 }
 
-/// Frees the overlay's state as its window goes away.
+/// Gives up the window's reference to its state as it goes away. The state is freed once no message
+/// still being handled holds it.
 fn free_state(window: HWND) {
-    // SAFETY: the value is either 0 or the pointer `MaximizeOverlay::new` stored, and it is cleared
-    // before the state is freed, so nothing can read it afterwards.
+    // SAFETY: the value is either 0 or the pointer `MaximizeOverlay::new` took from `Rc::into_raw`,
+    // and it is cleared before the reference is given up, so nothing can count it afterwards.
     unsafe {
-        let pointer = SetWindowLongPtrW(window, GWLP_USERDATA, 0) as *mut State;
+        let pointer = SetWindowLongPtrW(window, GWLP_USERDATA, 0) as *const State;
         if !pointer.is_null() {
-            drop(Box::from_raw(pointer));
+            drop(Rc::from_raw(pointer));
         }
     }
 }

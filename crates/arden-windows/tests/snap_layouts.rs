@@ -6,12 +6,13 @@
 // They build Windows' messages by hand from small numbers and handles, as Windows packs them.
 #![allow(clippy::cast_possible_wrap, clippy::cast_sign_loss)]
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::rc::Rc;
 
 use arden_windows::snap_layouts::{Area, Event, Look, MaximizeOverlay};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::GetCapture;
 use windows::Win32::UI::WindowsAndMessaging::{
     CWP_SKIPINVISIBLE, ChildWindowFromPointEx, CreateWindowExW, DestroyWindow, HTMAXBUTTON,
     MA_NOACTIVATE, SendMessageW, WINDOW_EX_STYLE, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCHITTEST,
@@ -259,4 +260,83 @@ fn releasing_the_button_after_moving_off_it_does_not_click_it() {
 
     assert!(!events.borrow().contains(&Event::Click));
     assert_eq!(events.borrow().last(), Some(&Event::Look(Look::Normal)));
+}
+
+/// The window that holds the pointer, if one of this thread's does.
+fn holding_the_pointer() -> isize {
+    // SAFETY: the call only reads.
+    unsafe { GetCapture() }.0 as isize
+}
+
+#[test]
+fn hiding_the_overlay_while_the_button_is_held_lets_go_of_the_pointer_and_looks_normal() {
+    let parent = Parent::new();
+    let (overlay, events) = placed_overlay(&parent);
+    pointer_moves(&overlay);
+    button_goes_down(&overlay);
+    assert_eq!(
+        holding_the_pointer(),
+        overlay.handle(),
+        "the press holds it"
+    );
+
+    overlay.place(None).expect("hidden");
+
+    assert_ne!(holding_the_pointer(), overlay.handle());
+    assert_eq!(events.borrow().last(), Some(&Event::Look(Look::Normal)));
+    button_goes_up_at(&overlay, 20, 16);
+    assert!(!events.borrow().contains(&Event::Click), "no press is left");
+}
+
+#[test]
+fn hovering_again_after_being_hidden_looks_hovered() {
+    let parent = Parent::new();
+    let (overlay, events) = placed_overlay(&parent);
+    pointer_moves(&overlay);
+
+    overlay.place(None).expect("hidden");
+    overlay.place(Some(BUTTON)).expect("placed again");
+    pointer_moves(&overlay);
+
+    assert_eq!(
+        *events.borrow(),
+        [
+            Event::Look(Look::Hover),
+            Event::Look(Look::Normal),
+            Event::Look(Look::Hover)
+        ]
+    );
+}
+
+#[test]
+fn an_app_that_destroys_the_overlay_while_it_is_told_something_ends_the_overlay_safely() {
+    let parent = Parent::new();
+    let handle = Rc::new(Cell::new(0_isize));
+    let pressed = Rc::new(Cell::new(false));
+    let (events, record) = recorder();
+    let overlay = {
+        let (handle, pressed) = (Rc::clone(&handle), Rc::clone(&pressed));
+        MaximizeOverlay::new(parent.handle(), move |event| {
+            record(event);
+            match event {
+                Event::Look(Look::Pressed) => pressed.set(true),
+                // The release after the press: the overlay still has to finish the click.
+                Event::Look(Look::Hover) if pressed.get() => {
+                    // SAFETY: the overlay is a live window of this thread.
+                    let _ = unsafe { DestroyWindow(HWND(handle.get() as *mut c_void)) };
+                }
+                _ => {}
+            }
+        })
+        .expect("an overlay")
+    };
+    handle.set(overlay.handle());
+    overlay.place(Some(BUTTON)).expect("placed");
+
+    pointer_moves(&overlay);
+    button_goes_down(&overlay);
+    button_goes_up_at(&overlay, 20, 16);
+
+    assert!(events.borrow().contains(&Event::Click));
+    assert_ne!(holding_the_pointer(), overlay.handle());
 }

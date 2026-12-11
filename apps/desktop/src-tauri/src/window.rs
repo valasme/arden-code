@@ -166,6 +166,7 @@ pub fn prepare_main_window(
     let placement = window_state::restore_window(app.handle(), &window, &state_file)?;
     window_state::remember_window(&window, placement, &state_file);
     window_state::keep_smallest_size(&window);
+    close_even_if_the_page_does_not(&window);
 
     std::thread::spawn(move || {
         std::thread::sleep(SHOW_FALLBACK);
@@ -173,6 +174,25 @@ pub fn prepare_main_window(
         let _ = window.show();
     });
     Ok(())
+}
+
+/// How long the page has to close the window once it was asked to, before Rust closes it.
+const PAGE_CLOSING: Duration = Duration::from_secs(5);
+
+/// The page holds a close until the panel widths still waiting are saved, then closes the window
+/// itself (#326). A page that hangs would keep it open: Rust closes it after a while anyway.
+fn close_even_if_the_page_does_not(window: &tauri::WebviewWindow) {
+    let watched = window.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::CloseRequested { .. } = event {
+            let window = watched.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(PAGE_CLOSING);
+                // A window that is already gone cannot be closed again.
+                let _ = window.destroy();
+            });
+        }
+    });
 }
 
 /// Brings the main window to the front, for when the app is launched a second time.
