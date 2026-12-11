@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { writeClipboard } from "@/lib/clipboard";
 import { commands, type ProjectPage } from "@/ipc/bindings";
-import { appInfoQuery, systemInfoQuery } from "@/ipc/queries";
+import { appInfoQuery, systemInfoQuery, updateStatusQuery } from "@/ipc/queries";
+import { restartToUpdate } from "@/features/updates/restartToUpdate";
 import { useDisclosure } from "@/lib/disclosure";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
@@ -113,6 +114,7 @@ export function AboutTab() {
   const systemQuery = useQuery(systemInfoQuery);
   const { data: app } = appQuery;
   const { data: system } = systemQuery;
+  const { data: update } = useQuery(updateStatusQuery);
   // A failed read says why and offers to read again, rather than leaving the details at "…".
   const failure = appQuery.error ?? systemQuery.error;
   const reading = !failure && (appQuery.isPending || systemQuery.isPending);
@@ -149,7 +151,14 @@ export function AboutTab() {
       .checkForUpdates()
       .then((result) => {
         const message = t(`settings.about.checkForUpdates.${result}`);
-        if (result === "ready" || result === "upToDate") toast.success(message);
+        if (result === "ready") {
+          toast.success(message, {
+            action: {
+              label: t("settings.about.checkForUpdates.restart"),
+              onClick: restartToUpdate,
+            },
+          });
+        } else if (result === "upToDate") toast.success(message);
         else toast.info(message);
       })
       .catch((error: unknown) => {
@@ -211,6 +220,12 @@ export function AboutTab() {
         >
           {t("settings.about.reportBug")}
         </Button>
+        {/* The status bar can be hidden, so an update that is ready can be installed here too. */}
+        {update?.state === "ready" ? (
+          <Button onClick={restartToUpdate}>
+            {t("settings.about.restartToUpdate", { version: update.version })}
+          </Button>
+        ) : null}
         <Button variant="outline" disabled={checking} onClick={checkForUpdates}>
           {checking
             ? t("settings.about.checkForUpdates.checking")

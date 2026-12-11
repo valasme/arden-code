@@ -757,7 +757,7 @@ pub fn run() {
             };
             manage_sessions(app, &paths, started_with.general.on_startup, &agents);
             manage_programs(app, supervisor, claude);
-            app.manage(updates::Updates::default());
+            app.manage(updates::Updates::<updates::Pending>::default());
             app.manage(paths);
             app.manage(watch_system_preferences(app.handle().clone()));
             #[cfg(target_os = "linux")]
