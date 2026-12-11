@@ -121,6 +121,11 @@ pnpm typos    # spelling
 `pnpm test:e2e` builds a debug app and drives it through WebView2 with Playwright. On Linux, `pnpm test:e2e:linux`
 drives it through WebDriver (see [Linux](#linux)).
 
+A new or changed end-to-end test runs ten times before it is merged (CLAUDE.md). Locally, add `--repeat-each 10`
+to either command. On CI, start the CI workflow by hand on the branch with how many times to run each test:
+`gh workflow run CI --ref <branch> -f repeat-each=10`. It runs the end-to-end tests on Windows and on Linux that many
+times (about 12 minutes a time on Windows).
+
 `pnpm check:dev-restart` runs `pnpm dev` through a restart and a reset, and checks that it keeps serving the app, and
 ends when the app is closed. CI cannot run it; run it after changing how the app restarts. It builds the app in
 `target\dev-check` (a few minutes the first time), on a dev server port of its own, so your own `pnpm dev` can

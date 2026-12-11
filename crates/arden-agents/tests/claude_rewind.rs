@@ -5,6 +5,7 @@
 
 #![cfg(any(windows, target_os = "linux"))]
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arden_agents::claude::driver::ClaudeDriver;
@@ -111,6 +112,21 @@ impl Rig {
     fn end_claude_code_of(&self, session: &str) {
         self.store.set_archived(session, true).expect("archived");
         self.store.set_archived(session, false).expect("unarchived");
+    }
+
+    /// What the stand-in keeps of each conversation between starts, by file name.
+    fn kept_conversations(&self) -> std::collections::BTreeMap<String, Vec<u8>> {
+        std::fs::read_dir(self.bin.path().join("conversations"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| {
+                (
+                    entry.file_name().to_string_lossy().into_owned(),
+                    std::fs::read(entry.path()).expect("a kept conversation"),
+                )
+            })
+            .collect()
     }
 
     fn file(&self, name: &str) -> Option<String> {
@@ -430,12 +446,20 @@ fn a_copy_carries_on_in_a_conversation_of_its_own_and_the_original_s_is_left_as_
         .expect("copied")
         .id;
 
+    rig.end_claude_code();
+    let before = rig.kept_conversations();
+    assert_eq!(before.len(), 1, "the original's conversation is kept");
+
     assert_eq!(
         said(&rig.send_in(&copy, "List my messages")),
         "Your messages: Hello | List my messages"
     );
-    rig.end_claude_code();
     rig.end_claude_code_of(&copy);
+    let after = rig.kept_conversations();
+    for (file, kept) in &before {
+        assert_eq!(after.get(file), Some(kept), "{file} is left byte for byte");
+    }
+    assert_eq!(after.len(), 2, "the copy keeps a conversation of its own");
     assert_eq!(
         said(&rig.send_in(&copy, "List my messages")),
         "Your messages: Hello | List my messages | List my messages"
@@ -520,4 +544,54 @@ fn a_rewind_whose_file_cannot_be_put_back_fails_and_says_so() {
 
     assert!(rewound.is_err(), "the rewind fails: {rewound:?}");
     assert!(file.join("inside.txt").exists());
+}
+
+/// Keeps a file from being removed, until the guard goes: on Windows a read-only file cannot be
+/// removed; elsewhere a file in a read-only folder cannot.
+struct Undeletable(PathBuf);
+
+impl Undeletable {
+    fn new(file: &Path) -> Self {
+        Self::set(file, true);
+        Self(file.to_owned())
+    }
+
+    #[cfg(windows)]
+    fn set(file: &Path, kept: bool) {
+        let mut permissions = std::fs::metadata(file).expect("the file").permissions();
+        // Made writable again only to let the test's folder be removed.
+        #[allow(clippy::permissions_set_readonly_false)]
+        permissions.set_readonly(kept);
+        std::fs::set_permissions(file, permissions).expect("its permissions");
+    }
+
+    #[cfg(not(windows))]
+    fn set(file: &Path, kept: bool) {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = file.parent().expect("its folder");
+        let mode = if kept { 0o555 } else { 0o755 };
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode))
+            .expect("its folder's permissions");
+    }
+}
+
+impl Drop for Undeletable {
+    fn drop(&mut self) {
+        Self::set(&self.0, false);
+    }
+}
+
+#[test]
+fn a_rewind_that_cannot_remove_a_file_claude_created_fails_and_says_so() {
+    let rig = Rig::new();
+    let file = rig.project.path().join("new.txt");
+    let first = rig.send("Write new.txt with one");
+    let _kept = Undeletable::new(&file);
+
+    let rewound = rig
+        .store
+        .rewind(&rig.session, &first.id, RewindScope::FilesOnly);
+
+    assert!(rewound.is_err(), "the rewind fails: {rewound:?}");
+    assert_eq!(rig.file("new.txt").as_deref(), Some("one"));
 }
