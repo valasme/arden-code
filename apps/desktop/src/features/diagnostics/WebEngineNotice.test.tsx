@@ -3,16 +3,24 @@ import { render, screen, waitFor } from "@testing-library/react";
 
 import { Toaster } from "@/components/Toaster";
 import type { AppError } from "@/ipc/bindings";
+import { settled } from "@/test/settled";
 
 import { WebEngineNotice } from "./WebEngineNotice";
 
 import "@/styles/global.css";
 
+/** Starts the app with the notice Rust holds, and returns the commands the page called. */
 function startApp(notice: AppError | null) {
   Object.assign(globalThis, { isTauri: true });
-  mockIPC((command) => (command === "take_web_engine_notice" ? notice : null), {
-    shouldMockEvents: true,
-  });
+  const calls: string[] = [];
+  mockIPC(
+    (command) => {
+      calls.push(command);
+      return command === "take_web_engine_notice" ? notice : null;
+    },
+    { shouldMockEvents: true },
+  );
+  return calls;
 }
 
 function renderNotice() {
@@ -45,10 +53,13 @@ describe("The web engine notice", () => {
   });
 
   it("says nothing when nothing happened", async () => {
-    startApp(null);
+    const calls = startApp(null);
     renderNotice();
 
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await waitFor(() => {
+      expect(calls).toContain("take_web_engine_notice");
+    });
+    await settled();
     expect(screen.queryByText(/Notice/)).toBeNull();
   });
 });

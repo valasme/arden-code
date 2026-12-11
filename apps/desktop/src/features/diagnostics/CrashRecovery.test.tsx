@@ -4,8 +4,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { Toaster } from "@/components/Toaster";
+import { pendingCrashesQuery } from "@/ipc/queries";
 import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { settled } from "@/test/settled";
 
 import { CrashRecovery } from "./CrashRecovery";
 
@@ -40,14 +42,14 @@ function startApp({
 }
 
 function renderRecovery() {
-  return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
       <CrashRecovery />
       <Toaster />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 /** What each acknowledgement said was shown. */
@@ -63,13 +65,13 @@ afterEach(() => {
 
 describe("Crash recovery", () => {
   it("asks nothing when the last run ended well", async () => {
-    const calls = startApp({ crashes: [] });
-    renderRecovery();
+    startApp({ crashes: [] });
+    const client = renderRecovery();
 
     await waitFor(() => {
-      expect(calls).toContain("pending_crashes");
+      expect(client.getQueryState(pendingCrashesQuery.queryKey)?.status).toBe("success");
     });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await settled();
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
@@ -95,12 +97,13 @@ describe("Crash recovery", () => {
     await user.click(within(dialog).getByRole("button", { name: "Export diagnostics" }));
 
     await screen.findByText(/^Diagnostics exported to C:/);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(acknowledged).toEqual([{ shown: ["crash-1.json"] }]);
-    expect(calls).toContain("export_diagnostics");
+    // The dialog closing is a second chance to acknowledge: once it is gone, both have had theirs.
     await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });
+    await settled();
+    expect(acknowledged).toEqual([{ shown: ["crash-1.json"] }]);
+    expect(calls).toContain("export_diagnostics");
   });
 
   it("marks the crash as seen on Not now, and exports nothing", async () => {
@@ -113,18 +116,15 @@ describe("Crash recovery", () => {
     await user.click(within(dialog).getByRole("button", { name: "Not now" }));
 
     await waitFor(() => {
-      expect(calls).toContain("acknowledge_crashes");
-    });
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(acknowledged).toEqual([{ shown: ["crash-1.json"] }]);
-    await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });
+    await settled();
+    expect(acknowledged).toEqual([{ shown: ["crash-1.json"] }]);
     expect(calls).not.toContain("export_diagnostics");
   });
 
   it("marks the crash as seen on Esc too", async () => {
-    const calls = startApp();
+    startApp();
     const user = userEvent.setup();
     renderRecovery();
     await screen.findByRole("alertdialog");
@@ -132,13 +132,10 @@ describe("Crash recovery", () => {
     await user.keyboard("{Escape}");
 
     await waitFor(() => {
-      expect(calls).toContain("acknowledge_crashes");
-    });
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(acknowledged).toEqual([{ shown: ["crash-1.json"] }]);
-    await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });
+    await settled();
+    expect(acknowledged).toEqual([{ shown: ["crash-1.json"] }]);
   });
 
   it("says when it cannot remember the crash was seen, and asks no more this run", async () => {

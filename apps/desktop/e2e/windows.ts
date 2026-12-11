@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 
 import { z } from "zod";
 
+import { executable } from "./program";
+
 /** Helpers that look at and move the app's real window from outside, through Win32. */
 
 const rectSchema = z.object({
@@ -36,6 +38,19 @@ public static class W {
       if (owner == pid && IsWindowVisible(h)) {
         var text = new StringBuilder(256); GetWindowText(h, text, 256);
         if (text.ToString() == title) { found = h; return false; }
+      }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  /** The open popup menu of a process: Windows gives every popup menu the window class "#32768". */
+  public static IntPtr FindMenu(uint pid) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint owner; GetWindowThreadProcessId(h, out owner);
+      if (owner == pid && IsWindowVisible(h)) {
+        var name = new StringBuilder(16); GetClassName(h, name, 16);
+        if (name.ToString() == "#32768") { found = h; return false; }
       }
       return true;
     }, IntPtr.Zero);
@@ -165,15 +180,15 @@ export function virtualScreen(): z.infer<typeof rectSchema> {
   return rectSchema.parse(JSON.parse(output));
 }
 
-/** Whether a menu is open anywhere: Windows gives every popup menu the window class "#32768". */
-export function isMenuOpen(): boolean {
-  return powershell(`[W]::FindWindow("#32768", $null) -ne 0`) === "True";
+/** Whether the app has a popup menu open. Menus of other programs do not count. */
+export function isMenuOpen(pid: number): boolean {
+  return powershell(`[W]::FindMenu(${pid}) -ne 0`) === "True";
 }
 
-/** Where the open popup menu is on the screen, or `undefined` while none is open. */
-export function openMenuRect(): z.infer<typeof rectSchema> | undefined {
+/** Where the app's open popup menu is on the screen, or `undefined` while it has none open. */
+export function openMenuRect(pid: number): z.infer<typeof rectSchema> | undefined {
   const output = powershell(`
-    $h = [W]::FindWindow("#32768", $null)
+    $h = [W]::FindMenu(${pid})
     if ($h -eq 0) { return }
     $r = New-Object W+RECT
     [void][W]::GetWindowRect($h, [ref]$r)
@@ -193,11 +208,68 @@ export function clientToScreen(pid: number, x: number, y: number): { x: number; 
   return z.object({ x: z.number(), y: z.number() }).parse(JSON.parse(output));
 }
 
-/** How many Arden Code processes are running. */
+/** Text as a PowerShell string that takes it literally. */
+const quote = (text: string) => `'${text.replaceAll("'", "''")}'`;
+
+/** One launch of the app: the process the test started, and the profile folder of its web engine. */
+export interface Launch {
+  pid: number;
+  webViewProfile: string;
+}
+
+/**
+ * The running processes of one launch: the one the test started and the ones it started again by
+ * restarting, which run the same program on the same profile folder. A person's own Arden Code
+ * runs another program, or another profile, and is never one of them.
+ */
+export function launchProcesses(launch: Launch): number[] {
+  const output = powershell(`
+    $all = @(Get-CimInstance Win32_Process)
+    $apps = @($all | Where-Object { $_.Name -eq 'arden-code.exe' -and $_.ExecutablePath -eq ${quote(executable)} })
+    # The web engine's processes name the profile folder; the first of them is started by the app.
+    $owners = @($all | Where-Object {
+        $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -and $_.CommandLine.IndexOf(${quote(launch.webViewProfile)}, [StringComparison]::OrdinalIgnoreCase) -ge 0
+      } | ForEach-Object { $_.ParentProcessId })
+    $ids = New-Object 'System.Collections.Generic.HashSet[uint32]'
+    [void]$ids.Add([uint32]${launch.pid})
+    do {
+      $grew = $false
+      foreach ($app in $apps) {
+        if (-not $ids.Contains($app.ProcessId) -and ($ids.Contains($app.ParentProcessId) -or $owners -contains $app.ProcessId)) {
+          [void]$ids.Add($app.ProcessId); $grew = $true
+        }
+      }
+    } while ($grew)
+    ConvertTo-Json -InputObject @($apps | Where-Object { $ids.Contains($_.ProcessId) } | ForEach-Object { $_.ProcessId }) -Compress
+  `);
+  return z.array(z.number()).parse(JSON.parse(output || "[]"));
+}
+
+/**
+ * How many processes run the program under test, whatever their profile: a second start of it,
+ * from any folder, counts. A person's own Arden Code is another program, and does not.
+ */
 export function countAppProcesses(): number {
   return Number(
-    powershell(`(Get-Process arden-code -ErrorAction SilentlyContinue | Measure-Object).Count`),
+    powershell(`
+      @(Get-CimInstance Win32_Process -Filter "Name = 'arden-code.exe'" |
+        Where-Object { $_.ExecutablePath -eq ${quote(executable)} }).Count
+    `),
   );
+}
+
+/** Ends a process and everything it started. */
+export function endTree(pid: number) {
+  try {
+    execFileSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
+  } catch {
+    // Ended by itself in between.
+  }
+}
+
+/** Ends every process of this launch, and everything each of them started. */
+export function endLaunch(launch: Launch) {
+  for (const id of launchProcesses(launch)) endTree(id);
 }
 
 /**
@@ -303,11 +375,6 @@ export function killWebViewRenderers(profileFolder: string) {
       } |
       ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
   `);
-}
-
-/** Ends every Arden Code process, also one the app started for itself by restarting. */
-export function killAllApps() {
-  powershell(`Get-Process arden-code -ErrorAction SilentlyContinue | Stop-Process -Force`);
 }
 
 /**

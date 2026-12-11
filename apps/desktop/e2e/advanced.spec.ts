@@ -6,7 +6,7 @@ import type { Page } from "@playwright/test";
 import { z } from "zod";
 
 import { expect, launchApp, logText, test } from "./fixtures";
-import { countAppProcesses, frameHeight, killAllApps, webViewCommandLines } from "./windows";
+import { countAppProcesses, frameHeight, webViewCommandLines } from "./windows";
 
 const settingsFile = z.object({
   appearance: z.object({ zoom: z.number() }),
@@ -198,7 +198,6 @@ test.describe("Advanced settings in the real app", () => {
         expect(existsSync(path.join(app.dataDir, "local", "reset-requested"))).toBe(false);
         expect(countAppProcesses(), "only the new start runs").toBe(1);
       } finally {
-        killAllApps();
         app.kill();
       }
     }),
@@ -233,7 +232,6 @@ test.describe("Advanced settings in the real app", () => {
           .poll(() => logText(app.dataDir), { timeout: 30_000 })
           .toContain("--disable-gpu");
       } finally {
-        killAllApps();
         app.kill();
       }
     }),
@@ -265,7 +263,6 @@ test.describe("Advanced settings in the real app", () => {
           )
           .toBe(true);
       } finally {
-        killAllApps();
         app.kill();
       }
     }),

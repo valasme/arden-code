@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync } from "node:child_process";
 import { createServer } from "node:net";
 import {
   copyFileSync,
@@ -11,17 +11,15 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { type Browser, type Page, chromium, test as base } from "@playwright/test";
 
+import { Owned, startProcess } from "./owned";
+import { executable, repoRoot } from "./program";
 import { defaultStandIn } from "./standIn";
+import { closeMainWindow, endLaunch, endTree } from "./windows";
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-
-/** The debug build from `pnpm build:debug`. Set ARDEN_E2E_EXE to test another build. */
-export const executable =
-  process.env["ARDEN_E2E_EXE"] ?? path.join(repoRoot, "target", "debug", "arden-code.exe");
+export { executable } from "./program";
 
 /** The workspace's stand-in for Claude Code (ADR 0038), built with the app. */
 const standIn =
@@ -99,14 +97,19 @@ export function appEnvironment(dataDir: string, debugPort: number): NodeJS.Proce
 /** The last lines of the app's own log files, to show what it was doing when a launch failed. */
 function logTail(dataDir: string): string {
   const folder = path.join(dataDir, "local", "logs");
-  if (!existsSync(folder)) return "(the app wrote no log)";
-  const lines = readdirSync(folder).flatMap((name) =>
-    readFileSync(path.join(folder, name), "utf8").split("\n"),
-  );
-  return lines
-    .filter((line) => line.trim() !== "")
-    .slice(-25)
-    .join("\n");
+  try {
+    if (!existsSync(folder)) return "(the app wrote no log)";
+    const lines = readdirSync(folder).flatMap((name) =>
+      readFileSync(path.join(folder, name), "utf8").split("\n"),
+    );
+    return lines
+      .filter((line) => line.trim() !== "")
+      .slice(-25)
+      .join("\n");
+  } catch (error) {
+    // What a failure says is best effort: it must never hide the failure itself.
+    return `(could not read the log: ${error instanceof Error ? error.message : String(error)})`;
+  }
 }
 
 /**
@@ -236,9 +239,12 @@ export interface RunningApp {
   debugPort: number;
   /** The app's web page, attached over the Chrome DevTools Protocol. */
   page: Page;
-  /** Closes the window the way the user would, and waits for the app to save and exit, and its web engine to end. */
+  /**
+   * Closes the window the way the user would, and waits for the app to save and exit, and its web
+   * engine to end. Fails when the app does not end by itself, after ending it all the same.
+   */
   close(): Promise<void>;
-  /** Ends the app and everything it started. Safe to call after `close`. */
+  /** Ends the app, everything it started and every start of it that restarting made. Safe to call after `close`. */
   kill(): void;
 }
 
@@ -251,50 +257,53 @@ export interface LaunchOptions {
   args?: string[];
 }
 
+/** What every launch still running owns, so a test that fails before it ends its launch leaves none behind. */
+const launches = new Set<Owned>();
+
+/** Ends every launch a test left running. */
+function endLaunches() {
+  for (const owned of launches) owned.release();
+}
+
 /** Starts the app and attaches to its web page. */
 export async function launchApp({
   dataDir,
   env = {},
   args = [],
 }: LaunchOptions = {}): Promise<RunningApp> {
-  const ownedFolders: string[] = [];
+  const owned = new Owned();
+  launches.add(owned);
+  owned.add(() => launches.delete(owned));
   const data = dataDir ?? mkdtempSync(path.join(tmpdir(), "arden-e2e-data-"));
-  if (!dataDir) ownedFolders.push(data);
+  // Removing temporary folders is best effort: the web engine can hold files for a moment after it
+  // is told to stop, and the system's temporary folder is cleaned up eventually.
+  if (!dataDir) {
+    owned.add(() => {
+      rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    });
+  }
   const profile = path.join(data, "local");
-
-  const debugPort = await freePort();
-  const app = spawn(executable, args, {
-    env: { ...appEnvironment(data, debugPort), ...env },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  const output = collectOutput(app);
-  const pid = app.pid;
-  if (pid === undefined) throw new Error("Arden Code did not start");
-
-  const kill = () => {
-    try {
-      // The app's web engine runs as child processes; end the whole tree.
-      execFileSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
-    } catch {
-      // Already gone.
-    }
-    waitForWebView(profile);
-  };
-  const cleanUp = () => {
-    // Cleaning up temporary folders is best effort. It must never hide a test's own error, and the
-    // web engine can hold files for a moment after it is told to stop.
-    for (const folder of ownedFolders) {
-      try {
-        rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-      } catch {
-        // The system's temporary folder is cleaned up eventually.
-      }
-    }
-  };
+  let debugPort = 0;
 
   try {
+    debugPort = await freePort();
+    const app = await startProcess(executable, args, {
+      env: { ...appEnvironment(data, debugPort), ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const pid = app.pid ?? 0;
+    // Ends the app, what it started again by restarting, and its web engine, which goes on for a
+    // moment with files in the app's folder open (ADR 0031).
+    owned.add(() => {
+      if (app.exitCode === null && app.signalCode === null) endTree(pid);
+      endLaunch({ pid, webViewProfile: profile });
+      waitForWebView(profile);
+    });
+    const output = collectOutput(app);
+
     await waitForDebugEndpoint(app, output, debugPort);
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${debugPort}`);
+    owned.add(() => browser.close().catch(() => {}));
     const page = await waitForPage(browser);
     if (!page) throw new Error("the app has no page to attach to");
     // The page is attached while still blank; the app navigates to its own address a moment later.
@@ -310,28 +319,39 @@ export async function launchApp({
       debugPort,
       page,
       async close() {
-        // Imported lazily to keep this file free of PowerShell until a test needs it.
-        const { closeMainWindow } = await import("./windows");
-        closeMainWindow(pid);
-        await new Promise<void>((resolve) => {
-          if (app.exitCode !== null) resolve();
-          else app.once("exit", () => resolve());
-          setTimeout(resolve, 10_000);
-        });
-        await browser.close().catch(() => {});
-        kill();
-        cleanUp();
+        try {
+          closeMainWindow(pid);
+          const exited = await new Promise<boolean>((resolve) => {
+            if (app.exitCode !== null) {
+              resolve(true);
+              return;
+            }
+            const timer = setTimeout(() => {
+              resolve(false);
+            }, 10_000);
+            app.once("exit", () => {
+              clearTimeout(timer);
+              resolve(true);
+            });
+          });
+          // Closing is part of what a test checks: an app that does not end when its window is
+          // closed fails the test, after it is ended all the same.
+          if (!exited) {
+            throw new Error("Arden Code did not end within 10 seconds of its window being closed");
+          }
+          await browser.close().catch(() => {});
+        } finally {
+          owned.release();
+        }
       },
       kill() {
-        kill();
-        cleanUp();
+        owned.release();
       },
     };
   } catch (error) {
     const tail = logTail(data);
     const webView = describeWebView(profile);
-    kill();
-    cleanUp();
+    owned.release();
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(
       `${message}\n--- the app's own log ---\n${tail}\n--- the web engine (port ${debugPort}) ---\n${webView}`,
@@ -365,7 +385,39 @@ ${describeWebView(app.webViewProfile)}`,
   }
 }
 
-export const test = base.extend<{ appPage: Page }>({
+/** The text on the clipboard of the desktop session, or `undefined` when it holds no text. */
+function clipboardText(): string | undefined {
+  const text = execFileSync(
+    "powershell",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "$text = Get-Clipboard -Raw; if ($null -ne $text) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text)) }",
+    ],
+    { encoding: "utf8" },
+  ).trim();
+  return text === "" ? undefined : Buffer.from(text, "base64").toString("utf8");
+}
+
+/** Puts text back on the clipboard, or empties it when there was none. */
+function restoreClipboard(text: string | undefined) {
+  execFileSync(
+    "powershell",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "if ($env:ARDEN_CLIPBOARD -eq '') { Set-Clipboard -Value $null } else { Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:ARDEN_CLIPBOARD))) }",
+    ],
+    {
+      env: { ...process.env, ARDEN_CLIPBOARD: Buffer.from(text ?? "", "utf8").toString("base64") },
+      stdio: "ignore",
+    },
+  );
+}
+
+export const test = base.extend<{ appPage: Page; clipboard: void; launches: void }>({
   // Playwright requires fixtures to destructure their first argument, even when empty.
   // oxlint-disable-next-line no-empty-pattern
   appPage: async ({}, provide) => {
@@ -376,6 +428,37 @@ export const test = base.extend<{ appPage: Page }>({
       app.kill();
     }
   },
+  /**
+   * Every test ends what it launched, also when it fails before it does so itself: a launch left
+   * running would take the next test's start for a second one, and hold its folders.
+   */
+  launches: [
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, provide) => {
+      try {
+        await provide();
+      } finally {
+        endLaunches();
+      }
+    },
+    { auto: true },
+  ],
+  /**
+   * For a test that uses the real clipboard of the desktop session: the text it held is put back
+   * afterwards, whatever happens. What is not text, such as a picture, is not kept.
+   */
+  clipboard: [
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, provide) => {
+      const before = clipboardText();
+      try {
+        await provide();
+      } finally {
+        restoreClipboard(before);
+      }
+    },
+    { auto: false },
+  ],
 });
 
 export { expect } from "@playwright/test";

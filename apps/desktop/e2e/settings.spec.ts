@@ -99,13 +99,17 @@ test.describe("settings in the real app", () => {
     const dataDir = newDataDir();
     try {
       const first = await launchApp({ dataDir });
-      await openAppearance(first.page);
+      try {
+        await openAppearance(first.page);
 
-      await first.page.getByRole("radio", { name: "Dark" }).click();
+        await first.page.getByRole("radio", { name: "Dark" }).click();
 
-      await expect(first.page.locator("html")).toHaveClass(/dark/);
-      await expect.poll(() => readSettings(dataDir).appearance.theme).toBe("dark");
-      await first.close();
+        await expect(first.page.locator("html")).toHaveClass(/dark/);
+        await expect.poll(() => readSettings(dataDir).appearance.theme).toBe("dark");
+        await first.close();
+      } finally {
+        first.kill();
+      }
 
       const second = await launchApp({ dataDir });
       try {
