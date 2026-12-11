@@ -84,21 +84,24 @@ impl Job {
         Ok(Self { handle })
     }
 
-    /// Starts a program and puts it in the job, from now on and with everything it starts, and in
-    /// a job of its own inside it, its tree. A program that cannot be put in the job is ended: it
-    /// would outlive the app.
+    /// Starts a program and puts it in the job, with everything it starts, and in a job of its own
+    /// inside it, its tree. The program is started suspended, with no console window of its own,
+    /// and runs only once it is in both: nothing it starts can start outside the job. A program
+    /// that cannot be put in the job is ended before it ever runs: it would outlive the app.
     ///
     /// # Errors
     ///
-    /// Returns an error when the program cannot be started or cannot be put in the job.
+    /// Returns an error when the program cannot be started, put in the job, or let run.
     pub fn start(&self, mut command: Command) -> io::Result<(Child, Tree)> {
+        use std::os::windows::io::AsRawHandle;
+        use std::os::windows::process::CommandExt;
+
+        command.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
         let mut child = command.spawn()?;
         let tree = assign(self.handle, &child).and_then(|()| {
             let job = new_job(false)?;
-            assign(
-                HANDLE(std::os::windows::io::AsRawHandle::as_raw_handle(&job)),
-                &child,
-            )?;
+            assign(HANDLE(job.as_raw_handle()), &child)?;
+            resume(child.id())?;
             Ok(Tree { job })
         });
         match tree {
@@ -107,7 +110,7 @@ impl Job {
                 let _ = child.kill();
                 let _ = child.wait();
                 Err(io::Error::other(format!(
-                    "the program could not be put in the job: {error}"
+                    "the program could not be started in the job: {error}"
                 )))
             }
         }
@@ -117,6 +120,69 @@ impl Job {
     /// ends, so there is nothing to do before.
     #[allow(clippy::unused_self)]
     pub fn end(&self) {}
+}
+
+/// The flag that stops Windows from opening a console window for a program with no window of its
+/// own.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+/// The flag that starts a program with its first thread stopped, until [`resume`] lets it run.
+#[cfg(windows)]
+const CREATE_SUSPENDED: u32 = 0x0000_0004;
+
+/// Lets the first thread of a process that was started suspended run. Such a process has that one
+/// thread only.
+///
+/// # Errors
+///
+/// Returns an error when the thread cannot be found or let run.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn resume(process: u32) -> io::Result<()> {
+    use std::mem::size_of;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+    };
+    use windows::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
+
+    // SAFETY: a plain request for a list of the threads; `OwnedHandle` closes it once.
+    let snapshot = unsafe {
+        OwnedHandle::from_raw_handle(
+            CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0)
+                .map_err(io::Error::from)?
+                .0,
+        )
+    };
+    let snapshot = HANDLE(snapshot.as_raw_handle());
+    let mut entry = THREADENTRY32 {
+        dwSize: u32::try_from(size_of::<THREADENTRY32>()).unwrap_or(u32::MAX),
+        ..THREADENTRY32::default()
+    };
+    // SAFETY: the snapshot is open, and `entry` is a THREADENTRY32 whose size field is set, as
+    // these calls need.
+    let mut more = unsafe { Thread32First(snapshot, &raw mut entry) }.is_ok();
+    while more {
+        if entry.th32OwnerProcessID == process {
+            // SAFETY: a plain request for a handle, owned by `OwnedHandle`, which closes it once;
+            // the handle is open for the call that lets the thread run.
+            unsafe {
+                let thread = OwnedHandle::from_raw_handle(
+                    OpenThread(THREAD_SUSPEND_RESUME, false, entry.th32ThreadID)
+                        .map_err(io::Error::from)?
+                        .0,
+                );
+                if ResumeThread(HANDLE(thread.as_raw_handle())) == u32::MAX {
+                    return Err(io::Error::last_os_error());
+                }
+            }
+            return Ok(());
+        }
+        // SAFETY: as above.
+        more = unsafe { Thread32Next(snapshot, &raw mut entry) }.is_ok();
+    }
+    Err(io::Error::other("the program's thread was not found"))
 }
 
 /// Puts a process in a job, from now on and with everything it starts. A process already in a job

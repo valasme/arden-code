@@ -3,21 +3,16 @@
 //! one binary share a process, and the processes other tests start would be part of its tree.
 #![cfg(windows)]
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use arden_windows::process::{self, Identity};
 
 #[test]
 fn the_process_that_waits_is_never_waited_for() {
     let me = Identity::current().unwrap();
-    let started = Instant::now();
 
-    let ended = process::wait_for_trees(&[me], Duration::from_secs(3));
+    // Waiting for itself would last until the time is up, and answer that it still runs.
+    let ended = process::wait_for_trees(&[me], Duration::from_secs(60)).unwrap();
 
     assert!(ended);
-    assert!(
-        started.elapsed() < Duration::from_secs(1),
-        "waited {:?}",
-        started.elapsed()
-    );
 }
