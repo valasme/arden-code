@@ -1,4 +1,4 @@
-import { applyTheme, resolveTheme } from "./theme";
+import { applyTheme, resolveTheme, paintTheme } from "./theme";
 
 /** A dark-mode media query that the test can flip. */
 class FakeDarkQuery extends EventTarget implements MediaQueryList {
@@ -99,5 +99,20 @@ describe("applyTheme", () => {
     expect(system.listenerCount).toBe(0);
     system.setDark(true);
     expect(isDark()).toBe(false);
+  });
+});
+
+describe("paintTheme", () => {
+  it("paints the theme once and leaves following the system to the settings", () => {
+    const system = fakeSystemTheme(true);
+
+    paintTheme("system");
+    expect(isDark()).toBe(true);
+    expect(system.listenerCount).toBe(0);
+
+    // The person chose Light since: a change of the Windows setting must not undo it.
+    applyTheme("light");
+    system.setDark(true);
+    expect([isDark(), isLight()]).toEqual([false, true]);
   });
 });

@@ -1,5 +1,5 @@
 import { CopyIcon, FolderIcon, SearchIcon, SettingsIcon, TerminalIcon } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { toast } from "sonner";
 
 import { Logo, Mark, Wordmark } from "@/components/brand/Logo";
@@ -8,7 +8,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { RadioGroup, RadioGroupButton, RadioGroupItem } from "@/components/ui/radio-group";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { applyTheme, type ThemeMode } from "@/lib/theme";
+import { applyTheme, paintTheme, type ThemeMode } from "@/lib/theme";
 
 import { MessageBoxChoicesSample } from "./MessageBoxChoicesSample";
 import { ChangesSample } from "./ChangesSample";
@@ -52,6 +52,8 @@ const toastSamples = [
 interface DesignSystemPageProps {
   theme: ThemeMode;
   zoom: Zoom;
+  /** The app's own theme, put back when the page is left: the preview is the page's alone. */
+  appTheme?: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
   onZoomChange: (zoom: Zoom) => void;
 }
@@ -62,11 +64,21 @@ interface DesignSystemPageProps {
  */
 export function DesignSystemPage({
   theme,
+  appTheme = "system",
   zoom,
   onThemeChange,
   onZoomChange,
 }: DesignSystemPageProps) {
-  useEffect(() => applyTheme(theme), [theme]);
+  const restoreAppTheme = useEffectEvent(() => {
+    paintTheme(appTheme);
+  });
+  useEffect(() => {
+    const stopFollowing = applyTheme(theme);
+    return () => {
+      stopFollowing();
+      restoreAppTheme();
+    };
+  }, [theme]);
   // The zoom the Zoom setting gives: every rem grows, as in the app. CSS zoom would also grow the
   // window's own sizes, which the app never does, and push its frame out of the window. At 100% the
   // page leaves the app's own zoom alone.

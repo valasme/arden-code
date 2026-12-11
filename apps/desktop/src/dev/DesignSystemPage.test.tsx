@@ -83,4 +83,22 @@ describe("the design system page", () => {
     expect(themes).toEqual(["dark"]);
     expect(zooms).toEqual([2]);
   });
+
+  it("puts the app's own theme back when it is left, so the preview stays on the page", () => {
+    const { unmount } = render(
+      <DesignSystemPage
+        theme="dark"
+        appTheme="light"
+        zoom={1}
+        onThemeChange={() => {}}
+        onZoomChange={() => {}}
+      />,
+    );
+    expect(document.documentElement).toHaveClass("dark");
+
+    unmount();
+
+    expect(document.documentElement).toHaveClass("light");
+    expect(document.documentElement).not.toHaveClass("dark");
+  });
 });

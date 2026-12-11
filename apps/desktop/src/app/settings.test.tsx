@@ -94,6 +94,32 @@ describe("the theme setting", () => {
     });
     expect(root).not.toHaveClass("light");
   });
+
+  it("comes back when the design system's preview theme is left", async () => {
+    startApp({ theme: "light" });
+    const user = userEvent.setup();
+    render(
+      <App
+        history={createMemoryHistory({
+          initialEntries: ["/dev/design-system?theme=dark", "/"],
+          initialIndex: 1,
+        })}
+      />,
+    );
+    await screen.findByRole("heading", { name: "What should the Demo agent work on?" });
+    await waitFor(() => {
+      expect(root).toHaveClass("light");
+    });
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("heading", { name: "Design system" });
+    expect(root).toHaveClass("dark");
+
+    await user.click(screen.getByRole("button", { name: "Forward" }));
+
+    await screen.findByRole("heading", { name: "What should the Demo agent work on?" });
+    expect(root).toHaveClass("light");
+    expect(root).not.toHaveClass("dark");
+  });
 });
 
 describe("a settings file that could not be used", () => {
