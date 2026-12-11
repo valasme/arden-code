@@ -687,20 +687,16 @@ mod tests {
         let frames = frames(SIGNED_OUT);
 
         assert_eq!(frames.len(), 7, "every line is a frame");
-        assert_eq!(
-            frames[2],
-            Frame::Response {
-                id: "req_1".into(),
-                error: None,
-                answer: match &frames[2] {
-                    Frame::Response { answer, .. } => answer.clone(),
-                    other => panic!("not an answer: {other:?}"),
-                }
-            }
-        );
         assert!(
-            matches!(&frames[2], Frame::Response { answer, .. } if answer["commands"].is_array() && answer["models"].is_array()),
-            "the answer to initialize carries the lists"
+            matches!(
+                &frames[2],
+                Frame::Response { id, error: None, answer }
+                    if id == "req_1"
+                        && answer["commands"].is_array()
+                        && answer["models"].is_array()
+            ),
+            "the answer to initialize, which carries the lists: {:?}",
+            frames[2]
         );
         assert!(matches!(
             &frames[3],
@@ -715,7 +711,7 @@ mod tests {
         assert_eq!(
             frames[5],
             Frame::Assistant {
-                message_id: frames_message_id(&frames[5]),
+                message_id: "00000000-0000-4000-8000-000000000006".into(),
                 blocks: vec![Block::Text("Not logged in · Please run /login".into())],
                 error: Some("authentication_failed".into()),
                 subagent: false,
@@ -738,13 +734,6 @@ mod tests {
             },
             "a status that names no mode"
         );
-    }
-
-    fn frames_message_id(frame: &Frame) -> String {
-        match frame {
-            Frame::Assistant { message_id, .. } => message_id.clone(),
-            _ => String::new(),
-        }
     }
 
     #[test]

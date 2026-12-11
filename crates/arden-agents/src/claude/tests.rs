@@ -24,6 +24,7 @@ use crate::model::{
 };
 use crate::playground;
 use crate::store::{SessionEvent, SessionStore, StoreError};
+use crate::test_support::{joined, until, until_some};
 use crate::usage::{UsageReport, UsageStatus, UsageWindow, UsageWindowKind};
 
 const FOLDER: &str = r"C:\Projects\demo";
@@ -644,9 +645,8 @@ fn asks_two_questions() -> Vec<Step> {
 
 /// Waits until the session's first turn shows questions that wait, and answers their id.
 fn until_questions(store: &SessionStore, session: &str) -> String {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    loop {
-        let waiting = store
+    until_some("questions that wait", Duration::from_secs(10), || {
+        store
             .session(session)
             .expect("the session")
             .turns
@@ -660,13 +660,8 @@ fn until_questions(store: &SessionStore, session: &str) -> String {
                     } => Some(id.clone()),
                     _ => None,
                 })
-            });
-        if let Some(id) = waiting {
-            return id;
-        }
-        assert!(std::time::Instant::now() < deadline, "no questions came");
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+            })
+    })
 }
 
 fn answer(question: &str, answer: &str) -> QuestionAnswer {
@@ -721,7 +716,7 @@ fn questions_show_with_their_options_and_the_answers_go_back_keyed_by_each_quest
             ],
         )
         .expect("answered");
-    replying.join().expect("the reply ends");
+    joined("the reply to end", replying, Duration::from_secs(10));
 
     scripted.assert_followed();
     let turn = turn(&store, &session, 0);
@@ -803,7 +798,7 @@ fn stopping_while_questions_wait_answers_no_and_cancels_them() {
 
     let waiting = until_questions(&store, &session);
     store.stop_turn(&session).expect("stopped");
-    replying.join().expect("the reply ends");
+    joined("the reply to end", replying, Duration::from_secs(10));
 
     scripted.assert_followed();
     let stopped = turn(&store, &session, 0);
@@ -850,32 +845,27 @@ fn asks_to_run_the_tests() -> Vec<Step> {
 
 /// Waits until the session's first turn shows an approval request that waits, and answers its id.
 fn until_waiting(store: &SessionStore, session: &str) -> String {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    loop {
-        let waiting = store
-            .session(session)
-            .expect("the session")
-            .turns
-            .first()
-            .and_then(|first| {
-                first.items.iter().find_map(|item| match item {
-                    Item::Approval {
-                        id,
-                        state: ApprovalState::Waiting,
-                        ..
-                    } => Some(id.clone()),
-                    _ => None,
+    until_some(
+        "an approval request that waits",
+        Duration::from_secs(10),
+        || {
+            store
+                .session(session)
+                .expect("the session")
+                .turns
+                .first()
+                .and_then(|first| {
+                    first.items.iter().find_map(|item| match item {
+                        Item::Approval {
+                            id,
+                            state: ApprovalState::Waiting,
+                            ..
+                        } => Some(id.clone()),
+                        _ => None,
+                    })
                 })
-            });
-        if let Some(id) = waiting {
-            return id;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "no approval request came"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+        },
+    )
 }
 
 /// Sends a message in another thread, answers the approval request it brings with `answer`, and
@@ -895,7 +885,7 @@ fn answer_while_replying(
         Some(answer) => store.answer(session, &waiting, answer).expect("answered"),
         None => store.stop_turn(session).expect("stopped"),
     }
-    replying.join().expect("the reply ends");
+    joined("the reply to end", replying, Duration::from_secs(10));
 }
 
 fn approval_of(turn: &Turn) -> Item {
@@ -1043,7 +1033,7 @@ fn archiving_while_claude_waits_answers_no_and_interrupts() {
 
     until_waiting(&store, &session);
     store.set_archived(&session, true).expect("archived");
-    replying.join().expect("the reply ends");
+    joined("the reply to end", replying, Duration::from_secs(10));
 
     scripted.assert_followed();
     assert!(matches!(
@@ -1592,7 +1582,7 @@ fn a_folder_not_trusted_is_not_added_and_the_request_still_waits() {
     store
         .answer(&session, &waiting, Answer::Allow)
         .expect("allowed");
-    replying.join().expect("the reply ends");
+    joined("the reply to end", replying, Duration::from_secs(10));
 
     scripted.assert_followed();
     assert!(
@@ -1834,25 +1824,22 @@ fn a_reply_that_takes_longer_than_the_idle_end_keeps_its_claude_code() {
     // still there to stop.
     assert!(driver.idle_sweep_since(Instant::now() + twice_the_idle_end()));
     store.stop_turn(&session).expect("stopped");
-    replying.join().expect("the reply ends");
+    joined("the reply to end", replying, Duration::from_secs(10));
 
     scripted.assert_followed();
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    let interrupted = || {
-        scripted
-            .written
-            .lock()
-            .expect("written")
-            .iter()
-            .any(|frame| frame["request"]["subtype"] == "interrupt")
-    };
-    while !interrupted() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the stop never reached the same Claude Code"
-        );
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    until_some(
+        "the stop to reach the same Claude Code",
+        Duration::from_secs(5),
+        || {
+            scripted
+                .written
+                .lock()
+                .expect("written")
+                .iter()
+                .any(|frame| frame["request"]["subtype"] == "interrupt")
+                .then_some(())
+        },
+    );
 }
 
 #[test]
@@ -1964,22 +1951,15 @@ fn a_line_that_is_not_a_frame_is_skipped() {
 
 /// Waits until the session's first turn has text, as the person sees it stream.
 fn until_text(store: &SessionStore, session: &str) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    let streaming = || {
+    until_some("the reply to start", Duration::from_secs(10), || {
         store
             .session(session)
             .expect("the session")
             .turns
             .first()
             .is_some_and(|first| !texts(first).is_empty())
-    };
-    while !streaming() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the reply never started"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+            .then_some(())
+    });
 }
 
 #[test]
@@ -2008,7 +1988,7 @@ fn stopping_interrupts_claude_and_the_late_frames_of_the_stopped_reply_change_no
     until_text(&store, &session);
 
     store.stop_turn(&session).expect("stopped");
-    let events = replying.join().expect("the reply ends");
+    let events = joined("the reply to end", replying, Duration::from_secs(10));
 
     assert!(matches!(events.last(), Some(TurnEvent::Stopped { .. })));
     let stopped = turn(&store, &session, 0);
@@ -2435,15 +2415,10 @@ fn usage_limits_are_not_asked_for_twice_within_a_minute() {
 
 /// Waits until the driver's usage limits pass `test`, for answers that come in on their own.
 fn until_usage(driver: &ClaudeDriver, test: impl Fn(&crate::usage::UsageLimits) -> bool) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while !test(&driver.usage_limits()) {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the usage limits never changed: {:?}",
-            driver.usage_limits()
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    until("the usage limits to change", Duration::from_secs(5), || {
+        let limits = driver.usage_limits();
+        if test(&limits) { Ok(()) } else { Err(limits) }
+    });
 }
 
 /// Claude Code's `rate_limit_event`, as it sends one during a turn.
@@ -2807,23 +2782,17 @@ fn until_heard(
     session: &str,
     change: &SessionChange,
 ) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    loop {
+    until(&format!("{change:?}"), Duration::from_secs(5), || {
+        let heard = heard.lock().expect("heard");
         if heard
-            .lock()
-            .expect("heard")
             .iter()
             .any(|(about, said)| about == session && said == change)
         {
-            break;
+            Ok(())
+        } else {
+            Err(heard.clone())
         }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "never heard {change:?}: {:?}",
-            heard.lock().expect("heard")
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    });
     let kept = store.session(session).expect("the session");
     match change {
         SessionChange::PermissionMode(mode)
@@ -3021,22 +2990,20 @@ fn going_back_to_the_mode_claude_code_applies_while_another_is_asked_is_sent_too
     driver.set_permission_mode(&session, PermissionMode::Plan);
     driver.set_permission_mode(&session, PermissionMode::Manual);
 
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while scripted
-        .written
-        .lock()
-        .expect("written")
-        .iter()
-        .filter(|frame| frame["request"]["subtype"] == "set_permission_mode")
-        .count()
-        < 2
-    {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the second mode was not asked"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    until(
+        "the second mode to be asked",
+        Duration::from_secs(5),
+        || {
+            let asked = scripted
+                .written
+                .lock()
+                .expect("written")
+                .iter()
+                .filter(|frame| frame["request"]["subtype"] == "set_permission_mode")
+                .count();
+            if asked >= 2 { Ok(()) } else { Err(asked) }
+        },
+    );
     scripted.assert_followed();
 }
 
@@ -3087,9 +3054,8 @@ fn asks_to_start_a_plan(input: &Value) -> Vec<Step> {
 
 /// Waits until the session's first turn shows a plan that waits, and answers its id.
 fn until_plan(store: &SessionStore, session: &str) -> String {
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    loop {
-        let waiting = store
+    until_some("a plan that waits", Duration::from_secs(10), || {
+        store
             .session(session)
             .expect("the session")
             .turns
@@ -3103,13 +3069,8 @@ fn until_plan(store: &SessionStore, session: &str) -> String {
                     } => Some(id.clone()),
                     _ => None,
                 })
-            });
-        if let Some(id) = waiting {
-            return id;
-        }
-        assert!(std::time::Instant::now() < deadline, "no plan came");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+            })
+    })
 }
 
 /// The plan item of a turn.
@@ -3157,7 +3118,7 @@ fn a_plan_started_accepting_edits_is_allowed_with_the_mode_and_the_session_follo
     store
         .answer_plan(&session, &waiting, PlanAnswer::StartAcceptingEdits, None)
         .expect("answered");
-    replying.join().expect("the reply ends");
+    joined("the reply to end", replying, Duration::from_secs(10));
 
     scripted.assert_followed();
     until_heard(
@@ -3224,7 +3185,7 @@ fn keep_planning_denies_with_the_person_s_words_and_the_reply_goes_on() {
             Some("  Test it first.  ".into()),
         )
         .expect("answered");
-    replying.join().expect("the reply ends");
+    joined("the reply to end", replying, Duration::from_secs(10));
 
     scripted.assert_followed();
     let turn = turn(&store, &session, 0);
@@ -3259,7 +3220,7 @@ fn a_plan_without_its_text_still_waits_and_stopping_denies_it() {
         Item::Plan { plan: None, .. }
     ));
     store.stop_turn(&session).expect("stopped");
-    replying.join().expect("the reply ends");
+    joined("the reply to end", replying, Duration::from_secs(10));
 
     scripted.assert_followed();
     let stopped = turn(&store, &session, 0);
@@ -3713,7 +3674,7 @@ fn a_stopped_reply_keeps_the_last_assistant_entry_it_saw() {
     until_text(&store, &session);
 
     store.stop_turn(&session).expect("stopped");
-    replying.join().expect("the reply ends");
+    joined("the reply to end", replying, Duration::from_secs(10));
 
     let stopped = turn(&store, &session, 0);
     assert_eq!(stopped.status, TurnStatus::Stopped);
@@ -4117,7 +4078,7 @@ fn stopping_a_side_question_ends_it_while_claude_code_is_silent() {
             let events = ask(&store, &session, "Which word?", &[]);
             let _ = done.send(events);
         });
-        crate::test_support::until(
+        until(
             "the side question to reach Claude Code",
             Duration::from_secs(10),
             || {
@@ -4383,24 +4344,22 @@ fn until_turn(
     number: usize,
     ready: impl Fn(&Turn) -> bool,
 ) -> Turn {
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    loop {
-        let found = store
-            .session(session)
-            .expect("the session")
-            .turns
-            .get(number)
-            .filter(|turn| ready(turn))
-            .cloned();
-        if let Some(turn) = found {
-            return turn;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "turn {number} never came that far"
-        );
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    until(
+        &format!("turn {number} to come that far"),
+        Duration::from_secs(10),
+        || {
+            let turn = store
+                .session(session)
+                .expect("the session")
+                .turns
+                .get(number)
+                .cloned();
+            match turn {
+                Some(turn) if ready(&turn) => Ok(turn),
+                other => Err(other.map(Box::new)),
+            }
+        },
+    )
 }
 
 fn over(turn: &Turn) -> bool {
@@ -5245,18 +5204,14 @@ fn until_work(
     session: &str,
     ready: impl Fn(&BackgroundWork) -> bool,
 ) -> BackgroundWork {
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    loop {
-        let work = store.background_work(session).expect("the session");
-        if ready(&work) {
-            return work;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the background work never came to that: {work:#?}"
-        );
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    until(
+        "the background work to come to that",
+        Duration::from_secs(10),
+        || {
+            let work = store.background_work(session).expect("the session");
+            if ready(&work) { Ok(work) } else { Err(work) }
+        },
+    )
 }
 
 /// A session whose Claude Code runs the dev server in the background, once its reply has ended.
@@ -5656,7 +5611,7 @@ fn a_tool_that_runs_for_a_long_time_without_a_word_does_not_fail_the_reply() {
     assert_eq!(turn(&store, &session, 0).status, TurnStatus::Running);
     store.stop_turn(&session).expect("stopped");
 
-    replying.join().expect("the reply ends");
+    joined("the reply to end", replying, Duration::from_secs(10));
     drop(scripted);
 }
 
@@ -5686,7 +5641,73 @@ fn an_approval_that_waits_for_the_person_does_not_fail_the_reply() {
         .answer(&session, &waiting, Answer::Allow)
         .expect("answered");
 
-    replying.join().expect("the reply ends");
+    joined("the reply to end", replying, Duration::from_secs(10));
     scripted.assert_followed();
     assert_eq!(turn(&store, &session, 0).status, TurnStatus::Done);
+}
+
+#[test]
+fn a_frame_larger_than_the_ceiling_fails_the_reply_as_not_understood_and_ends_its_claude_code() {
+    let mut script = handshake();
+    script.extend([
+        message("Hello"),
+        stream(&json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": "x".repeat(4096) } })),
+        success("Hi."),
+    ]);
+    let (_scripted, driver) = claude_with(vec![Ok(script)], |driver| driver.with_frame_limit(1024));
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Hello");
+
+    let items = turn(&store, &session, 0).items;
+    assert!(
+        matches!(
+            &items[..],
+            [Item::Error { code: Some(ErrorCode::ClaudeNotUnderstood), message, .. }]
+                if message.contains("larger than 1024 bytes")
+        ),
+        "{items:#?}"
+    );
+}
+
+#[test]
+fn a_reply_that_falls_too_far_behind_its_claude_code_fails_as_not_understood_and_ends_it() {
+    let mut script = handshake();
+    script.extend([
+        message("Hello"),
+        stream(&json!({ "type": "message_start", "message": { "id": "msg_1" } })),
+        stream(&json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } })),
+    ]);
+    script.extend((0..8).map(|_| text_delta("x")));
+    script.push(success("Hi."));
+    let (_scripted, driver) = claude_with(vec![Ok(script)], |driver| driver.with_frame_backlog(4));
+    let store = store(&driver);
+    let session = claude_session(&store);
+    let turn_id = store.start_turn(&session, "Hello").expect("a turn");
+
+    let mut held = false;
+    store
+        .stream_reply(&session, &turn_id, |event| {
+            // The reply stops taking frames at its first part, as one that hangs would, while
+            // Claude Code runs on ahead of it.
+            if !held && matches!(event, TurnEvent::ItemAdded { .. }) {
+                held = true;
+                until_some("the reader to stop", Duration::from_secs(10), || {
+                    driver.unreadable(&session)
+                });
+            }
+            true
+        })
+        .expect("saved");
+
+    let items = turn(&store, &session, 0).items;
+    assert!(
+        matches!(
+            items.last(),
+            Some(Item::Error { code: Some(ErrorCode::ClaudeNotUnderstood), message, .. })
+                if message.contains("4 frames")
+        ),
+        "{items:#?}"
+    );
 }

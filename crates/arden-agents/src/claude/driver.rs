@@ -2,11 +2,11 @@
 //! its input and output.
 
 use std::collections::{HashMap, HashSet};
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -18,14 +18,17 @@ use super::background::Tasks;
 use super::catalog::Catalog;
 use super::context::{self, CONTEXT_REQUEST, Loaded};
 use super::launch::{Connection, Conversation, LaunchError, Launcher, Start};
+use super::lines::{BoundedLines, Line};
 use super::locate::MINIMUM_VERSION;
 use super::plan;
 use super::protocol::{self, Block, Frame, Request, StreamEvent};
 use super::question;
+use super::queue::{Refused, Sending, Taking, queue};
 use super::reply::{self, Reply};
 use super::rewind;
 use super::usage::{self, USAGE_REQUEST, Usage};
 use crate::background::BackgroundWork;
+use crate::context_window::ContextWindow;
 use crate::driver::{
     AgentDriver, Answer, AnsweredSideQuestion, Control, FilesRewindRequest, Flow, PlanAnswer,
     ReplyRequest, SessionChange, SessionListener, SideAnswerEvent, SideQuestionRequest,
@@ -59,6 +62,13 @@ const IDLE_END: Duration = Duration::from_mins(10);
 const IDLE_LOOK: Duration = Duration::from_secs(30);
 /// How long a Claude Code whose input was closed has to end before it is ended.
 const ENDING_PATIENCE: Duration = Duration::from_millis(500);
+/// The most of one frame of Claude Code's that is read, in bytes. A larger one is never held whole:
+/// it ends its Claude Code, and the reply fails as not understood.
+const FRAME_LIMIT: usize = 32 * 1024 * 1024;
+/// The most frames read for a reply that it has not taken yet. A reply takes its frames as they
+/// come, so only one that hangs falls this far behind: it ends its Claude Code rather than hold the
+/// rest of the conversation in memory, and fails as not understood.
+const FRAME_BACKLOG: usize = 4096;
 /// The start of the ids of Arden Code's requests for a permission mode, which the reader knows
 /// them by (ADR 0044).
 const MODE_REQUEST: &str = "arden-mode-";
@@ -288,8 +298,8 @@ impl Turns {
 /// A turn Claude Code started by itself, waiting for the reply that streams it (ADR 0077): its
 /// frames, and the way the person's doing reaches it.
 struct ItsOwn {
-    events: Receiver<Event>,
-    sender: Sender<Event>,
+    events: Taking<Event>,
+    sender: Sending<Event>,
 }
 
 /// The turns a session's Claude Code started by itself whose reply has not begun, by the driver's
@@ -304,7 +314,9 @@ struct ItsOwnTurns {
     current: Current,
     unclaimed: Unclaimed,
     /// Where the running one's frames go: none when no one shows it.
-    running: Option<Sender<Event>>,
+    running: Option<Sending<Event>>,
+    /// The most of its frames that may wait for it.
+    backlog: usize,
 }
 
 impl ItsOwnTurns {
@@ -322,7 +334,7 @@ impl ItsOwnTurns {
         else {
             return;
         };
-        let (sender, events) = mpsc::channel();
+        let (sender, events) = queue(self.backlog);
         let id = uuid::Uuid::new_v4().to_string();
         lock(&self.unclaimed).insert(
             id.clone(),
@@ -343,15 +355,21 @@ impl ItsOwnTurns {
 
     /// Passes a frame to the running turn. One that cannot take it, as it was stopped or no one
     /// shows it, has each request answered no, so that Claude Code does not wait.
-    fn pass(&self, frame: Frame, input: &Input) {
+    fn pass(&self, frame: Frame, input: &Input) -> Sorted {
         let event = Event::Frame(frame);
-        let undelivered = match &self.running {
-            Some(sender) => sender.send(event).err().map(|error| (error.0, STOPPED)),
-            None => Some((event, UNASKED)),
+        let (undelivered, why, sorted) = match &self.running {
+            None => (event, UNASKED, Sorted::On),
+            Some(sender) => match sender.frame(event) {
+                Ok(()) => return Sorted::On,
+                Err(Refused::Gone(event)) => (event, STOPPED, Sorted::On),
+                // Its Claude Code is about to end, and with it the request.
+                Err(Refused::Behind(event)) => (event, STOPPED, Sorted::Behind),
+            },
         };
-        if let Some((Event::Frame(Frame::Request { id, request }), why)) = undelivered {
+        if let Event::Frame(Frame::Request { id, request }) = undelivered {
             let _ = write_to(input, &unheard(&id, &request, why));
         }
+        sorted
     }
 }
 
@@ -360,27 +378,42 @@ struct Sorting {
     turns: Turns,
     its_own: ItsOwnTurns,
     /// To the reply to the person's message.
-    reply: Sender<Event>,
+    reply: Sending<Event>,
     input: Input,
 }
 
+/// What became of a frame the reader took where it goes.
+#[derive(Debug, PartialEq, Eq)]
+enum Sorted {
+    /// It went, or was set aside: the reader reads on.
+    On,
+    /// The replies are gone, as the driver is.
+    Gone,
+    /// The turn it was for has [`FRAME_BACKLOG`] frames it has not taken yet.
+    Behind,
+}
+
 impl Sorting {
-    /// Takes a frame where it goes. Answers false when the replies are gone, as the driver is.
-    fn sort(&mut self, frame: Frame) -> bool {
+    /// Takes a frame where it goes.
+    fn sort(&mut self, frame: Frame) -> Sorted {
         match self.turns.route(&frame) {
-            Route::Reply => return self.reply.send(Event::Frame(frame)).is_ok(),
+            Route::Reply => match self.reply.frame(Event::Frame(frame)) {
+                Ok(()) => Sorted::On,
+                Err(Refused::Gone(_)) => Sorted::Gone,
+                Err(Refused::Behind(_)) => Sorted::Behind,
+            },
             Route::ItsOwn { starts } => {
                 if starts {
                     tracing::debug!(session = %self.its_own.session, "Claude Code started a turn by itself");
                     self.its_own.open(std::mem::take(&mut self.turns.finished));
                 }
-                self.its_own.pass(frame, &self.input);
+                self.its_own.pass(frame, &self.input)
             }
             Route::Aside => {
                 tracing::debug!(session = %self.its_own.session, frame = kind_of(&frame), "a frame no reply asked for is set aside");
+                Sorted::On
             }
         }
-        true
     }
 
     /// Tells the replies Claude Code ended.
@@ -609,12 +642,14 @@ impl<T> Awaited<T> {
 }
 
 /// The answers to requests that no reply hears: whether each reload of plugins was held
-/// (ADR 0053), what a Claude Code said it loaded, and that it reloaded its skills (ADR 0079).
+/// (ADR 0053), what a Claude Code said it loaded, that it reloaded its skills (ADR 0079), and how
+/// full a reply's context window is once it has ended (ADR 0044).
 #[derive(Default)]
 struct Awaiting {
     reloads: Awaited<bool>,
     loads: Awaited<Option<Loaded>>,
     skill_reloads: Awaited<()>,
+    contexts: Awaited<Option<ContextWindow>>,
 }
 
 impl Awaiting {
@@ -628,11 +663,89 @@ impl Awaiting {
     }
 }
 
+/// What every reader of a Claude Code's output shares with the driver: the usage limits it hears,
+/// the answers it hands over, and how large a frame it reads.
+struct Reading {
+    usage: Arc<Usage>,
+    awaiting: Arc<Awaiting>,
+    frame_limit: usize,
+    frame_backlog: usize,
+}
+
+/// What reads one Claude Code's output, on a thread of its own: each frame goes to what is kept
+/// for every session at once, or to the turns.
+struct Reader {
+    session: String,
+    frame_limit: usize,
+    frame_backlog: usize,
+    /// When it last heard from Claude Code.
+    heard: Arc<Mutex<Instant>>,
+    at_once: Hearing,
+    sorting: Sorting,
+    /// The background work to end with the output.
+    ending: Option<Arc<Background>>,
+    /// Why it stopped before the output ended: a frame too large to read, or a turn too far behind.
+    unreadable: Arc<Mutex<Option<String>>>,
+}
+
+impl Reader {
+    /// Reads until the output ends, or a frame is too large to read.
+    fn read(mut self, output: impl io::Read) {
+        let (session, frame_limit) = (self.session.clone(), self.frame_limit);
+        for line in BoundedLines::new(output, frame_limit) {
+            let line = match line {
+                Ok(Line::Text(line)) => line,
+                // Reading on would hold the rest of the conversation up, so it stops here: its
+                // Claude Code ends, and the reply says why.
+                Ok(Line::TooLong { bytes }) => {
+                    let why = format!(
+                        "Claude Code sent a frame of {bytes} bytes, larger than {frame_limit} bytes"
+                    );
+                    tracing::error!(%session, bytes, "a frame from Claude Code too large to read");
+                    *lock(&self.unreadable) = Some(why);
+                    break;
+                }
+                Err(_) => break,
+            };
+            *lock(&self.heard) = Instant::now();
+            match protocol::parse(&line) {
+                Some(frame) => {
+                    tracing::debug!(%session, frame = kind_of(&frame), "a frame from Claude Code");
+                    if self.at_once.heard(&frame) {
+                        continue;
+                    }
+                    match self.sorting.sort(frame) {
+                        Sorted::On => {}
+                        Sorted::Gone => return,
+                        // As with a frame too large, its Claude Code ends, and the reply says why.
+                        Sorted::Behind => {
+                            let backlog = self.frame_backlog;
+                            tracing::error!(%session, backlog, "a turn fell too far behind its Claude Code");
+                            *lock(&self.unreadable) = Some(format!(
+                                "the reply fell {backlog} frames behind what Claude Code sent"
+                            ));
+                            break;
+                        }
+                    }
+                }
+                None if line.trim().is_empty() => {}
+                None => {
+                    tracing::debug!(%session, "a line from Claude Code that is not a frame");
+                }
+            }
+        }
+        if let Some(background) = self.ending {
+            background.ended();
+        }
+        self.sorting.ended();
+    }
+}
+
 /// One running Claude Code, for one session.
 struct Live {
     input: Input,
-    events: Mutex<Receiver<Event>>,
-    sender: Sender<Event>,
+    events: Mutex<Taking<Event>>,
+    sender: Sending<Event>,
     process: Mutex<Option<Child>>,
     /// How many stopped replies have not sent their result yet: their late frames come first.
     owed: AtomicUsize,
@@ -660,6 +773,8 @@ struct Live {
     folder: PathBuf,
     /// Whether it is still the session's.
     current: Current,
+    /// Why its reader stopped before Claude Code ended, when a frame was too large to read.
+    unreadable: Arc<Mutex<Option<String>>>,
 }
 
 impl Live {
@@ -685,7 +800,49 @@ struct Hearing {
     current: Current,
 }
 
+/// Whether a response answers a request someone waits for, which the reader hands over by its id.
+fn awaited(id: &str) -> bool {
+    [
+        RELOAD_REQUEST,
+        CONTEXT_REQUEST,
+        LOADED_REQUEST,
+        SKILLS_REQUEST,
+    ]
+    .iter()
+    .any(|kind| id.starts_with(kind))
+}
+
 impl Hearing {
+    /// Hands the answer to a request someone waits for over to its waiter, by its id.
+    fn hand_over(&self, id: &str, error: Option<&str>, answer: &serde_json::Value) {
+        let (session, awaiting) = (&self.session, &self.awaiting);
+        if id.starts_with(RELOAD_REQUEST) {
+            // A reload that was applied brings the commands the plugins have now (ADR 0053); one
+            // that was held, or refused by an older Claude Code, leaves them.
+            let held = error.is_some() || answer["held"] == true;
+            if !held && let Some(catalog) = &self.catalog {
+                lock(catalog).absorb_initialize(answer);
+            }
+            awaiting.reloads.answer_for(session, id, held);
+        } else if id.starts_with(CONTEXT_REQUEST) {
+            // How full the context window is, for the reply that asked: the reply's own events go
+            // on in their order meanwhile (ADR 0044).
+            let window = context::window_in(error, answer);
+            awaiting.contexts.answer_for(session, id, window);
+        } else if id.starts_with(LOADED_REQUEST) {
+            // What it loaded, for the Claude Code page (ADR 0079).
+            let loaded = context::loaded_in(error, answer);
+            awaiting.loads.answer_for(session, id, loaded);
+        } else if id.starts_with(SKILLS_REQUEST) {
+            // Its skills, reloaded after a change to their overrides (ADR 0079): the
+            // `commands_changed` that follows brings the slash commands.
+            if let Some(error) = error {
+                tracing::warn!(%session, %error, "Claude Code did not reload its skills");
+            }
+            awaiting.skill_reloads.answer_for(session, id, ());
+        }
+    }
+
     /// Takes in what Claude Code says that is kept for every session, at once: what it can do
     /// (ADR 0042), the usage limits (ADR 0043), what becomes of a permission mode (ADR 0044) and a
     /// name for the session (ADR 0050). Answers whether the frame is done with; any other goes on
@@ -706,34 +863,8 @@ impl Hearing {
                 tell(self.modes.answered(id, error.as_deref()));
                 true
             }
-            // A reload that was applied brings the commands the plugins have now (ADR 0053); one
-            // that was held, or refused by an older Claude Code, leaves them.
-            Frame::Response { id, error, answer } if id.starts_with(RELOAD_REQUEST) => {
-                let held = error.is_some() || answer["held"] == true;
-                if !held && let Some(catalog) = &self.catalog {
-                    lock(catalog).absorb_initialize(answer);
-                }
-                self.awaiting.reloads.answer_for(&self.session, id, held);
-                true
-            }
-            // What it loaded, for the Claude Code page, which waits for it (ADR 0079).
-            Frame::Response { id, error, answer } if id.starts_with(LOADED_REQUEST) => {
-                self.awaiting.loads.answer_for(
-                    &self.session,
-                    id,
-                    context::loaded_in(error.as_deref(), answer),
-                );
-                true
-            }
-            // Its skills, reloaded after a change to their overrides (ADR 0079): the
-            // `commands_changed` that follows brings the slash commands.
-            Frame::Response { id, error, .. } if id.starts_with(SKILLS_REQUEST) => {
-                if let Some(error) = error {
-                    tracing::warn!(session = %self.session, %error, "Claude Code did not reload its skills");
-                }
-                self.awaiting
-                    .skill_reloads
-                    .answer_for(&self.session, id, ());
+            Frame::Response { id, error, answer } if awaited(id) => {
+                self.hand_over(id, error.as_deref(), answer);
                 true
             }
             // One a Claude Code could not give changes nothing.
@@ -807,12 +938,19 @@ impl Live {
         session_id: &str,
         start: &Start,
         catalog: Option<Arc<Mutex<Catalog>>>,
-        usage: Arc<Usage>,
         listening: Option<Listening>,
-        awaiting: Arc<Awaiting>,
+        reading: Reading,
     ) -> Self {
+        let Reading {
+            usage,
+            awaiting,
+            frame_limit,
+            frame_backlog,
+        } = reading;
+        let unreadable = Arc::new(Mutex::new(None));
+        let found_unreadable = Arc::clone(&unreadable);
         let conversation = &start.conversation;
-        let (sender, events) = mpsc::channel();
+        let (sender, events) = queue(frame_backlog);
         let session = session_id.to_owned();
         let output = connection.output;
         let input: Input = Arc::new(Mutex::new(connection.input));
@@ -826,7 +964,7 @@ impl Live {
         let asked = Arc::new(AtomicUsize::new(0));
         let unclaimed: Unclaimed = Arc::new(Mutex::new(HashMap::new()));
         let current: Current = Arc::new(AtomicBool::new(true));
-        let mut sorting = Sorting {
+        let sorting = Sorting {
             turns: Turns {
                 asked: Arc::clone(&asked),
                 its_own_running: false,
@@ -839,6 +977,7 @@ impl Live {
                 current: Arc::clone(&current),
                 unclaimed: Arc::clone(&unclaimed),
                 running: None,
+                backlog: frame_backlog,
             },
             reply: sender.clone(),
             input: Arc::clone(&input),
@@ -856,29 +995,17 @@ impl Live {
             background: background.clone(),
             current: Arc::clone(&current),
         };
-        let ending = background.clone();
-        thread::spawn(move || {
-            for line in BufReader::new(output).lines() {
-                let Ok(line) = line else { break };
-                *lock(&hearing) = Instant::now();
-                match protocol::parse(&line) {
-                    Some(frame) => {
-                        tracing::debug!(%session, frame = kind_of(&frame), "a frame from Claude Code");
-                        if !at_once.heard(&frame) && !sorting.sort(frame) {
-                            return;
-                        }
-                    }
-                    None if line.trim().is_empty() => {}
-                    None => {
-                        tracing::debug!(%session, "a line from Claude Code that is not a frame");
-                    }
-                }
-            }
-            if let Some(background) = ending {
-                background.ended();
-            }
-            sorting.ended();
-        });
+        let reader = Reader {
+            session,
+            frame_limit,
+            frame_backlog,
+            heard: hearing,
+            at_once,
+            sorting,
+            ending: background.clone(),
+            unreadable: found_unreadable,
+        };
+        thread::spawn(move || reader.read(output));
         Self {
             input,
             events: Mutex::new(events),
@@ -910,6 +1037,15 @@ impl Live {
             background,
             folder: start.folder.clone(),
             current,
+            unreadable,
+        }
+    }
+
+    /// Why its reply cannot go on now that it has ended: a frame too large to read, or its end.
+    fn ended_problem(&self) -> Problem {
+        match lock(&self.unreadable).clone() {
+            Some(why) => Problem::NotUnderstood(why),
+            None => Problem::Stopped("Claude Code ended before the reply did".into()),
         }
     }
 
@@ -1123,6 +1259,10 @@ pub struct ClaudeDriver {
     usage_floor: Duration,
     /// How long a reply's Claude Code has to report its context window once the reply has ended.
     context_patience: Duration,
+    /// [`FRAME_LIMIT`], smaller in tests.
+    frame_limit: usize,
+    /// [`FRAME_BACKLOG`], smaller in tests.
+    frame_backlog: usize,
     /// Who hears what Claude Code says about its session outside its replies (ADR 0044).
     listening: Listening,
     /// Whether Settings allows Bypass permissions, so that each Claude Code is started so that it
@@ -1176,6 +1316,8 @@ impl ClaudeDriver {
             usage: Arc::new(Usage::default()),
             usage_floor: USAGE_FLOOR,
             context_patience: CONTEXT_PATIENCE,
+            frame_limit: FRAME_LIMIT,
+            frame_backlog: FRAME_BACKLOG,
             listening: Arc::new(Mutex::new(None)),
             bypass_allowed: AtomicBool::new(false),
             awaiting: Arc::new(Awaiting::default()),
@@ -1223,6 +1365,28 @@ impl ClaudeDriver {
     pub(crate) fn with_context_patience(mut self, patience: Duration) -> Self {
         self.context_patience = patience;
         self
+    }
+
+    /// A driver that reads frames of at most `limit` bytes.
+    #[cfg(test)]
+    pub(crate) fn with_frame_limit(mut self, limit: usize) -> Self {
+        self.frame_limit = limit;
+        self
+    }
+
+    /// A driver whose replies may fall at most `backlog` frames behind their Claude Code.
+    #[cfg(test)]
+    pub(crate) fn with_frame_backlog(mut self, backlog: usize) -> Self {
+        self.frame_backlog = backlog;
+        self
+    }
+
+    /// Why the reader of the session's Claude Code stopped before its output ended, if it did.
+    #[cfg(test)]
+    pub(crate) fn unreadable(&self, session_id: &str) -> Option<String> {
+        lock(&self.live)
+            .get(session_id)
+            .and_then(|live| lock(&live.unreadable).clone())
     }
 
     /// The driver, with another time a side question's Claude Code may say nothing.
@@ -1298,9 +1462,8 @@ impl ClaudeDriver {
             "listing",
             &start,
             hears_lists.then(|| Arc::clone(&self.catalog)),
-            Arc::clone(&self.usage),
             None,
-            Arc::clone(&self.awaiting),
+            self.reading(),
         );
         let id = self.next_request();
         live.write(&protocol::initialize(&id)).ok()?;
@@ -1479,6 +1642,16 @@ impl ClaudeDriver {
             .collect()
     }
 
+    /// What a new reader shares with the driver.
+    fn reading(&self) -> Reading {
+        Reading {
+            usage: Arc::clone(&self.usage),
+            awaiting: Arc::clone(&self.awaiting),
+            frame_limit: self.frame_limit,
+            frame_backlog: self.frame_backlog,
+        }
+    }
+
     /// A new id for a request for the usage limits, which the reader knows by its start.
     fn next_usage_request(&self) -> String {
         format!(
@@ -1497,42 +1670,23 @@ impl ClaudeDriver {
 
     /// Asks a reply's Claude Code how full its context window is, once the reply has ended, and
     /// passes the answer on as an event of the reply, after it finished (ADR 0044). An answer that
-    /// gives no figure, or none in time, changes nothing. What else is heard meanwhile is put back
-    /// for whoever reads next.
-    fn report_context(
-        &self,
-        live: &Live,
-        events: &Receiver<Event>,
-        turn_id: &str,
-        emit: &mut dyn FnMut(TurnEvent) -> Flow,
-    ) {
+    /// gives no figure, or none in time, changes nothing. The reader hands the answer over by its
+    /// request id, so the reply's own events stay in their order, for whoever reads them next.
+    fn report_context(&self, live: &Live, turn_id: &str, emit: &mut dyn FnMut(TurnEvent) -> Flow) {
         let id = self.next_context_request();
+        let contexts = &self.awaiting.contexts;
+        contexts.expect(&id);
         if live.write(&protocol::get_context_usage(&id)).is_err() {
+            contexts.forget(&id);
             return;
         }
-        let deadline = Instant::now() + self.context_patience;
-        let mut heard = Vec::new();
-        loop {
-            match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-                Ok(Event::Frame(Frame::Response {
-                    id: answered,
-                    error,
-                    answer,
-                })) if answered == id => {
-                    if let Some(context_window) = context::window_in(error.as_deref(), &answer) {
-                        emit(TurnEvent::ContextWindowChanged {
-                            turn_id: turn_id.to_owned(),
-                            context_window,
-                        });
-                    }
-                    break;
-                }
-                Ok(other) => heard.push(other),
-                Err(_) => break,
-            }
-        }
-        for event in heard {
-            let _ = live.sender.send(event);
+        // Nothing when it did not come in time, or gave no figure.
+        let answer = contexts.take(std::slice::from_ref(&id), self.context_patience);
+        if let Some(context_window) = answer.into_iter().flatten().flatten().next() {
+            emit(TurnEvent::ContextWindowChanged {
+                turn_id: turn_id.to_owned(),
+                context_window,
+            });
         }
     }
 
@@ -1625,9 +1779,8 @@ impl ClaudeDriver {
             session_id,
             &start,
             Some(Arc::clone(&self.catalog)),
-            Arc::clone(&self.usage),
             Some(Arc::clone(&self.listening)),
-            Arc::clone(&self.awaiting),
+            self.reading(),
         ));
         let id = self.next_request();
         live.write(&protocol::initialize(&id)).map_err(|error| {
@@ -2246,7 +2399,7 @@ impl SideAnswer {
 
 /// Hands what the person does during a turn to the events it reads, as it happens, until the turn
 /// has ended.
-fn forward_controls(controls: Receiver<Control>, to: Sender<Event>, turn_id: &str) {
+fn forward_controls(controls: Receiver<Control>, to: Sending<Event>, turn_id: &str) {
     let turn = turn_id.to_owned();
     thread::spawn(move || {
         while let Ok(control) = controls.recv() {
@@ -2331,11 +2484,7 @@ impl ClaudeDriver {
                 }
                 Next::Ended => {
                     self.forget(session_id);
-                    fail(
-                        turn_id,
-                        &Problem::Stopped("Claude Code ended before the reply did".into()),
-                        emit,
-                    );
+                    fail(turn_id, &live.ended_problem(), emit);
                     return;
                 }
             }
@@ -2381,9 +2530,8 @@ impl ClaudeDriver {
             request.session_id,
             &start,
             None,
-            Arc::clone(&self.usage),
             None,
-            Arc::clone(&self.awaiting),
+            self.reading(),
         );
         let id = self.next_request();
         let greeted = live
@@ -2541,18 +2689,14 @@ impl AgentDriver for ClaudeDriver {
                     // A reply Claude Code ended itself filled some of the context window. A stopped
                     // one has its result still to come.
                     if turn.reply.ended() {
-                        self.report_context(&live, &events, turn_id, emit);
+                        self.report_context(&live, turn_id, emit);
                     }
                     return;
                 }
                 Next::Ended => {
                     drop(events);
                     self.forget(session_id);
-                    fail(
-                        turn_id,
-                        &Problem::Stopped("Claude Code ended before the reply did".into()),
-                        emit,
-                    );
+                    fail(turn_id, &live.ended_problem(), emit);
                     return;
                 }
             }

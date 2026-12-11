@@ -5,7 +5,6 @@
 
 #![cfg(any(windows, target_os = "linux"))]
 
-use std::path::Path;
 use std::sync::Arc;
 
 use arden_agents::claude::driver::ClaudeDriver;
@@ -19,23 +18,8 @@ use arden_agents::store::{SessionStore, StoreError};
 use arden_process::supervisor::Supervisor;
 use serde_json::{Value, json};
 
-/// A folder that holds the stand-in as `claude` (`claude.exe` on Windows), with its settings beside
-/// it.
-fn claude_on_path(settings: &Value) -> tempfile::TempDir {
-    let bin = tempfile::tempdir().expect("a folder");
-    std::fs::copy(
-        env!("CARGO_BIN_EXE_claude-stand-in"),
-        bin.path()
-            .join(format!("claude{}", std::env::consts::EXE_SUFFIX)),
-    )
-    .expect("the stand-in");
-    write_settings(bin.path(), settings);
-    bin
-}
-
-fn write_settings(bin: &Path, settings: &Value) {
-    std::fs::write(bin.join("stand-in.json"), settings.to_string()).expect("its settings");
-}
+mod common;
+use common::{claude_on_path, write_settings};
 
 /// A project with a Claude session whose Claude Code is the stand-in, which logs how it is started.
 struct Rig {
