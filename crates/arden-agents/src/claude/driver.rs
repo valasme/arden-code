@@ -94,6 +94,9 @@ const STOP_REQUEST: &str = "arden-stop-";
 /// How long a Claude Code has to rewind files, or say what that would change: it reads and writes
 /// them (ADR 0071).
 const REWIND_PATIENCE: Duration = Duration::from_secs(60);
+/// How long the person's Stop of a piece of background work waits for Claude Code to take it
+/// (ADR 0077). It answers at once; the work's end comes in the frames that follow.
+const STOP_PATIENCE: Duration = Duration::from_secs(10);
 /// The id of the hook that denies a side question's tools (ADR 0075).
 const NO_TOOLS_HOOK: &str = "arden-no-tools";
 /// What Claude is told when a side question's Claude asks for a tool.
@@ -183,19 +186,13 @@ enum Route {
 }
 
 /// Tells the frames of the turns the person asked for from those of a turn Claude Code starts by
-/// itself, as when background work Claude started finishes, and keeps what finished for the turn
-/// it starts (ADR 0077). The reader keeps it.
+/// itself, as when background work Claude started finishes (ADR 0077). What finished, for the turn
+/// it starts, is the background work's to say. The reader keeps it.
 struct Turns {
     /// How many of the person's messages were sent whose turn has not ended.
     asked: Arc<AtomicUsize>,
     /// Whether a turn Claude Code started by itself is running.
     its_own_running: bool,
-    /// The summary of each piece of background work that finished since Claude Code last started
-    /// a turn by itself, for the next one it starts.
-    finished: Vec<String>,
-    /// The ids of what Claude Code calls tasks running in the foreground, whose end is no
-    /// background work's.
-    foreground: HashSet<String>,
 }
 
 impl Turns {
@@ -204,43 +201,16 @@ impl Turns {
     fn route(&mut self, frame: &Frame) -> Route {
         let asked = self.asked.load(Ordering::Acquire);
         match frame {
-            Frame::TaskStarted {
-                task_id,
-                foreground: true,
-                ..
-            } => {
-                self.foreground.insert(task_id.clone());
-                Route::Aside
-            }
-            // A foreground command the person moved to the background is background work from
-            // then on.
-            Frame::TaskUpdated {
-                task_id,
-                backgrounded,
-                ..
-            } => {
-                match backgrounded {
-                    Some(true) => self.foreground.remove(task_id),
-                    Some(false) => self.foreground.insert(task_id.clone()),
-                    None => false,
-                };
-                Route::Aside
-            }
-            Frame::TaskNotification {
-                task_id, summary, ..
-            } => {
-                if !self.foreground.remove(task_id) && !summary.is_empty() {
-                    self.finished.push(summary.clone());
-                }
-                Route::Aside
-            }
             // A result Claude Code marks as its own never ends a turn the person asked for, even
             // one whose frames came first. One with no turn before it shows nothing.
             Frame::Result { .. } if self.its_own_running => {
                 self.its_own_running = false;
                 Route::ItsOwn { starts: false }
             }
+            // What tasks do is the background work's to tell.
             Frame::TaskStarted { .. }
+            | Frame::TaskUpdated { .. }
+            | Frame::TaskNotification { .. }
             | Frame::Result {
                 by_itself: true, ..
             } => Route::Aside,
@@ -249,10 +219,8 @@ impl Turns {
                 self.asked.fetch_sub(1, Ordering::AcqRel);
                 Route::Reply
             }
-            // What finished joined the turn that runs: the next turn Claude Code starts is for
-            // what finishes after.
+            // What finished joined the turn that runs, and the background work forgets it.
             Frame::NotificationReplayed => {
-                self.finished.clear();
                 if self.its_own_running {
                     Route::ItsOwn { starts: false }
                 } else {
@@ -377,6 +345,9 @@ impl ItsOwnTurns {
 struct Sorting {
     turns: Turns,
     its_own: ItsOwnTurns,
+    /// What says which background work finished, for a turn Claude Code starts by itself: none
+    /// while no one hears the session, as then no such turn shows.
+    background: Option<Arc<Background>>,
     /// To the reply to the person's message.
     reply: Sending<Event>,
     input: Input,
@@ -405,7 +376,12 @@ impl Sorting {
             Route::ItsOwn { starts } => {
                 if starts {
                     tracing::debug!(session = %self.its_own.session, "Claude Code started a turn by itself");
-                    self.its_own.open(std::mem::take(&mut self.turns.finished));
+                    let finished = self
+                        .background
+                        .as_ref()
+                        .map(|background| background.take_summaries())
+                        .unwrap_or_default();
+                    self.its_own.open(finished);
                 }
                 self.its_own.pass(frame, &self.input)
             }
@@ -478,6 +454,12 @@ impl Background {
             self.tell(reported.tasks.work());
         }
         reported.current = false;
+    }
+
+    /// The summaries of the background work that finished since Claude Code last started a turn by
+    /// itself.
+    fn take_summaries(&self) -> Vec<String> {
+        lock(&self.reported).tasks.take_summaries()
     }
 
     /// How many pieces of background work run, while the Claude Code is the session's.
@@ -650,6 +632,8 @@ struct Awaiting {
     loads: Awaited<Option<Loaded>>,
     skill_reloads: Awaited<()>,
     contexts: Awaited<Option<ContextWindow>>,
+    /// Whether each Stop of a piece of background work was refused, and why.
+    stops: Awaited<Option<String>>,
 }
 
 impl Awaiting {
@@ -807,6 +791,7 @@ fn awaited(id: &str) -> bool {
         CONTEXT_REQUEST,
         LOADED_REQUEST,
         SKILLS_REQUEST,
+        STOP_REQUEST,
     ]
     .iter()
     .any(|kind| id.starts_with(kind))
@@ -840,6 +825,12 @@ impl Hearing {
                 tracing::warn!(%session, %error, "Claude Code did not reload its skills");
             }
             awaiting.skill_reloads.answer_for(session, id, ());
+        } else if id.starts_with(STOP_REQUEST) {
+            // Whether it took the person's Stop: what becomes of the task shows in the frames that
+            // follow (ADR 0077).
+            awaiting
+                .stops
+                .answer_for(session, id, error.map(str::to_owned));
         }
     }
 
@@ -883,18 +874,13 @@ impl Hearing {
                 }
                 true
             }
-            // What becomes of a task stopped shows in the frames that follow (ADR 0077).
-            Frame::Response { id, error, .. } if id.starts_with(STOP_REQUEST) => {
-                if let Some(error) = error {
-                    tracing::warn!(session = %self.session, %error, "Claude Code did not stop a task");
-                }
-                true
-            }
-            // The turns hear when a task starts and ends too (ADR 0077).
+            // The turns hear when a task starts and ends too, and finished work handed to Claude
+            // inside a reply (ADR 0077).
             Frame::TaskStarted { .. }
             | Frame::TaskUpdated { .. }
             | Frame::TaskNotification { .. }
-            | Frame::BackgroundTasksChanged { .. } => {
+            | Frame::BackgroundTasksChanged { .. }
+            | Frame::NotificationReplayed => {
                 if let Some(background) = &self.background {
                     background.hear(frame);
                 }
@@ -964,12 +950,13 @@ impl Live {
         let asked = Arc::new(AtomicUsize::new(0));
         let unclaimed: Unclaimed = Arc::new(Mutex::new(HashMap::new()));
         let current: Current = Arc::new(AtomicBool::new(true));
+        let background = listening
+            .as_ref()
+            .map(|listening| Arc::new(Background::begin(&session, Arc::clone(listening))));
         let sorting = Sorting {
             turns: Turns {
                 asked: Arc::clone(&asked),
                 its_own_running: false,
-                finished: Vec::new(),
-                foreground: HashSet::new(),
             },
             its_own: ItsOwnTurns {
                 session: session.clone(),
@@ -979,12 +966,10 @@ impl Live {
                 running: None,
                 backlog: frame_backlog,
             },
+            background: background.clone(),
             reply: sender.clone(),
             input: Arc::clone(&input),
         };
-        let background = listening
-            .as_ref()
-            .map(|listening| Arc::new(Background::begin(&session, Arc::clone(listening))));
         let at_once = Hearing {
             session: session.clone(),
             catalog,
@@ -1259,6 +1244,8 @@ pub struct ClaudeDriver {
     usage_floor: Duration,
     /// How long a reply's Claude Code has to report its context window once the reply has ended.
     context_patience: Duration,
+    /// How long the person's Stop of a piece of background work waits for Claude Code to take it.
+    stop_patience: Duration,
     /// [`FRAME_LIMIT`], smaller in tests.
     frame_limit: usize,
     /// [`FRAME_BACKLOG`], smaller in tests.
@@ -1316,6 +1303,7 @@ impl ClaudeDriver {
             usage: Arc::new(Usage::default()),
             usage_floor: USAGE_FLOOR,
             context_patience: CONTEXT_PATIENCE,
+            stop_patience: STOP_PATIENCE,
             frame_limit: FRAME_LIMIT,
             frame_backlog: FRAME_BACKLOG,
             listening: Arc::new(Mutex::new(None)),
@@ -1364,6 +1352,15 @@ impl ClaudeDriver {
     #[must_use]
     pub(crate) fn with_context_patience(mut self, patience: Duration) -> Self {
         self.context_patience = patience;
+        self
+    }
+
+    /// The driver, with another wait for Claude Code to take the person's Stop of a piece of
+    /// background work.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_stop_patience(mut self, patience: Duration) -> Self {
+        self.stop_patience = patience;
         self
     }
 
@@ -2780,18 +2777,30 @@ impl AgentDriver for ClaudeDriver {
         *lock(&self.listening) = Some(listener);
     }
 
-    /// Sends the session's running Claude Code the documented `stop_task` (ADR 0077). It answers
-    /// at once, and the task's end comes in the frames that follow.
-    fn stop_task(&self, session_id: &str, task_id: &str) {
+    /// Sends the session's running Claude Code the documented `stop_task` (ADR 0077), and waits for
+    /// it to take it. It answers at once, and the task's end comes in the frames that follow.
+    fn stop_task(&self, session_id: &str, task_id: &str) -> Result<(), String> {
         let running = lock(&self.live).get(session_id).map(Arc::clone);
-        let Some(live) = running else { return };
+        let Some(live) = running else { return Ok(()) };
         let id = format!(
             "{STOP_REQUEST}{}",
             self.requests.fetch_add(1, Ordering::Relaxed) + 1
         );
+        let stops = &self.awaiting.stops;
+        stops.expect(&id);
         if let Err(error) = live.write(&protocol::stop_task(&id, task_id)) {
+            stops.forget(&id);
             tracing::warn!(session = %session_id, %error, "Claude Code could not be asked to stop a task");
+            return Err(format!("Claude Code could not be asked: {error}"));
         }
+        let answer = stops.take(std::slice::from_ref(&id), self.stop_patience);
+        let why = match answer.into_iter().next().flatten() {
+            Some(None) => return Ok(()),
+            Some(Some(refused)) => refused,
+            None => "Claude Code did not answer in time".to_owned(),
+        };
+        tracing::warn!(session = %session_id, %why, "Claude Code did not stop a task");
+        Err(why)
     }
 
     /// The background work of the session's running Claude Code, which a message with other

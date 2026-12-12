@@ -44,6 +44,9 @@ fn app_error(error: StoreError) -> AppError {
         StoreError::NotDelivered(reason) => {
             AppError::new(ErrorCode::AnswerNotDelivered).with_details(reason)
         }
+        StoreError::NotStopped(reason) => {
+            AppError::new(ErrorCode::TaskNotStopped).with_details(reason)
+        }
         StoreError::NotTrusted => AppError::new(ErrorCode::ProjectNotTrusted),
         StoreError::Playground => AppError::new(ErrorCode::PlaygroundStays),
         StoreError::BypassNotAllowed => AppError::new(ErrorCode::BypassNotAllowed),
@@ -734,24 +737,30 @@ pub fn live_background_tasks(
     Ok(u32::try_from(live).unwrap_or(u32::MAX))
 }
 
-/// Asks a session's agent to stop one piece of its background work (ADR 0077). Its end comes as
-/// [`BackgroundWorkChanged`].
+/// Asks a session's agent to stop one piece of its background work (ADR 0077), and answers once
+/// the agent took the request. Its end comes as [`BackgroundWorkChanged`].
 ///
 /// # Errors
 ///
-/// Returns an error when there is no such session.
+/// Returns an error when there is no such session, or its agent could not be asked, refused, or
+/// did not answer in time.
 #[tauri::command]
 #[specta::specta]
-pub fn stop_background_task(
+pub async fn stop_background_task(
     session_id: String,
     task_id: String,
     sessions: State<'_, Sessions>,
 ) -> Result<(), AppError> {
-    sessions
-        .stop_background_task(&session_id, &task_id)
-        .map_err(app_error)?;
-    tracing::info!(session = %session_id, "the person stopped a piece of background work");
-    Ok(())
+    let sessions = Arc::clone(&sessions);
+    tauri::async_runtime::spawn_blocking(move || {
+        sessions
+            .stop_background_task(&session_id, &task_id)
+            .map_err(app_error)?;
+        tracing::info!(session = %session_id, "the person stopped a piece of background work");
+        Ok(())
+    })
+    .await
+    .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))?
 }
 
 /// Asks a session's agent a side question (ADR 0075): answered from the conversation so far, with
@@ -1323,6 +1332,14 @@ mod tests {
 
         assert_eq!(error.code, ErrorCode::AnswerNotDelivered);
         assert_eq!(error.details.as_deref(), Some("the pipe is closed"));
+    }
+
+    #[test]
+    fn a_stop_the_agent_did_not_take_says_the_work_may_still_run_and_why() {
+        let error = app_error(StoreError::NotStopped("No task found with ID: t1".into()));
+
+        assert_eq!(error.code, ErrorCode::TaskNotStopped);
+        assert_eq!(error.details.as_deref(), Some("No task found with ID: t1"));
     }
 
     #[test]

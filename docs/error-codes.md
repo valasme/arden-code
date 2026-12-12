@@ -72,6 +72,7 @@ do), and add a row here. Never reuse or renumber a code.
 | `ARD-AGT-040` | A saved turn could not be read, so a note stands in its place and the rest of the session is kept | Opening a session |
 | `ARD-AGT-041` | An answer to an approval request, questions or a plan did not reach the agent, so the request still waits | Answering an approval request, questions or a plan |
 | `ARD-AGT-042` | A session's folders did not change, because a reply runs or waits for an answer | Adding, moving to or removing a folder (`/add-dir`, `/cd`) |
+| `ARD-AGT-043` | The agent did not take a Stop of a piece of background work: it could not be asked, refused, or did not answer in time, so the work may still run | Stopping a piece of background work |
 | `ARD-PROC-001` | Programs cannot be started and supervised on this computer | Settings → Agents; starting an agent |
 | `ARD-UPD-001` | The update could not be installed | Choosing "Update ready: restart" |
 | `ARD-WIN-001` | Windows' window menu could not be opened | The title bar's Window menu button and Alt+Space |

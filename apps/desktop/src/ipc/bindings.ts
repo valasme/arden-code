@@ -512,12 +512,13 @@ export const commands = {
 	 */
 	liveBackgroundTasks: (sessionId: string, nextMessage: boolean) => __TAURI_INVOKE<number>("live_background_tasks", { sessionId, nextMessage }),
 	/**
-	 *  Asks a session's agent to stop one piece of its background work (ADR 0077). Its end comes as
-	 *  [`BackgroundWorkChanged`].
+	 *  Asks a session's agent to stop one piece of its background work (ADR 0077), and answers once
+	 *  the agent took the request. Its end comes as [`BackgroundWorkChanged`].
 	 * 
 	 *  # Errors
 	 * 
-	 *  Returns an error when there is no such session.
+	 *  Returns an error when there is no such session, or its agent could not be asked, refused, or
+	 *  did not answer in time.
 	 */
 	stopBackgroundTask: (sessionId: string, taskId: string) => __TAURI_INVOKE<null>("stop_background_task", { sessionId, taskId }),
 	/**
@@ -1514,6 +1515,8 @@ export type ErrorCode =
 "ARD-AGT-041" | 
 /**  A session's folders did not change, because a reply runs or waits for an answer. */
 "ARD-AGT-042" | 
+/**  The agent did not take the person's Stop of a piece of background work, so it may still run. */
+"ARD-AGT-043" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */
@@ -2490,7 +2493,9 @@ export type SystemPreferencesChanged = {
 /**  How a piece of background work ended. */
 export type TaskEnd = "completed" | "failed" | 
 /**  Stopped by the person, or by the agent. */
-"stopped";
+"stopped" | 
+/**  The agent did not say how, or said it in words Arden Code does not know. */
+"unknown";
 
 /**  What a piece of background work is. */
 export type TaskKind = 

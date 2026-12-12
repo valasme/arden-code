@@ -481,6 +481,11 @@
       "what": "The session's folders did not change.",
       "why": "Claude is replying, or waits for your answer, and a session's folders change only between replies."
     },
+    "ARD-AGT-043": {
+      "action": "Stop it again. If it has ended, it moves to what finished.",
+      "what": "The background work may still run.",
+      "why": "Its agent could not be asked to stop it, refused, or did not answer in time."
+    },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
       "what": "Something unexpected went wrong inside Arden Code.",
@@ -924,7 +929,8 @@
       "ended": {
         "completed": "Completed",
         "failed": "Failed",
-        "stopped": "Stopped"
+        "stopped": "Stopped",
+        "unknown": "Outcome unknown"
       },
       "finished": "Background work finished",
       "finishedHeading": "Finished",
@@ -1211,6 +1217,10 @@
       "label": "Actions for “{{message}}”"
     },
     "untitled": "New session",
+    "waitingElsewhere": {
+      "notice": "{{agent}} is waiting for your answer in “{{title}}”.",
+      "show": "Show"
+    },
     "you": "You"
   },
   "settings": {

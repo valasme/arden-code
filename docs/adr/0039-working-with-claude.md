@@ -1,6 +1,7 @@
 # 0039. Working with Claude
 
-- Status: Accepted
+- Status: Accepted; who is told of a request waiting in a session not on screen superseded by
+  [0095](0095-a-request-waiting-in-a-session-not-on-screen-is-told-in-the-window.md)
 - Date: 2026-10-03
 - Changes the agent names of [0003](0003-license-privacy-and-vendor-posture.md), the message box and welcome state of
   [0032](0032-the-redesign.md), the first senders of [0029](0029-notifications.md), deleting a session in
