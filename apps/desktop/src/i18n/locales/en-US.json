@@ -337,9 +337,9 @@
       "why": "Claude Code reported a problem, such as a usage limit, an overloaded service or a billing issue. Its own words are under this message."
     },
     "ARD-AGT-014": {
-      "action": "Start a new session to work with another agent or in another project.",
-      "what": "The agent and the project of this session cannot change any more.",
-      "why": "A session keeps the agent and the project of its first message."
+      "action": "Start a new session to work with another agent. To work in another folder, move a Claude session there with Move to folder… in its menu, or /cd.",
+      "what": "This session's agent and project are no longer chosen here.",
+      "why": "A session keeps the agent of its first message, and the project it was in then until it is moved to another folder."
     },
     "ARD-AGT-015": {
       "action": "Nothing to do: the reply already went on without this answer.",
@@ -475,6 +475,11 @@
       "action": "Answer again. If the agent has stopped, its reply ends and needs no answer.",
       "what": "Your answer did not reach the agent.",
       "why": "Its agent CLI could not be written to, or did not take the answer in time, so the request still waits."
+    },
+    "ARD-AGT-042": {
+      "action": "Wait for the reply to end, or stop it, then try again.",
+      "what": "The session's folders did not change.",
+      "why": "Claude is replying, or waits for your answer, and a session's folders change only between replies."
     },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
@@ -907,6 +912,10 @@
       "undo": "Undo"
     },
     "backgroundWork": {
+      "archives": {
+        "confirm": "Archive",
+        "title": "Archive this session?"
+      },
       "button_one": "{{count}} in the background",
       "button_other": "{{count}} in the background",
       "buttonFinished_one": "{{count}} finished in the background",
@@ -995,7 +1004,14 @@
     },
     "folders": {
       "added": "Added {{folder}}. Claude can use it from your next message.",
+      "alreadyAdded": "{{folder}} is one of this session's folders already.",
+      "alreadyRemoved": "{{folder}} was not one of this session's folders any more.",
       "alreadyThere": "This session is in {{project}} already.",
+      "blocked": {
+        "archived": "An archived session's folders cannot change.",
+        "replying": "Not while Claude is replying.",
+        "waiting": "Not while Claude waits for your answer."
+      },
       "count_one": "+{{count}} folder",
       "count_other": "+{{count}} folders",
       "list": "Added folders",

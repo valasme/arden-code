@@ -383,6 +383,15 @@ export const commands = {
 	 */
 	setSessionArchived: (id: string, archived: boolean) => __TAURI_INVOKE<null>("set_session_archived", { id, archived }),
 	/**
+	 *  Undoes archiving a session, from the notice that said it was archived (ADR 0094): it is back
+	 *  where it was, pinned in its place if it was pinned.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such session, or the change cannot be saved.
+	 */
+	undoArchiveSession: (id: string) => __TAURI_INVOKE<null>("undo_archive_session", { id }),
+	/**
 	 *  Deletes a session for good, after the person confirmed it (ADR 0036). A reply that is still
 	 *  running stops.
 	 * 
@@ -524,7 +533,8 @@ export const commands = {
 	resolveFolder: (projectId: string, typed: string) => __TAURI_INVOKE<Project>("resolve_folder", { projectId, typed }),
 	/**
 	 *  Gives a Claude session a project's folder as an added folder (ADR 0074). Its Claude Code ends,
-	 *  so the next message starts it with the folder.
+	 *  so the next message starts it with the folder. Answers whether it was added: a folder the
+	 *  session has already, or its own project's, changes nothing.
 	 * 
 	 *  # Errors
 	 * 
@@ -532,7 +542,7 @@ export const commands = {
 	 *  archived, a reply runs or waits for an answer, the folder is not trusted, or the change cannot
 	 *  be saved.
 	 */
-	addFolder: (sessionId: string, projectId: string) => __TAURI_INVOKE<null>("add_folder", { sessionId, projectId }),
+	addFolder: (sessionId: string, projectId: string) => __TAURI_INVOKE<boolean>("add_folder", { sessionId, projectId }),
 	/**
 	 *  Moves a Claude session to another project, keeping its turns and its agent's conversation
 	 *  (`/cd`, ADR 0074). Answers whether it moved: a session in that project already stays.
@@ -543,13 +553,14 @@ export const commands = {
 	 */
 	moveToFolder: (sessionId: string, projectId: string) => __TAURI_INVOKE<boolean>("move_to_folder", { sessionId, projectId }),
 	/**
-	 *  Takes an added folder, by its full path, away from a Claude session (ADR 0074).
+	 *  Takes an added folder, by its full path, away from a Claude session (ADR 0074). Answers whether
+	 *  it was removed: a folder the session does not have changes nothing.
 	 * 
 	 *  # Errors
 	 * 
 	 *  As [`add_folder`], apart from those about the folder's project.
 	 */
-	removeFolder: (sessionId: string, folder: string) => __TAURI_INVOKE<null>("remove_folder", { sessionId, folder }),
+	removeFolder: (sessionId: string, folder: string) => __TAURI_INVOKE<boolean>("remove_folder", { sessionId, folder }),
 	/**
 	 *  A session's added folders, in the order they were added, each saying whether it is there
 	 *  (ADR 0074).
@@ -1501,6 +1512,8 @@ export type ErrorCode =
  *  request still waits.
  */
 "ARD-AGT-041" | 
+/**  A session's folders did not change, because a reply runs or waits for an answer. */
+"ARD-AGT-042" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */

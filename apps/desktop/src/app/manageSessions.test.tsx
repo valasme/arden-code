@@ -564,11 +564,60 @@ describe("Archiving a session", () => {
     await waitFor(() => {
       expect(listedUnder("Playground")).toEqual(["Write the docs", "Fix the build"]);
     });
-    expect(rust.callsTo("set_session_archived")).toEqual([
-      { id: "session-1", archived: true },
-      { id: "session-1", archived: false },
-    ]);
+    expect(rust.callsTo("set_session_archived")).toEqual([{ id: "session-1", archived: true }]);
+    expect(rust.callsTo("undo_archive_session")).toEqual([{ id: "session-1" }]);
     expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
+  });
+
+  it("is undone into Pinned, where it was, when it was pinned (#298)", async () => {
+    const rust = startSessionsRust({
+      sessions: [
+        { ...sessionNamed("session-1", "Fix the build"), pinned: true },
+        { ...sessionNamed("session-2", "Write the docs"), pinned: true },
+      ],
+    });
+    const user = userEvent.setup();
+    renderApp("/session/session-1");
+    await within(await screen.findByRole("complementary", { name: "Sidebar" })).findByRole("link", {
+      name: "Write the docs",
+    });
+    expect(listedUnder("Pinned")).toEqual(["Fix the build", "Write the docs"]);
+    await user.click(await screen.findByRole("button", { name: "Session actions" }));
+    await user.click(await shownItem(/^Archive/));
+    await waitFor(() => {
+      expect(listedUnder("Pinned")).toEqual(["Write the docs"]);
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+    await waitFor(() => {
+      expect(listedUnder("Pinned")).toEqual(["Fix the build", "Write the docs"]);
+    });
+    expect(rust.callsTo("undo_archive_session")).toEqual([{ id: "session-1" }]);
+  });
+
+  it("leaves a session that was pinned unpinned when it is unarchived later (ADR 0036)", async () => {
+    startSessionsRust({
+      sessions: [
+        { ...sessionNamed("session-1", "Fix the build"), pinned: true },
+        sessionNamed("session-2", "Write the docs"),
+      ],
+    });
+    const user = userEvent.setup();
+    renderApp("/session/session-1");
+    await within(await screen.findByRole("complementary", { name: "Sidebar" })).findByRole("link", {
+      name: "Write the docs",
+    });
+    await user.click(await screen.findByRole("button", { name: "Session actions" }));
+    await user.click(await shownItem(/^Archive/));
+    expect(await screen.findByText("This session is archived.")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Unarchive" }));
+
+    await waitFor(() => {
+      expect(listedUnder("Playground")).toEqual(["Write the docs", "Fix the build"]);
+    });
+    expect(within(sidebar()).queryByRole("heading", { name: "Pinned" })).toBeNull();
   });
 
   it("brings the message box back with Unarchive, with the focus in it", async () => {

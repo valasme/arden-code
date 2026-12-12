@@ -8,6 +8,7 @@ import { DeleteSessionDialog } from "@/features/sessions/DeleteSessionDialog";
 import { RemoveProjectDialog } from "@/features/sessions/RemoveProjectDialog";
 import { RenameSessionDialog } from "@/features/sessions/RenameSessionDialog";
 import { SessionFolders } from "@/features/sessions/SessionFolders";
+import { BackgroundWorkQuestion } from "@/features/sessions/useBackgroundWorkGate";
 import { SessionsSync } from "@/features/sessions/SessionsSync";
 import { CheatSheet } from "@/features/commands/CheatSheet";
 import { ContextMenuHost } from "@/features/contextMenu/ContextMenuHost";
@@ -161,6 +162,7 @@ export function AppShell() {
         <DeleteSessionDialog />
         <RemoveProjectDialog />
         <SessionFolders />
+        <BackgroundWorkQuestion />
         <ContextMenuHost />
         <SessionsSync />
       </div>

@@ -6,38 +6,46 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { addedFoldersQuery } from "@/ipc/queries";
+import { showErrorToast } from "@/lib/errorToasts";
+import { toAppError } from "@/lib/errors";
+
+import type { FoldersBlocked } from "./SessionFolders";
 
 interface AddedFoldersProps {
   sessionId: string;
   /** The session's added folders, by their full paths. */
   folders: readonly string[];
-  /** Takes one away, by its full path, settling once it did or the person kept it. */
+  /**
+   * Takes one away, by its full path, settling once it did or the person kept it. It says itself
+   * what went wrong.
+   */
   onRemove: (folder: string) => Promise<unknown>;
+  /** Why the folders cannot change now, if they cannot (#298). */
+  blocked: FoldersBlocked | null;
 }
 
 /**
  * "+2 folders" in a session's header, after its project, opening to the added folders, each with
- * Remove, and marked when it is not there (ADR 0074). Nothing for a session with none. The list
- * stays open while a Remove waits for an answer, such as whether to stop background work, so that
- * Cancel brings the person back to the folder (ADR 0080).
+ * Remove, and marked when it is not there (ADR 0074). Nothing for a session with none. One folder
+ * is removed at a time: while one is, and while the folders cannot change, Remove does nothing
+ * and says why (#298). A click or the focus going elsewhere, such as to the question whether to
+ * stop background work, leaves the list open while a Remove waits, so that Cancel brings the
+ * person back to the folder (ADR 0080); Escape still closes it.
  */
-export function AddedFolders({ sessionId, folders, onRemove }: AddedFoldersProps) {
+export function AddedFolders({ sessionId, folders, onRemove, blocked }: AddedFoldersProps) {
   const { t } = useTranslation();
   const listId = useId();
+  const reasonId = useId();
   const [open, setOpen] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  /** The folder being removed, if one is. */
+  const [removing, setRemoving] = useState<string | undefined>(undefined);
   // Whether each is there is asked each time the list opens, as a drive can come and go.
   const { data: states = [] } = useQuery({ ...addedFoldersQuery(sessionId), enabled: open });
   if (folders.length === 0) return null;
   const found = (folder: string) => states.find((state) => state.path === folder)?.found ?? true;
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (next || !removing) setOpen(next);
-      }}
-    >
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
@@ -47,10 +55,21 @@ export function AddedFolders({ sessionId, folders, onRemove }: AddedFoldersProps
           {t("sessions.folders.count", { count: folders.length })}
         </Button>
       </PopoverTrigger>
-      <PopoverContent aria-labelledby={listId} className="flex w-96 flex-col gap-2">
+      <PopoverContent
+        aria-labelledby={listId}
+        className="flex w-96 flex-col gap-2"
+        onInteractOutside={(event) => {
+          if (removing !== undefined) event.preventDefault();
+        }}
+      >
         <h2 id={listId} className="text-xs font-semibold">
           {t("sessions.folders.list")}
         </h2>
+        {blocked ? (
+          <p id={reasonId} className="text-xs text-muted-foreground">
+            {t(`sessions.folders.blocked.${blocked}`)}
+          </p>
+        ) : null}
         <ul aria-labelledby={listId} className="flex flex-col gap-1">
           {folders.map((folder) => (
             <li key={folder} className="flex items-center gap-2 text-xs">
@@ -62,11 +81,20 @@ export function AddedFolders({ sessionId, folders, onRemove }: AddedFoldersProps
                 variant="ghost"
                 size="icon-xs"
                 aria-label={t("sessions.folders.remove", { folder })}
+                // Not disabled: the focus stays on it while its removal waits (ADR 0080).
+                aria-disabled={blocked !== null || removing !== undefined ? true : undefined}
+                aria-describedby={blocked ? reasonId : undefined}
+                className="aria-disabled:cursor-default aria-disabled:opacity-50"
                 onClick={() => {
-                  setRemoving(true);
-                  void onRemove(folder).finally(() => {
-                    setRemoving(false);
-                  });
+                  if (blocked !== null || removing !== undefined) return;
+                  setRemoving(folder);
+                  onRemove(folder)
+                    .catch((error: unknown) => {
+                      showErrorToast(toAppError(error));
+                    })
+                    .finally(() => {
+                      setRemoving(undefined);
+                    });
                 }}
               >
                 <XIcon aria-hidden className="size-3.5" strokeWidth={1.5} />

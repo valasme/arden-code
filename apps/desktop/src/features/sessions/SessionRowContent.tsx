@@ -1,31 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
 import { Loader2Icon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useFormatters } from "@/features/settings/useFormatters";
 import type { RowDetail, SessionSummary } from "@/ipc/bindings";
-import { sessionQuery } from "@/ipc/queries";
 import { useMinuteClock } from "@/lib/minuteClock";
 
 import { agentIcons } from "./agentIcons";
 import { useModelName } from "./ModelMenu";
 import { useClaudeCatalog } from "./useClaudeCatalog";
-import { waitingRequest } from "./waiting";
-
-/** Whether a reply runs in a session, or waits for the person's answer, or neither. */
-type ReplyState = "replying" | "waiting" | null;
-
-/**
- * What the page knows of a session's reply. A reply is started from the page, or by the agent by
- * itself, which Rust tells the page with the session (ADR 0077); the page keeps the session as it
- * streams, so a session it has not loaded has none running. Never fetched here.
- */
-function useReplyState(sessionId: string): ReplyState {
-  const { data } = useQuery({ ...sessionQuery(sessionId), enabled: false });
-  const last = data?.turns.at(-1);
-  if (last?.status !== "running") return null;
-  return waitingRequest(last) ? "waiting" : "replying";
-}
+import { type ReplyState, useReplyState } from "./replyState";
 
 /** The spinner of a running reply, or the dot of one that waits. The … button takes its place. */
 function ReplyMark({ state }: { state: ReplyState }) {

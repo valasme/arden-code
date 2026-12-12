@@ -239,6 +239,11 @@ interface Options {
   detections?: Detection[];
 }
 
+/** Refuses a change of a session's folders while a reply runs, as Rust does (#298). */
+function refuseWhileReplying(session: Session) {
+  if (session.turns.at(-1)?.status === "running") throw failure("ARD-AGT-042");
+}
+
 /**
  * Rust as a test double for the session commands: the sessions in memory, listed as the sidebar
  * lists them, and a way to stream a reply by hand.
@@ -343,6 +348,8 @@ export function startSessionsRust({
   };
   // The pinned sessions, in the order they were pinned, and the archived ones, the last first.
   const pins: string[] = sessions.filter((session) => session.pinned).map(({ id }) => id);
+  // Where in Pinned each session archiving unpinned was, for Undo (ADR 0094).
+  const archivedPins = new Map<string, number>();
   const archives: string[] = sessions
     .filter((session) => session.archivedAt !== null)
     .map(({ id }) => id)
@@ -623,13 +630,32 @@ export function startSessionsRust({
           const session = find(id);
           if (archived && session.archivedAt === null) {
             archives.unshift(id);
-            if (session.pinned) pins.splice(pins.indexOf(id), 1);
+            if (session.pinned) {
+              archivedPins.set(id, pins.indexOf(id));
+              pins.splice(pins.indexOf(id), 1);
+            }
             session.pinned = false;
             session.archivedAt = archivedAt;
           }
           if (!archived && session.archivedAt !== null) {
             archives.splice(archives.indexOf(id), 1);
             session.archivedAt = null;
+            archivedPins.delete(id);
+          }
+          return null;
+        }
+        case "undo_archive_session": {
+          const { id } = withId.parse(payload);
+          const session = find(id);
+          if (session.archivedAt !== null) {
+            archives.splice(archives.indexOf(id), 1);
+            session.archivedAt = null;
+            const place = archivedPins.get(id);
+            archivedPins.delete(id);
+            if (place !== undefined) {
+              pins.splice(place, 0, id);
+              session.pinned = true;
+            }
           }
           return null;
         }
@@ -693,9 +719,11 @@ export function startSessionsRust({
           const project = folders.find((folder) => folder.id === projectId);
           if (!project) throw failure("ARD-AGT-001");
           if (!project.trusted) throw failure("ARD-AGT-016");
+          refuseWhileReplying(session);
           const added = (session.addedFolders ??= []);
-          if (!added.includes(project.path)) added.push(project.path);
-          return null;
+          if (session.projectId === project.id || added.includes(project.path)) return false;
+          added.push(project.path);
+          return true;
         }
         case "move_to_folder": {
           const { sessionId, projectId } = z
@@ -708,6 +736,7 @@ export function startSessionsRust({
               : folders.find((folder) => folder.id === projectId);
           if (!project) throw failure("ARD-AGT-001");
           if (!project.trusted) throw failure("ARD-AGT-016");
+          refuseWhileReplying(session);
           if (session.projectId === projectId) return false;
           session.projectId = projectId;
           session.addedFolders = (session.addedFolders ?? []).filter(
@@ -720,8 +749,11 @@ export function startSessionsRust({
             .object({ sessionId: z.string(), folder: z.string() })
             .parse(payload);
           const session = find(sessionId);
-          session.addedFolders = (session.addedFolders ?? []).filter((path) => path !== folder);
-          return null;
+          refuseWhileReplying(session);
+          const added = session.addedFolders ?? [];
+          if (!added.includes(folder)) return false;
+          session.addedFolders = added.filter((path) => path !== folder);
+          return true;
         }
         case "added_folders": {
           const { sessionId } = z.object({ sessionId: z.string() }).parse(payload);
@@ -995,6 +1027,11 @@ export function startSessionsRust({
     followPermissionMode(id: string, mode: PermissionMode) {
       find(id).permissionMode = mode;
     },
+    /** Takes an added folder away from a session without telling the page, as another window could. */
+    dropFolderUntold(sessionId: string, folder: string) {
+      const session = find(sessionId);
+      session.addedFolders = (session.addedFolders ?? []).filter((path) => path !== folder);
+    },
     /** Says which added folders are not there from now on, as when a drive is unplugged (ADR 0074). */
     loseFolders(paths: string[]) {
       missing = [...paths];
@@ -1047,6 +1084,14 @@ export function startSessionsRust({
       if (!startedWith.has(sessionId)) startClaudeCode(find(sessionId));
       backgroundWork.set(sessionId, structuredClone(work));
       await emit("background-work-changed", { sessionId, work });
+    },
+    /**
+     * Changes a session's background work without telling the page, as when Rust's news of it is
+     * still on its way: what Rust answers when asked differs from what the page last heard (#298).
+     */
+    startWorkUntold(sessionId: string, work: BackgroundWork) {
+      if (!startedWith.has(sessionId)) startClaudeCode(find(sessionId));
+      backgroundWork.set(sessionId, structuredClone(work));
     },
     /** Streams an event of a turn a session's agent started by itself, as Rust would. */
     async emitByItself(sessionId: string, event: TurnEvent) {

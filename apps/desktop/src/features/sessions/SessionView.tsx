@@ -37,7 +37,8 @@ import { ModelMenu } from "./ModelMenu";
 import { PermissionModeMenu } from "./PermissionModeMenu";
 import { ProjectMenu } from "./ProjectMenu";
 import { projectsByUse } from "./sessionList";
-import { useRemoveFolder } from "./SessionFolders";
+import { foldersBlocked, useRemoveFolder } from "./SessionFolders";
+import { replyStateOf } from "./replyState";
 import { useBackgroundWorkGate } from "./useBackgroundWorkGate";
 import { useTrustGate } from "./useTrustGate";
 import { effortsFor } from "./claudeCatalog";
@@ -93,7 +94,7 @@ export function SessionView({ id }: { id: string }) {
   const [backgroundOpen, setBackgroundOpen] = useState(false);
   const { ask, gate, dialog: trustDialog } = useTrustGate();
   // Background work is not stopped by accident (ADR 0077).
-  const { gate: keepWork, dialog: keepWorkDialog } = useBackgroundWorkGate(id);
+  const { gate: keepWork } = useBackgroundWorkGate(id);
   const askForFolder = useFolderRequestsStore((state) => state.ask);
   const side = useSideQuestion(id);
   const removeFolder = useRemoveFolder();
@@ -390,8 +391,8 @@ export function SessionView({ id }: { id: string }) {
         <AddedFolders
           sessionId={id}
           folders={session.addedFolders ?? []}
-          // Removing a folder ends the session's Claude Code, which stops its background work.
-          onRemove={(folder) => keepWork(() => removeFolder(id, folder))}
+          onRemove={(folder) => removeFolder(id, folder)}
+          blocked={foldersBlocked(session.archivedAt !== null, replyStateOf(turns.at(-1)))}
         />
         <SessionMenu sessionId={id}>
           <Button
@@ -532,10 +533,9 @@ export function SessionView({ id }: { id: string }) {
                 },
                 rewind: rewind.openList,
                 restart: () => keepWork(() => commands.restartAgent(id).then(() => true)),
-                addFolder: (typed) =>
-                  keepWork(() => askForFolder({ sessionId: id, kind: "add", typed })),
-                moveFolder: (typed) =>
-                  keepWork(() => askForFolder({ sessionId: id, kind: "move", typed })),
+                // The folder flow asks before it stops background work (ADR 0077).
+                addFolder: (typed) => askForFolder({ sessionId: id, kind: "add", typed }),
+                moveFolder: (typed) => askForFolder({ sessionId: id, kind: "move", typed }),
                 askSide: side.ask,
                 copySession: (options) => copySession(id, options),
                 showBackgroundWork: () => {
@@ -566,7 +566,6 @@ export function SessionView({ id }: { id: string }) {
         <ArchivedBar sessionId={id} />
       )}
       {trustDialog}
-      {keepWorkDialog}
       {rewind.dialogs}
     </div>
   );

@@ -459,6 +459,9 @@ struct Inner {
     /// Each session's background work, as its agent last told it (ADR 0077). Kept in memory only:
     /// it ends with the agent.
     background: HashMap<String, BackgroundWork>,
+    /// The place in Pinned of each session archiving unpinned, for Undo to put back (ADR 0094).
+    /// Kept in memory only: the notice that offers Undo does not outlast the app.
+    archived_pins: HashMap<String, u64>,
     database: Database,
 }
 
@@ -1096,6 +1099,7 @@ impl SessionStore {
                 side_questions: HashMap::new(),
                 side_asked: 0,
                 background: HashMap::new(),
+                archived_pins: HashMap::new(),
                 database,
             }),
             listener: Mutex::new(None),
@@ -1502,13 +1506,29 @@ impl SessionStore {
     /// lists for the archived ones, is no longer pinned, and takes no message, name or pin until it
     /// is unarchived; a reply that is still running stops at its driver's next event, and its agent
     /// ends until the session is used again (ADR 0039). Archiving an archived session leaves it
-    /// where it is, with its date.
+    /// where it is, with its date. Unarchived, a session that was pinned stays unpinned: only
+    /// [`Self::undo_archive`] pins it again.
     ///
     /// # Errors
     ///
     /// Returns [`StoreError::UnknownSession`] when there is no such session, and
     /// [`StoreError::NotSaved`] when the change cannot be written.
     pub fn set_archived(&self, session_id: &str, archived: bool) -> Result<(), StoreError> {
+        self.archive(session_id, archived, false)
+    }
+
+    /// Undoes archiving a session, from the notice that said it was archived (ADR 0094): unarchived,
+    /// it is back where it was, pinned in its place if archiving unpinned it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::set_archived`].
+    pub fn undo_archive(&self, session_id: &str) -> Result<(), StoreError> {
+        self.archive(session_id, false, true)
+    }
+
+    /// Archives or unarchives a session; unarchiving pins it again in its place when `repin`.
+    fn archive(&self, session_id: &str, archived: bool, repin: bool) -> Result<(), StoreError> {
         let mut inner = self.lock();
         let known = find(&mut inner.sessions, session_id)?.order.archived;
         let place = inner.place(archived, known);
@@ -1519,12 +1539,20 @@ impl SessionStore {
             stopping,
             controls,
             ending,
+            archived_pins,
             ..
         } = &mut *inner;
         let entry = find(sessions, session_id)?;
         let mut header = entry.header();
+        let pinned = if archived {
+            None
+        } else if repin {
+            archived_pins.get(session_id).copied()
+        } else {
+            entry.order.pinned
+        };
+        header.pinned = pinned.is_some();
         if archived {
-            header.pinned = false;
             if known.is_none() {
                 header.archived_at = Some(now_utc());
             }
@@ -1532,13 +1560,20 @@ impl SessionStore {
             header.archived_at = None;
         }
         let order = Order {
-            pinned: if archived { None } else { entry.order.pinned },
+            pinned,
             archived: place,
             ..entry.order
         };
         database
             .save_session(&header, order, last_id)
             .map_err(not_saved)?;
+        if archived {
+            if let Some(pin) = entry.order.pinned {
+                archived_pins.insert(session_id.to_owned(), pin);
+            }
+        } else {
+            archived_pins.remove(session_id);
+        }
         entry.session.pinned = header.pinned;
         entry.session.archived_at = header.archived_at;
         entry.order = order;
@@ -1633,7 +1668,8 @@ impl SessionStore {
 
     /// Gives a Claude session a project's folder as an added folder, which Claude may also read and
     /// edit (ADR 0074). The session's Claude Code ends, so the next message starts it with the
-    /// folder. A folder the session has already, or its own project's, changes nothing.
+    /// folder. A folder the session has already, or its own project's, changes nothing. Answers
+    /// whether it was added.
     ///
     /// # Errors
     ///
@@ -1643,12 +1679,12 @@ impl SessionStore {
     /// or waits for an answer, or the session is being rewound, [`StoreError::NotTrusted`] when
     /// the person has not trusted the folder, and [`StoreError::NotSaved`] when the change cannot
     /// be written.
-    pub fn add_folder(&self, session_id: &str, project_id: &str) -> Result<(), StoreError> {
+    pub fn add_folder(&self, session_id: &str, project_id: &str) -> Result<bool, StoreError> {
         self.change_folders(session_id, |session, projects| {
             // Claude Code loads an added folder's skills, commands and plugins.
             let project = trusted(projects, project_id)?;
             if session.project_id == project.id || session.added_folders.contains(&project.path) {
-                return Ok((false, ()));
+                return Ok((false, false));
             }
             session.added_folders.push(project.path.clone());
             note(
@@ -1657,7 +1693,7 @@ impl SessionStore {
                     folder: project.path.clone(),
                 },
             );
-            Ok((true, ()))
+            Ok((true, true))
         })
     }
 
@@ -1694,15 +1730,15 @@ impl SessionStore {
 
     /// Takes an added folder, by its full path, away from a Claude session (ADR 0074). The
     /// session's Claude Code ends, so the next message starts it without the folder. A folder the
-    /// session does not have changes nothing.
+    /// session does not have changes nothing. Answers whether it was removed.
     ///
     /// # Errors
     ///
     /// As [`Self::add_folder`], apart from those about the folder's project.
-    pub fn remove_folder(&self, session_id: &str, folder: &str) -> Result<(), StoreError> {
+    pub fn remove_folder(&self, session_id: &str, folder: &str) -> Result<bool, StoreError> {
         self.change_folders(session_id, |session, _| {
             if !session.added_folders.iter().any(|added| added == folder) {
-                return Ok((false, ()));
+                return Ok((false, false));
             }
             session.added_folders.retain(|added| added != folder);
             note(
@@ -1711,7 +1747,7 @@ impl SessionStore {
                     folder: folder.to_owned(),
                 },
             );
-            Ok((true, ()))
+            Ok((true, true))
         })
     }
 
@@ -1738,6 +1774,7 @@ impl SessionStore {
             .map_err(not_saved)?;
         let entry = inner.sessions.remove(position);
         inner.background.remove(session_id);
+        inner.archived_pins.remove(session_id);
         let Inner {
             stopping, controls, ..
         } = &mut *inner;
@@ -3389,17 +3426,17 @@ mod tests {
     }
 
     #[test]
-    fn the_session_s_own_project_or_a_folder_it_has_already_changes_nothing() {
+    fn the_session_s_own_project_or_a_folder_it_has_already_changes_nothing_and_says_so() {
         let (store, _demo, claude) = recorded();
         let project = trusted_project(&store, &work("my-app"));
         let session = store
             .create_session(&project.id, AgentKind::Claude.into())
             .expect("a session");
         let shared = trusted_project(&store, &work("shared"));
-        store.add_folder(&session.id, &shared.id).expect("added");
+        assert_eq!(store.add_folder(&session.id, &shared.id), Ok(true));
 
-        store.add_folder(&session.id, &shared.id).expect("again");
-        store.add_folder(&session.id, &project.id).expect("its own");
+        assert_eq!(store.add_folder(&session.id, &shared.id), Ok(false));
+        assert_eq!(store.add_folder(&session.id, &project.id), Ok(false));
 
         assert_eq!(
             store.session(&session.id).expect("it").added_folders,
@@ -3421,12 +3458,12 @@ mod tests {
         store.add_folder(&session, &docs.id).expect("added");
         let heard_before = claude.heard().len();
 
-        store
-            .remove_folder(&session, &shared.path)
-            .expect("removed");
-        store
-            .remove_folder(&session, &shared.path)
-            .expect("one it no longer has changes nothing");
+        assert_eq!(store.remove_folder(&session, &shared.path), Ok(true));
+        assert_eq!(
+            store.remove_folder(&session, &shared.path),
+            Ok(false),
+            "one it no longer has changes nothing, and says so"
+        );
 
         assert_eq!(
             store.session(&session).expect("it").added_folders,
@@ -6105,6 +6142,49 @@ mod tests {
             store.session(&first).expect("the session").archived_at,
             None
         );
+    }
+
+    #[test]
+    fn undoing_an_archive_puts_the_session_back_where_it_was_pinned_too() {
+        let store = store();
+        let [first, second, third] = three_sessions(&store);
+        store.set_pinned(&first, true).expect("pinned");
+        store.set_pinned(&second, true).expect("pinned");
+        let pinned = ids(&store.list().pinned)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+
+        store.set_archived(&first, true).expect("archived");
+        store.undo_archive(&first).expect("undone");
+
+        let list = store.list();
+        assert_eq!(ids(&list.pinned), pinned, "in its place among the pins");
+        assert!(list.archived.is_empty());
+        let session = store.session(&first).expect("the session");
+        assert!(session.pinned);
+        assert_eq!(session.archived_at, None);
+
+        // A session that was not pinned comes back unpinned.
+        store.set_archived(&third, true).expect("archived");
+        store.undo_archive(&third).expect("undone");
+        assert!(!store.session(&third).expect("the session").pinned);
+        assert_eq!(ids(&store.list().pinned), pinned);
+    }
+
+    #[test]
+    fn unarchiving_forgets_the_pin_so_a_later_undo_brings_none_back() {
+        let store = store();
+        let [first, ..] = three_sessions(&store);
+        store.set_pinned(&first, true).expect("pinned");
+        store.set_archived(&first, true).expect("archived");
+
+        store.set_archived(&first, false).expect("unarchived");
+        store.set_archived(&first, true).expect("archived again");
+        store.undo_archive(&first).expect("undone");
+
+        assert!(!store.session(&first).expect("the session").pinned);
+        assert!(store.list().pinned.is_empty());
     }
 
     #[test]

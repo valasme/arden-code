@@ -261,6 +261,142 @@ describe("Added folders (ADR 0074)", () => {
     });
   });
 
+  it("/add-dir with a folder the session has already says so (#298)", async () => {
+    const { rust, user, box } = await open({
+      sessions: [claudeSession(["C:\\Work\\shared"])],
+      typedFolders: { "../shared": { ...shared, trusted: true } },
+    });
+
+    await user.type(box, "/add-dir ../shared{Enter}");
+
+    expect(
+      await screen.findByText("C:\\Work\\shared is one of this session's folders already."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Added C:/)).toBeNull();
+    expect(rust.callsTo("add_folder")).toEqual([{ sessionId: "session-1", projectId: "folder-9" }]);
+  });
+
+  it("Remove waits for its answer: pressing again does nothing, and Escape closes the list (#298)", async () => {
+    const { rust, user } = await open({
+      sessions: [claudeSession(["C:\\Work\\shared", "D:\\docs"])],
+      holding: ["remove_folder"],
+    });
+    await user.click(await screen.findByRole("button", { name: "+2 folders" }));
+    const list = await screen.findByRole("list", { name: "Added folders" });
+    const remove = within(list).getByRole("button", { name: "Remove C:\\Work\\shared" });
+
+    await user.click(remove);
+
+    // One change of the folders at a time.
+    await waitFor(() => {
+      expect(remove).toHaveAttribute("aria-disabled", "true");
+    });
+    expect(within(list).getByRole("button", { name: "Remove D:\\docs" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(remove);
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("list", { name: "Added folders" })).toBeNull();
+    });
+    rust.release("remove_folder");
+    expect(
+      await screen.findByText(
+        "Removed C:\\Work\\shared. Claude works without it from your next message.",
+      ),
+    ).toBeInTheDocument();
+    expect(rust.callsTo("remove_folder")).toEqual([
+      { sessionId: "session-1", folder: "C:\\Work\\shared" },
+    ]);
+  });
+
+  it("a Remove that fails says why and can be pressed again (#298)", async () => {
+    const { rust, user } = await open({
+      sessions: [claudeSession(["C:\\Work\\shared"])],
+      holding: ["remove_folder"],
+    });
+    await user.click(await screen.findByRole("button", { name: "+1 folder" }));
+    const list = await screen.findByRole("list", { name: "Added folders" });
+    const remove = within(list).getByRole("button", { name: "Remove C:\\Work\\shared" });
+    await user.click(remove);
+    await waitFor(() => {
+      expect(remove).toHaveAttribute("aria-disabled", "true");
+    });
+
+    rust.release("remove_folder", "ARD-AGT-042");
+
+    expect(await screen.findByText("The session's folders did not change.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(remove).not.toHaveAttribute("aria-disabled");
+    });
+  });
+
+  it("Remove of a folder the session no longer has says so (#298)", async () => {
+    const { rust, user } = await open({ sessions: [claudeSession(["C:\\Work\\shared"])] });
+    rust.dropFolderUntold("session-1", "C:\\Work\\shared");
+
+    await user.click(await screen.findByRole("button", { name: "+1 folder" }));
+    const list = await screen.findByRole("list", { name: "Added folders" });
+    await user.click(within(list).getByRole("button", { name: "Remove C:\\Work\\shared" }));
+
+    expect(
+      await screen.findByText("C:\\Work\\shared was not one of this session's folders any more."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Removed C:/)).toBeNull();
+  });
+
+  it("while Claude replies, the session's folders wait, and say why (#298)", async () => {
+    const replying = claudeSession(["C:\\Work\\shared"]);
+    const turn = replying.turns[0];
+    if (!turn) throw new Error("the session has a turn");
+    turn.status = "running";
+    const { rust, user } = await open({ sessions: [replying], pickedFolder: shared });
+
+    await user.click(screen.getByRole("button", { name: "Session actions" }));
+    const add = await screen.findByRole("menuitem", { name: /^Add folder…/ });
+    expect(add).toHaveAttribute("aria-disabled", "true");
+    expect(add).toHaveTextContent("Not while Claude is replying.");
+    expect(screen.getByRole("menuitem", { name: /^Move to folder…/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(add);
+    await user.keyboard("{Escape}");
+    expect(rust.callsTo("pick_folder")).toEqual([]);
+
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    expect(within(palette).queryByRole("option", { name: /Add folder…/ })).toBeNull();
+    expect(within(palette).queryByRole("option", { name: /Move to folder…/ })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    await user.click(await screen.findByRole("button", { name: "+1 folder" }));
+    const list = await screen.findByRole("list", { name: "Added folders" });
+    const blocked = within(list).getByRole("button", { name: "Remove C:\\Work\\shared" });
+    expect(blocked).toHaveAttribute("aria-disabled", "true");
+    expect(blocked).toHaveAccessibleDescription("Not while Claude is replying.");
+    await user.click(blocked);
+    expect(rust.callsTo("remove_folder")).toEqual([]);
+  });
+
+  it("an archived session's added folders say they cannot change (#298)", async () => {
+    startSessionsRust({
+      sessions: [{ ...claudeSession(["C:\\Work\\shared"]), archivedAt: "2026-10-04T09:00:00Z" }],
+      catalog,
+    });
+    const user = userEvent.setup();
+    render(<App history={createMemoryHistory({ initialEntries: ["/session/session-1"] })} />);
+    expect(await screen.findByText("This session is archived.")).toBeVisible();
+
+    await user.click(await screen.findByRole("button", { name: "+1 folder" }));
+
+    const list = await screen.findByRole("list", { name: "Added folders" });
+    const blocked = within(list).getByRole("button", { name: "Remove C:\\Work\\shared" });
+    expect(blocked).toHaveAttribute("aria-disabled", "true");
+    expect(blocked).toHaveAccessibleDescription("An archived session's folders cannot change.");
+  });
+
   it("a session with no added folders shows none in its header", async () => {
     await open();
 

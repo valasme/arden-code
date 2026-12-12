@@ -81,6 +81,15 @@ fn files_not_rewound(refusal: FilesRefusal) -> AppError {
     }
 }
 
+/// What the person is told when a session's folders do not change: as [`app_error`], but a reply
+/// that runs or waits for an answer stops a change of the folders, not a message (#298).
+fn folder_error(error: StoreError) -> AppError {
+    match error {
+        StoreError::TurnRunning => AppError::new(ErrorCode::FoldersWhileReplying),
+        other => app_error(other),
+    }
+}
+
 /// What the person is told when a session is not rewound: as [`app_error`], but a reply that runs
 /// or waits for an answer stops a rewind, not a message (ADR 0071).
 fn rewind_error(error: StoreError) -> AppError {
@@ -624,6 +633,18 @@ pub fn set_session_archived(
     sessions.set_archived(&id, archived).map_err(app_error)
 }
 
+/// Undoes archiving a session, from the notice that said it was archived (ADR 0094): it is back
+/// where it was, pinned in its place if it was pinned.
+///
+/// # Errors
+///
+/// Returns an error when there is no such session, or the change cannot be saved.
+#[tauri::command]
+#[specta::specta]
+pub fn undo_archive_session(id: String, sessions: State<'_, Sessions>) -> Result<(), AppError> {
+    sessions.undo_archive(&id).map_err(app_error)
+}
+
 /// Deletes a session for good, after the person confirmed it (ADR 0036). A reply that is still
 /// running stops.
 ///
@@ -826,7 +847,8 @@ pub fn resolve_folder(
 }
 
 /// Gives a Claude session a project's folder as an added folder (ADR 0074). Its Claude Code ends,
-/// so the next message starts it with the folder.
+/// so the next message starts it with the folder. Answers whether it was added: a folder the
+/// session has already, or its own project's, changes nothing.
 ///
 /// # Errors
 ///
@@ -839,12 +861,14 @@ pub fn add_folder(
     session_id: String,
     project_id: String,
     sessions: State<'_, Sessions>,
-) -> Result<(), AppError> {
-    sessions
+) -> Result<bool, AppError> {
+    let added = sessions
         .add_folder(&session_id, &project_id)
-        .map_err(app_error)?;
-    tracing::info!(session = %session_id, project = %project_id, "a folder was added to the session");
-    Ok(())
+        .map_err(folder_error)?;
+    if added {
+        tracing::info!(session = %session_id, project = %project_id, "a folder was added to the session");
+    }
+    Ok(added)
 }
 
 /// Moves a Claude session to another project, keeping its turns and its agent's conversation
@@ -862,14 +886,15 @@ pub fn move_to_folder(
 ) -> Result<bool, AppError> {
     let moved = sessions
         .move_to_folder(&session_id, &project_id)
-        .map_err(app_error)?;
+        .map_err(folder_error)?;
     if moved {
         tracing::info!(session = %session_id, project = %project_id, "the session moved to another project");
     }
     Ok(moved)
 }
 
-/// Takes an added folder, by its full path, away from a Claude session (ADR 0074).
+/// Takes an added folder, by its full path, away from a Claude session (ADR 0074). Answers whether
+/// it was removed: a folder the session does not have changes nothing.
 ///
 /// # Errors
 ///
@@ -880,12 +905,14 @@ pub fn remove_folder(
     session_id: String,
     folder: String,
     sessions: State<'_, Sessions>,
-) -> Result<(), AppError> {
-    sessions
+) -> Result<bool, AppError> {
+    let removed = sessions
         .remove_folder(&session_id, &folder)
-        .map_err(app_error)?;
-    tracing::info!(session = %session_id, "an added folder was removed from the session");
-    Ok(())
+        .map_err(folder_error)?;
+    if removed {
+        tracing::info!(session = %session_id, "an added folder was removed from the session");
+    }
+    Ok(removed)
 }
 
 /// An added folder of a session, and whether it is there now (ADR 0074).
@@ -1276,6 +1303,18 @@ mod tests {
             .expect("a session");
         store.remember_open(&session.id).expect("remembered");
         (store, session.id)
+    }
+
+    #[test]
+    fn a_folder_change_while_a_reply_runs_says_the_folders_did_not_change() {
+        assert_eq!(
+            folder_error(StoreError::TurnRunning).code,
+            ErrorCode::FoldersWhileReplying
+        );
+        assert_eq!(
+            folder_error(StoreError::Archived).code,
+            ErrorCode::SessionArchived
+        );
     }
 
     #[test]

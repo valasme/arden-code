@@ -1,6 +1,6 @@
 # 0077. Background work
 
-- Status: Accepted
+- Status: Accepted; archiving superseded by [0094](0094-archiving-asks-before-it-stops-background-work.md)
 - Date: 2026-12-01
 - Widens the glossary's Turn and adds Background work; changes the slash commands of
   [0072](0072-the-rest-of-claude-codes-terminal-only-commands.md) and [0076](0076-copying-a-session.md) (`/subtask`), the
