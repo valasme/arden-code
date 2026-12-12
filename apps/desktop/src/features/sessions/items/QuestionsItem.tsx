@@ -61,7 +61,7 @@ export function QuestionsItem({
   const { t } = useTranslation();
   const formId = useId();
   const [choices, setChoices] = useState<Choice[]>(() => questions.map(() => nothingChosen));
-  const { waiting: sent, failure, hand } = useAnswering();
+  const { answerButton, failure, hand } = useAnswering();
 
   if (state !== "waiting") {
     return (
@@ -216,7 +216,7 @@ export function QuestionsItem({
         );
       })}
       <div>
-        <Button type="submit" size="sm" disabled={!complete || sent}>
+        <Button type="submit" size="sm" disabled={!complete} {...answerButton}>
           {t("items.questions.send")}
         </Button>
       </div>
