@@ -6,8 +6,6 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { addedFoldersQuery } from "@/ipc/queries";
-import { showErrorToast } from "@/lib/errorToasts";
-import { toAppError } from "@/lib/errors";
 
 import type { FoldersBlocked } from "./SessionFolders";
 
@@ -88,13 +86,10 @@ export function AddedFolders({ sessionId, folders, onRemove, blocked }: AddedFol
                 onClick={() => {
                   if (blocked !== null || removing !== undefined) return;
                   setRemoving(folder);
-                  onRemove(folder)
-                    .catch((error: unknown) => {
-                      showErrorToast(toAppError(error));
-                    })
-                    .finally(() => {
-                      setRemoving(undefined);
-                    });
+                  // It says itself what went wrong.
+                  void onRemove(folder).finally(() => {
+                    setRemoving(undefined);
+                  });
                 }}
               >
                 <XIcon aria-hidden className="size-3.5" strokeWidth={1.5} />

@@ -1,5 +1,7 @@
 import { useDraftsStore } from "@/state/drafts";
 
+import { whenSent } from "./whenSent";
+
 /** The word that asks Claude Code for deeper reasoning on the turn it is in (ADR 0042). */
 const WORD = "ultrathink";
 
@@ -47,29 +49,11 @@ export function useUltrathink(draft: string) {
       const stopWatching = useDraftsStore.subscribe((state, before) => {
         if (state.ultrathink[draft] !== before.ultrathink[draft]) changed = true;
       });
-      const settle = (sent: boolean) => {
-        stopWatching();
-        if (!sent && !changed) setSwitch(draft, true);
-      };
-      let sent: boolean | Promise<boolean>;
-      try {
-        sent = send(withUltrathink(text));
-      } catch (error) {
-        settle(false);
-        throw error;
-      }
-      if (typeof sent === "boolean") {
-        settle(sent);
-        return sent;
-      }
-      return sent.then(
-        (done) => {
-          settle(done);
-          return done;
-        },
-        (error: unknown) => {
-          settle(false);
-          throw error;
+      return whenSent(
+        () => send(withUltrathink(text)),
+        (sent) => {
+          stopWatching();
+          if (!sent && !changed) setSwitch(draft, true);
         },
       );
     };
