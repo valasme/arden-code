@@ -86,11 +86,16 @@ describe("An answer that did not reach the agent (#292)", () => {
 
     await user.click(within(card).getByRole("button", { name: "Allow" }));
     // While the answer is on its way, it is not given twice.
-    expect(within(card).getByRole("button", { name: "Deny" })).toBeDisabled();
+    expect(within(card).getByRole("button", { name: "Deny" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     rust.release("answer_approval", "ARD-AGT-041");
 
     expect(await within(card).findByRole("alert")).toHaveTextContent(notDelivered);
-    expect(within(card).getByRole("button", { name: "Allow" })).toBeEnabled();
+    expect(within(card).getByRole("button", { name: "Allow" })).not.toHaveAttribute(
+      "aria-disabled",
+    );
     await user.click(within(card).getByRole("button", { name: "Allow" }));
     expect(rust.callsTo("answer_approval")).toHaveLength(2);
   });
@@ -100,11 +105,16 @@ describe("An answer that did not reach the agent (#292)", () => {
     const card = await screen.findByRole("group", { name: "Claude has a plan" });
 
     await user.click(within(card).getByRole("button", { name: "Start, accepting edits" }));
-    expect(within(card).getByRole("button", { name: "Start, asking first" })).toBeDisabled();
+    expect(within(card).getByRole("button", { name: "Start, asking first" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     rust.release("answer_plan", "ARD-AGT-041");
 
     expect(await within(card).findByRole("alert")).toHaveTextContent(notDelivered);
-    expect(within(card).getByRole("button", { name: "Start, accepting edits" })).toBeEnabled();
+    expect(
+      within(card).getByRole("button", { name: "Start, accepting edits" }),
+    ).not.toHaveAttribute("aria-disabled");
   });
 
   it("leaves the questions answerable, with what was chosen, saying why beside Send", async () => {
@@ -117,7 +127,45 @@ describe("An answer that did not reach the agent (#292)", () => {
 
     expect(await within(card).findByRole("alert")).toHaveTextContent(notDelivered);
     expect(within(card).getByRole("radio", { name: "Vue" })).toBeChecked();
-    expect(within(card).getByRole("button", { name: "Send answers" })).toBeEnabled();
+    expect(within(card).getByRole("button", { name: "Send answers" })).not.toHaveAttribute(
+      "aria-disabled",
+    );
+  });
+
+  it("keeps the focus on the button pressed while the answer waits, to press it again", async () => {
+    const { rust, user } = await waitingFor(request, ["answer_approval"]);
+    const card = await screen.findByRole("group", { name: "Claude wants to run a command" });
+    const allow = within(card).getByRole("button", { name: "Allow" });
+    allow.focus();
+
+    await user.keyboard("{Enter}");
+    expect(allow).toHaveFocus();
+    // Pressed again while the answer is on its way, it does nothing.
+    await user.keyboard("{Enter}");
+    rust.release("answer_approval", "ARD-AGT-041");
+    await within(card).findByRole("alert");
+
+    expect(rust.callsTo("answer_approval")).toHaveLength(1);
+    expect(allow).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(rust.callsTo("answer_approval")).toHaveLength(2);
+  });
+
+  it("keeps the focus on Send while the answers wait, to send them again", async () => {
+    const { rust, user } = await waitingFor(asking, ["answer_questions"]);
+    const card = await screen.findByRole("form", { name: "Claude asks you" });
+    await user.click(within(card).getByRole("radio", { name: "Vue" }));
+    const send = within(card).getByRole("button", { name: "Send answers" });
+    send.focus();
+
+    await user.keyboard("{Enter}");
+    expect(send).toHaveFocus();
+    rust.release("answer_questions", "ARD-AGT-041");
+    await within(card).findByRole("alert");
+
+    expect(send).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(rust.callsTo("answer_questions")).toHaveLength(2);
   });
 
   it("is not shown once the answer is sent again and taken", async () => {

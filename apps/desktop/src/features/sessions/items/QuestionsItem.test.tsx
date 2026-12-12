@@ -84,7 +84,9 @@ describe("Claude's questions", () => {
     expect(onAnswer).toHaveBeenCalledWith("turn-1-questions-1", [
       { question: "Which library should the app use?", answer: "React" },
     ]);
-    expect(send(), "sent once").toBeDisabled();
+    expect(send(), "sent once").toHaveAttribute("aria-disabled", "true");
+    await user.click(send());
+    expect(onAnswer).toHaveBeenCalledOnce();
   });
 
   it("let several options be chosen when the question allows it, in the order they are offered", async () => {

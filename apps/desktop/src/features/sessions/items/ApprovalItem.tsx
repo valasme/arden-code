@@ -56,7 +56,7 @@ export function ApprovalItem({
   const headingId = useId();
   const ruleId = useId();
   const folderId = useId();
-  const { waiting, failure, hand } = useAnswering();
+  const { answerButton, failure, hand } = useAnswering();
 
   if (state !== "waiting") {
     const Icon = answeredIcons[state];
@@ -106,7 +106,7 @@ export function ApprovalItem({
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <Button
           size="sm"
-          disabled={waiting}
+          {...answerButton}
           onClick={() => {
             hand(() => onAnswer(id, "allow"));
           }}
@@ -117,7 +117,7 @@ export function ApprovalItem({
           <Button
             size="sm"
             variant="outline"
-            disabled={waiting}
+            {...answerButton}
             aria-describedby={ruleId}
             onClick={() => {
               hand(() => onAnswer(id, "alwaysAllow"));
@@ -130,7 +130,7 @@ export function ApprovalItem({
           <Button
             size="sm"
             variant="outline"
-            disabled={waiting}
+            {...answerButton}
             aria-describedby={folderId}
             onClick={() => {
               hand(() => onAnswer(id, "allowAndAddFolder"));
@@ -142,7 +142,7 @@ export function ApprovalItem({
         <Button
           size="sm"
           variant="outline"
-          disabled={waiting}
+          {...answerButton}
           onClick={() => {
             hand(() => onAnswer(id, "deny"));
           }}

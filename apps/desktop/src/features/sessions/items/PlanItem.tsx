@@ -47,7 +47,7 @@ export function PlanItem({ id, agent, plan, feedback, state, onAnswer }: PlanIte
   const headingId = useId();
   const [changing, setChanging] = useState(false);
   const [words, setWords] = useState("");
-  const { waiting: sent, failure, hand } = useAnswering();
+  const { answerButton, failure, hand } = useAnswering();
   const name = t(`agents.${agent}.name`);
 
   if (state !== "waiting") {
@@ -92,7 +92,7 @@ export function PlanItem({ id, agent, plan, feedback, state, onAnswer }: PlanIte
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <Button
           size="sm"
-          disabled={sent}
+          {...answerButton}
           onClick={() => {
             answer("startAcceptingEdits");
           }}
@@ -102,7 +102,7 @@ export function PlanItem({ id, agent, plan, feedback, state, onAnswer }: PlanIte
         <Button
           size="sm"
           variant="outline"
-          disabled={sent}
+          {...answerButton}
           onClick={() => {
             answer("startAskingFirst");
           }}
@@ -112,7 +112,8 @@ export function PlanItem({ id, agent, plan, feedback, state, onAnswer }: PlanIte
         <Button
           size="sm"
           variant="outline"
-          disabled={sent || changing}
+          {...answerButton}
+          disabled={changing}
           onClick={() => {
             setChanging(true);
           }}
@@ -134,7 +135,7 @@ export function PlanItem({ id, agent, plan, feedback, state, onAnswer }: PlanIte
               setWords(event.currentTarget.value);
             }}
           />
-          <Button type="submit" size="sm" disabled={sent}>
+          <Button type="submit" size="sm" {...answerButton}>
             {t("items.plan.send")}
           </Button>
         </form>
