@@ -48,11 +48,18 @@ fn options(asked: &Value) -> Vec<QuestionOption> {
         .collect()
 }
 
-/// The questions in the tool's input. One without text is left out. Nothing, when two share a text:
-/// Claude Code keys the answers by it, so they could not be told apart (#292).
-fn questions(input: &Value) -> Vec<Question> {
+/// What Claude is told when its questions cannot be read, so they cannot be shown.
+const UNREADABLE: &str =
+    "Arden Code could not read these questions, so the person did not see them.";
+/// What Claude is told when two of its questions have one text, so they cannot be shown (#292).
+const SAME_TEXT: &str = "Two of these questions have the same text, so their answers could not be told apart, and the person did not see them. Ask each question in its own words.";
+
+/// The questions in the tool's input. One without text is left out. None when two share a text:
+/// Claude Code keys the answers by it, so they could not be told apart (#292). Then, or when none
+/// can be read, says what Claude is told.
+fn questions(input: &Value) -> Result<Vec<Question>, &'static str> {
     let Some(asked) = input["questions"].as_array() else {
-        return Vec::new();
+        return Err(UNREADABLE);
     };
     let questions: Vec<Question> = asked
         .iter()
@@ -65,24 +72,32 @@ fn questions(input: &Value) -> Vec<Question> {
             })
         })
         .collect();
+    if questions.is_empty() {
+        return Err(UNREADABLE);
+    }
     let mut texts = HashSet::new();
     if questions
         .iter()
         .all(|question| texts.insert(question.question.as_str()))
     {
-        questions
+        Ok(questions)
     } else {
-        Vec::new()
+        Err(SAME_TEXT)
     }
 }
 
-/// The questions Claude Code asks, waiting for the person, or nothing when none can be read.
-pub fn item(turn_id: &str, request_id: &str, permission: &Permission) -> Option<Item> {
-    let questions = questions(&permission.input);
-    if questions.is_empty() {
-        return None;
-    }
-    Some(Item::Questions {
+/// The questions Claude Code asks, waiting for the person.
+///
+/// # Errors
+///
+/// Returns what Claude is told when they cannot be shown: none can be read, or two share a text.
+pub fn item(
+    turn_id: &str,
+    request_id: &str,
+    permission: &Permission,
+) -> Result<Item, &'static str> {
+    let questions = questions(&permission.input)?;
+    Ok(Item::Questions {
         id: format!("{turn_id}-questions-{request_id}"),
         tool_call_id: permission
             .tool_use_id

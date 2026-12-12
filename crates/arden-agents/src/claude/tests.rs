@@ -605,7 +605,8 @@ fn questions_that_cannot_be_read_are_answered_no() {
 #[test]
 fn questions_asked_twice_in_one_request_are_answered_no() {
     // Claude Code reads the answers keyed by each question's text: two questions with one text
-    // could not be told apart, so the request is answered no rather than shown (#292).
+    // could not be told apart, so the request is answered no rather than shown, saying why, so
+    // that Claude can ask them again told apart (#292).
     let asked = json!({
         "questions": [
             { "question": "Which one?", "header": "Library", "options": [{ "label": "React" }] },
@@ -620,7 +621,10 @@ fn questions_asked_twice_in_one_request_are_answered_no() {
             "request_id": "r1",
             "request": { "subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": asked, "tool_use_id": "toolu_1" }
         })),
-        Step::Expect(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": "r1", "response": { "behavior": "deny" } } })),
+        Step::Expect(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": "r1", "response": {
+            "behavior": "deny",
+            "message": "Two of these questions have the same text, so their answers could not be told apart, and the person did not see them. Ask each question in its own words."
+        } } })),
         success("I will decide myself."),
     ]);
     let (scripted, driver) = claude(vec![Ok(script)]);

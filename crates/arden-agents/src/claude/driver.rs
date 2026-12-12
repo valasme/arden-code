@@ -118,9 +118,6 @@ const STALL_SILENCE: Duration = Duration::from_mins(10);
 const STALL_LOOK: Duration = Duration::from_millis(50);
 /// How many earlier side questions go with a new one, as Claude Code sends (ADR 0075).
 const EARLIER_SIDE_QUESTIONS: usize = 20;
-/// What Claude is told when its questions cannot be read, so they cannot be shown.
-const UNREADABLE_QUESTIONS: &str =
-    "Arden Code could not read these questions, so the person did not see them.";
 /// What Claude is told about a request of a turn Claude Code started by itself that no one shows
 /// the person (ADR 0077).
 const UNASKED: &str = "The person was not asked: they did not send a message for this turn.";
@@ -2066,11 +2063,12 @@ impl Answering<'_> {
         let (item, rule) = if permission.tool == plan::TOOL {
             (plan::item(self.turn_id, &id, &permission), None)
         } else if permission.tool == question::TOOL {
-            let Some(item) = question::item(self.turn_id, &id, &permission) else {
-                let _ = self
-                    .live
-                    .write(&protocol::deny(&id, UNREADABLE_QUESTIONS, false));
-                return Next::Continue;
+            let item = match question::item(self.turn_id, &id, &permission) {
+                Ok(item) => item,
+                Err(why) => {
+                    let _ = self.live.write(&protocol::deny(&id, why, false));
+                    return Next::Continue;
+                }
             };
             (item, None)
         } else {
