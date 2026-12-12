@@ -43,7 +43,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0033](0033-layout-controls-in-the-title-bar.md) | Layout controls in the title bar | Accepted |
 | [0034](0034-the-logo-and-the-window-menu.md) | The logo and the window menu, apart | Accepted |
 | [0035](0035-saving-sessions.md) | Saving sessions | Accepted; an unreadable file superseded by [0085](0085-only-a-damaged-sessions-file-is-set-aside.md); the save when a request waits is in [0039](0039-working-with-claude.md) |
-| [0036](0036-managing-sessions.md) | Managing sessions | Accepted |
+| [0036](0036-managing-sessions.md) | Managing sessions | Accepted; Undo of archiving superseded by [0094](0094-archiving-asks-before-it-stops-background-work.md); what a name's characters are and what Rename shows set by [0097](0097-a-session-name-records-who-chose-it-and-counts-code-points.md) |
 | [0037](0037-the-window-buttons-keep-the-arrow.md) | The window buttons keep the arrow | Accepted |
 | [0038](0038-claude-through-its-own-protocol.md) | Claude through its own protocol | Accepted |
 | [0039](0039-working-with-claude.md) | Working with Claude | Accepted; who is told of a request waiting in a session not on screen superseded by [0095](0095-a-request-waiting-in-a-session-not-on-screen-is-told-in-the-window.md) |
@@ -57,7 +57,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0047](0047-holding-the-smallest-window-size.md) | Holding the smallest window size | Accepted |
 | [0048](0048-the-restart-note-across-a-settings-row.md) | The restart note across a setting's row | Accepted |
 | [0049](0049-a-reply-streams-at-a-steady-pace.md) | A reply streams at a steady pace | Accepted |
-| [0050](0050-claude-names-its-sessions.md) | Claude names its sessions | Accepted |
+| [0050](0050-claude-names-its-sessions.md) | Claude names its sessions | Accepted; how the person's name is known set by [0097](0097-a-session-name-records-who-chose-it-and-counts-code-points.md) |
 | [0051](0051-transcript-views.md) | Transcript views | Accepted |
 | [0052](0052-several-slash-commands-and-file-mentions.md) | Several slash commands and file mentions in a message | Accepted |
 | [0053](0053-plugins-through-the-agent-cli.md) | Plugins through the agent CLI | Accepted; its line "Arden Code writes none of them" is superseded by [0079](0079-claude-codes-configuration-on-a-page-of-its-own.md) |
@@ -102,3 +102,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0094](0094-archiving-asks-before-it-stops-background-work.md) | Archiving asks before it stops background work | Accepted |
 | [0095](0095-a-request-waiting-in-a-session-not-on-screen-is-told-in-the-window.md) | A request waiting in a session not on screen is told in the window | Accepted |
 | [0096](0096-a-copy-is-cut-at-the-last-answer-and-kept-whole.md) | A copy is cut at the last answer, and kept whole | Accepted |
+| [0097](0097-a-session-name-records-who-chose-it-and-counts-code-points.md) | A session's name records who chose it, and counts code points | Accepted |

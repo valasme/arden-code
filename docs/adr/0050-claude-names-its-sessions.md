@@ -1,6 +1,6 @@
 # 0050. Claude names its sessions
 
-- Status: Accepted
+- Status: Accepted; how the person's name is known set by [0097](0097-a-session-name-records-who-chose-it-and-counts-code-points.md)
 - Date: 2026-10-11
 - Adds to how a session is named, from [0035](0035-saving-sessions.md) and [0036](0036-managing-sessions.md), and to
   Arden Code's use of Claude Code's protocol ([0038](0038-claude-through-its-own-protocol.md)).

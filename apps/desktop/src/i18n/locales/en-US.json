@@ -1078,6 +1078,7 @@
       "openFolder": "Open folder…"
     },
     "rename": {
+      "count": "{{used}}/{{limit}}",
       "description": "The name shows in the sidebar and at the top of the session.",
       "failed": "{{what}} ({{code}})",
       "label": "Name",

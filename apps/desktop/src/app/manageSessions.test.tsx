@@ -195,18 +195,36 @@ describe("Renaming a session", () => {
   it("counts a name's characters as Rust does, so 100 emoji fit and 101 do not", async () => {
     const { rust, user } = await twoSessions();
     const dialog = await renameFromTheMenu(user, "Fix the build");
+    const field = within(dialog).getByRole("textbox", { name: "Name" });
+    expect(field).toHaveAccessibleDescription("13/100");
 
     await user.paste("🙂".repeat(101));
     expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
-    expect(within(dialog).getByText("A name can have at most 100 characters.")).toBeVisible();
+    expect(field).toBeInvalid();
+    expect(field).toHaveAccessibleDescription("A name can have at most 100 characters. 101/100");
+    // Said once, as the name goes over, not at every key.
+    expect(
+      within(dialog).getByText("A name can have at most 100 characters.").closest("[aria-live]"),
+    ).toHaveAttribute("aria-live", "polite");
 
-    const field = within(dialog).getByRole("textbox", { name: "Name" });
     await user.clear(field);
     await user.paste("🙂".repeat(100));
+    expect(field).toHaveAccessibleDescription("100/100");
     await user.keyboard("{Enter}");
 
     await noDialog();
     expect(rust.callsTo("rename_session")).toEqual([{ id: "session-1", name: "🙂".repeat(100) }]);
+  });
+
+  it("counts an emoji drawn from several characters as several, as the limit does", async () => {
+    const { user } = await twoSessions();
+    const dialog = await renameFromTheMenu(user, "Fix the build");
+    const field = within(dialog).getByRole("textbox", { name: "Name" });
+
+    await user.clear(field);
+    await user.paste("👨‍👩‍👧");
+
+    expect(within(dialog).getByText("5/100")).toBeVisible();
   });
 
   it("renames the session whose row has the focus with F2, and otherwise the open session", async () => {
@@ -251,6 +269,22 @@ describe("Renaming a session", () => {
     );
     expect(screen.getByRole("dialog", { name: "Rename session" })).toBeVisible();
     expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveValue("Another name");
+  });
+
+  it("stops saying why the name could not be saved once it is changed", async () => {
+    const { user } = await twoSessions({ failing: { rename_session: "ARD-AGT-003" } });
+    const dialog = await renameFromTheMenu(user, "Fix the build");
+    const field = within(dialog).getByRole("textbox", { name: "Name" });
+    await user.keyboard("Another name{Enter}");
+    await within(dialog).findByRole("alert");
+    expect(field).toBeInvalid();
+
+    await user.keyboard("!");
+
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    expect(field).toBeValid();
+    expect(field).toHaveAccessibleDescription("13/100");
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
   it("has no accessibility violations with the dialog open", async () => {

@@ -3518,6 +3518,9 @@ fn a_claude_code_that_cannot_name_a_session_changes_nothing() {
             "type": "control_response",
             "response": { "subtype": "error", "error": "Unknown control request subtype: generate_session_title" }
         })),
+        // Claude Code's frames are taken in the order they come: once this one is heard, the
+        // refusal before it has been dealt with.
+        status("plan"),
         success("One."),
     ]);
     let (scripted, driver) = claude(vec![Ok(script)]);
@@ -3527,15 +3530,28 @@ fn a_claude_code_that_cannot_name_a_session_changes_nothing() {
 
     send(&store, &session, "First");
 
+    until_heard(
+        &store,
+        &heard,
+        &session,
+        &SessionChange::PermissionMode(PermissionMode::Plan),
+    );
     scripted.assert_followed();
-    std::thread::sleep(Duration::from_millis(100));
-    assert!(
-        !heard
-            .lock()
-            .expect("heard")
-            .iter()
-            .any(|(_, change)| matches!(change, SessionChange::Named(_))),
+    assert_eq!(
+        *heard.lock().expect("heard"),
+        vec![(
+            session.clone(),
+            SessionChange::PermissionMode(PermissionMode::Plan)
+        )],
         "no name was told"
+    );
+    assert_eq!(
+        store
+            .session(&session)
+            .expect("the session")
+            .title
+            .as_deref(),
+        Some("First")
     );
 }
 

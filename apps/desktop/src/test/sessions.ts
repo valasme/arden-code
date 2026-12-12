@@ -36,6 +36,7 @@ import type {
   TurnEvent,
   UsageLimits,
 } from "@/ipc/bindings";
+import { NAME_LENGTH } from "@/ipc/bindings";
 
 import { applyTurnEvent } from "@/features/sessions/turnEvents";
 
@@ -511,9 +512,9 @@ export function startSessionsRust({
             .object({ fromId: z.string(), name: z.string().nullable() })
             .parse(payload);
           const original = find(fromId);
-          // Rust takes a copy's name as a rename does: trimmed, 1 to 100 characters.
+          // Rust takes a copy's name as a rename does: trimmed, 1 to NAME_LENGTH characters.
           const given = name?.trim();
-          if (given !== undefined && (given === "" || Array.from(given).length > 100)) {
+          if (given !== undefined && (given === "" || Array.from(given).length > NAME_LENGTH)) {
             throw failure("ARD-AGT-006");
           }
           // Rust copies Claude's conversation, which a finished reply has started (ADR 0076).
@@ -614,7 +615,9 @@ export function startSessionsRust({
         case "rename_session": {
           const { id, name } = z.object({ id: z.string(), name: z.string() }).parse(payload);
           const trimmed = name.trim();
-          if (trimmed === "" || Array.from(trimmed).length > 100) throw failure("ARD-AGT-006");
+          if (trimmed === "" || Array.from(trimmed).length > NAME_LENGTH) {
+            throw failure("ARD-AGT-006");
+          }
           if (find(id).archivedAt !== null) throw failure("ARD-AGT-005");
           find(id).title = trimmed;
           return null;

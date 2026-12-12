@@ -14,7 +14,7 @@ use crate::model::{Item, Project, RewindIds, Session, Turn, TurnOrigin, TurnStat
 
 /// The version of the tables, kept in SQLite's `user_version`. Each later version comes with the
 /// migration that brings the file up to it from the one before.
-const VERSION: i64 = 12;
+const VERSION: i64 = 13;
 /// The version files kept while versions 10 and 11 were added and the version did not move: such a
 /// file holds the columns of version 9, 10 or 11, and they say which.
 const STUCK_VERSION: i64 = 9;
@@ -94,6 +94,9 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // Version 12: what started each turn, as JSON, none for the person's message: a turn the agent
     // started by itself keeps the summaries of the background work that finished (ADR 0077).
     "ALTER TABLE turns ADD COLUMN origin TEXT;",
+    // Version 13: whether the person chose each session's name, which a name from its agent then
+    // leaves as it is (ADR 0097).
+    "ALTER TABLE sessions ADD COLUMN named INTEGER NOT NULL DEFAULT 0;",
 ];
 
 /// What kind of trouble the file is in, which decides what is done about it.
@@ -181,6 +184,8 @@ pub struct SavedSession {
     pub resume_at: Option<String>,
     /// Whether that conversation is the one of the session it was copied from (ADR 0076).
     pub copied: bool,
+    /// Whether the person chose its name (ADR 0097).
+    pub named: bool,
     /// How many turns it has, so the list can say so without reading them.
     pub turns: usize,
 }
@@ -522,7 +527,7 @@ impl Database {
         let mut statement = self.connection.prepare(
             "SELECT id, project_id, agent, title, created_at, updated_at, used, pinned, archived,
                 archived_at, linked_from, conversation, model, effort, context_window,
-                permission_mode, resume_at, added_folders, folder_changes, copied,
+                permission_mode, resume_at, added_folders, folder_changes, copied, named,
                 (SELECT COUNT(*) FROM turns WHERE turns.session_id = sessions.id)
              FROM sessions ORDER BY rowid",
         )?;
@@ -579,7 +584,8 @@ impl Database {
                     conversation: row.get(11)?,
                     resume_at: row.get(16)?,
                     copied: row.get(19)?,
-                    turns: usize::try_from(row.get::<_, i64>(20)?).unwrap_or_default(),
+                    named: row.get(20)?,
+                    turns: usize::try_from(row.get::<_, i64>(21)?).unwrap_or_default(),
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -860,6 +866,24 @@ impl Database {
         })
     }
 
+    /// Writes a session, but not its turns, with the name the person chose for it (ADR 0097).
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written.
+    pub fn save_name(
+        &mut self,
+        session: &Session,
+        order: Order,
+        last_id: u64,
+    ) -> Result<(), DatabaseError> {
+        self.write(last_id, |transaction| {
+            put_session(transaction, session, order, Write::Over)?;
+            transaction.execute("UPDATE sessions SET named = 1 WHERE id = ?1", [&session.id])?;
+            Ok(())
+        })
+    }
+
     /// Writes a session that is new. An id that a saved session has already is refused.
     ///
     /// # Errors
@@ -898,8 +922,8 @@ impl Database {
     }
 
     /// Writes a new session copied from another one, with its turns and the other's agent
-    /// conversation, which it carries on in a copy of, from `resume_at` if there is one (ADR 0076):
-    /// all of it, or nothing.
+    /// conversation, which it carries on in a copy of, from `resume_at` if there is one (ADR 0076),
+    /// and whether the person chose its name (ADR 0097): all of it, or nothing.
     ///
     /// # Errors
     ///
@@ -910,6 +934,7 @@ impl Database {
         order: Order,
         conversation: Option<&str>,
         resume_at: Option<&str>,
+        named: bool,
         last_id: u64,
     ) -> Result<(), DatabaseError> {
         self.write(last_id, |transaction| {
@@ -918,8 +943,9 @@ impl Database {
                 put_turn(transaction, &session.id, position, turn)?;
             }
             transaction.execute(
-                "UPDATE sessions SET conversation = ?2, resume_at = ?3, copied = 1 WHERE id = ?1",
-                params![session.id, conversation, resume_at],
+                "UPDATE sessions SET conversation = ?2, resume_at = ?3, copied = 1, named = ?4
+                 WHERE id = ?1",
+                params![session.id, conversation, resume_at, named],
             )?;
             Ok(())
         })
