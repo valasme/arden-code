@@ -69,6 +69,7 @@ const work: BackgroundWork = {
 };
 
 type Options = NonNullable<Parameters<typeof startSessionsRust>[0]>;
+type User = ReturnType<typeof userEvent.setup>;
 
 async function open(options: Options = {}) {
   const rust = startSessionsRust({
@@ -138,27 +139,163 @@ describe("Background work is not stopped by accident (ADR 0077)", () => {
     });
   });
 
-  it.each([
-    ["/add-dir", "add_folder", "Added C:\\Work\\shared. Claude can use it from your next message."],
-    ["/cd", "move_to_folder", "Moved to shared. Claude works there from your next message."],
-  ])("%s asks first while background work runs", async (command, changes, done) => {
-    const { rust, user, box } = await open({ typedFolders: { "../shared": shared } });
+  /** The ways to ask to add a folder or move the session to one: typed, from its menu, or the palette. */
+  const folderRoutes = {
+    // Cancel keeps the command in the box (ADR 0077), so asking again is Enter.
+    "the message box": async (user: User, box: HTMLElement, command: string) => {
+      await user.click(box);
+      if (!(box instanceof HTMLTextAreaElement)) throw new Error("the message box is a text area");
+      if (box.value === "") await user.type(box, `${command} ../shared`);
+      expect(box).toHaveValue(`${command} ../shared`);
+      await user.keyboard("{Enter}");
+    },
+    "the session's menu": async (user: User, _box: HTMLElement, command: string) => {
+      await user.click(screen.getByRole("button", { name: "Session actions" }));
+      const item = command === "/add-dir" ? /^Add folder…/ : /^Move to folder…/;
+      await user.click(await screen.findByRole("menuitem", { name: item }));
+    },
+    "the command palette": async (user: User, _box: HTMLElement, command: string) => {
+      await user.keyboard("{Control>}k{/Control}");
+      const palette = await screen.findByRole("dialog", { name: "Command palette" });
+      const option = command === "/add-dir" ? /Add folder…/ : /Move to folder…/;
+      await user.click(within(palette).getByRole("option", { name: option }));
+    },
+  };
 
-    await user.type(box, `${command} ../shared{Enter}`);
-    await user.click(within(await stopsDialog()).getByRole("button", { name: "Cancel" }));
+  describe.each(Object.entries(folderRoutes))("from %s", (_route, ask) => {
+    it.each([
+      [
+        "/add-dir",
+        "add_folder",
+        "Added C:\\Work\\shared. Claude can use it from your next message.",
+      ],
+      ["/cd", "move_to_folder", "Moved to shared. Claude works there from your next message."],
+    ])(
+      "%s asks first while background work runs; Cancel changes nothing",
+      async (command, changes, done) => {
+        const { rust, user, box } = await open({
+          typedFolders: { "../shared": shared },
+          pickedFolder: shared,
+        });
+
+        await ask(user, box, command);
+        await user.click(within(await stopsDialog()).getByRole("button", { name: "Cancel" }));
+        await waitFor(() => {
+          expect(screen.queryByRole("alertdialog")).toBeNull();
+        });
+        // Asked before any folder is chosen, so Cancel leaves nothing half done.
+        expect(rust.callsTo("resolve_folder")).toEqual([]);
+        expect(rust.callsTo("pick_folder")).toEqual([]);
+        expect(rust.callsTo(changes)).toEqual([]);
+
+        await ask(user, box, command);
+        await user.click(within(await stopsDialog()).getByRole("button", { name: "Continue" }));
+
+        expect(await screen.findByText(done)).toBeInTheDocument();
+        expect(rust.callsTo(changes)).toEqual([{ sessionId: "session-1", projectId: "folder-9" }]);
+        expect(rust.sent()).toHaveLength(0);
+      },
+    );
+  });
+
+  it("asks Rust, not the page, how much work runs: work the page has not heard of yet asks too (#298)", async () => {
+    const { rust, user, box } = await open({ backgroundWork: {} });
+    // Rust knows of work whose news has not reached the page.
+    rust.startWorkUntold("session-1", { running: [work.running[0]!], finished: [] });
+
+    await user.type(box, "/restart{Enter}");
+
+    const dialog = await stopsDialog();
+    expect(dialog).toHaveAccessibleDescription("This stops 1 background task.");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });
-    expect(box).toHaveValue(`${command} ../shared`);
-    expect(rust.callsTo("resolve_folder")).toEqual([]);
+    expect(rust.callsTo("restart_agent")).toEqual([]);
+  });
 
-    await user.click(box);
-    await user.keyboard("{Enter}");
+  it("asks again when more work started while it asked, so Continue stops only what it said (#298)", async () => {
+    const { rust, user, box } = await open();
+
+    await user.type(box, "/restart{Enter}");
+    const first = await stopsDialog();
+    expect(first).toHaveAccessibleDescription("This stops 2 background tasks.");
+    rust.startWorkUntold("session-1", {
+      running: [
+        ...work.running,
+        { id: "t-tests", description: "npm test --watch", kind: "command", startedAt },
+      ],
+      finished: [],
+    });
+    await user.click(within(first).getByRole("button", { name: "Continue" }));
+
+    await waitFor(async () => {
+      expect(await stopsDialog()).toHaveAccessibleDescription("This stops 3 background tasks.");
+    });
+    expect(rust.callsTo("restart_agent")).toEqual([]);
     await user.click(within(await stopsDialog()).getByRole("button", { name: "Continue" }));
 
-    expect(await screen.findByText(done)).toBeInTheDocument();
-    expect(rust.callsTo(changes)).toEqual([{ sessionId: "session-1", projectId: "folder-9" }]);
-    expect(rust.sent()).toHaveLength(0);
+    await waitFor(() => {
+      expect(rust.callsTo("restart_agent")).toEqual([{ sessionId: "session-1" }]);
+    });
+  });
+
+  /** The ways to archive the open session: its menu, its row's menu in the sidebar, or the palette. */
+  const archiveRoutes = {
+    "the session's menu": async (user: User) => {
+      await user.click(screen.getByRole("button", { name: "Session actions" }));
+      await user.click(await screen.findByRole("menuitem", { name: /^Archive/ }));
+    },
+    "its row in the sidebar": async (user: User) => {
+      const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
+      await user.click(within(sidebar).getByRole("button", { name: "Actions for Fix the build" }));
+      await user.click(await screen.findByRole("menuitem", { name: /^Archive/ }));
+    },
+    "the command palette": async (user: User) => {
+      await user.keyboard("{Control>}k{/Control}");
+      const palette = await screen.findByRole("dialog", { name: "Command palette" });
+      await user.click(within(palette).getByRole("option", { name: /Archive session/ }));
+    },
+  };
+
+  it.each(Object.entries(archiveRoutes))(
+    "archiving from %s asks first while background work runs; Cancel keeps the session (#298)",
+    async (_route, archive) => {
+      const { rust, user } = await open();
+
+      await archive(user);
+      const dialog = await screen.findByRole("alertdialog", { name: "Archive this session?" });
+      expect(dialog).toHaveAccessibleDescription("This stops 2 background tasks.");
+      expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+      await animationsDone(dialog);
+      await expectNoAccessibilityViolations(document.body);
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => {
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+      });
+      expect(rust.callsTo("set_session_archived")).toEqual([]);
+
+      await archive(user);
+      await user.click(
+        within(await screen.findByRole("alertdialog", { name: "Archive this session?" })).getByRole(
+          "button",
+          { name: "Archive" },
+        ),
+      );
+
+      expect(await screen.findByText("Session archived")).toBeInTheDocument();
+      expect(rust.callsTo("set_session_archived")).toEqual([{ id: "session-1", archived: true }]);
+    },
+  );
+
+  it("archiving with nothing in the background archives at once (#298)", async () => {
+    const { rust, user } = await open({ backgroundWork: {} });
+
+    await archiveRoutes["the session's menu"](user);
+
+    expect(await screen.findByText("Session archived")).toBeInTheDocument();
+    expect(rust.callsTo("set_session_archived")).toEqual([{ id: "session-1", archived: true }]);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("removing an added folder asks first; Cancel keeps the folder", async () => {

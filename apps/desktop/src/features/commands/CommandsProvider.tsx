@@ -17,7 +17,9 @@ import {
   type SessionAction,
   useSessionActions,
 } from "@/features/sessions/useSessionActions";
+import { replyStateOf } from "@/features/sessions/replyState";
 import { nextRowDetail } from "@/features/sessions/rowDetail";
+import { foldersBlocked } from "@/features/sessions/SessionFolders";
 import { nextPermissionMode } from "@/features/sessions/PermissionModeMenu";
 import { useOpenFolder } from "@/features/sessions/useOpenFolder";
 import { useStartSession } from "@/features/sessions/useStartSession";
@@ -138,7 +140,11 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       enabled: () => {
         const id = focusedSessionId() ?? openSession;
         const session = id === undefined ? undefined : findSession(sessionList, id);
-        return session !== undefined && actionsFor(session).includes(action);
+        if (session === undefined || !actionsFor(session).includes(action)) return false;
+        if (action !== "addFolder" && action !== "moveFolder") return true;
+        // A session's folders change only between replies (#298).
+        const last = queryClient.getQueryData(sessionQuery(session.id).queryKey)?.turns.at(-1);
+        return foldersBlocked(session.archivedAt !== null, replyStateOf(last)) === null;
       },
     });
     const actions: Record<CommandId, { run: () => void; enabled?: () => boolean }> = {

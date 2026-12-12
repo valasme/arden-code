@@ -9,7 +9,20 @@ import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 import { type FolderRequest, useFolderRequestsStore } from "@/state/folderRequests";
 
+import type { ReplyState } from "./replyState";
+import { keepBackgroundWork } from "./useBackgroundWorkGate";
 import { useTrustGate } from "./useTrustGate";
+
+/** Why a session's folders cannot change now: it is archived, or a reply runs or waits. */
+export type FoldersBlocked = "archived" | Exclude<ReplyState, null>;
+
+/**
+ * Why a session's folders cannot change now, or nothing when they can (ADR 0074): the one rule for
+ * every way to change them, which Rust checks again as it changes them (#298).
+ */
+export function foldersBlocked(archived: boolean, reply: ReplyState): FoldersBlocked | null {
+  return archived ? "archived" : reply;
+}
 
 /** Reads a session again, and the sidebar's list, which a folder opened as a project joins. */
 function useRefresh() {
@@ -55,9 +68,10 @@ export function SessionFolders() {
         if (project === null) return false;
         if (!project.trusted && !(await ask(project))) return false;
         if (kind === "add") {
-          await commands.addFolder(sessionId, project.id);
+          const added = await commands.addFolder(sessionId, project.id);
           await refresh(sessionId);
-          toast.success(t("sessions.folders.added", { folder: project.path }));
+          if (added) toast.success(t("sessions.folders.added", { folder: project.path }));
+          else toast.info(t("sessions.folders.alreadyAdded", { folder: project.path }));
           return true;
         }
         const moved = await commands.moveToFolder(sessionId, project.id);
@@ -72,7 +86,9 @@ export function SessionFolders() {
       }
     };
 
-    void change().then((made) => {
+    // Changing the folders ends the session's Claude Code, which stops its background work, so it
+    // asks first, before a folder is chosen, wherever the change was asked from (ADR 0077, #298).
+    void keepBackgroundWork(sessionId, change).then((made) => {
       answering.current = undefined;
       done(request);
       request.settle(made);
@@ -84,21 +100,24 @@ export function SessionFolders() {
 
 /**
  * Takes an added folder away from a session, by its full path (ADR 0074), and answers whether it
- * did.
+ * did. It says itself what went wrong, so it never fails.
  */
 export function useRemoveFolder() {
   const { t } = useTranslation();
   const refresh = useRefresh();
 
-  return async (sessionId: string, folder: string) => {
-    try {
-      await commands.removeFolder(sessionId, folder);
-      await refresh(sessionId);
-      toast.success(t("sessions.folders.removed", { folder }));
-      return true;
-    } catch (error) {
-      showErrorToast(toAppError(error));
-      return false;
-    }
-  };
+  // Removing a folder ends the session's Claude Code, which stops its background work.
+  return (sessionId: string, folder: string) =>
+    keepBackgroundWork(sessionId, async () => {
+      try {
+        const removed = await commands.removeFolder(sessionId, folder);
+        await refresh(sessionId);
+        if (removed) toast.success(t("sessions.folders.removed", { folder }));
+        else toast.info(t("sessions.folders.alreadyRemoved", { folder }));
+        return true;
+      } catch (error) {
+        showErrorToast(toAppError(error));
+        return false;
+      }
+    });
 }

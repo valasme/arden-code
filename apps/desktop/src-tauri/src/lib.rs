@@ -91,6 +91,7 @@ macro_rules! release_commands {
             sessions::rename_session,
             sessions::set_session_pinned,
             sessions::set_session_archived,
+            sessions::undo_archive_session,
             sessions::delete_session,
             sessions::create_session,
             sessions::create_linked_session,

@@ -99,3 +99,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0091](0091-a-reply-belongs-to-the-claude-code-that-runs-it.md) | A reply belongs to the Claude Code that runs it | Accepted |
 | [0092](0092-the-terminal-command-says-why-it-did-not-open-a-folder.md) | The terminal command says why it did not open a folder | Accepted |
 | [0093](0093-the-installer-takes-off-only-the-path-entry-it-added.md) | The installer takes off only the PATH entry it added | Accepted |
+| [0094](0094-archiving-asks-before-it-stops-background-work.md) | Archiving asks before it stops background work | Accepted |

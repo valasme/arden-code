@@ -21,7 +21,10 @@ import { type CommandId, definitionOf } from "@/features/commands/registry";
 import { formatShortcut } from "@/features/commands/shortcuts";
 import type { SessionSummary } from "@/ipc/bindings";
 import { noSessions, sessionListQuery } from "@/ipc/queries";
+import { cn } from "@/lib/utils";
 
+import { useReplyState } from "./replyState";
+import { foldersBlocked } from "./SessionFolders";
 import { findSession } from "./sessionList";
 import { transcriptViews, useTranscriptView, useTranscriptViewsStore } from "./transcriptView";
 import { actionsFor, type SessionAction, useSessionActions } from "./useSessionActions";
@@ -42,15 +45,23 @@ const items = {
 
 function SessionMenuItem({
   action,
+  session,
   onChoose,
 }: {
   action: SessionAction;
+  session: SessionSummary;
   onChoose: (action: SessionAction) => void;
 }) {
   const { t } = useTranslation();
   const { labelKey, command } = items[action];
   const { icon: Icon } = definitionOf(command);
   const [shortcut] = useShortcutsOf(command);
+  const reply = useReplyState(session.id);
+  // A session's folders change only between replies: the item stays, saying why it waits (#298).
+  const blocked =
+    action === "addFolder" || action === "moveFolder"
+      ? foldersBlocked(session.archivedAt !== null, reply)
+      : null;
   // Deleting cannot be undone: it stands apart, in the color of destructive actions.
   const destructive = action === "delete";
 
@@ -59,17 +70,30 @@ function SessionMenuItem({
       {destructive ? <DropdownMenuSeparator /> : null}
       <DropdownMenuItem
         variant={destructive ? "destructive" : "default"}
-        onSelect={() => {
+        aria-disabled={blocked ? true : undefined}
+        className={cn(blocked && "flex-col items-start gap-0.5 aria-disabled:cursor-default")}
+        onSelect={(event) => {
+          if (blocked) {
+            event.preventDefault();
+            return;
+          }
           onChoose(action);
         }}
       >
-        <Icon
-          aria-hidden
-          className={destructive ? "size-4" : "size-4 text-muted-foreground"}
-          strokeWidth={1.5}
-        />
-        {t(labelKey)}
-        {shortcut ? <Kbd className="ms-auto">{formatShortcut(shortcut)}</Kbd> : null}
+        <span className={cn("flex w-full items-center gap-2", blocked && "text-muted-foreground")}>
+          <Icon
+            aria-hidden
+            className={destructive ? "size-4" : "size-4 text-muted-foreground"}
+            strokeWidth={1.5}
+          />
+          {t(labelKey)}
+          {shortcut ? <Kbd className="ms-auto">{formatShortcut(shortcut)}</Kbd> : null}
+        </span>
+        {blocked ? (
+          <span className="ps-6 text-xs text-muted-foreground">
+            {t(`sessions.folders.blocked.${blocked}`)}
+          </span>
+        ) : null}
       </DropdownMenuItem>
     </>
   );
@@ -91,7 +115,7 @@ export function SessionMenuItems({
   return (
     <>
       {actionsFor(session).map((action) => (
-        <SessionMenuItem key={action} action={action} onChoose={onChoose} />
+        <SessionMenuItem key={action} action={action} session={session} onChoose={onChoose} />
       ))}
     </>
   );

@@ -15,6 +15,7 @@ import { useRowFocusStore } from "@/state/rowFocus";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
 
 import { findSession } from "./sessionList";
+import { keepBackgroundWork } from "./useBackgroundWorkGate";
 import { useCopySession } from "./useCopySession";
 
 /** What can be done to a session from its menu (ADR 0036). */
@@ -122,6 +123,13 @@ export function useSessionActions(): (
         if (fromRow) focusRow({ sessionId, pinned });
       };
 
+      // Undo puts the session back where it was, pinned in its place if it was (ADR 0094).
+      const undoArchive = async () => {
+        await commands.undoArchiveSession(sessionId);
+        await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
+        updateFromList(queryClient, sessionId);
+      };
+
       const setArchived = async (archived: boolean, onRow: boolean) => {
         const neighbor = onRow && archived ? neighborOf(sessionId) : undefined;
         await commands.setSessionArchived(sessionId, archived);
@@ -134,7 +142,7 @@ export function useSessionActions(): (
             action: {
               label: t("sessions.archived.undo"),
               onClick: () => {
-                setArchived(false, false).catch(failed);
+                undoArchive().catch(failed);
               },
             },
           });
@@ -170,9 +178,16 @@ export function useSessionActions(): (
           setPinned(action === "pin").catch(failed);
           break;
         }
-        case "archive":
+        case "archive": {
+          // Archiving ends the session's agent, which stops its background work, so it asks first
+          // while some runs (ADR 0094).
+          keepBackgroundWork(sessionId, () => setArchived(true, fromRow).then(() => true), {
+            stopping: "archive",
+          }).catch(failed);
+          break;
+        }
         case "unarchive": {
-          setArchived(action === "archive", fromRow).catch(failed);
+          setArchived(false, fromRow).catch(failed);
           break;
         }
         case "delete": {
