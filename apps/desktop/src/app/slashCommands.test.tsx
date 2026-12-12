@@ -79,8 +79,34 @@ function answered(agent: "claude" | "demo" = "claude"): Session {
   };
 }
 
-async function open(agent: "claude" | "demo" = "claude") {
-  const rust = startSessionsRust({ sessions: [answered(agent)], catalog });
+/** A session of three of Claude's replies, the second to background work, then a question. */
+function talkative(): Session {
+  const session = answered();
+  const turn = session.turns[0]!;
+  session.turns.push(
+    {
+      ...turn,
+      id: "turn-2",
+      prompt: "",
+      origin: {
+        kind: "backgroundWork",
+        summaries: ["The search found three files.", "The build passed."],
+      },
+      items: [{ type: "text", id: "turn-2-text", text: "Both are done." }],
+    },
+    {
+      ...turn,
+      id: "turn-3",
+      prompt: "Ship it",
+      items: [{ type: "text", id: "turn-3-text", text: "Shipped." }],
+    },
+    { ...turn, id: "turn-4", prompt: "Thanks", items: [] },
+  );
+  return session;
+}
+
+async function open(agent: "claude" | "demo" = "claude", session = answered(agent)) {
+  const rust = startSessionsRust({ sessions: [session], catalog });
   const user = userEvent.setup();
   render(<App history={createMemoryHistory({ initialEntries: ["/session/session-1"] })} />);
   const box = await screen.findByRole("textbox", { name: "Message" });
@@ -621,6 +647,56 @@ describe("The slash commands that Arden Code runs itself (ADR 0042)", () => {
     });
     expect(rust.sent()).toHaveLength(0);
   });
+
+  it("/export says which turns background work started, with what it found (#335)", async () => {
+    const { rust, user, box } = await open("claude", talkative());
+
+    await user.type(box, "/export{Enter}");
+
+    await waitFor(() => {
+      expect(rust.callsTo("plugin:clipboard-manager|write_text")).toEqual([
+        expect.objectContaining({
+          text:
+            "You: Fix the build\n\nClaude: Fixed.\n\n" +
+            "Background work finished:\n- The search found three files.\n- The build passed.\n\n" +
+            "Claude: Both are done.\n\n" +
+            "You: Ship it\n\nClaude: Shipped.\n\n" +
+            "You: Thanks\n",
+        }),
+      ]);
+    });
+  });
+
+  it("/copy N copies the Nth reply from the last, passing over turns with none (#335)", async () => {
+    const { rust, user, box } = await open("claude", talkative());
+
+    await user.type(box, "/copy 2{Enter}");
+    await waitFor(() => {
+      expect(rust.callsTo("plugin:clipboard-manager|write_text")).toEqual([
+        expect.objectContaining({ text: "Both are done." }),
+      ]);
+    });
+    await user.type(box, "/copy 9{Enter}");
+    expect(await screen.findByText("Claude has not given that many replies.")).toBeInTheDocument();
+    expect(rust.callsTo("plugin:clipboard-manager|write_text")).toHaveLength(1);
+  });
+
+  it.each(["/copy 2x", "/copy 0", "/copy -1", "/copy 1.5", "/copy two"])(
+    "%s says how to use /copy, and copies nothing (#335)",
+    async (typed) => {
+      const { rust, user, box } = await open("claude", talkative());
+
+      await user.type(box, `${typed}{Enter}`);
+
+      expect(
+        await screen.findByText(
+          "Type /copy for Claude's last reply, or /copy and a number to count back: /copy 2 for the one before.",
+        ),
+      ).toBeInTheDocument();
+      expect(rust.callsTo("plugin:clipboard-manager|write_text")).toHaveLength(0);
+      expect(rust.sent()).toHaveLength(0);
+    },
+  );
 
   it.each([
     ["/release-notes", "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"],

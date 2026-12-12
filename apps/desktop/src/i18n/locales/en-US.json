@@ -1179,6 +1179,7 @@
     },
     "slash": {
       "copied": "Copied Claude's reply.",
+      "copyUsage": "Type /copy for Claude's last reply, or /copy and a number to count back: /copy 2 for the one before.",
       "count_one": "{{count}} slash command",
       "count_other": "{{count}} slash commands",
       "effortUsage": "Type /effort and low, medium, high, xhigh, max or auto.",
@@ -1193,6 +1194,7 @@
       "noModel": "Claude Code does not list a model called “{{name}}”. Choose one in the model menu.",
       "none": "No slash command matches",
       "nothingToCopy": "There is no reply to copy yet.",
+      "notThatMany": "Claude has not given that many replies.",
       "own": {
         "add-dir": "Add a folder Claude may also work in",
         "artifacts": "Open your artifacts on claude.ai",
