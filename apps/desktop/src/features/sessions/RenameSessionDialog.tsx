@@ -18,15 +18,8 @@ import { noSessions, sessionListQuery, sessionQuery } from "@/ipc/queries";
 import { toAppError } from "@/lib/errors";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
 
+import { NAME_LENGTH, lengthOf } from "./sessionName";
 import { findSession } from "./sessionList";
-
-/** The most characters a session's name can have. Rust keeps to the same number. */
-const NAME_LENGTH = 100;
-
-/** How many characters a name has, counted as Rust counts them: an emoji is one, not two. */
-function lengthOf(name: string): number {
-  return Array.from(name).length;
-}
 
 function RenameContent({
   sessionId,

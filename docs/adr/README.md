@@ -81,7 +81,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0073](0073-each-file-change-keeps-its-lines.md) | Each file change keeps its lines | Accepted |
 | [0074](0074-more-folders-or-another-folder-for-a-session.md) | More folders, or another folder, for a session | Accepted; its "Not here" line is superseded by [0078](0078-allow-and-add-the-folder.md) |
 | [0075](0075-side-questions.md) | Side questions | Accepted |
-| [0076](0076-copying-a-session.md) | Copying a session | Accepted |
+| [0076](0076-copying-a-session.md) | Copying a session | Accepted; where the copy is cut, its name and the `/fork` notice superseded by [0096](0096-a-copy-is-cut-at-the-last-answer-and-kept-whole.md) |
 | [0077](0077-background-work.md) | Background work | Accepted; its list of actions that ask first is superseded by [0080](0080-removing-an-added-folder-asks-first-too.md) |
 | [0078](0078-allow-and-add-the-folder.md) | Allow and add the folder | Accepted |
 | [0079](0079-claude-codes-configuration-on-a-page-of-its-own.md) | Claude Code's configuration on a page of its own | Accepted; a rule's tool name superseded by [0081](0081-a-permission-rules-tool-name-may-have-a-hyphen.md) |
@@ -101,3 +101,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0093](0093-the-installer-takes-off-only-the-path-entry-it-added.md) | The installer takes off only the PATH entry it added | Accepted |
 | [0094](0094-archiving-asks-before-it-stops-background-work.md) | Archiving asks before it stops background work | Accepted |
 | [0095](0095-a-request-waiting-in-a-session-not-on-screen-is-told-in-the-window.md) | A request waiting in a session not on screen is told in the window | Accepted |
+| [0096](0096-a-copy-is-cut-at-the-last-answer-and-kept-whole.md) | A copy is cut at the last answer, and kept whole | Accepted |
