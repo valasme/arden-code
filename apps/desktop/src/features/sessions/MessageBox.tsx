@@ -22,6 +22,7 @@ import { type CursorWord, wordAt } from "./cursorWord";
 import { filterSlashCommands, skillsOf } from "./slashCommands";
 import { holdsUltrathink } from "./ultrathink";
 import { useFileMatches } from "./useFileMatches";
+import { whenSent } from "./whenSent";
 
 /** The key code some browsers report for a key that is part of an input method's composition. */
 const COMPOSING_KEY_CODE = 229;
@@ -169,36 +170,22 @@ export function MessageBox({
     if ((busy || onItsWay.current) && !alongside) return;
     setText("");
     // A message that was not sent comes back, before whatever was written since (#289).
-    let sent: boolean | Promise<boolean>;
-    try {
-      sent = onSend(message);
-    } catch (error) {
-      giveBack(draft, message);
-      throw error;
-    }
-    if (typeof sent === "boolean") {
-      if (!sent) giveBack(draft, message);
-      return;
-    }
+    const sent = whenSent(
+      () => onSend(message),
+      (done) => {
+        if (!done) giveBack(draft, message);
+      },
+    );
+    if (typeof sent === "boolean") return;
     if (!alongside) {
       onItsWay.current = true;
       setSending(true);
     }
-    void sent
-      .then(
-        (done) => {
-          if (!done) giveBack(draft, message);
-        },
-        (error: unknown) => {
-          giveBack(draft, message);
-          throw error;
-        },
-      )
-      .finally(() => {
-        if (alongside) return;
-        onItsWay.current = false;
-        setSending(false);
-      });
+    void sent.finally(() => {
+      if (alongside) return;
+      onItsWay.current = false;
+      setSending(false);
+    });
   };
 
   // The list, while the cursor is in a word that starts with a slash or an `@` (ADR 0052).
