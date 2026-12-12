@@ -578,20 +578,31 @@ impl Turn {
         }
     }
 
-    /// Records one event of the reply. An event for another turn changes nothing.
+    /// Records one event of the reply. An event for another turn changes nothing. The item an
+    /// event is about is looked for from the end: it is the last one, or near it.
     pub fn apply(&mut self, event: &TurnEvent) {
         if event.turn_id() != self.id {
             return;
         }
         match event {
             TurnEvent::ItemAdded { item, .. } => {
-                match self.items.iter_mut().find(|known| known.id() == item.id()) {
+                match self
+                    .items
+                    .iter_mut()
+                    .rev()
+                    .find(|known| known.id() == item.id())
+                {
                     Some(known) => *known = item.clone(),
                     None => self.items.push(item.clone()),
                 }
             }
             TurnEvent::TextDelta { item_id, text, .. } => {
-                match self.items.iter_mut().find(|item| item.id() == item_id) {
+                match self
+                    .items
+                    .iter_mut()
+                    .rev()
+                    .find(|item| item.id() == item_id)
+                {
                     Some(Item::Text { text: whole, .. } | Item::Thinking { text: whole, .. }) => {
                         whole.push_str(text);
                     }
@@ -612,7 +623,11 @@ impl Turn {
                     status: current,
                     output,
                     ..
-                }) = self.items.iter_mut().find(|item| item.id() == item_id)
+                }) = self
+                    .items
+                    .iter_mut()
+                    .rev()
+                    .find(|item| item.id() == item_id)
                 {
                     *current = *status;
                     output.clone_from(result);

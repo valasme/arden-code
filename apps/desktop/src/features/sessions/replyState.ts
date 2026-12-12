@@ -16,8 +16,9 @@ export function replyStateOf(last: Turn | undefined): ReplyState {
 
 /**
  * What the page knows of a session's reply. A reply is started from the page, or by the agent by
- * itself, which Rust tells the page with the session (ADR 0077); the page keeps the session as it
- * streams, so a session it has not loaded has none running. Never fetched here.
+ * itself, which Rust tells the page, and the page then reads a session it has not read yet (ADR
+ * 0077); the page keeps the session as it streams, so a session it has not loaded has none
+ * running. Never fetched here.
  */
 export function useReplyState(sessionId: string): ReplyState {
   const { data } = useQuery({ ...sessionQuery(sessionId), enabled: false });
