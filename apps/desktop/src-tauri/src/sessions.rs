@@ -93,6 +93,20 @@ fn folder_error(error: StoreError) -> AppError {
     }
 }
 
+/// Runs `work` away from the main thread, where Tauri runs a command that is not `async`: work
+/// that waits for an agent, such as for it to take the person's answer, must not freeze the window.
+///
+/// # Errors
+///
+/// Returns an unexpected error when `work` panicked.
+async fn off_the_main_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, AppError> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))
+}
+
 /// What the person is told when a session is not rewound: as [`app_error`], but a reply that runs
 /// or waits for an answer stops a rewind, not a message (ADR 0071).
 fn rewind_error(error: StoreError) -> AppError {
@@ -752,15 +766,14 @@ pub async fn stop_background_task(
     sessions: State<'_, Sessions>,
 ) -> Result<(), AppError> {
     let sessions = Arc::clone(&sessions);
-    tauri::async_runtime::spawn_blocking(move || {
+    off_the_main_thread(move || {
         sessions
             .stop_background_task(&session_id, &task_id)
             .map_err(app_error)?;
         tracing::info!(session = %session_id, "the person stopped a piece of background work");
         Ok(())
     })
-    .await
-    .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))?
+    .await?
 }
 
 /// Asks a session's agent a side question (ADR 0075): answered from the conversation so far, with
@@ -957,62 +970,74 @@ pub fn added_folders(
         .collect())
 }
 
-/// Answers an approval request that waits in a session's running turn (ADR 0039).
+/// Answers an approval request that waits in a session's running turn (ADR 0039), once the agent
+/// took the answer: away from the main thread, as that can take a while (#292).
 ///
 /// # Errors
 ///
-/// Returns an error when there is no such session, or no such request waits for an answer.
+/// Returns an error when there is no such session, no such request waits for an answer, or the
+/// answer did not reach the agent, so the request still waits.
 #[tauri::command]
 #[specta::specta]
-pub fn answer_approval(
+pub async fn answer_approval(
     session_id: String,
     item_id: String,
     answer: Answer,
     sessions: State<'_, Sessions>,
 ) -> Result<(), AppError> {
-    sessions
-        .answer(&session_id, &item_id, answer)
+    let sessions = Arc::clone(&sessions);
+    off_the_main_thread(move || sessions.answer(&session_id, &item_id, answer))
+        .await?
         .map_err(app_error)
 }
 
-/// Hands the person's answers to questions that wait in a session's running turn (ADR 0039).
+/// Hands the person's answers to questions that wait in a session's running turn (ADR 0039), once
+/// the agent took them, as [`answer_approval`] does.
 ///
 /// # Errors
 ///
-/// Returns an error when there is no such session, or no such questions wait for answers.
+/// Returns an error when there is no such session, no such questions wait for answers, or the
+/// answers did not reach the agent, so the questions still wait.
 #[tauri::command]
 #[specta::specta]
-pub fn answer_questions(
+pub async fn answer_questions(
     session_id: String,
     item_id: String,
     answers: Vec<QuestionAnswer>,
     sessions: State<'_, Sessions>,
 ) -> Result<(), AppError> {
-    sessions
-        .answer_questions(&session_id, &item_id, answers)
+    let sessions = Arc::clone(&sessions);
+    off_the_main_thread(move || sessions.answer_questions(&session_id, &item_id, answers))
+        .await?
         .map_err(app_error)
 }
 
 /// Hands the person's answer to a plan that waits in a session's running turn (ADR 0044), with
-/// what should change when they keep planning.
+/// what should change when they keep planning, once the agent took it, as [`answer_approval`]
+/// does.
 ///
 /// # Errors
 ///
-/// Returns an error when there is no such session, or no such plan waits for an answer.
+/// Returns an error when there is no such session, no such plan waits for an answer, or the
+/// answer did not reach the agent, so the plan still waits.
 #[tauri::command]
 #[specta::specta]
-pub fn answer_plan(
+pub async fn answer_plan(
     session_id: String,
     item_id: String,
     answer: PlanAnswer,
     feedback: Option<String>,
     sessions: State<'_, Sessions>,
 ) -> Result<(), AppError> {
-    sessions
-        .answer_plan(&session_id, &item_id, answer, feedback)
-        .map_err(app_error)?;
-    tracing::info!(session = %session_id, ?answer, "the plan was answered");
-    Ok(())
+    let sessions = Arc::clone(&sessions);
+    off_the_main_thread(move || {
+        sessions
+            .answer_plan(&session_id, &item_id, answer, feedback)
+            .map_err(app_error)?;
+        tracing::info!(session = %session_id, ?answer, "the plan was answered");
+        Ok(())
+    })
+    .await?
 }
 
 /// What rewinding a Claude session to one of the person's messages would do (ADR 0071): the turns
