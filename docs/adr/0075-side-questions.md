@@ -1,6 +1,7 @@
 # 0075. Side questions
 
-- Status: Accepted
+- Status: Accepted; how a side question is stopped, how many earlier ones it carries, and what Clear earlier forgets
+  superseded by [0100](0100-a-side-question-is-numbered-and-ends-with-its-session.md)
 - Date: 2026-11-30
 - Adds the glossary's Side question; changes plan section 6.12.
 

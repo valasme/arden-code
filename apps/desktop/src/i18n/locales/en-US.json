@@ -1172,6 +1172,7 @@
       "copy": "Copy",
       "earlier": "Earlier side question",
       "later": "Later side question",
+      "noAnswer": "Claude gave no answer.",
       "none": "No side question yet. Type /btw and a question.",
       "position": "{{at}} of {{of}}",
       "said": "Side answer: {{answer}}",

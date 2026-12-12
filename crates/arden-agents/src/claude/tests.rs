@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use arden_core::error::ErrorCode;
 use serde_json::{Value, json};
 
-use super::driver::ClaudeDriver;
+use super::driver::{ClaudeDriver, SIDE_HISTORY_BUDGET};
 use super::launch::{Conversation, LaunchError};
 use super::script::{Scripted, Step, handshake};
 use crate::background::{BackgroundWork, FinishedTask, TaskEnd, TaskKind};
@@ -4304,7 +4304,7 @@ fn a_side_question_needs_a_claude_session_that_claude_has_answered() {
 
     for session in [&fresh, &demo] {
         assert_eq!(
-            store.check_side_question(session),
+            store.begin_side_question(session),
             Err(StoreError::NothingToAsk)
         );
         assert_eq!(
@@ -4358,9 +4358,22 @@ fn a_side_question_carries_the_earlier_ones_with_their_answers() {
 }
 
 #[test]
-fn a_side_question_carries_only_the_newest_20_earlier_ones() {
+fn a_side_question_carries_only_the_newest_20_earlier_ones_oldest_first() {
+    let kept: Vec<String> = (2..=21)
+        .map(|n| {
+            format!("<side-question>Question {n}?</side-question>\n<answer>Answer {n}.</answer>")
+        })
+        .collect();
     let mut side = side_handshake();
-    side.extend([Step::Expect(json!({ "type": "user" })), Step::End]);
+    side.extend([
+        message(&format!(
+            "{SIDE_LINE}\n\n\
+             Earlier side questions and their answers, oldest first:\n\n{}\n\n\
+             The side question:\n\nLast?",
+            kept.join("\n\n")
+        )),
+        success("Done."),
+    ]);
     let (scripted, driver) = claude(vec![Ok(answers("Remember PINEAPPLE", "OK.")), Ok(side)]);
     let store = store(&driver);
     let session = claude_session(&store);
@@ -4369,16 +4382,38 @@ fn a_side_question_carries_only_the_newest_20_earlier_ones() {
         .map(|n| answered(&format!("Question {n}?"), &format!("Answer {n}.")))
         .collect();
 
-    let _ = ask(&store, &session, "Last?", &earlier);
+    let events = ask(&store, &session, "Last?", &earlier).expect("asked");
 
-    let written = scripted.written.lock().expect("written");
-    let sent = written
-        .iter()
-        .filter_map(|frame| frame["message"]["content"].as_str())
-        .find(|content| content.starts_with(SIDE_LINE))
-        .expect("the side question");
-    assert!(!sent.contains("Question 1?"), "the oldest is left out");
-    assert!(sent.contains("Question 2?") && sent.contains("Answer 21."));
+    scripted.assert_followed();
+    assert_eq!(events.last(), Some(&SideAnswerEvent::Finished));
+}
+
+#[test]
+fn a_side_question_carries_no_more_earlier_ones_than_fit_its_budget() {
+    let long = "x".repeat(SIDE_HISTORY_BUDGET / 2);
+    let mut side = side_handshake();
+    side.extend([
+        message(&format!(
+            "{SIDE_LINE}\n\n\
+             Earlier side questions and their answers, oldest first:\n\n\
+             <side-question>Third?</side-question>\n<answer>{long}</answer>\n\n\
+             The side question:\n\nLast?"
+        )),
+        success("Done."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(answers("Remember PINEAPPLE", "OK.")), Ok(side)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Remember PINEAPPLE");
+    let earlier = [
+        answered("First?", "Short."),
+        answered("Second?", &long),
+        answered("Third?", &long),
+    ];
+
+    ask(&store, &session, "Last?", &earlier).expect("asked");
+
+    scripted.assert_followed();
 }
 
 /// A side question's Claude Code that is asked, then says nothing more and stays.
@@ -4386,6 +4421,26 @@ fn asked_and_silent() -> Vec<Step> {
     let mut side = side_handshake();
     side.push(Step::Expect(json!({ "type": "user" })));
     side
+}
+
+/// Waits for a side question to be sent to its Claude Code.
+fn until_side_question_reaches(scripted: &Scripted) {
+    until(
+        "the side question to reach Claude Code",
+        Duration::from_secs(10),
+        || {
+            let written = scripted.written.lock().expect("written");
+            if written.iter().any(|frame| {
+                frame["message"]["content"]
+                    .as_str()
+                    .is_some_and(|text| text.starts_with(SIDE_LINE))
+            }) {
+                Ok(())
+            } else {
+                Err(written.clone())
+            }
+        },
+    );
 }
 
 #[test]
@@ -4398,29 +4453,16 @@ fn stopping_a_side_question_ends_it_while_claude_code_is_silent() {
     let session = claude_session(&store);
     send(&store, &session, "Remember PINEAPPLE");
 
+    let number = store.begin_side_question(&session).expect("admitted");
+
     let (done, ended) = std::sync::mpsc::channel();
     std::thread::scope(|scope| {
         scope.spawn(|| {
-            let events = ask(&store, &session, "Which word?", &[]);
+            let events = answer_admitted(&store, &session, number, "Which word?");
             let _ = done.send(events);
         });
-        until(
-            "the side question to reach Claude Code",
-            Duration::from_secs(10),
-            || {
-                let written = scripted.written.lock().expect("written");
-                if written.iter().any(|frame| {
-                    frame["message"]["content"]
-                        .as_str()
-                        .is_some_and(|text| text.starts_with(SIDE_LINE))
-                }) {
-                    Ok(())
-                } else {
-                    Err(written.clone())
-                }
-            },
-        );
-        store.stop_side_question(&session);
+        until_side_question_reaches(&scripted);
+        store.stop_side_question(&session, number);
 
         let events = ended
             .recv_timeout(Duration::from_secs(5))
@@ -4431,6 +4473,131 @@ fn stopping_a_side_question_ends_it_while_claude_code_is_silent() {
             "a stopped answer sends nothing: {events:?}"
         );
     });
+}
+
+/// Asks a side question admitted as `number`, as the app's worker does, and answers what the
+/// overlay was sent.
+fn answer_admitted(
+    store: &SessionStore,
+    session: &str,
+    number: u32,
+    question: &str,
+) -> Result<Vec<SideAnswerEvent>, StoreError> {
+    let mut events = Vec::new();
+    store.answer_side_question(session, number, question, &[], |event| {
+        events.push(event.clone());
+        true
+    })?;
+    Ok(events)
+}
+
+#[test]
+fn a_side_question_stopped_before_its_claude_code_starts_starts_none() {
+    let (scripted, driver) = claude(vec![Ok(answers("Remember PINEAPPLE", "OK."))]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Remember PINEAPPLE");
+    let number = store.begin_side_question(&session).expect("admitted");
+
+    store.stop_side_question(&session, number);
+    let events = answer_admitted(&store, &session, number, "Which word?").expect("asked");
+
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(scripted.starts.lock().expect("starts").len(), 1);
+}
+
+#[test]
+fn a_side_question_stopped_while_its_claude_code_starts_is_never_sent() {
+    let (scripted, driver) = claude(vec![
+        Ok(answers("Remember PINEAPPLE", "OK.")),
+        // Never answers `initialize`.
+        Ok(vec![side_handshake().remove(0)]),
+    ]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Remember PINEAPPLE");
+    let number = store.begin_side_question(&session).expect("admitted");
+
+    let (done, ended) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let _ = done.send(answer_admitted(&store, &session, number, "Which word?"));
+        });
+        scripted.assert_followed();
+        store.stop_side_question(&session, number);
+
+        let events = ended
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the side question ended before Claude Code answered initialize")
+            .expect("asked");
+        assert!(events.is_empty(), "{events:?}");
+    });
+    let written = scripted.written.lock().expect("written");
+    assert!(
+        !written.iter().any(|frame| frame["type"] == "user"
+            && frame["message"]["content"]
+                .as_str()
+                .is_some_and(|text| text.starts_with(SIDE_LINE))),
+        "the question was never sent: {written:#?}"
+    );
+}
+
+#[test]
+fn stopping_one_side_question_does_not_stop_the_one_asked_after_it() {
+    let mut side = side_handshake();
+    side.extend([message(&format!("{SIDE_LINE}\n\nSecond?")), success("Two.")]);
+    let (scripted, driver) = claude(vec![Ok(answers("Remember PINEAPPLE", "OK.")), Ok(side)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Remember PINEAPPLE");
+    let first = store.begin_side_question(&session).expect("admitted");
+    let second = store.begin_side_question(&session).expect("admitted");
+
+    // The worker of the first starts after the second was asked, and its stop comes late.
+    let replaced = answer_admitted(&store, &session, first, "First?").expect("asked");
+    store.stop_side_question(&session, first);
+    let events = answer_admitted(&store, &session, second, "Second?").expect("asked");
+
+    assert!(replaced.is_empty(), "{replaced:?}");
+    scripted.assert_followed();
+    assert_eq!(events.last(), Some(&SideAnswerEvent::Finished));
+}
+
+#[test]
+fn archiving_or_deleting_a_session_stops_its_side_question_and_refuses_another() {
+    for delete in [false, true] {
+        let (scripted, driver) = claude(vec![
+            Ok(answers("Remember PINEAPPLE", "OK.")),
+            Ok(asked_and_silent()),
+        ]);
+        let store = store(&driver);
+        let session = claude_session(&store);
+        send(&store, &session, "Remember PINEAPPLE");
+
+        let (done, ended) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let _ = done.send(ask(&store, &session, "Which word?", &[]));
+            });
+            until_side_question_reaches(&scripted);
+            if delete {
+                store.delete(&session).expect("deleted");
+            } else {
+                store.set_archived(&session, true).expect("archived");
+            }
+
+            let expected = if delete {
+                StoreError::UnknownSession
+            } else {
+                StoreError::Archived
+            };
+            let asked = ended
+                .recv_timeout(Duration::from_secs(5))
+                .expect("the side question ended");
+            assert_eq!(asked, Err(expected.clone()), "deleted: {delete}");
+            assert_eq!(store.begin_side_question(&session), Err(expected));
+        });
+    }
 }
 
 #[test]

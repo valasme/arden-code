@@ -783,12 +783,15 @@ pub async fn stop_background_task(
 }
 
 /// Asks a session's agent a side question (ADR 0075): answered from the conversation so far, with
-/// no tools, and kept out of the session. The answer streams through `on_event` from another
-/// thread; a side question still being answered in the session stops.
+/// no tools, and kept out of the session. Answers the question's number, for
+/// [`stop_side_question`]. The answer streams through `on_event` from another thread; a side
+/// question still being answered in the session stops. One the session can no longer take by the
+/// time it is answered, deleted or archived since, fails there with what happened.
 ///
 /// # Errors
 ///
-/// Returns an error when there is no such session, or nothing to ask about in it yet.
+/// Returns an error when there is no such session, it is archived, or there is nothing to ask
+/// about in it yet.
 #[tauri::command]
 #[specta::specta]
 pub fn ask_side_question(
@@ -797,24 +800,34 @@ pub fn ask_side_question(
     earlier: Vec<AnsweredSideQuestion>,
     on_event: Channel<SideAnswerEvent>,
     sessions: State<'_, Sessions>,
-) -> Result<(), AppError> {
-    sessions
-        .check_side_question(&session_id)
+) -> Result<u32, AppError> {
+    let number = sessions
+        .begin_side_question(&session_id)
         .map_err(app_error)?;
     let store = Arc::clone(sessions.inner());
     thread::spawn(move || {
-        let asked = store.ask_side_question(&session_id, &question, &earlier, |event| {
+        let asked = store.answer_side_question(&session_id, number, &question, &earlier, |event| {
             on_event.send(event.clone()).is_ok()
         });
         if let Err(error) = asked {
             tracing::warn!(session = %session_id, ?error, "the side question was not asked");
+            let _ = on_event.send(side_failed(&app_error(error)));
         }
         tracing::debug!(session = %session_id, "side question ended");
     });
-    Ok(())
+    Ok(number)
 }
 
-/// Stops the side question a session's agent is answering, if any (ADR 0075).
+/// A side question's failure, from the error that kept it from being asked.
+fn side_failed(error: &AppError) -> SideAnswerEvent {
+    SideAnswerEvent::Failed {
+        message: error.details.clone().unwrap_or_default(),
+        code: Some(error.code),
+    }
+}
+
+/// Stops the side question `number` if a session's agent is still answering it (ADR 0075). A
+/// newer one goes on.
 ///
 /// # Errors
 ///
@@ -825,9 +838,10 @@ pub fn ask_side_question(
 #[specta::specta]
 pub fn stop_side_question(
     session_id: String,
+    number: u32,
     sessions: State<'_, Sessions>,
 ) -> Result<(), AppError> {
-    sessions.stop_side_question(&session_id);
+    sessions.stop_side_question(&session_id, number);
     Ok(())
 }
 
@@ -1507,5 +1521,16 @@ mod tests {
         let (store, _) = store_with_a_session_opened();
 
         assert_eq!(PendingOpen::at_start(OnStartup::Fresh, &store).take(), None);
+    }
+
+    #[test]
+    fn a_side_question_its_session_no_longer_takes_fails_with_what_happened() {
+        assert_eq!(
+            side_failed(&app_error(StoreError::Archived)),
+            SideAnswerEvent::Failed {
+                message: String::new(),
+                code: Some(ErrorCode::SessionArchived),
+            }
+        );
     }
 }

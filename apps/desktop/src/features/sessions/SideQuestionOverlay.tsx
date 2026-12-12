@@ -1,5 +1,5 @@
 import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -18,6 +18,11 @@ function otherOverlayOpen(own: HTMLElement | null): boolean {
   return [
     ...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"]'),
   ].some((overlay) => overlay !== own);
+}
+
+/** The message box of the session on screen. */
+function messageBox(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-area="messagebox"] textarea');
 }
 
 /**
@@ -40,25 +45,36 @@ export function SideQuestionOverlay({
   const [element, setElement] = useState<HTMLElement | null>(null);
   const current = questions[shown];
 
+  // Closing takes away what had the focus inside the overlay: it goes back to the message box.
+  const close = useCallback(() => {
+    const hadFocus = element?.contains(document.activeElement) === true;
+    onClose();
+    if (hadFocus) messageBox()?.focus();
+  }, [element, onClose]);
+
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || otherOverlayOpen(element)) return;
       event.preventDefault();
-      onClose();
+      close();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, onClose, element]);
+  }, [open, close, element]);
 
   if (!open || !current) return null;
 
   // A screen reader hears the answer once it is complete: the text on the screen changes with every
   // word, and is not a live region.
-  const said =
-    current.status === "done" ? t("sessions.side.said", { answer: readable(current.answer) }) : "";
+  const unanswered = current.status === "done" && current.answer === "";
+  const said = unanswered
+    ? t("sessions.side.noAnswer")
+    : current.status === "done"
+      ? t("sessions.side.said", { answer: readable(current.answer) })
+      : "";
 
   const copy = () => {
     writeClipboard(current.answer)
@@ -73,6 +89,7 @@ export function SideQuestionOverlay({
       <section
         ref={setElement}
         role="dialog"
+        tabIndex={-1}
         aria-labelledby={titleId}
         className="mx-auto flex max-h-[40vh] max-w-[45rem] flex-col rounded-xl border border-border bg-popover text-popover-foreground shadow-md"
       >
@@ -88,7 +105,7 @@ export function SideQuestionOverlay({
             size="icon-sm"
             aria-label={t("sessions.side.close")}
             title={t("sessions.side.close")}
-            onClick={onClose}
+            onClick={close}
           >
             <XIcon aria-hidden strokeWidth={1.5} />
           </Button>
@@ -96,6 +113,8 @@ export function SideQuestionOverlay({
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-sm">
           {current.status === "failed" && current.failure ? (
             <ErrorItem message={current.failure.message} code={current.failure.code} />
+          ) : unanswered ? (
+            <p className="text-muted-foreground">{t("sessions.side.noAnswer")}</p>
           ) : current.answer === "" ? (
             <p className="text-muted-foreground">{t("sessions.side.answering")}</p>
           ) : (
@@ -135,6 +154,8 @@ export function SideQuestionOverlay({
                 size="sm"
                 onClick={() => {
                   clear(sessionId);
+                  // Clear goes away with the earlier ones; the focus stays in the overlay.
+                  element?.focus();
                 }}
               >
                 {t("sessions.side.clear")}
