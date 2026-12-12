@@ -132,6 +132,19 @@ describe("Side questions (ADR 0075)", () => {
     });
   });
 
+  it("leaves the focus in the message box, and Shift+Tab goes from there into the overlay", async () => {
+    const { rust, user, box } = await open();
+    await user.type(box, "/btw Which word?{Enter}");
+    rust.emitSide({ type: "text", text: "PINEAPPLE." });
+    rust.emitSide({ type: "finished" });
+    const overlay = await screen.findByRole("dialog", { name: "Side question" });
+    expect(box).toHaveFocus();
+
+    await user.keyboard("{Shift>}{Tab}{/Shift}");
+
+    expect(within(overlay).getByRole("button", { name: "Copy" })).toHaveFocus();
+  });
+
   it("closing the overlay from inside it gives the focus back to the message box", async () => {
     const { rust, user, box } = await open();
     await user.type(box, "/btw Which word?{Enter}");
