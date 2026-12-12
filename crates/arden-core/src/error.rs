@@ -190,6 +190,10 @@ pub enum ErrorCode {
     /// A saved turn could not be read, so a note stands in its place.
     #[serde(rename = "ARD-AGT-040")]
     TurnUnreadable,
+    /// An answer to an approval request, questions or a plan did not reach the agent, so the
+    /// request still waits.
+    #[serde(rename = "ARD-AGT-041")]
+    AnswerNotDelivered,
     /// Programs cannot be started and supervised on this computer.
     #[serde(rename = "ARD-PROC-001")]
     ProcessSupervisor,
@@ -266,6 +270,7 @@ impl ErrorCode {
             Self::SettingsFileNotWritten => "ARD-AGT-038",
             Self::SessionsNewer => "ARD-AGT-039",
             Self::TurnUnreadable => "ARD-AGT-040",
+            Self::AnswerNotDelivered => "ARD-AGT-041",
             Self::ProcessSupervisor => "ARD-PROC-001",
             Self::UpdateInstall => "ARD-UPD-001",
             Self::WindowsSystemMenu => "ARD-WIN-001",

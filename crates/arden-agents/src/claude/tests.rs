@@ -602,6 +602,167 @@ fn questions_that_cannot_be_read_are_answered_no() {
     );
 }
 
+#[test]
+fn questions_asked_twice_in_one_request_are_answered_no() {
+    // Claude Code reads the answers keyed by each question's text: two questions with one text
+    // could not be told apart, so the request is answered no rather than shown (#292).
+    let asked = json!({
+        "questions": [
+            { "question": "Which one?", "header": "Library", "options": [{ "label": "React" }] },
+            { "question": "Which one?", "header": "Checks", "options": [{ "label": "Tests" }] }
+        ]
+    });
+    let mut script = handshake();
+    script.extend([
+        message("Plan it"),
+        Step::Play(json!({
+            "type": "control_request",
+            "request_id": "r1",
+            "request": { "subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": asked, "tool_use_id": "toolu_1" }
+        })),
+        Step::Expect(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": "r1", "response": { "behavior": "deny" } } })),
+        success("I will decide myself."),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Plan it");
+
+    scripted.assert_followed();
+    let turn = turn(&store, &session, 0);
+    assert!(
+        !turn
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Questions { .. })),
+        "nothing to show: {:#?}",
+        turn.items
+    );
+}
+
+/// Claude asks `asked` with `AskUserQuestion`, then expects `answers` back with it, keyed as given.
+fn asks_and_expects(asked: &Value, answers: &Value) -> Vec<Step> {
+    let mut script = handshake();
+    script.extend([
+        message("Set it up"),
+        Step::Play(json!({
+            "type": "control_request",
+            "request_id": "r1",
+            "request": { "subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": asked, "tool_use_id": "toolu_q" }
+        })),
+        Step::Expect(json!({
+            "type": "control_response",
+            "response": {
+                "subtype": "success",
+                "request_id": "r1",
+                "response": {
+                    "behavior": "allow",
+                    "updatedInput": { "questions": asked["questions"], "answers": answers }
+                }
+            }
+        })),
+        success("Done."),
+    ]);
+    script
+}
+
+/// The questions of the session's first turn, as its card shows them.
+fn questions_shown(store: &SessionStore, session: &str) -> Vec<Question> {
+    turn(store, session, 0)
+        .items
+        .into_iter()
+        .find_map(|item| match item {
+            Item::Questions { questions, .. } => Some(questions),
+            _ => None,
+        })
+        .expect("the questions")
+}
+
+#[test]
+fn answers_go_back_keyed_by_each_questions_text_exactly_as_claude_asked_it() {
+    // Claude Code looks the answers up by the text it asked: one trimmed on the way would not be
+    // found (#292).
+    let asked = json!({
+        "questions": [
+            { "question": "  Which library?\n", "header": "Library", "options": [{ "label": "React" }] }
+        ]
+    });
+    let (scripted, driver) = claude(vec![Ok(asks_and_expects(
+        &asked,
+        &json!({ "  Which library?\n": "React" }),
+    ))]);
+    let store = Arc::new(store(&driver));
+    let session = claude_session(&store);
+    let replying = {
+        let (store, session) = (Arc::clone(&store), session.clone());
+        std::thread::spawn(move || send(&store, &session, "Set it up"))
+    };
+
+    let waiting = until_questions(&store, &session);
+    // As the card answers: keyed by the question it shows.
+    let shown = questions_shown(&store, &session);
+    store
+        .answer_questions(
+            &session,
+            &waiting,
+            vec![answer(&shown[0].question, "React")],
+        )
+        .expect("answered");
+    joined("the reply to end", replying, Duration::from_secs(10));
+
+    scripted.assert_followed();
+    assert_eq!(turn(&store, &session, 0).status, TurnStatus::Done);
+}
+
+#[test]
+fn an_option_offered_twice_in_one_question_shows_once() {
+    // The answer is the option's label, so two options with one label are one choice (#292).
+    let asked = json!({
+        "questions": [{
+            "question": "Which library?",
+            "header": "Library",
+            "options": [
+                { "label": "React", "description": "The one the app uses" },
+                { "label": "Vue" },
+                { "label": "React", "description": "Again" }
+            ]
+        }]
+    });
+    let (scripted, driver) = claude(vec![Ok(asks_and_expects(
+        &asked,
+        &json!({ "Which library?": "React" }),
+    ))]);
+    let store = Arc::new(store(&driver));
+    let session = claude_session(&store);
+    let replying = {
+        let (store, session) = (Arc::clone(&store), session.clone());
+        std::thread::spawn(move || send(&store, &session, "Set it up"))
+    };
+
+    let waiting = until_questions(&store, &session);
+    let shown = questions_shown(&store, &session);
+    store
+        .answer_questions(&session, &waiting, vec![answer("Which library?", "React")])
+        .expect("answered");
+    joined("the reply to end", replying, Duration::from_secs(10));
+
+    scripted.assert_followed();
+    assert_eq!(
+        shown[0].options,
+        vec![
+            QuestionOption {
+                label: "React".into(),
+                description: Some("The one the app uses".into()),
+            },
+            QuestionOption {
+                label: "Vue".into(),
+                description: None,
+            },
+        ]
+    );
+}
+
 /// What Claude asks: one question to choose one answer to, one to choose several.
 fn two_questions() -> Value {
     json!({
@@ -1276,6 +1437,45 @@ fn an_approval_request_says_what_claude_wants_to_do_with_a_file() {
         ),
         "{fetched:#?}"
     );
+}
+
+#[test]
+fn an_approval_request_for_many_edits_shows_the_first_lines_and_marks_the_rest_left_out() {
+    let project = tempfile::tempdir().expect("a folder");
+    let file = project.path().join("lib.rs").display().to_string();
+    let edits: Vec<Value> = (0..5000)
+        .map(|n| json!({ "old_string": format!("let a{n} = 1;"), "new_string": format!("let a{n} = 2;") }))
+        .collect();
+
+    let edit = described(
+        project.path(),
+        "MultiEdit",
+        &json!({ "file_path": file, "edits": edits }),
+    );
+
+    let Item::Approval {
+        action: ApprovalAction::EditFile,
+        subject,
+        detail: Some(detail),
+        ..
+    } = edit
+    else {
+        panic!("an edit with details: {edit:#?}");
+    };
+    assert_eq!(subject, "lib.rs");
+    let lines: Vec<&str> = detail.lines().collect();
+    assert_eq!(lines.len(), 41, "{detail}");
+    assert_eq!(
+        &lines[..4],
+        [
+            "- let a0 = 1;",
+            "+ let a0 = 2;",
+            "- let a1 = 1;",
+            "+ let a1 = 2;"
+        ]
+    );
+    assert_eq!(lines[39], "+ let a19 = 2;");
+    assert_eq!(lines[40], "…");
 }
 
 #[test]
@@ -5710,4 +5910,136 @@ fn a_reply_that_falls_too_far_behind_its_claude_code_fails_as_not_understood_and
         ),
         "{items:#?}"
     );
+}
+
+/// Sends a message in another thread: the thread, which ends with the reply.
+fn replying_to(
+    store: &Arc<SessionStore>,
+    session: &str,
+    prompt: &str,
+) -> std::thread::JoinHandle<Vec<TurnEvent>> {
+    let (store, session, prompt) = (Arc::clone(store), session.to_owned(), prompt.to_owned());
+    std::thread::spawn(move || send(&store, &session, &prompt))
+}
+
+#[test]
+fn an_answer_that_cannot_reach_claude_code_leaves_the_request_waiting_to_be_answered_again() {
+    let mut script = asks_to_run_the_tests();
+    script.push(Step::CloseInput);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = Arc::new(store(&driver));
+    let session = claude_session(&store);
+    let replying = replying_to(&store, &session, "Run the tests");
+    let waiting = until_waiting(&store, &session);
+
+    let answered = store.answer(&session, &waiting, Answer::Allow);
+
+    assert!(
+        matches!(answered, Err(StoreError::NotDelivered(_))),
+        "{answered:?}"
+    );
+    assert!(matches!(
+        approval_of(&turn(&store, &session, 0)),
+        Item::Approval {
+            state: ApprovalState::Waiting,
+            ..
+        }
+    ));
+    // It can be answered again, and nothing was taken from it meanwhile.
+    let again = store.answer(&session, &waiting, Answer::Deny);
+    assert!(
+        matches!(again, Err(StoreError::NotDelivered(_))),
+        "{again:?}"
+    );
+    store.stop_turn(&session).expect("stopped");
+    joined("the reply to end", replying, Duration::from_secs(10));
+    scripted.assert_followed();
+    assert_eq!(turn(&store, &session, 0).status, TurnStatus::Stopped);
+}
+
+#[test]
+fn answers_that_cannot_reach_claude_code_leave_the_questions_waiting() {
+    let mut script = asks_two_questions();
+    script.push(Step::CloseInput);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = Arc::new(store(&driver));
+    let session = claude_session(&store);
+    let replying = replying_to(&store, &session, "Set it up");
+    let waiting = until_questions(&store, &session);
+
+    let answered = store.answer_questions(
+        &session,
+        &waiting,
+        vec![answer("Which library should the app use?", "React")],
+    );
+
+    assert!(
+        matches!(answered, Err(StoreError::NotDelivered(_))),
+        "{answered:?}"
+    );
+    assert!(turn(&store, &session, 0).items.iter().any(|item| matches!(
+        item,
+        Item::Questions { id, state: QuestionState::Waiting, answers, .. } if *id == waiting && answers.is_empty()
+    )));
+    store.stop_turn(&session).expect("stopped");
+    joined("the reply to end", replying, Duration::from_secs(10));
+    scripted.assert_followed();
+}
+
+#[test]
+fn an_answer_to_a_plan_that_cannot_reach_claude_code_leaves_the_plan_waiting_and_the_mode_as_it_was()
+ {
+    let mut script = asks_to_start_a_plan(&json!({ "plan": "1. Fix the path" }));
+    script.push(Step::CloseInput);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = Arc::new(store(&driver));
+    let session = claude_session(&store);
+    store
+        .set_permission_mode(&session, PermissionMode::Plan)
+        .expect("Plan mode");
+    let replying = replying_to(&store, &session, "Plan the fix");
+    let waiting = until_plan(&store, &session);
+
+    let answered = store.answer_plan(&session, &waiting, PlanAnswer::StartAcceptingEdits, None);
+
+    assert!(
+        matches!(answered, Err(StoreError::NotDelivered(_))),
+        "{answered:?}"
+    );
+    assert!(turn(&store, &session, 0).items.iter().any(|item| matches!(
+        item,
+        Item::Plan { id, state: PlanState::Waiting, .. } if *id == waiting
+    )));
+    assert_eq!(
+        store
+            .session(&session)
+            .expect("the session")
+            .permission_mode,
+        PermissionMode::Plan
+    );
+    store.stop_turn(&session).expect("stopped");
+    joined("the reply to end", replying, Duration::from_secs(10));
+    scripted.assert_followed();
+}
+
+#[test]
+fn a_reply_that_ends_while_a_request_waits_needs_no_answer_to_it() {
+    let mut script = asks_to_run_the_tests();
+    script.push(success("I could not wait."));
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = Arc::new(store(&driver));
+    let session = claude_session(&store);
+
+    send(&store, &session, "Run the tests");
+
+    scripted.assert_followed();
+    let turn = turn(&store, &session, 0);
+    assert_eq!(turn.status, TurnStatus::Done);
+    assert!(matches!(
+        approval_of(&turn),
+        Item::Approval {
+            state: ApprovalState::Cancelled,
+            ..
+        }
+    ));
 }

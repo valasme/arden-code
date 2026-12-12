@@ -8,6 +8,9 @@ import { type QuestionsHandler, QuestionsItem } from "./QuestionsItem";
 
 import "@/styles/global.css";
 
+/** A handler whose answer Rust takes. */
+const taken = () => Promise.resolve("taken" as const);
+
 const library: Question = {
   header: "Library",
   question: "Which library should the app use?",
@@ -33,7 +36,7 @@ function renderQuestions({
   questions = [library],
   answers = [],
   state = "waiting",
-  onAnswer = vi.fn<QuestionsHandler>(),
+  onAnswer = vi.fn<QuestionsHandler>(taken),
 }: {
   questions?: Question[];
   answers?: QuestionAnswer[];
@@ -72,7 +75,7 @@ describe("Claude's questions", () => {
 
   it("send the option chosen, under the question's text", async () => {
     const user = userEvent.setup();
-    const onAnswer = vi.fn<QuestionsHandler>();
+    const onAnswer = vi.fn<QuestionsHandler>(taken);
     renderQuestions({ onAnswer });
 
     await user.click(screen.getByRole("radio", { name: "React" }));
@@ -86,7 +89,7 @@ describe("Claude's questions", () => {
 
   it("let several options be chosen when the question allows it, in the order they are offered", async () => {
     const user = userEvent.setup();
-    const onAnswer = vi.fn<QuestionsHandler>();
+    const onAnswer = vi.fn<QuestionsHandler>(taken);
     renderQuestions({ questions: [library, checks], onAnswer });
 
     await user.click(screen.getByRole("radio", { name: "Vue" }));
@@ -103,7 +106,7 @@ describe("Claude's questions", () => {
 
   it("take an answer of the person's own", async () => {
     const user = userEvent.setup();
-    const onAnswer = vi.fn<QuestionsHandler>();
+    const onAnswer = vi.fn<QuestionsHandler>(taken);
     renderQuestions({ questions: [library, checks], onAnswer });
 
     await user.type(
@@ -128,7 +131,7 @@ describe("Claude's questions", () => {
 
   it("can be answered with the keyboard alone", async () => {
     const user = userEvent.setup();
-    const onAnswer = vi.fn<QuestionsHandler>();
+    const onAnswer = vi.fn<QuestionsHandler>(taken);
     renderQuestions({ onAnswer });
 
     await user.tab();

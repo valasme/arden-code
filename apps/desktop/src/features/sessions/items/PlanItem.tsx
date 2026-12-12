@@ -2,15 +2,21 @@ import { CheckIcon, ListChecksIcon, MinusIcon, PencilIcon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AgentKind, PlanAnswer, PlanState } from "@/ipc/bindings";
 
 import { itemLine } from "./itemLine";
 import { MarkdownText } from "./MarkdownText";
+import { type AnswerOutcome, useAnswering } from "./useAnswering";
 
-/** Hands the person's answer to a plan back to the agent, with what should change. */
-export type PlanHandler = (itemId: string, answer: PlanAnswer, feedback: string | null) => void;
+/** Hands the person's answer to a plan back to the agent, with what should change, and says what became of it. */
+export type PlanHandler = (
+  itemId: string,
+  answer: PlanAnswer,
+  feedback: string | null,
+) => Promise<AnswerOutcome>;
 
 interface PlanItemProps {
   id: string;
@@ -32,15 +38,16 @@ const answeredIcons = {
 
 /**
  * An agent's plan, as it asks to leave Plan mode (ADR 0044): the plan as Markdown, then Start,
- * accepting edits; Start, asking first; and Keep planning, which asks what should change. Once
- * answered, the card folds to a line that says what the person decided.
+ * accepting edits; Start, asking first; and Keep planning, which asks what should change. An answer
+ * that did not reach the agent leaves the buttons, with why under them (#292). Once answered, the
+ * card folds to a line that says what the person decided.
  */
 export function PlanItem({ id, agent, plan, feedback, state, onAnswer }: PlanItemProps) {
   const { t } = useTranslation();
   const headingId = useId();
   const [changing, setChanging] = useState(false);
   const [words, setWords] = useState("");
-  const [sent, setSent] = useState(false);
+  const { waiting: sent, failure, hand } = useAnswering();
   const name = t(`agents.${agent}.name`);
 
   if (state !== "waiting") {
@@ -57,9 +64,7 @@ export function PlanItem({ id, agent, plan, feedback, state, onAnswer }: PlanIte
   }
 
   const answer = (given: PlanAnswer, said: string | null = null) => {
-    if (sent) return;
-    setSent(true);
-    onAnswer(id, given, said);
+    hand(() => onAnswer(id, given, said));
   };
   const keepPlanning = (event: FormEvent) => {
     event.preventDefault();
@@ -134,6 +139,7 @@ export function PlanItem({ id, agent, plan, feedback, state, onAnswer }: PlanIte
           </Button>
         </form>
       ) : null}
+      {failure === null ? null : <ErrorNote error={failure} className="text-xs" />}
     </fieldset>
   );
 }

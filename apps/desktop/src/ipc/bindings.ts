@@ -1496,6 +1496,11 @@ export type ErrorCode =
 "ARD-AGT-039" | 
 /**  A saved turn could not be read, so a note stands in its place. */
 "ARD-AGT-040" | 
+/**
+ *  An answer to an approval request, questions or a plan did not reach the agent, so the
+ *  request still waits.
+ */
+"ARD-AGT-041" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */

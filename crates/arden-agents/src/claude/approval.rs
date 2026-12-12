@@ -17,25 +17,41 @@ const OUTSIDE_THE_FOLDERS: &str = "workingDir";
 const DETAIL_LINES: usize = 40;
 const DETAIL_LENGTH: usize = 4000;
 
-/// Details cut to what fits on the card.
-fn shortened(text: &str) -> String {
-    super::reply::shortened(text, DETAIL_LINES, DETAIL_LENGTH)
+/// Details cut to what fits on the card: the first lines, and a line that marks the rest left
+/// out. Only the lines shown are read and formatted, so a large edit costs no more than a small
+/// one (#292).
+fn preview<L: AsRef<str>>(lines: impl IntoIterator<Item = L>) -> String {
+    let mut lines = lines.into_iter();
+    let mut kept = lines
+        .by_ref()
+        .take(DETAIL_LINES)
+        .map(|line| line.as_ref().to_owned())
+        .collect::<Vec<_>>()
+        .join("\n");
+    if lines.next().is_some() {
+        kept.push_str("\n…");
+    }
+    super::reply::cut(&kept, DETAIL_LENGTH)
 }
 
-/// An edit as lines taken out and lines put in.
-fn change(old: &str, new: &str) -> String {
+/// Text cut to what fits on the card.
+fn shortened(text: &str) -> String {
+    preview(text.lines())
+}
+
+/// An edit as lines taken out and lines put in, made as they are read.
+fn change<'a>(old: &'a str, new: &'a str) -> impl Iterator<Item = String> + 'a {
     old.lines()
         .map(|line| format!("- {line}"))
         .chain(new.lines().map(|line| format!("+ {line}")))
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// What Claude wants to do, the line that says it, and the details.
 fn describe(permission: &Permission, folder: &Path) -> (ApprovalAction, String, Option<String>) {
     let input = &permission.input;
-    let field = |name: &str| input[name].as_str().unwrap_or_default().to_owned();
-    let path = |name: &str| relative(&field(name), folder);
+    let text = |name: &str| input[name].as_str().unwrap_or_default();
+    let field = |name: &str| text(name).to_owned();
+    let path = |name: &str| relative(text(name), folder);
     match permission.tool.as_str() {
         "Bash" | "PowerShell" => (
             ApprovalAction::RunCommand,
@@ -45,45 +61,38 @@ fn describe(permission: &Permission, folder: &Path) -> (ApprovalAction, String, 
         "Edit" => (
             ApprovalAction::EditFile,
             path("file_path"),
-            Some(shortened(&change(
-                &field("old_string"),
-                &field("new_string"),
-            ))),
+            Some(preview(change(text("old_string"), text("new_string")))),
         ),
         "MultiEdit" => {
-            let edits = input["edits"].as_array().cloned().unwrap_or_default();
-            let changes: Vec<String> = edits
-                .iter()
-                .map(|edit| {
+            let changes = input["edits"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|edit| {
                     change(
                         edit["old_string"].as_str().unwrap_or_default(),
                         edit["new_string"].as_str().unwrap_or_default(),
                     )
-                })
-                .collect();
+                });
             (
                 ApprovalAction::EditFile,
                 path("file_path"),
-                Some(shortened(&changes.join("\n"))),
+                Some(preview(changes)),
             )
         }
         "Write" => {
-            let target = folder.join(field("file_path"));
+            let target = folder.join(text("file_path"));
             let action = if target.exists() {
                 ApprovalAction::EditFile
             } else {
                 ApprovalAction::CreateFile
             };
-            (
-                action,
-                path("file_path"),
-                Some(shortened(&field("content"))),
-            )
+            (action, path("file_path"), Some(shortened(text("content"))))
         }
         "NotebookEdit" => (
             ApprovalAction::EditFile,
             path("notebook_path"),
-            Some(shortened(&field("new_source"))),
+            Some(shortened(text("new_source"))),
         ),
         "WebFetch" => (
             ApprovalAction::OpenPage,

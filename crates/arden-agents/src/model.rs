@@ -618,8 +618,16 @@ impl Turn {
                     output.clone_from(result);
                 }
             }
-            TurnEvent::Finished { .. } => self.status = TurnStatus::Done,
-            TurnEvent::Failed { .. } => self.status = TurnStatus::Failed,
+            // A reply that ended, finished or failed, settles what was under way, as a stopped one
+            // does: nothing can answer a request of a reply that is over (#292).
+            TurnEvent::Finished { .. } => {
+                self.status = TurnStatus::Done;
+                self.settle();
+            }
+            TurnEvent::Failed { .. } => {
+                self.status = TurnStatus::Failed;
+                self.settle();
+            }
             TurnEvent::Stopped { .. } => self.stop(),
             TurnEvent::Rewindable { ids, .. } => self.rewind.clone_from(ids),
             // About the session, not the turn.

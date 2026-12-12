@@ -4,6 +4,7 @@
 
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
@@ -29,6 +30,9 @@ pub enum Step {
     PlayLine(String),
     /// Claude Code ends, with nothing more written.
     End,
+    /// Claude Code's input breaks, as when it is going away: each write fails from now on, while
+    /// what it writes still reaches the driver.
+    CloseInput,
 }
 
 /// The usual start: the driver's `initialize`, and Claude Code's answer.
@@ -155,6 +159,7 @@ impl Launcher for Scripted {
             .pop_front()
             .unwrap_or_else(|| Err(LaunchError::Failed("no script left".into())))?;
         let (to_claude, from_driver) = mpsc::channel::<Vec<u8>>();
+        let input_closed = Arc::new(AtomicBool::new(false));
         let (to_driver, from_claude) = mpsc::channel::<Vec<u8>>();
         let written = Arc::clone(&self.written);
         let failures = Arc::clone(&self.failures);
@@ -165,6 +170,7 @@ impl Launcher for Scripted {
             at.len() - 1
         };
         let player = Player {
+            input_closed: Arc::clone(&input_closed),
             patience: self.patience,
             written,
             failures,
@@ -173,7 +179,10 @@ impl Launcher for Scripted {
         };
         thread::spawn(move || player.play(&steps, &from_driver, to_driver));
         Ok(Connection {
-            input: Box::new(Pipe(to_claude)),
+            input: Box::new(Pipe {
+                to_claude,
+                closed: input_closed,
+            }),
             output: Box::new(Reading {
                 chunks: from_claude,
                 current: VecDeque::new(),
@@ -242,6 +251,8 @@ fn next_expected(
 
 /// One script playing, and where it reports what it does.
 struct Player {
+    /// Whether Claude Code's input broke ([`Step::CloseInput`]).
+    input_closed: Arc<AtomicBool>,
     patience: Duration,
     written: Arc<Mutex<Vec<Value>>>,
     failures: Arc<Mutex<Vec<String>>>,
@@ -324,17 +335,24 @@ fn play_steps(
                 let _ = to_driver.send(format!("{line}\n").into_bytes());
             }
             Step::End => return false,
+            Step::CloseInput => player.input_closed.store(true, Ordering::Release),
         }
     }
     true
 }
 
-/// What the driver writes, sent to the script.
-struct Pipe(Sender<Vec<u8>>);
+/// What the driver writes, sent to the script, until its input breaks.
+struct Pipe {
+    to_claude: Sender<Vec<u8>>,
+    closed: Arc<AtomicBool>,
+}
 
 impl Write for Pipe {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0
+        if self.closed.load(Ordering::Acquire) {
+            return Err(io::Error::from(io::ErrorKind::BrokenPipe));
+        }
+        self.to_claude
             .send(buf.to_vec())
             .map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))?;
         Ok(buf.len())

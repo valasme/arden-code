@@ -2,13 +2,15 @@ import { CheckIcon, MinusIcon, ShieldQuestionIcon, XIcon } from "lucide-react";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import type { AgentKind, Answer, ApprovalAction, ApprovalState } from "@/ipc/bindings";
 
 import { itemLine } from "./itemLine";
+import { type AnswerOutcome, useAnswering } from "./useAnswering";
 
-/** Hands the person's answer to an approval request back to the agent. */
-export type AnswerHandler = (itemId: string, answer: Answer) => void;
+/** Hands the person's answer to an approval request back to the agent, and says what became of it. */
+export type AnswerHandler = (itemId: string, answer: Answer) => Promise<AnswerOutcome>;
 
 interface ApprovalItemProps {
   id: string;
@@ -35,8 +37,9 @@ const answeredIcons = {
  * An agent asking before it acts (ADR 0039): what it wants to do in Arden Code's words, the details
  * to decide by, and the answers. Always allow appears only when the agent suggested a rule to
  * remember, and Allow and add folder only when the request is about a folder outside the
- * session's (ADR 0078). Once answered, the card folds to a quiet line that says what the person
- * decided.
+ * session's (ADR 0078); what each of those does is said above the buttons, and the button refers
+ * to it. An answer that did not reach the agent leaves the buttons, with why under them (#292).
+ * Once answered, the card folds to a quiet line that says what the person decided.
  */
 export function ApprovalItem({
   id,
@@ -51,6 +54,9 @@ export function ApprovalItem({
 }: ApprovalItemProps) {
   const { t } = useTranslation();
   const headingId = useId();
+  const ruleId = useId();
+  const folderId = useId();
+  const { waiting, failure, hand } = useAnswering();
 
   if (state !== "waiting") {
     const Icon = answeredIcons[state];
@@ -87,11 +93,22 @@ export function ApprovalItem({
           {detail}
         </p>
       )}
+      {rule === null ? null : (
+        <p id={ruleId} className="text-xs text-muted-foreground">
+          {t("items.approval.rule", { rule })}
+        </p>
+      )}
+      {folder === null ? null : (
+        <p id={folderId} className="text-xs break-all text-muted-foreground">
+          {t("items.approval.folder", { folder })}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <Button
           size="sm"
+          disabled={waiting}
           onClick={() => {
-            onAnswer(id, "allow");
+            hand(() => onAnswer(id, "allow"));
           }}
         >
           {t("items.approval.allow")}
@@ -100,8 +117,10 @@ export function ApprovalItem({
           <Button
             size="sm"
             variant="outline"
+            disabled={waiting}
+            aria-describedby={ruleId}
             onClick={() => {
-              onAnswer(id, "alwaysAllow");
+              hand(() => onAnswer(id, "alwaysAllow"));
             }}
           >
             {t("items.approval.alwaysAllow")}
@@ -111,8 +130,10 @@ export function ApprovalItem({
           <Button
             size="sm"
             variant="outline"
+            disabled={waiting}
+            aria-describedby={folderId}
             onClick={() => {
-              onAnswer(id, "allowAndAddFolder");
+              hand(() => onAnswer(id, "allowAndAddFolder"));
             }}
           >
             {t("items.approval.allowAndAddFolder")}
@@ -121,21 +142,15 @@ export function ApprovalItem({
         <Button
           size="sm"
           variant="outline"
+          disabled={waiting}
           onClick={() => {
-            onAnswer(id, "deny");
+            hand(() => onAnswer(id, "deny"));
           }}
         >
           {t("items.approval.deny")}
         </Button>
       </div>
-      {rule === null ? null : (
-        <p className="text-xs text-muted-foreground">{t("items.approval.rule", { rule })}</p>
-      )}
-      {folder === null ? null : (
-        <p className="text-xs break-all text-muted-foreground">
-          {t("items.approval.folder", { folder })}
-        </p>
-      )}
+      {failure === null ? null : <ErrorNote error={failure} className="text-xs" />}
     </fieldset>
   );
 }

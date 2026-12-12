@@ -56,6 +56,7 @@ import { SideQuestionOverlay } from "./SideQuestionOverlay";
 import { isSideQuestion } from "./slashCommands";
 import { useSideQuestion } from "./useSideQuestion";
 import { TurnView } from "./TurnView";
+import type { AnswerOutcome } from "./items/useAnswering";
 import { useOpenFolder } from "./useOpenFolder";
 import { useCopySession } from "./useCopySession";
 import { useSendMessage } from "./useSendMessage";
@@ -132,47 +133,48 @@ export function SessionView({ id }: { id: string }) {
     };
   }, [id, busy, agent, waiting, setReplies]);
 
-  // The same function for every render, so the turns that did not change are not drawn again.
+  // The same function for every render, so the turns that did not change are not drawn again. Each
+  // says what became of the answer, which its card shows beside its controls (#292).
   const answer = useCallback(
-    (itemId: string, given: Answer) => {
-      const hand = async () => {
+    async (itemId: string, given: Answer): Promise<AnswerOutcome> => {
+      try {
         if (given !== "allowAndAddFolder") {
           await commands.answerApproval(id, itemId, given);
-          return;
+          return "taken";
         }
         // The folder is a project, which keeps the trust it asks for first (ADR 0078).
         const held = queryClient.getQueryData(sessionQuery(id).queryKey);
         const folder = held?.turns
           .flatMap((turn) => turn.items)
           .find((item) => item.type === "approval" && item.id === itemId);
-        if (held === undefined || folder?.type !== "approval" || !folder.folder) return;
+        if (held === undefined || folder?.type !== "approval" || !folder.folder) return "kept";
         const project = await commands.resolveFolder(held.projectId, folder.folder);
-        if (!project.trusted && !(await ask(project))) return;
+        if (!project.trusted && !(await ask(project))) return "kept";
         await commands.answerApproval(id, itemId, given);
         await queryClient.invalidateQueries({ queryKey: sessionQuery(id).queryKey });
         await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
-      };
-      hand().catch((failure: unknown) => {
-        showErrorToast(toAppError(failure));
-      });
+        return "taken";
+      } catch (failure: unknown) {
+        return toAppError(failure);
+      }
     },
     [id, ask, queryClient],
   );
   const answerQuestions = useCallback(
-    (itemId: string, given: QuestionAnswer[]) => {
-      commands.answerQuestions(id, itemId, given).catch((failure: unknown) => {
-        showErrorToast(toAppError(failure));
-      });
-    },
+    (itemId: string, given: QuestionAnswer[]): Promise<AnswerOutcome> =>
+      commands.answerQuestions(id, itemId, given).then(
+        () => "taken" as const,
+        (failure: unknown) => toAppError(failure),
+      ),
     [id],
   );
 
   const answerPlan = useCallback(
-    (itemId: string, given: PlanAnswer, feedback: string | null) => {
-      commands.answerPlan(id, itemId, given, feedback).catch((failure: unknown) => {
-        showErrorToast(toAppError(failure));
-      });
-    },
+    (itemId: string, given: PlanAnswer, feedback: string | null): Promise<AnswerOutcome> =>
+      commands.answerPlan(id, itemId, given, feedback).then(
+        () => "taken" as const,
+        (failure: unknown) => toAppError(failure),
+      ),
     [id],
   );
 

@@ -26,6 +26,9 @@ function greet(name: string): string {
 /** The file change shown open, so the page shows its lines (ADR 0073). */
 const OPENED = "file-modified";
 
+/** The sample's cards answer nothing: their answers are never given. */
+const kept = () => Promise.resolve("kept" as const);
+
 /** One of every kind of item, as a reply can hold them. */
 const items: readonly Item[] = [
   { type: "status", id: "status", kind: "started" },
@@ -129,9 +132,9 @@ export function SessionItemsSample() {
             item={item}
             streaming={false}
             agent="claude"
-            onAnswer={() => undefined}
-            onAnswerQuestions={() => undefined}
-            onAnswerPlan={() => undefined}
+            onAnswer={kept}
+            onAnswerQuestions={kept}
+            onAnswerPlan={kept}
           />
         </TranscriptViewContext>
       ))}

@@ -2,14 +2,19 @@ import { MessageCircleQuestionIcon, MinusIcon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AgentKind, Question, QuestionAnswer, QuestionState } from "@/ipc/bindings";
 
 import { itemLine } from "./itemLine";
+import { type AnswerOutcome, useAnswering } from "./useAnswering";
 
-/** Hands the person's answers to an agent's questions back to it. */
-export type QuestionsHandler = (itemId: string, answers: QuestionAnswer[]) => void;
+/** Hands the person's answers to an agent's questions back to it, and says what became of them. */
+export type QuestionsHandler = (
+  itemId: string,
+  answers: QuestionAnswer[],
+) => Promise<AnswerOutcome>;
 
 interface QuestionsItemProps {
   id: string;
@@ -41,8 +46,9 @@ function answerOf(question: Question, choice: Choice): string {
 
 /**
  * An agent asking the person to choose (ADR 0039): each question with its options, as radio buttons,
- * or check boxes when several may be chosen, and a field for an answer of the person's own. Once
- * sent, it folds into the answers.
+ * or check boxes when several may be chosen, and a field for an answer of the person's own. Answers
+ * that did not reach the agent leave the questions as they were chosen, with why under Send
+ * (#292). Once sent, it folds into the answers.
  */
 export function QuestionsItem({
   id,
@@ -55,7 +61,7 @@ export function QuestionsItem({
   const { t } = useTranslation();
   const formId = useId();
   const [choices, setChoices] = useState<Choice[]>(() => questions.map(() => nothingChosen));
-  const [sent, setSent] = useState(false);
+  const { waiting: sent, failure, hand } = useAnswering();
 
   if (state !== "waiting") {
     return (
@@ -96,14 +102,15 @@ export function QuestionsItem({
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!complete || sent) return;
-    setSent(true);
-    onAnswer(
-      id,
-      questions.map((question, index) => ({
-        question: question.question,
-        answer: given[index] ?? "",
-      })),
+    if (!complete) return;
+    hand(() =>
+      onAnswer(
+        id,
+        questions.map((question, index) => ({
+          question: question.question,
+          answer: given[index] ?? "",
+        })),
+      ),
     );
   };
 
@@ -213,6 +220,7 @@ export function QuestionsItem({
           {t("items.questions.send")}
         </Button>
       </div>
+      {failure === null ? null : <ErrorNote error={failure} className="text-xs" />}
     </form>
   );
 }
