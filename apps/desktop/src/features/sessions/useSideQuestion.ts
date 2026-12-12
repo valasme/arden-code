@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { commands, type SideAnswerEvent } from "@/ipc/bindings";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
-import { useSideQuestionsStore } from "@/state/sideQuestions";
+import { EARLIER_SIDE_QUESTIONS, useSideQuestionsStore } from "@/state/sideQuestions";
 
 /** What `/btw` does in a session (ADR 0075). */
 export interface SideQuestionActions {
@@ -28,8 +28,10 @@ export function useSideQuestion(sessionId: string): SideQuestionActions {
       if (!sides.reopen(sessionId)) toast.info(t("sessions.side.none"));
       return true;
     }
+    // Only the newest go, as Rust sends no more: the rest stay on screen.
     const earlier = (sides.sessions[sessionId]?.questions ?? [])
       .filter((asked) => asked.status === "done")
+      .slice(-EARLIER_SIDE_QUESTIONS)
       .map(({ question: asked, answer }) => ({ question: asked, answer }));
     const id = sides.begin(sessionId, question);
     const channel = new Channel<SideAnswerEvent>((event) => {
@@ -39,7 +41,14 @@ export function useSideQuestion(sessionId: string): SideQuestionActions {
       else current.fail(sessionId, id, { message: event.message, code: event.code });
     });
     return commands.askSideQuestion(sessionId, question, earlier, channel).then(
-      () => true,
+      (number) => {
+        const current = useSideQuestionsStore.getState();
+        const kept = current.sessions[sessionId]?.questions.find((asked) => asked.id === id);
+        // Closed, or the session deleted, before Rust took it: it stops now.
+        if (kept?.status === "answering") current.numbered(sessionId, id, number);
+        else if (!kept) stop(number);
+        return true;
+      },
       (error: unknown) => {
         useSideQuestionsStore.getState().drop(sessionId, id);
         const appError = toAppError(error);
@@ -50,13 +59,18 @@ export function useSideQuestion(sessionId: string): SideQuestionActions {
     );
   };
 
+  const stop = (number: number) => {
+    commands.stopSideQuestion(sessionId, number).catch((error: unknown) => {
+      showErrorToast(toAppError(error));
+    });
+  };
+
   const close = () => {
     const answering = useSideQuestionsStore.getState().close(sessionId);
     if (!answering) return;
     useSideQuestionsStore.getState().drop(sessionId, answering.id);
-    commands.stopSideQuestion(sessionId).catch((error: unknown) => {
-      showErrorToast(toAppError(error));
-    });
+    // One Rust has not numbered yet is stopped once it has.
+    if (answering.number !== null) stop(answering.number);
   };
 
   return { ask, close };

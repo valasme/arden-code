@@ -466,22 +466,26 @@ export const commands = {
 	stopReply: (sessionId: string) => __TAURI_INVOKE<null>("stop_reply", { sessionId }),
 	/**
 	 *  Asks a session's agent a side question (ADR 0075): answered from the conversation so far, with
-	 *  no tools, and kept out of the session. The answer streams through `on_event` from another
-	 *  thread; a side question still being answered in the session stops.
+	 *  no tools, and kept out of the session. Answers the question's number, for
+	 *  [`stop_side_question`]. The answer streams through `on_event` from another thread; a side
+	 *  question still being answered in the session stops. One the session can no longer take by the
+	 *  time it is answered, deleted or archived since, fails there with what happened.
 	 * 
 	 *  # Errors
 	 * 
-	 *  Returns an error when there is no such session, or nothing to ask about in it yet.
+	 *  Returns an error when there is no such session, it is archived, or there is nothing to ask
+	 *  about in it yet.
 	 */
-	askSideQuestion: (sessionId: string, question: string, earlier: AnsweredSideQuestion[], onEvent: Channel<SideAnswerEvent>) => __TAURI_INVOKE<null>("ask_side_question", { sessionId, question, earlier, onEvent }),
+	askSideQuestion: (sessionId: string, question: string, earlier: AnsweredSideQuestion[], onEvent: Channel<SideAnswerEvent>) => __TAURI_INVOKE<number>("ask_side_question", { sessionId, question, earlier, onEvent }),
 	/**
-	 *  Stops the side question a session's agent is answering, if any (ADR 0075).
+	 *  Stops the side question `number` if a session's agent is still answering it (ADR 0075). A
+	 *  newer one goes on.
 	 * 
 	 *  # Errors
 	 * 
 	 *  Never fails; it returns a `Result` like every command.
 	 */
-	stopSideQuestion: (sessionId: string) => __TAURI_INVOKE<null>("stop_side_question", { sessionId }),
+	stopSideQuestion: (sessionId: string, number: number) => __TAURI_INVOKE<null>("stop_side_question", { sessionId, number }),
 	/**
 	 *  Ends what the session's agent keeps running, so that the next message starts it again with any
 	 *  update installed since (`/restart`, ADR 0072).

@@ -10,6 +10,7 @@ import { noSessions, sessionListQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 import { useDraftsStore } from "@/state/drafts";
+import { useSideQuestionsStore } from "@/state/sideQuestions";
 import { useRepliesStore } from "@/state/replies";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
 
@@ -45,8 +46,10 @@ function RemoveQuestion({
       showErrorToast(toAppError(error));
       return;
     }
-    // Its sessions are deleted with it, and their drafts with them.
-    useDraftsStore.getState().forget(sessions.map((session) => session.id));
+    // Its sessions are deleted with it, and their drafts and side questions with them.
+    const gone = sessions.map((session) => session.id);
+    useDraftsStore.getState().forget(gone);
+    useSideQuestionsStore.getState().forget(gone);
     const open = useRepliesStore.getState().sessionId;
     if (sessions.some((session) => session.id === open)) {
       await navigate({ to: "/", replace: true });

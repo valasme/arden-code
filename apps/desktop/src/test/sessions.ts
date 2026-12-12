@@ -339,6 +339,8 @@ export function startSessionsRust({
   const replies = new Map<string, Channel<TurnEvent>>();
   /** Where the side question being answered streams (ADR 0075). */
   let sideChannel: Channel<SideAnswerEvent> | undefined;
+  /** The number Rust gave the latest side question, from 1. */
+  let sidesAsked = 0;
   /** The answers to `get_session` that are held, each waiting to be given. */
   let heldReads: (() => void)[] = [];
 
@@ -925,7 +927,8 @@ export function startSessionsRust({
             throw failure("ARD-AGT-033");
           }
           sideChannel = onEvent;
-          return null;
+          sidesAsked += 1;
+          return sidesAsked;
         }
         case "background_work": {
           const { sessionId } = z.object({ sessionId: z.string() }).parse(payload);

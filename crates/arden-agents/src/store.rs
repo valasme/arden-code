@@ -485,9 +485,9 @@ struct Inner {
     /// The sessions whose agent is being ended (`EndMark`).
     ending: HashSet<String>,
     /// The side question each session is answering, by its number: one at a time (ADR 0075).
-    side_questions: HashMap<String, u64>,
+    side_questions: HashMap<String, u32>,
     /// The last number given to a side question.
-    side_asked: u64,
+    side_asked: u32,
     /// Each session's background work, as its agent last told it (ADR 0077). Kept in memory only:
     /// it ends with the agent.
     background: HashMap<String, BackgroundWork>,
@@ -1419,6 +1419,7 @@ impl SessionStore {
             stopping,
             controls,
             background,
+            side_questions,
             ..
         } = &mut *inner;
         sessions.retain(|entry| {
@@ -1426,6 +1427,7 @@ impl SessionStore {
             if goes {
                 stop_running(&entry.session, stopping, controls);
                 background.remove(&entry.session.id);
+                side_questions.remove(&entry.session.id);
             }
             !goes
         });
@@ -1580,6 +1582,7 @@ impl SessionStore {
             controls,
             ending,
             archived_pins,
+            side_questions,
             ..
         } = &mut *inner;
         let entry = find(sessions, session_id)?;
@@ -1620,6 +1623,8 @@ impl SessionStore {
         let agent = entry.session.agent;
         let _ending = archived.then(|| {
             stop_running(&entry.session, stopping, controls);
+            // An archived session takes no side question, and the one it was answering stops.
+            side_questions.remove(session_id);
             EndMark::new(self, ending, session_id)
         });
         drop(inner);
@@ -1815,6 +1820,7 @@ impl SessionStore {
         let entry = inner.sessions.remove(position);
         inner.background.remove(session_id);
         inner.archived_pins.remove(session_id);
+        inner.side_questions.remove(session_id);
         let Inner {
             stopping, controls, ..
         } = &mut *inner;
@@ -2886,44 +2892,100 @@ impl SessionStore {
         saved
     }
 
-    /// Asks a session's agent a side question (ADR 0075): answered from the session's conversation
-    /// so far, with no tools, and kept out of the session. Each event of the answer goes to
-    /// `on_event`, which answers whether anyone still listens. Blocks while the agent answers, so
-    /// the app calls it on a thread of its own.
+    /// Asks a session's agent a side question (ADR 0075): [`Self::begin_side_question`], then
+    /// [`Self::answer_side_question`]. Blocks while the agent answers.
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::UnknownSession`] when there is no such session, and
-    /// [`StoreError::NothingToAsk`] when it is not a Claude session, or Claude has not answered in
-    /// it yet.
+    /// As [`Self::begin_side_question`] and [`Self::answer_side_question`].
     pub fn ask_side_question(
         &self,
         session_id: &str,
         question: &str,
         earlier: &[AnsweredSideQuestion],
+        on_event: impl FnMut(&SideAnswerEvent) -> bool,
+    ) -> Result<(), StoreError> {
+        let number = self.begin_side_question(session_id)?;
+        self.answer_side_question(session_id, number, question, earlier, on_event)
+    }
+
+    /// Takes a side question in a session (ADR 0075), before it is answered on a thread of its own,
+    /// and answers its number, which [`Self::answer_side_question`] and
+    /// [`Self::stop_side_question`] take. It takes the place of one still being answered, which
+    /// stops: taken in the order they are asked, they are never answered out of it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::UnknownSession`] when there is no such session,
+    /// [`StoreError::Archived`] when it is archived, and [`StoreError::NothingToAsk`] when it is not
+    /// a Claude session, or Claude has not answered in it yet.
+    pub fn begin_side_question(&self, session_id: &str) -> Result<u32, StoreError> {
+        let mut inner = self.lock();
+        let Inner {
+            sessions,
+            side_questions,
+            side_asked,
+            ..
+        } = &mut *inner;
+        let entry = find(sessions, session_id)?;
+        if entry.session.archived_at.is_some() {
+            return Err(StoreError::Archived);
+        }
+        side_conversation(entry)?;
+        *side_asked = side_asked.wrapping_add(1);
+        side_questions.insert(session_id.to_owned(), *side_asked);
+        Ok(*side_asked)
+    }
+
+    /// Answers the side question taken as `number` (ADR 0075): from the session's conversation so
+    /// far, with no tools, and kept out of the session. Each event of the answer goes to
+    /// `on_event`, which answers whether anyone still listens. One stopped, or replaced by a newer
+    /// one, before or while it is answered, sends nothing more. Blocks while the agent answers, so
+    /// the app calls it on a thread of its own.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::begin_side_question`], for a session deleted, archived or changed since, before
+    /// or while the question is answered.
+    pub fn answer_side_question(
+        &self,
+        session_id: &str,
+        number: u32,
+        question: &str,
+        earlier: &[AnsweredSideQuestion],
         mut on_event: impl FnMut(&SideAnswerEvent) -> bool,
     ) -> Result<(), StoreError> {
-        let (number, folder, conversation, resume_at, choices, permission_mode) = {
+        let (folder, conversation, resume_at, choices, permission_mode) = {
             let mut inner = self.lock();
             let Inner {
                 sessions,
                 projects,
                 side_questions,
-                side_asked,
                 ..
             } = &mut *inner;
-            let entry = find(sessions, session_id)?;
-            let conversation = side_conversation(entry)?;
+            if side_questions.get(session_id) != Some(&number) {
+                return Ok(());
+            }
+            let checked = find(sessions, session_id).and_then(|entry| {
+                if entry.session.archived_at.is_some() {
+                    return Err(StoreError::Archived);
+                }
+                let conversation = side_conversation(entry)?;
+                Ok((entry, conversation))
+            });
+            let (entry, conversation) = match checked {
+                Ok(checked) => checked,
+                Err(error) => {
+                    side_questions.remove(session_id);
+                    return Err(error);
+                }
+            };
             let folder = projects
                 .iter()
                 .find(|project| project.id == entry.session.project_id)
                 .map(|project| PathBuf::from(&project.path))
                 .unwrap_or_default();
-            // A new one takes the place of the one still being answered, which stops.
-            *side_asked += 1;
-            side_questions.insert(session_id.to_owned(), *side_asked);
             (
-                *side_asked,
                 folder,
                 conversation,
                 entry.resume_at.clone(),
@@ -2955,23 +3017,24 @@ impl SessionStore {
         let mut inner = self.lock();
         if inner.side_questions.get(session_id) == Some(&number) {
             inner.side_questions.remove(session_id);
+            return Ok(());
+        }
+        // Stopped: by the person, or a newer one, which need no word; or because its session was
+        // archived or deleted meanwhile, which the person hears.
+        let entry = find(&mut inner.sessions, session_id)?;
+        if entry.session.archived_at.is_some() {
+            return Err(StoreError::Archived);
         }
         Ok(())
     }
 
-    /// Whether a session takes a side question (ADR 0075), checked before one is asked on a thread
-    /// of its own.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::ask_side_question`].
-    pub fn check_side_question(&self, session_id: &str) -> Result<(), StoreError> {
-        side_conversation(find(&mut self.lock().sessions, session_id)?).map(drop)
-    }
-
-    /// Stops the side question a session's agent is answering, if any (ADR 0075).
-    pub fn stop_side_question(&self, session_id: &str) {
-        self.lock().side_questions.remove(session_id);
+    /// Stops the side question taken as `number`, if a session's agent is still answering it
+    /// (ADR 0075). A newer one, asked since, goes on.
+    pub fn stop_side_question(&self, session_id: &str, number: u32) {
+        let mut inner = self.lock();
+        if inner.side_questions.get(session_id) == Some(&number) {
+            inner.side_questions.remove(session_id);
+        }
     }
 
     /// What rewinding a Claude session to one of its turns would do (ADR 0071): the turns that go,

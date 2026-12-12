@@ -9,6 +9,7 @@ import { noSessions, sessionListQuery, sessionQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 import { useDraftsStore } from "@/state/drafts";
+import { useSideQuestionsStore } from "@/state/sideQuestions";
 import { useFolderRequestsStore } from "@/state/folderRequests";
 import { useRepliesStore } from "@/state/replies";
 import { useRowFocusStore } from "@/state/rowFocus";
@@ -226,6 +227,7 @@ export function useDeleteSession(): (sessionId: string, fromRow: boolean) => Pro
       }
       queryClient.removeQueries({ queryKey: sessionQuery(sessionId).queryKey });
       useDraftsStore.getState().forget([sessionId]);
+      useSideQuestionsStore.getState().forget([sessionId]);
       await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
       if (fromRow) focusNeighbor(queryClient, focusRow, neighbor);
       toast.success(t("sessions.deleted"));

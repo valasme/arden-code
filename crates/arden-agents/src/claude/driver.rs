@@ -118,6 +118,9 @@ const STALL_SILENCE: Duration = Duration::from_mins(10);
 const STALL_LOOK: Duration = Duration::from_millis(50);
 /// How many earlier side questions go with a new one, as Claude Code sends (ADR 0075).
 const EARLIER_SIDE_QUESTIONS: usize = 20;
+/// How much text of earlier side questions goes with a new one, at most: older ones that do not
+/// fit are left out (ADR 0075).
+pub(crate) const SIDE_HISTORY_BUDGET: usize = 64 * 1024;
 /// What Claude is told about a request of a turn Claude Code started by itself that no one shows
 /// the person (ADR 0077).
 const UNASKED: &str = "The person was not asked: they did not send a message for this turn.";
@@ -1053,6 +1056,34 @@ impl Live {
                 }
                 Ok(Event::Ended) | Err(_) => return false,
                 Ok(_) => {}
+            }
+        }
+    }
+
+    /// As [`Self::wait_for_answer`], but gives up as soon as `stopped` says so: it looks every
+    /// [`STALL_LOOK`].
+    fn wait_for_answer_unless(
+        &self,
+        id: &str,
+        patience: Duration,
+        stopped: &dyn Fn() -> bool,
+    ) -> bool {
+        let deadline = Instant::now() + patience;
+        let events = lock(&self.events);
+        loop {
+            if stopped() {
+                return false;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            match events.recv_timeout(left.min(STALL_LOOK)) {
+                Ok(Event::Frame(Frame::Response { id: answered, .. })) if answered == id => {
+                    return true;
+                }
+                Ok(Event::Ended) | Err(RecvTimeoutError::Disconnected) => return false,
+                Ok(_) | Err(RecvTimeoutError::Timeout) => {}
             }
         }
     }
@@ -2311,19 +2342,24 @@ impl Answering<'_> {
 /// The message a side question's Claude Code is sent: the line that says what it is, the newest of
 /// the earlier side questions with their answers, and the question (ADR 0075).
 fn side_message(question: &str, earlier: &[AnsweredSideQuestion]) -> String {
-    if earlier.is_empty() {
+    // The newest, as many as fit: at most 20, and at most the budget of text.
+    let mut asked: Vec<String> = Vec::new();
+    let mut length = 0_usize;
+    for answered in earlier.iter().rev().take(EARLIER_SIDE_QUESTIONS) {
+        let one = format!(
+            "<side-question>{}</side-question>\n<answer>{}</answer>",
+            answered.question, answered.answer
+        );
+        length = length.saturating_add(one.len());
+        if length > SIDE_HISTORY_BUDGET {
+            break;
+        }
+        asked.push(one);
+    }
+    asked.reverse();
+    if asked.is_empty() {
         return format!("{SIDE_LINE}\n\n{question}");
     }
-    let newest = &earlier[earlier.len().saturating_sub(EARLIER_SIDE_QUESTIONS)..];
-    let asked: Vec<String> = newest
-        .iter()
-        .map(|answered| {
-            format!(
-                "<side-question>{}</side-question>\n<answer>{}</answer>",
-                answered.question, answered.answer
-            )
-        })
-        .collect();
     format!(
         "{SIDE_LINE}\n\nEarlier side questions and their answers, oldest first:\n\n{}\n\nThe side question:\n\n{question}",
         asked.join("\n\n")
@@ -2574,6 +2610,11 @@ impl ClaudeDriver {
             allow_bypass: self.bypass_allowed.load(Ordering::Acquire),
             added_folders: request.choices.added_folders.clone(),
         };
+        // A question stopped before it is sent is never sent: not before its Claude Code starts,
+        // nor while it starts.
+        if (request.stopped)() {
+            return;
+        }
         let connection = match self.launcher.launch(&start) {
             Ok(connection) => connection,
             Err(error) => return side_failed(&Problem::Launch(error), emit),
@@ -2590,7 +2631,10 @@ impl ClaudeDriver {
         let greeted = live
             .write(&protocol::initialize_without_tools(&id, NO_TOOLS_HOOK))
             .is_ok()
-            && live.wait_for_answer(&id, HANDSHAKE_PATIENCE);
+            && live.wait_for_answer_unless(&id, HANDSHAKE_PATIENCE, request.stopped);
+        if (request.stopped)() {
+            return;
+        }
         let message = side_message(request.question, request.earlier);
         if !greeted || live.send_message(&message).is_err() {
             return side_failed(
