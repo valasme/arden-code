@@ -13,12 +13,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { type AppError, commands } from "@/ipc/bindings";
+import { type AppError, NAME_LENGTH, commands } from "@/ipc/bindings";
 import { noSessions, sessionListQuery, sessionQuery } from "@/ipc/queries";
 import { toAppError } from "@/lib/errors";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
 
-import { NAME_LENGTH, lengthOf } from "./sessionName";
+import { lengthOf } from "./sessionName";
 import { findSession } from "./sessionList";
 
 function RenameContent({
@@ -38,11 +38,15 @@ function RenameContent({
   // the dialog has no trigger of its own to give it to.
   const [returnFocusTo] = useState(() => document.activeElement);
   const [name, setName] = useState(current);
+  // Why the last save failed: it is about the name as it was then, so it goes once the name changes.
   const [error, setError] = useState<AppError | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const trimmed = name.trim();
-  const tooLong = lengthOf(trimmed) > NAME_LENGTH;
+  // Counted as the store counts it, the name being trimmed as the store trims it (ADR 0097).
+  const length = lengthOf(trimmed);
+  const tooLong = length > NAME_LENGTH;
   const canSave = trimmed !== "" && !tooLong && !saving;
+  const ids = { error: `${id}-error`, limit: `${id}-limit`, count: `${id}-count` };
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -93,24 +97,38 @@ function RenameContent({
             value={name}
             autoComplete="off"
             aria-invalid={error || tooLong ? true : undefined}
-            aria-describedby={error || tooLong ? `${id}-error` : undefined}
+            aria-describedby={[error && ids.error, tooLong && ids.limit, ids.count]
+              .filter(Boolean)
+              .join(" ")}
             onChange={(event) => {
               setName(event.target.value);
+              setError(undefined);
             }}
           />
           {error ? (
-            <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
+            <p id={ids.error} role="alert" className="text-xs text-destructive">
               {t("sessions.rename.failed", {
                 what: t(`errors.${error.code}.what`),
                 code: error.code,
               })}
             </p>
           ) : null}
-          {tooLong && !error ? (
-            <p id={`${id}-error`} className="text-xs text-destructive">
-              {t("sessions.rename.tooLong", { limit: NAME_LENGTH })}
+          <div className="flex justify-between gap-2 text-xs">
+            {/* Always there, so a screen reader says the limit once, as the name goes over it. */}
+            <p aria-live="polite" className="text-destructive">
+              {tooLong ? (
+                <span id={ids.limit}>{t("sessions.rename.tooLong", { limit: NAME_LENGTH })}</span>
+              ) : null}
             </p>
-          ) : null}
+            <p
+              id={ids.count}
+              className={
+                tooLong ? "text-destructive tabular-nums" : "text-muted-foreground tabular-nums"
+              }
+            >
+              {t("sessions.rename.count", { used: length, limit: NAME_LENGTH })}
+            </p>
+          </div>
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onDone}>

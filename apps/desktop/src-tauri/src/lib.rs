@@ -193,7 +193,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
         .error_handling(ErrorHandlingMode::Throw)
         // One shape per type, the one Rust sends, instead of separate "serialize" and "deserialize"
         // versions for types whose fields have defaults.
-        .disable_serde_phases();
+        .disable_serde_phases()
+        // The most characters a session's name can have, which the UI counts as the store does.
+        .constant("NAME_LENGTH", arden_agents::store::NAME_LENGTH);
 
     builder.commands(ui_commands()).events(collect_events![
         settings::SettingsChanged,

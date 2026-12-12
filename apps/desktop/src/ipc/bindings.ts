@@ -1040,6 +1040,9 @@ export const events = {
 	usageLimitsChanged: makeEvent<UsageLimitsChanged>("usage-limits-changed"),
 };
 
+/* Constants */
+export const NAME_LENGTH = 100 as const;
+
 /* Types */
 /**  An added folder of a session, and whether it is there now (ADR 0074). */
 export type AddedFolder = {

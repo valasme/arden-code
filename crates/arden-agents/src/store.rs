@@ -193,9 +193,22 @@ struct Entry {
     /// Whether that conversation is the one of the session it was copied from, which the agent
     /// carries on in a copy of, until it has answered there (ADR 0076).
     copied: bool,
+    /// Whether the person chose its name, which a name from its agent then leaves (ADR 0097).
+    named: bool,
 }
 
 impl Entry {
+    /// Whether its name is still the one its first message gave it, which its agent may replace
+    /// (ADR 0050): the person has not chosen one, whatever its text.
+    fn named_by_its_first_message(&self) -> bool {
+        let given = self
+            .session
+            .turns
+            .first()
+            .and_then(|turn| title_of(&turn.prompt));
+        !self.named && given.is_some() && self.session.title == given
+    }
+
     /// The session without its turns: what the file keeps of it, apart from them. The turns are not
     /// copied, however many there are.
     fn header(&self) -> Session {
@@ -651,12 +664,7 @@ impl Inner {
         } = self;
         let entry = find(sessions, session_id)?;
         entry.load(database)?;
-        let given = entry
-            .session
-            .turns
-            .first()
-            .and_then(|turn| title_of(&turn.prompt));
-        if entry.session.archived_at.is_some() || given.is_none() || entry.session.title != given {
+        if entry.session.archived_at.is_some() || !entry.named_by_its_first_message() {
             return Ok(None);
         }
         let mut header = entry.header();
@@ -739,6 +747,7 @@ impl Inner {
             conversation: None,
             resume_at: None,
             copied: false,
+            named: false,
         };
         Ok(entry)
     }
@@ -1235,6 +1244,7 @@ impl SessionStore {
                 conversation: saved.conversation,
                 resume_at: saved.resume_at,
                 copied: saved.copied,
+                named: saved.named,
             })
             .collect();
         Ok(Self::with(
@@ -1486,9 +1496,10 @@ impl SessionStore {
         let mut header = entry.header();
         header.title = Some(name.to_owned());
         database
-            .save_session(&header, entry.order, last_id)
+            .save_name(&header, entry.order, last_id)
             .map_err(not_saved)?;
         entry.session.title = header.title;
+        entry.named = true;
         Ok(())
     }
 
@@ -2109,9 +2120,9 @@ impl SessionStore {
         {
             return Err(StoreError::TurnRunning);
         }
-        let title = match name {
-            Some(name) => Some(checked_name(name)?.to_owned()),
-            None => original.session.title.clone(),
+        let (title, named) = match name {
+            Some(name) => (Some(checked_name(name)?.to_owned()), true),
+            None => (original.session.title.clone(), original.named),
         };
         // The copy stops where the original is: at the last answer Claude gave in the conversation
         // it carries on, whatever the original goes on to (ADR 0076).
@@ -2139,6 +2150,7 @@ impl SessionStore {
         entry.conversation = conversation;
         entry.resume_at = Some(resume_at);
         entry.copied = true;
+        entry.named = named;
         let last_id = inner.last_id;
         inner
             .database
@@ -2147,6 +2159,7 @@ impl SessionStore {
                 entry.order,
                 entry.conversation.as_deref(),
                 entry.resume_at.as_deref(),
+                entry.named,
                 last_id,
             )
             .map_err(not_saved)?;
@@ -2800,7 +2813,7 @@ impl SessionStore {
                 by_itself.is_none()
                     && entry.is_some_and(|entry| {
                         entry.session.turns.first().map(|first| &first.id) == Some(&turn.id)
-                            && entry.session.title == title_of(&turn.prompt)
+                            && entry.named_by_its_first_message()
                     }),
             );
             inner.controls.insert(turn.id.clone(), sender);
@@ -4725,6 +4738,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_session_the_person_gave_the_name_its_first_message_would_is_not_named_by_the_agent() {
+        let agent = Arc::new(Naming::default());
+        let store = store_with(Arc::new(DemoDriver::instant()), agent.clone());
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+        store.rename(&session, "First").expect("renamed");
+
+        reply_to(&store, &session, "First");
+
+        assert_eq!(*agent.asked.lock().expect("asked"), vec![false]);
+    }
+
     /// An agent that notes what it was told, for each message.
     #[derive(Default)]
     struct Told {
@@ -4848,11 +4876,14 @@ mod tests {
         store
             .stream_reply("session-1", &turn, |_| true)
             .expect("the conversation is saved in the new column");
+        store
+            .rename("session-1", "Renamed")
+            .expect("whether the person chose the name is saved in the new column");
         let connection = rusqlite::Connection::open(&file).expect("the file");
         let version: i64 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("the version");
-        assert_eq!(version, 12);
+        assert_eq!(version, 13);
     }
 
     /// A file at `version` that says it is version 9, as Arden Code kept it while versions 10 and
@@ -4898,7 +4929,7 @@ mod tests {
             let marked: i64 = connection
                 .pragma_query_value(None, "user_version", |row| row.get(0))
                 .expect("the version");
-            assert_eq!(marked, 12, "version {version}");
+            assert_eq!(marked, 13, "version {version}");
         }
     }
 
@@ -5924,6 +5955,39 @@ mod tests {
             title(&store, &id).as_deref(),
             Some("Renamed while Claude thought")
         );
+    }
+
+    #[test]
+    fn a_session_the_person_renamed_to_the_name_its_first_message_gave_keeps_it() {
+        let (store, _demo, claude) = recorded();
+        let told = listen(&store);
+        let id = first_message(&store, "The first message");
+        store.rename(&id, "The first message").expect("renamed");
+
+        claude.report(&id, SessionChange::Named("Late name".into()));
+
+        assert_eq!(told(), Vec::new());
+        assert_eq!(title(&store, &id).as_deref(), Some("The first message"));
+    }
+
+    #[test]
+    fn a_name_the_person_chose_is_still_theirs_after_a_restart() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let claude = Arc::new(Recording::default());
+        let id = {
+            let store = store_in_with(&file, &with_claude(claude.clone()));
+            let id = first_message(&store, "The first message");
+            store.rename(&id, "The first message").expect("renamed");
+            id
+        };
+        let store = store_in_with(&file, &with_claude(claude.clone()));
+        let told = listen(&store);
+
+        claude.report(&id, SessionChange::Named("Late name".into()));
+
+        assert_eq!(told(), Vec::new());
+        assert_eq!(title(&store, &id).as_deref(), Some("The first message"));
     }
 
     #[test]

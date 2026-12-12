@@ -1,9 +1,12 @@
 import type { TFunction } from "i18next";
 
-/** The most characters a session's name can have. Rust keeps to the same number. */
-export const NAME_LENGTH = 100;
+import { NAME_LENGTH } from "@/ipc/bindings";
 
-/** How many characters a name has, counted as Rust counts them: an emoji is one, not two. */
+/**
+ * How many characters a name has, counted as the store counts them against [NAME_LENGTH]: in
+ * Unicode code points (ADR 0097). Most characters, and most emoji, are one; an emoji drawn from
+ * several, such as a family or a flag, is as many as it is drawn from.
+ */
 export function lengthOf(name: string): number {
   return Array.from(name).length;
 }

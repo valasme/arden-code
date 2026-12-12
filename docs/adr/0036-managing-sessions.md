@@ -1,6 +1,7 @@
 # 0036. Managing sessions
 
-- Status: Accepted; Undo of archiving superseded by [0094](0094-archiving-asks-before-it-stops-background-work.md)
+- Status: Accepted; Undo of archiving superseded by [0094](0094-archiving-asks-before-it-stops-background-work.md);
+  what a name's characters are and what Rename shows set by [0097](0097-a-session-name-records-who-chose-it-and-counts-code-points.md)
 - Date: 2026-10-02
 - Changes the sidebar and session view parts of [0032](0032-the-redesign.md), the context menus of
   [0024](0024-areas-context-menus-and-browser-features.md), and plan sections 5.7, 6.1, 6.4 and 6.11.
