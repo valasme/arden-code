@@ -20,6 +20,7 @@
   },
   "changes": {
     "binary": "A binary file: its lines aren't shown.",
+    "copyPath": "Copy path",
     "empty": {
       "gitMissing": "Git isn't installed.",
       "none": "No uncommitted changes.",
@@ -40,6 +41,10 @@
       "modified": "Changed",
       "renamed": "Renamed"
     },
+    "line": {
+      "added": "Added",
+      "removed": "Removed"
+    },
     "list": "Changed files",
     "noLines": "No lines changed.",
     "noNewline": "No newline at end of file",
@@ -48,13 +53,15 @@
       "notExecutable": "Can no longer be run.",
       "typeChanged": "Was {{from}}, now {{to}}."
     },
+    "pathCopied": "Path copied",
     "refresh": "Refresh",
     "staged": "Staged",
     "stagedOnly": "staged only",
     "stagedOnlyNote": "Staged for the next commit, while the file in the folder is as the last commit has it.",
     "title": "Changes",
-    "tooLarge": "Too many changed lines to show.",
+    "tooLarge": "Too much changed to show.",
     "trust": "Trust…",
+    "uncounted": "too large to count its lines",
     "unreadable": "This file couldn't be read: {{cause}}"
   },
   "cheatSheet": {

@@ -307,7 +307,7 @@ describe("File changes", () => {
 
     await user.click(screen.getByText("src/main.ts"));
 
-    expect(screen.getByText("Too many changed lines to show.")).toBeVisible();
+    expect(screen.getByText("Too much changed to show.")).toBeVisible();
   });
 
   it("without lines, as a notebook edit or one saved before lines were kept, do not open", () => {

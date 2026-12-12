@@ -1252,7 +1252,7 @@ export type ChangeBody =
 { body: "lines"; hunks: Hunk[] } | 
 /**  A binary file, whose lines are not shown. */
 { body: "binary" } | 
-/**  More than [`LINE_LIMIT`] changed lines, which are not shown. */
+/**  More than [`LINE_LIMIT`] changed lines, or more text than is shown, which is not shown. */
 { body: "tooLarge" } | 
 /**  A file Git does not track that could not be read, with why. */
 { body: "unreadable"; cause: string };
@@ -1284,7 +1284,11 @@ export type ChangedFile = {
 	/**  Where a renamed file was, relative to the project's folder, written as `path` is. */
 	oldPath: string | null,
 	kind: ChangeKind,
-	added: number,
+	/**
+	 *  How many lines it adds. None for a file Git does not track that is too large to read
+	 *  through to count them.
+	 */
+	added: number | null,
 	removed: number,
 	body: ChangeBody,
 	/**  What changed besides its lines, if anything: its type, or whether it can be run. */

@@ -120,13 +120,17 @@ describe("Changes in the inspector (ADR 0070)", () => {
       line.getAttribute("data-line"),
       line.textContent,
     ]);
+    // Each line is marked as well as tinted, and says what it is to a screen reader.
     expect(shown).toEqual([
       ["context", " fn main() {"],
-      ["removed", '−    println!("hi");'],
-      ["added", '+    println!("hello");'],
-      ["added", "+    run();"],
+      ["removed", 'Removed −    println!("hi");'],
+      ["added", 'Added +    println!("hello");'],
+      ["added", "Added +    run();"],
       ["context", " }"],
     ]);
+    for (const marker of lines.querySelectorAll("[data-line] [data-marker]")) {
+      expect(marker).toHaveAttribute("aria-hidden", "true");
+    }
     await expectNoAccessibilityViolations(inspector);
 
     await user.click(row);
@@ -151,7 +155,7 @@ describe("Changes in the inspector (ADR 0070)", () => {
       "A binary file: its lines aren't shown.",
     );
     expect(within(inspector).getByRole("region", { name: "big.json" })).toHaveTextContent(
-      "Too many changed lines to show.",
+      "Too much changed to show.",
     );
   });
 
@@ -221,6 +225,36 @@ describe("Changes in the inspector (ADR 0070)", () => {
 
     expect(await within(inspector).findByText("No uncommitted changes.")).toBeVisible();
     expect(reads(rust)).toBe(before + 1);
+  });
+
+  it("shows a file's whole path when it opens, with a way to copy it", async () => {
+    const path = "src/a/very/long/folder/name/that/does/not/fit/in/the/inspector/main.rs";
+    const { rust, user, inspector } = await inSession({
+      changes: () => files({ ...modified, path, oldPath: "src/old/main.rs", kind: "renamed" }),
+    });
+
+    await user.click(await within(inspector).findByRole("button", { name: /^Renamed src\/a/ }));
+    const region = within(inspector).getByRole("region", { name: path });
+    expect(within(region).getByText(path)).toBeVisible();
+    expect(within(region).getByText("from src/old/main.rs")).toBeVisible();
+    await user.click(within(region).getByRole("button", { name: "Copy path" }));
+
+    await waitFor(() => {
+      expect(rust.callsTo("plugin:clipboard-manager|write_text")).toEqual([
+        expect.objectContaining({ text: path }),
+      ]);
+    });
+  });
+
+  it("says when a new file is too large to count its lines", async () => {
+    const { inspector } = await inSession({
+      changes: () =>
+        files({ ...modified, path: "big.log", kind: "created", added: null, removed: 0 }),
+    });
+
+    const row = await within(inspector).findByRole("button", { name: /big\.log/ });
+    expect(row).toHaveTextContent("+? −0");
+    expect(row).toHaveAccessibleDescription("too large to count its lines");
   });
 
   it("says what went wrong when Git fails, and Refresh reads it again", async () => {
@@ -329,9 +363,9 @@ describe("Changes in the inspector (ADR 0070)", () => {
       line.textContent,
     ]);
     expect(shown).toEqual([
-      ["removed", "−end"],
+      ["removed", "Removed −end"],
       ["noNewline", "No newline at end of file"],
-      ["added", "+end"],
+      ["added", "Added +end"],
     ]);
   });
 

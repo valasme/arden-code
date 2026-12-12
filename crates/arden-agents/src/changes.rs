@@ -32,6 +32,9 @@ const PATIENCE: Duration = Duration::from_secs(30);
 
 /// A file with more changed lines than this says so instead of showing them.
 pub const LINE_LIMIT: u32 = 2_000;
+/// A file whose changed lines, with those around them, hold more text than this says so instead
+/// of showing them, however few they are: one line can be a whole minified file.
+const TEXT_LIMIT: usize = 1024 * 1024;
 
 /// What Changes shows for a project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -58,7 +61,9 @@ pub struct ChangedFile {
     /// Where a renamed file was, relative to the project's folder, written as `path` is.
     pub old_path: Option<String>,
     pub kind: ChangeKind,
-    pub added: u32,
+    /// How many lines it adds. None for a file Git does not track that is too large to read
+    /// through to count them.
+    pub added: Option<u32>,
     pub removed: u32,
     pub body: ChangeBody,
     /// What changed besides its lines, if anything: its type, or whether it can be run.
@@ -106,7 +111,7 @@ pub enum ChangeBody {
     Lines { hunks: Vec<Hunk> },
     /// A binary file, whose lines are not shown.
     Binary,
-    /// More than [`LINE_LIMIT`] changed lines, which are not shown.
+    /// More than [`LINE_LIMIT`] changed lines, or more text than is shown, which is not shown.
     TooLarge,
     /// A file Git does not track that could not be read, with why.
     Unreadable { cause: String },
@@ -516,13 +521,20 @@ fn raw_list(output: &mut dyn BufRead) -> Result<Vec<Raw>, Unread> {
     Ok(list)
 }
 
-/// One file's part of a patch: what follows `diff --git ` on its first line, and its lines.
+/// One file's part of a patch: what follows `diff --git ` on its first line, and its lines, as
+/// many as are shown. Past [`LINE_LIMIT`] changed lines or [`TEXT_LIMIT`] of text, its lines are
+/// let go and no more are kept: they are only counted.
 struct Section {
     header: Vec<u8>,
     binary: bool,
     hunks: Vec<Hunk>,
     added: u32,
     removed: u32,
+    /// How much text its hunks hold.
+    text: usize,
+    too_large: bool,
+    /// Whether its first hunk has begun: what comes before says what the file is.
+    in_hunk: bool,
 }
 
 impl Section {
@@ -533,25 +545,33 @@ impl Section {
             hunks: Vec::new(),
             added: 0,
             removed: 0,
+            text: 0,
+            too_large: false,
+            in_hunk: false,
         }
     }
 
-    /// Takes the next line of its part of the patch, without its line ending.
-    fn take(&mut self, line: &[u8]) {
+    /// Takes the next line of its part of the patch, without its line ending, as far as it was
+    /// kept of its `length`.
+    fn take(&mut self, line: &[u8], length: usize) {
         if line.starts_with(b"@@") {
-            self.hunks.push(Hunk {
-                header: String::from_utf8_lossy(line).trim_end().to_owned(),
-                lines: Vec::new(),
-            });
+            self.in_hunk = true;
+            self.keep(length);
+            if !self.too_large {
+                self.hunks.push(Hunk {
+                    header: String::from_utf8_lossy(line).trim_end().to_owned(),
+                    lines: Vec::new(),
+                });
+            }
             return;
         }
-        let Some(hunk) = self.hunks.last_mut() else {
+        if !self.in_hunk {
             // The lines before its first hunk say what it is.
             if line.starts_with(b"Binary files ") || line == b"GIT binary patch" {
                 self.binary = true;
             }
             return;
-        };
+        }
         let (kind, text) = match line.first() {
             Some(b'+') => (LineKind::Added, &line[1..]),
             Some(b'-') => (LineKind::Removed, &line[1..]),
@@ -567,10 +587,24 @@ impl Section {
             LineKind::Removed => self.removed = self.removed.saturating_add(1),
             LineKind::Context | LineKind::NoNewline => {}
         }
-        hunk.lines.push(ChangeLine {
-            kind,
-            text: String::from_utf8_lossy(text).into_owned(),
-        });
+        self.keep(length.saturating_sub(line.len() - text.len()));
+        if let Some(hunk) = self.hunks.last_mut().filter(|_| !self.too_large) {
+            hunk.lines.push(ChangeLine {
+                kind,
+                text: String::from_utf8_lossy(text).into_owned(),
+            });
+        }
+    }
+
+    /// Counts `length` more bytes of text, and lets its lines go once there are too many to show.
+    fn keep(&mut self, length: usize) {
+        self.text = self.text.saturating_add(length);
+        if !self.too_large
+            && (self.text > TEXT_LIMIT || self.added.saturating_add(self.removed) > LINE_LIMIT)
+        {
+            self.too_large = true;
+            self.hunks = Vec::new();
+        }
     }
 }
 
@@ -578,21 +612,41 @@ impl Section {
 fn sections(output: &mut dyn BufRead) -> Result<Vec<Section>, Unread> {
     let mut sections: Vec<Section> = Vec::new();
     let mut line = Vec::new();
-    loop {
-        line.clear();
-        if output.read_until(b'\n', &mut line)? == 0 {
-            return Ok(sections);
-        }
-        if line.last() == Some(&b'\n') {
-            line.pop();
-            if line.last() == Some(&b'\r') {
-                line.pop();
-            }
-        }
+    while let Some(length) = next_line(output, &mut line)? {
         if let Some(header) = line.strip_prefix(b"diff --git ") {
             sections.push(Section::new(header));
         } else if let Some(section) = sections.last_mut() {
-            section.take(&line);
+            section.take(&line, length);
+        }
+    }
+    Ok(sections)
+}
+
+/// Reads the next line into `line`, without its line ending, keeping no more than is ever shown of
+/// a line, and answers how long it was; none at the end.
+fn next_line(output: &mut dyn BufRead, line: &mut Vec<u8>) -> io::Result<Option<usize>> {
+    line.clear();
+    let mut length = 0_usize;
+    loop {
+        let available = output.fill_buf()?;
+        if available.is_empty() {
+            return Ok((length > 0).then_some(length));
+        }
+        let (part, ended) = match available.iter().position(|byte| *byte == b'\n') {
+            Some(end) => (&available[..end], true),
+            None => (available, false),
+        };
+        let room = (TEXT_LIMIT + 1).saturating_sub(line.len());
+        line.extend_from_slice(&part[..part.len().min(room)]);
+        length = length.saturating_add(part.len());
+        let used = part.len() + usize::from(ended);
+        output.consume(used);
+        if ended {
+            if line.last() == Some(&b'\r') && line.len() == length {
+                line.pop();
+                length -= 1;
+            }
+            return Ok(Some(length));
         }
     }
 }
@@ -699,17 +753,18 @@ fn file_of(raw: &Raw, parts: Vec<Section>) -> ChangedFile {
     } else {
         None
     };
-    let (mut added, mut removed, mut binary) = (0_u32, 0_u32, false);
+    let (mut added, mut removed, mut binary, mut too_large) = (0_u32, 0_u32, false, false);
     let mut hunks = Vec::new();
     for part in parts {
         added = added.saturating_add(part.added);
         removed = removed.saturating_add(part.removed);
         binary |= part.binary;
+        too_large |= part.too_large;
         hunks.extend(part.hunks);
     }
     let body = if binary {
         ChangeBody::Binary
-    } else if added.saturating_add(removed) > LINE_LIMIT {
+    } else if too_large || added.saturating_add(removed) > LINE_LIMIT {
         ChangeBody::TooLarge
     } else {
         ChangeBody::Lines { hunks }
@@ -719,7 +774,7 @@ fn file_of(raw: &Raw, parts: Vec<Section>) -> ChangedFile {
         path: display_path(&raw.path),
         old_path: raw.old_path.as_deref().map(display_path),
         kind,
-        added,
+        added: Some(added),
         removed,
         body,
         note,
@@ -767,24 +822,32 @@ fn created(folder: &Path, path: &[u8]) -> Option<ChangedFile> {
             ChangeBody::Unreadable {
                 cause: error.to_string(),
             },
-            0,
+            Some(0),
         )
     };
     let (body, added) = match std::fs::symlink_metadata(&file) {
         Ok(metadata) if metadata.file_type().is_symlink() => match std::fs::read_link(&file) {
             Ok(target) => (
                 added_lines(vec![target.to_string_lossy().replace('\\', "/")]),
-                1,
+                Some(1),
             ),
             Err(error) => unreadable(error),
         },
         Ok(metadata) if metadata.is_file() && metadata.len() <= READ_LIMIT => {
             match std::fs::read(&file) {
-                Ok(bytes) => body_of_new(&bytes),
+                Ok(bytes) => {
+                    let (body, added) = body_of_new(&bytes);
+                    (body, Some(added))
+                }
                 Err(error) => unreadable(error),
             }
         }
-        Ok(metadata) if metadata.is_file() => (ChangeBody::TooLarge, lines_in(&file)),
+        // Only its start is read, as Git looks at it, to say whether it is binary.
+        Ok(metadata) if metadata.is_file() => match start_of(&file) {
+            Ok(start) if start.contains(&0) => (ChangeBody::Binary, Some(0)),
+            Ok(_) => (ChangeBody::TooLarge, None),
+            Err(error) => unreadable(error),
+        },
         Ok(_) => unreadable(io::Error::other("not a file")),
         Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
         Err(error) => unreadable(error),
@@ -865,27 +928,14 @@ fn added_lines(lines: Vec<String>) -> ChangeBody {
     }
 }
 
-/// How many lines a large file has, counted as it is read.
-fn lines_in(file: &Path) -> u32 {
+/// The first bytes of a file, as many as Git looks at to say whether it is binary.
+fn start_of(file: &Path) -> io::Result<Vec<u8>> {
     use std::io::Read;
-    let Ok(mut reader) = std::fs::File::open(file) else {
-        return 0;
-    };
-    let mut buffer = vec![0_u8; 64 * 1024];
-    let (mut lines, mut last) = (0_u32, b'\n');
-    while let Ok(read) = reader.read(&mut buffer) {
-        if read == 0 {
-            break;
-        }
-        let newlines = buffer[..read].split(|byte| *byte == b'\n').count() - 1;
-        lines = lines.saturating_add(u32::try_from(newlines).unwrap_or(u32::MAX));
-        last = buffer[read - 1];
-    }
-    if last == b'\n' {
-        lines
-    } else {
-        lines.saturating_add(1)
-    }
+    let mut start = Vec::with_capacity(BINARY_SNIFF);
+    std::fs::File::open(file)?
+        .take(BINARY_SNIFF as u64)
+        .read_to_end(&mut start)?;
+    Ok(start)
 }
 
 /// Variables that would point `git` at another repository than the folder's.
@@ -999,7 +1049,7 @@ mod tests {
                 path: "notes.txt".to_owned(),
                 old_path: None,
                 kind: ChangeKind::Modified,
-                added: 2,
+                added: Some(2),
                 removed: 1,
                 body: ChangeBody::Lines {
                     hunks: vec![Hunk {
@@ -1027,7 +1077,7 @@ mod tests {
                     file.kind,
                     file.path.as_str(),
                     file.old_path.as_deref(),
-                    file.added,
+                    file.added.expect("counted"),
                     file.removed,
                 )
             })
@@ -1094,17 +1144,56 @@ mod tests {
 
         let changed = files(reader().changes.read(project.path()).expect("changes"));
 
-        let bodies: Vec<(&str, &ChangeBody, u32)> = changed
+        let bodies: Vec<(&str, &ChangeBody, Option<u32>)> = changed
             .iter()
             .map(|file| (file.path.as_str(), &file.body, file.added))
             .collect();
         assert_eq!(
             bodies,
             vec![
-                ("big.txt", &ChangeBody::TooLarge, LINE_LIMIT + 1),
-                ("huge.txt", &ChangeBody::TooLarge, LINE_LIMIT + 1),
-                ("logo.bin", &ChangeBody::Binary, 0),
-                ("new.bin", &ChangeBody::Binary, 0),
+                ("big.txt", &ChangeBody::TooLarge, Some(LINE_LIMIT + 1)),
+                ("huge.txt", &ChangeBody::TooLarge, Some(LINE_LIMIT + 1)),
+                ("logo.bin", &ChangeBody::Binary, Some(0)),
+                ("new.bin", &ChangeBody::Binary, Some(0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_changed_line_too_long_to_show_is_too_large_and_still_counted() {
+        let project = repository(&[("min.js", "a\n")]);
+        let long = "x".repeat(2 * TEXT_LIMIT);
+        write(project.path(), "min.js", &format!("{long}\n"));
+
+        let changed = files(reader().changes.read(project.path()).expect("changes"));
+
+        assert_eq!(
+            summary(&changed),
+            vec![(ChangeKind::Modified, "min.js", None, 1, 1)]
+        );
+        assert_eq!(changed[0].body, ChangeBody::TooLarge);
+    }
+
+    #[test]
+    fn a_new_file_too_large_to_read_is_not_read_through_to_count_its_lines() {
+        let project = repository(&[("a.txt", "a\n")]);
+        let big = usize::try_from(READ_LIMIT).expect("a size") + 1;
+        write(project.path(), "big.log", &"line\n".repeat(big / 5 + 1));
+        let mut binary = vec![0_u8; 16];
+        binary.resize(big, b'x');
+        std::fs::write(project.path().join("big.bin"), binary).expect("a file");
+
+        let changed = files(reader().changes.read(project.path()).expect("changes"));
+
+        let bodies: Vec<(&str, &ChangeBody, Option<u32>)> = changed
+            .iter()
+            .map(|file| (file.path.as_str(), &file.body, file.added))
+            .collect();
+        assert_eq!(
+            bodies,
+            vec![
+                ("big.bin", &ChangeBody::Binary, Some(0)),
+                ("big.log", &ChangeBody::TooLarge, None),
             ]
         );
     }
@@ -1257,7 +1346,8 @@ mod tests {
             .iter()
             .map(|file| {
                 let path = file.path.as_str();
-                (file.kind, path, file.staged_only, file.added, file.removed)
+                let added = file.added.expect("counted");
+                (file.kind, path, file.staged_only, added, file.removed)
             })
             .collect();
         assert_eq!(
@@ -1433,7 +1523,7 @@ mod tests {
                 line(LineKind::NoNewline, "")
             ]
         );
-        assert_eq!((changed[0].added, changed[0].removed), (1, 1));
+        assert_eq!((changed[0].added, changed[0].removed), (Some(1), 1));
     }
 
     /// A stand-in `git` in a folder of its own, running `script` for a diff and answering as Git

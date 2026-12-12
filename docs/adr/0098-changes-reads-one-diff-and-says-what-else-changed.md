@@ -20,6 +20,9 @@ The audit of #295 found Changes wrong in ways [0070](0070-changes-in-the-inspect
   unchanged.
 - Git failing in a repository, or taking too long, showed as "not in a Git repository", and a session still being
   read showed as no session.
+- The audit of #333 found that the whole patch was held in memory before a file's 2,000-line limit applied, a file
+  Git did not track over 8 MB was read through on every read to count its lines, the + and − of a line were read
+  out as "plus" and "minus" or not at all, and a long path was cut short with no way to see it whole.
 
 ## Decision
 
@@ -34,6 +37,12 @@ The audit of #295 found Changes wrong in ways [0070](0070-changes-in-the-inspect
 - **A changed file says what changed besides its lines:** that it can be run now, or no longer, or that it is
   another type of entry (a file, a symbolic link or a submodule) than it was. One with no lines changed says so.
 - **"No newline at end of file" shows where Git writes it,** as a line of its own, read out as such.
+- **A file's lines are kept only as far as they are shown:** past 2,000 changed lines, or 1 MB of text, which one
+  minified line can be, the file is too large to show, and its lines are only counted.
+- **A file Git does not track over 8 MB is not read through:** only its first 8,000 bytes, to tell whether it is
+  binary. Otherwise it is too large to show, and its lines are not counted: the row shows +?.
+- **A line says Added or Removed to a screen reader,** in place of its + or −, which stays on screen.
+- **An opened file shows its whole path,** wrapped, with where it was renamed from, and Copy path.
 - **A file Git does not track that cannot be read says why,** instead of being called binary.
 - **Git failing is an error, unless no folder above the project holds a `.git`:** only then is the project not in a
   repository. Git taking too long, or not starting, is always an error.
