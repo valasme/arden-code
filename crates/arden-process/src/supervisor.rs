@@ -317,20 +317,8 @@ impl Supervisor {
         without: &[&str],
         timeout: Duration,
     ) -> Result<Separated, SpawnError> {
-        let mut command = command::build(program, args)?;
-        let (mut log, path) = self
-            .open_log(name, program, args)
-            .map_err(|error| SpawnError::Io(error.to_string()))?;
-        let _ = writeln!(
-            log,
-            "(what the program writes on its output is not kept here)"
-        );
-        command.current_dir(folder);
-        for variable in without {
-            command.env_remove(variable);
-        }
-        let (mut child, tree) = self.start_captured(command)?;
-
+        let (mut child, tree, log, path) =
+            self.start_private(name, program, args, folder, without)?;
         let log = Arc::new(Mutex::new(log));
         let output = Arc::new(Mutex::new(Captured::default()));
         let errors = Arc::new(Mutex::new(Captured::default()));
@@ -371,20 +359,8 @@ impl Supervisor {
         timeout: Duration,
         read: impl FnOnce(&mut dyn BufRead) -> T + Send + 'static,
     ) -> Result<ReadOut<T>, SpawnError> {
-        let mut command = command::build(program, args)?;
-        let (mut log, path) = self
-            .open_log(name, program, args)
-            .map_err(|error| SpawnError::Io(error.to_string()))?;
-        let _ = writeln!(
-            log,
-            "(what the program writes on its output is not kept here)"
-        );
-        command.current_dir(folder);
-        for variable in without {
-            command.env_remove(variable);
-        }
-        let (mut child, tree) = self.start_captured(command)?;
-
+        let (mut child, tree, log, path) =
+            self.start_private(name, program, args, folder, without)?;
         let log = Arc::new(Mutex::new(log));
         let errors = Arc::new(Mutex::new(Captured::default()));
         let readers = Arc::new(AtomicUsize::new(0));
@@ -464,6 +440,33 @@ impl Supervisor {
 
     /// Starts a program with no input and both its outputs piped to Arden Code, and puts it in
     /// the job.
+    /// Starts a program in `folder`, as [`Supervisor::run_in`] and [`Supervisor::read_in`] do: with
+    /// the variables named in `without` left out of its environment, and a log that keeps its
+    /// errors only. Answers the program, its tree, the log and the log's path.
+    fn start_private(
+        &self,
+        name: &str,
+        program: &Resolved,
+        args: &[Arg],
+        folder: &Path,
+        without: &[&str],
+    ) -> Result<(Child, Tree, File, PathBuf), SpawnError> {
+        let mut command = command::build(program, args)?;
+        let (mut log, path) = self
+            .open_log(name, program, args)
+            .map_err(|error| SpawnError::Io(error.to_string()))?;
+        let _ = writeln!(
+            log,
+            "(what the program writes on its output is not kept here)"
+        );
+        command.current_dir(folder);
+        for variable in without {
+            command.env_remove(variable);
+        }
+        let (child, tree) = self.start_captured(command)?;
+        Ok((child, tree, log, path))
+    }
+
     fn start_captured(
         &self,
         mut command: std::process::Command,
