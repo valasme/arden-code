@@ -51,6 +51,25 @@ function skillReloads(log: string): number {
     .length;
 }
 
+/** The text of each message the stand-ins were sent, from their log. */
+function messagesSent(log: string): string[] {
+  if (!existsSync(log)) return [];
+  const frame = z.object({
+    type: z.literal("user"),
+    message: z.object({
+      content: z.union([z.string(), z.array(z.object({ text: z.string().optional() }))]),
+    }),
+  });
+  return readFileSync(log, "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("read ") && line.includes('"type":"user"'))
+    .map((line) => frame.safeParse(JSON.parse(line.slice(5))))
+    .flatMap((parsed) => (parsed.success ? [parsed.data.message.content] : []))
+    .map((content) =>
+      typeof content === "string" ? content : content.map((part) => part.text ?? "").join(""),
+    );
+}
+
 /** Writes `text` to `file`, creating its folder. */
 function write(file: string, text: string) {
   mkdirSync(path.dirname(file), { recursive: true });
@@ -69,7 +88,8 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
     const configuration = folderFor("claude-config");
     writeFileSync(path.join(project, "CLAUDE.md"), "# Billing API\n\nRun the tests with pnpm.\n");
     writeFileSync(path.join(configuration, "CLAUDE.md"), "Answer in British English.\n");
-    const claude = claudeOnPath();
+    const log = path.join(project, "..", `${path.basename(project)}-claude.log`);
+    const claude = claudeOnPath({ log });
     const app = await launchApp({
       env: {
         ...claude.env,
@@ -110,14 +130,15 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
         "7 tokens",
       );
       await expect(rowOf(page, "CLAUDE.local.md")).toContainText("Not created");
-      // Nothing was sent to Claude Code.
-      await expect(page.getByText("You said: /memory", { exact: true })).toHaveCount(0);
+      // Nothing was sent to Claude Code, which heard the message before it.
+      expect(messagesSent(log)).toEqual(["Hello in the project"]);
     } finally {
       app.kill();
       claude.remove();
       for (const folder of [project, configuration]) {
         rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       }
+      rmSync(log, { force: true });
     }
   });
 
@@ -139,7 +160,9 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
       path.join(plugin, "hooks", "hooks.json"),
       JSON.stringify({ hooks: command("PostToolUse", "Write|Edit", "${CLAUDE_PLUGIN_ROOT}/fmt") }),
     );
+    const log = path.join(project, "..", `${path.basename(project)}-claude.log`);
     const claude = claudeOnPath({
+      log,
       plugins: {
         installed: [
           {
@@ -196,14 +219,15 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
       await expect(broken).toContainText(local);
       await expect(broken).toContainText("This settings file isn't valid JSON.");
       await expect(broken.getByRole("button", { name: `Open file ${local}` })).toBeVisible();
-      // Nothing was sent to Claude Code.
-      await expect(page.getByText("You said: /hooks", { exact: true })).toHaveCount(0);
+      // Nothing was sent to Claude Code, which heard the message before it.
+      expect(messagesSent(log)).toEqual(["Hello in the project"]);
     } finally {
       app.kill();
       claude.remove();
       for (const folder of [project, configuration, plugin]) {
         rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       }
+      rmSync(log, { force: true });
     }
   });
 
@@ -217,7 +241,8 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
       JSON.stringify({ permissions: { allow: ["Bash(npm test)"] } }),
     );
     const local = path.join(project, ".claude", "settings.local.json");
-    const claude = claudeOnPath();
+    const log = path.join(project, "..", `${path.basename(project)}-claude.log`);
+    const claude = claudeOnPath({ log });
     const app = await launchApp({
       env: {
         ...claude.env,
@@ -268,13 +293,14 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
         '{\n  "model": "opus",\n  "permissions": {\n    "deny": []\n  }\n}\n',
       );
       // Nothing was sent to Claude Code.
-      await expect(page.getByText("You said: /permissions", { exact: true })).toHaveCount(0);
+      expect(messagesSent(log)).toEqual([]);
     } finally {
       app.kill();
       claude.remove();
       for (const folder of [project, configuration]) {
         rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       }
+      rmSync(log, { force: true });
     }
   });
 
@@ -350,8 +376,8 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
         .poll(() => (existsSync(local) ? readFileSync(local, "utf8") : ""))
         .toBe('{\n  "skillOverrides": {\n    "tidy-notes": "off"\n  }\n}\n');
       await expect.poll(() => skillReloads(log)).toBe(1);
-      // Nothing was sent to Claude Code.
-      await expect(page.getByText("You said: /skills", { exact: true })).toHaveCount(0);
+      // Nothing was sent to Claude Code, which heard the message before it.
+      expect(messagesSent(log)).toEqual(["Hello in the project"]);
     } finally {
       app.kill();
       claude.remove();

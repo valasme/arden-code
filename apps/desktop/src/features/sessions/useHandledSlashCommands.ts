@@ -22,6 +22,7 @@ import {
   subtaskInstruction,
   withArdenSlashCommands,
 } from "./slashCommands";
+import { replyBack, transcriptOf } from "./transcriptText";
 import { type CopyOptions, sayNothingToCopy } from "./useCopySession";
 
 /**
@@ -116,14 +117,6 @@ function copy(text: string, done: string) {
     });
 }
 
-/** The text of a turn's reply: its text items, in order. */
-function replyOf(turn: Turn): string {
-  return turn.items
-    .flatMap((item) => (item.type === "text" ? [item.text.trim()] : []))
-    .filter((text) => text !== "")
-    .join("\n\n");
-}
-
 /** The slash commands of the message box: Claude Code's, then Arden Code's own (#214). */
 export function useSlashCommands(catalog: Catalog): SlashCommand[] {
   const { t } = useTranslation();
@@ -171,7 +164,6 @@ export function useHandledSlashCommands() {
       toast.info(inTerminal(command.kind));
       return true;
     }
-    const replies = (actions.turns ?? []).filter((turn) => replyOf(turn) !== "");
     switch (command.kind) {
       case "model": {
         const model = resolveModel(actions.catalog, command.argument);
@@ -305,18 +297,24 @@ export function useHandledSlashCommands() {
         return true;
       }
       case "copy": {
-        const back = Number.parseInt(command.argument || "1", 10);
-        const turn = replies.at(-(Number.isNaN(back) || back < 1 ? 1 : back));
-        if (turn) copy(replyOf(turn), t("sessions.slash.copied"));
-        else toast.info(t("sessions.slash.nothingToCopy"));
+        // A count back from the last reply, as a whole number from 1; nothing typed is 1.
+        if (command.argument !== "" && !/^[1-9]\d*$/.test(command.argument)) {
+          toast.info(t("sessions.slash.copyUsage"));
+          return true;
+        }
+        const back = command.argument === "" ? 1 : Number(command.argument);
+        const reply = replyBack(actions.turns ?? [], back);
+        if (reply !== undefined) copy(reply, t("sessions.slash.copied"));
+        else if (back === 1) toast.info(t("sessions.slash.nothingToCopy"));
+        else toast.info(t("sessions.slash.notThatMany"));
         return true;
       }
       case "export": {
-        const agent = t(`agents.${actions.agent}.name`);
-        const you = t("sessions.slash.you");
-        const transcript = (actions.turns ?? [])
-          .map((turn) => `${you}: ${turn.prompt}\n\n${agent}: ${replyOf(turn)}\n`)
-          .join("\n");
+        const transcript = transcriptOf(actions.turns ?? [], {
+          you: t("sessions.slash.you"),
+          agent: t(`agents.${actions.agent}.name`),
+          backgroundWork: t("sessions.backgroundWork.finished"),
+        });
         if (transcript === "") toast.info(t("sessions.slash.nothingToCopy"));
         else copy(transcript, t("sessions.slash.exported"));
         return true;
