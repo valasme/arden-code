@@ -38,6 +38,7 @@ export default defineConfig({
       "sessions.rewind.*",
       "sessions.backgroundWork.kinds.*",
       "sessions.backgroundWork.ended.*",
+      "sessions.folders.blocked.*",
     ],
   },
   lint: { ignore },
