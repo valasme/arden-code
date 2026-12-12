@@ -8,7 +8,7 @@ import {
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ChangedFile } from "@/ipc/bindings";
+import type { ChangedFile, ChangeNote } from "@/ipc/bindings";
 import { cn } from "@/lib/utils";
 
 import { ChangedLines } from "./ChangedLines";
@@ -66,6 +66,14 @@ export function ChangedFileRow({
             </span>
           )}
         </span>
+        {file.stagedOnly ? (
+          <span
+            aria-hidden
+            className="shrink-0 rounded-sm border border-border px-1 text-muted-foreground"
+          >
+            {t("changes.staged")}
+          </span>
+        ) : null}
         <span aria-hidden className="shrink-0 tabular-nums text-muted-foreground">
           +{file.added} −{file.removed}
         </span>
@@ -74,6 +82,7 @@ export function ChangedFileRow({
       <span id={detailsId} hidden>
         {[
           file.oldPath === null ? null : t("changes.from", { path: file.oldPath }),
+          file.stagedOnly ? t("changes.stagedOnly") : null,
           t("items.file.lines", { added: file.added, removed: file.removed }),
         ]
           .filter((part) => part !== null)
@@ -86,9 +95,29 @@ export function ChangedFileRow({
           aria-label={file.path}
           className="border-y border-sidebar-border text-xs"
         >
+          {file.stagedOnly ? (
+            <p className="px-3 pt-2 text-muted-foreground">{t("changes.stagedOnlyNote")}</p>
+          ) : null}
+          {file.note === null ? null : (
+            <p className="px-3 pt-2 text-muted-foreground">
+              <NoteText note={file.note} />
+            </p>
+          )}
           <ChangedLines body={file.body} />
         </div>
       ) : null}
     </li>
   );
+}
+
+/** What changed about a file besides its lines, in a sentence. */
+function NoteText({ note }: { note: ChangeNote }) {
+  const { t } = useTranslation();
+  if (note.note === "executable") {
+    return note.now ? t("changes.note.executable") : t("changes.note.notExecutable");
+  }
+  return t("changes.note.typeChanged", {
+    from: t(`changes.entry.${note.from}`),
+    to: t(`changes.entry.${note.to}`),
+  });
 }

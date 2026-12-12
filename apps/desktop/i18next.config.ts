@@ -35,6 +35,7 @@ export default defineConfig({
       "settings.agents.names.*",
       "sessions.figures.*",
       "changes.kind.*",
+      "changes.entry.*",
       "sessions.rewind.*",
       "sessions.backgroundWork.kinds.*",
       "sessions.backgroundWork.ended.*",

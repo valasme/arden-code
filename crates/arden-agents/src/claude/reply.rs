@@ -114,7 +114,7 @@ fn patched(patch: &Value) -> (ChangeBody, u32, u32) {
             match line.kind {
                 LineKind::Added => added = added.saturating_add(1),
                 LineKind::Removed => removed = removed.saturating_add(1),
-                LineKind::Context => {}
+                LineKind::Context | LineKind::NoNewline => {}
             }
             lines.push(line);
         }

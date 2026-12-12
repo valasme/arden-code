@@ -28,6 +28,16 @@ export function ChangedLines({ body, label }: { body: ChangeBody; label?: string
   if (body.body === "tooLarge") {
     return <p className="px-3 py-2 text-muted-foreground">{t("changes.tooLarge")}</p>;
   }
+  if (body.body === "unreadable") {
+    return (
+      <p className="px-3 py-2 text-muted-foreground">
+        {t("changes.unreadable", { cause: body.cause })}
+      </p>
+    );
+  }
+  if (body.hunks.length === 0) {
+    return <p className="px-3 py-2 text-muted-foreground">{t("changes.noLines")}</p>;
+  }
   return (
     // A whole pixel per line, so what follows never sits at a fraction of one.
     <div
@@ -52,6 +62,15 @@ export function ChangedLines({ body, label }: { body: ChangeBody; label?: string
 }
 
 function Line({ line }: { line: ChangeLine }) {
+  const { t } = useTranslation();
+  if (line.kind === "noNewline") {
+    // Git's note on the line before it: that line ends its file without a newline.
+    return (
+      <div data-line={line.kind} className="px-3 pl-6 font-sans text-muted-foreground italic">
+        {t("changes.noNewline")}
+      </div>
+    );
+  }
   return (
     <div data-line={line.kind} className={cn("whitespace-pre px-3", tints[line.kind])}>
       <span className="inline-block w-3 select-none">{markers[line.kind]}</span>

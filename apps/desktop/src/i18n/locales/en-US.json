@@ -27,6 +27,11 @@
       "notARepository": "This project isn't in a Git repository.",
       "untrusted": "Trust this project to see its changes."
     },
+    "entry": {
+      "file": "a file",
+      "submodule": "a submodule",
+      "symbolicLink": "a symbolic link"
+    },
     "from": "from {{path}}",
     "getGit": "Get Git",
     "kind": {
@@ -36,10 +41,21 @@
       "renamed": "Renamed"
     },
     "list": "Changed files",
+    "noLines": "No lines changed.",
+    "noNewline": "No newline at end of file",
+    "note": {
+      "executable": "Can be run now.",
+      "notExecutable": "Can no longer be run.",
+      "typeChanged": "Was {{from}}, now {{to}}."
+    },
     "refresh": "Refresh",
+    "staged": "Staged",
+    "stagedOnly": "staged only",
+    "stagedOnlyNote": "Staged for the next commit, while the file in the folder is as the last commit has it.",
     "title": "Changes",
     "tooLarge": "Too many changed lines to show.",
-    "trust": "Trust…"
+    "trust": "Trust…",
+    "unreadable": "This file couldn't be read: {{cause}}"
   },
   "cheatSheet": {
     "command": "Command",
