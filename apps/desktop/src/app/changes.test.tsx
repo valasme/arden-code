@@ -21,6 +21,8 @@ const modified: ChangedFile = {
   kind: "modified",
   added: 2,
   removed: 1,
+  note: null,
+  stagedOnly: false,
   body: {
     body: "lines",
     hunks: [
@@ -221,8 +223,9 @@ describe("Changes in the inspector (ADR 0070)", () => {
     expect(reads(rust)).toBe(before + 1);
   });
 
-  it("says what went wrong when Git fails, and Refresh tries again", async () => {
-    const { user, inspector } = await inSession({ failing: { project_changes: "ARD-AGT-025" } });
+  it("says what went wrong when Git fails, and Refresh reads it again", async () => {
+    const failing: Options["failing"] = { project_changes: "ARD-AGT-025" };
+    const { rust, user, inspector } = await inSession({ failing });
 
     expect(
       await within(inspector).findByText("Git could not read this project's changes."),
@@ -231,7 +234,156 @@ describe("Changes in the inspector (ADR 0070)", () => {
     await waitFor(() => {
       expect(within(inspector).getByText(/ARD-AGT-025/)).toBeVisible();
     });
+    const before = reads(rust);
+    Reflect.deleteProperty(failing, "project_changes");
+
     await user.click(within(inspector).getByRole("button", { name: "Refresh" }));
+
+    expect(await within(inspector).findByRole("button", { name: /src\/main\.rs/ })).toBeVisible();
+    expect(reads(rust)).toBe(before + 1);
+    expect(within(inspector).queryByText(/ARD-AGT-025/)).toBeNull();
+  });
+
+  it("says what else changed, and which changes are staged only, when a file opens", async () => {
+    const { user, inspector } = await inSession({
+      changes: () =>
+        files(
+          {
+            ...modified,
+            path: "link",
+            note: { note: "typeChanged", from: "file", to: "symbolicLink" },
+          },
+          {
+            ...modified,
+            path: "run.sh",
+            added: 0,
+            removed: 0,
+            note: { note: "executable", now: true },
+            body: { body: "lines", hunks: [] },
+          },
+          { ...modified, path: "staged.txt", stagedOnly: true },
+        ),
+    });
+
+    const link = await within(inspector).findByRole("button", { name: /^Changed link/ });
+    const script = within(inspector).getByRole("button", { name: /run\.sh/ });
+    const staged = within(inspector).getByRole("button", { name: /staged\.txt/ });
+    expect(staged).toHaveAccessibleDescription("staged only, 2 lines added, 1 lines removed");
+    expect(staged).toHaveTextContent("Staged");
+    await user.click(link);
+    await user.click(script);
+    await user.click(staged);
+
+    expect(within(inspector).getByRole("region", { name: "link" })).toHaveTextContent(
+      "Was a file, now a symbolic link.",
+    );
+    const scriptRegion = within(inspector).getByRole("region", { name: "run.sh" });
+    expect(scriptRegion).toHaveTextContent("Can be run now.");
+    expect(scriptRegion).toHaveTextContent("No lines changed.");
+    expect(within(inspector).getByRole("region", { name: "staged.txt" })).toHaveTextContent(
+      "Staged for the next commit, while the file in the folder is as the last commit has it.",
+    );
+    await expectNoAccessibilityViolations(inspector);
+  });
+
+  it("says why a new file could not be read, and where a last line has no newline", async () => {
+    const { user, inspector } = await inSession({
+      changes: () =>
+        files(
+          {
+            ...modified,
+            path: "secret.txt",
+            kind: "created",
+            added: 0,
+            body: { body: "unreadable", cause: "Permission denied (os error 13)" },
+          },
+          {
+            ...modified,
+            path: "end.txt",
+            body: {
+              body: "lines",
+              hunks: [
+                {
+                  header: "@@ -1 +1 @@",
+                  lines: [
+                    { kind: "removed", text: "end" },
+                    { kind: "noNewline", text: "" },
+                    { kind: "added", text: "end" },
+                  ],
+                },
+              ],
+            },
+          },
+        ),
+    });
+
+    await user.click(await within(inspector).findByRole("button", { name: /secret\.txt/ }));
+    await user.click(within(inspector).getByRole("button", { name: /end\.txt/ }));
+
+    expect(within(inspector).getByRole("region", { name: "secret.txt" })).toHaveTextContent(
+      "This file couldn't be read: Permission denied (os error 13)",
+    );
+    const lines = within(inspector).getByRole("region", { name: "end.txt" });
+    const shown = [...lines.querySelectorAll("[data-line]")].map((line) => [
+      line.getAttribute("data-line"),
+      line.textContent,
+    ]);
+    expect(shown).toEqual([
+      ["removed", "−end"],
+      ["noNewline", "No newline at end of file"],
+      ["added", "+end"],
+    ]);
+  });
+
+  it("closes the files of one project when another project's session opens", async () => {
+    const other = folderProject("other", "other", true);
+    const { user, inspector } = await inSession(
+      {
+        folders: [project, other],
+        sessions: [
+          sessionNamed("session-1", "Fix the build", project.id),
+          sessionNamed("session-2", "Tidy up", other.id),
+        ],
+      },
+      "/session/session-2",
+    );
+    await within(inspector).findByRole("button", { name: /src\/main\.rs/ });
+    await user.click(await screen.findByRole("link", { name: /Fix the build/ }));
+    await waitFor(() => {
+      expect(within(inspector).getByRole("button", { name: /src\/main\.rs/ })).toBeVisible();
+    });
+    await user.click(within(inspector).getByRole("button", { name: /src\/main\.rs/ }));
+    expect(within(inspector).getByRole("button", { name: /src\/main\.rs/ })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+
+    // The other project's files were read before, so they show at once.
+    await user.click(screen.getByRole("link", { name: /Tidy up/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
+    });
+    expect(within(inspector).getByRole("button", { name: /src\/main\.rs/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
+
+  it("waits for the open session before saying none is open, and says when it can't be read", async () => {
+    const { rust, inspector } = await inSession({ holding: ["get_session"] });
+
+    expect(within(inspector).getByRole("button", { name: "Refresh" })).toBeDisabled();
+    expect(
+      within(inspector).queryByText("Open a session to see its project's changes."),
+    ).toBeNull();
+    rust.release("get_session", "ARD-AGT-001");
+
+    expect(await within(inspector).findByText(/ARD-AGT-001/)).toBeVisible();
+    expect(
+      within(inspector).queryByText("Open a session to see its project's changes."),
+    ).toBeNull();
+    expect(reads(rust)).toBe(0);
   });
 });
 

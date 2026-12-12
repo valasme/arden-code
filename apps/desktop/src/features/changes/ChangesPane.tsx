@@ -17,16 +17,26 @@ import { useRepliesStore } from "@/state/replies";
 import { ChangedFileRow } from "./ChangedFileRow";
 import { changesQuery, useChanges } from "./useChanges";
 
-/** The project of the open session, if a session is open. */
-function useOpenProject(): Project | undefined {
+/**
+ * The project of the open session: none when no session is open, and while its session is still
+ * being read, whether it is, and what went wrong reading it.
+ */
+function useOpenProject(): { project?: Project | undefined; reading: boolean; error: unknown } {
   const sessionId = useRepliesStore((state) => state.sessionId);
-  const { data: session } = useQuery({
+  const session = useQuery({
     ...sessionQuery(sessionId ?? ""),
     enabled: sessionId !== undefined,
   });
-  const { data: list } = useQuery(sessionListQuery);
-  if (sessionId === undefined || session === undefined) return undefined;
-  return list?.projects.find(({ project }) => project.id === session.projectId)?.project;
+  const list = useQuery(sessionListQuery);
+  if (sessionId === undefined) return { reading: false, error: null };
+  const error = session.error ?? list.error;
+  if (session.data === undefined || list.data === undefined) {
+    return { reading: error === null, error };
+  }
+  const project = list.data.projects.find(
+    (entry) => entry.project.id === session.data.projectId,
+  )?.project;
+  return { project, reading: false, error: null };
 }
 
 /**
@@ -35,7 +45,7 @@ function useOpenProject(): Project | undefined {
  */
 export function ChangesPane({ shown }: { shown: boolean }) {
   const { t } = useTranslation();
-  const project = useOpenProject();
+  const { project, reading, error } = useOpenProject();
   const changes = useChanges(project?.id, shown);
   useReadAgain(changes.refetch, shown && project !== undefined);
 
@@ -66,8 +76,10 @@ export function ChangesPane({ shown }: { shown: boolean }) {
           </Tooltip>
         </TooltipProvider>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto" aria-busy={changes.isFetching}>
-        {project === undefined ? (
+      <div className="min-h-0 flex-1 overflow-y-auto" aria-busy={reading || changes.isFetching}>
+        {error ? (
+          <ErrorNote error={toAppError(error)} className="p-4 text-xs" />
+        ) : reading ? null : project === undefined ? (
           <Quiet>{t("changes.empty.noSession")}</Quiet>
         ) : changes.error ? (
           <ErrorNote error={toAppError(changes.error)} className="p-4 text-xs" />
@@ -75,7 +87,8 @@ export function ChangesPane({ shown }: { shown: boolean }) {
           changes.data.files.length === 0 ? (
             <Quiet>{t("changes.empty.none")}</Quiet>
           ) : (
-            <ul aria-label={t("changes.list")} className="py-1">
+            // Keyed by its project, so that a row open in one project is not open in another.
+            <ul key={project.id} aria-label={t("changes.list")} className="py-1">
               {changes.data.files.map((file) => (
                 <ChangedFileRow key={file.path} file={file} />
               ))}

@@ -1248,12 +1248,14 @@ export type Catalog = {
 
 /**  What a changed file shows when it is opened. */
 export type ChangeBody = 
-/**  Its changed lines, in hunks. */
+/**  Its changed lines, in hunks. None when only its name, type or mode changed. */
 { body: "lines"; hunks: Hunk[] } | 
 /**  A binary file, whose lines are not shown. */
 { body: "binary" } | 
 /**  More than [`LINE_LIMIT`] changed lines, which are not shown. */
-{ body: "tooLarge" };
+{ body: "tooLarge" } | 
+/**  A file Git does not track that could not be read, with why. */
+{ body: "unreadable"; cause: string };
 
 /**  How a file changed. */
 export type ChangeKind = "created" | "modified" | "deleted" | "renamed";
@@ -1265,16 +1267,33 @@ export type ChangeLine = {
 	text: string,
 };
 
+/**  What changed about a file besides its lines. */
+export type ChangeNote = 
+/**  It is another type of entry than it was, such as a file that became a symbolic link. */
+{ note: "typeChanged"; from: EntryType; to: EntryType } | 
+/**  It can be run now, or can no longer be run. */
+{ note: "executable"; now: boolean };
+
 /**  One changed file. */
 export type ChangedFile = {
-	/**  The path relative to the project's folder, with `/` between its parts. */
+	/**
+	 *  The path relative to the project's folder, with `/` between its parts. A byte of a name
+	 *  that is not UTF-8 is written as `\xFF` is.
+	 */
 	path: string,
-	/**  Where a renamed file was, relative to the project's folder. */
+	/**  Where a renamed file was, relative to the project's folder, written as `path` is. */
 	oldPath: string | null,
 	kind: ChangeKind,
 	added: number,
 	removed: number,
 	body: ChangeBody,
+	/**  What changed besides its lines, if anything: its type, or whether it can be run. */
+	note: ChangeNote | null,
+	/**
+	 *  The change is staged, while the file in the folder is as the last commit has it: the
+	 *  folder does not show it, but committing would commit it.
+	 */
+	stagedOnly: boolean,
 };
 
 /**  What Changes shows for a project. */
@@ -1372,6 +1391,11 @@ export type Entry = {
 	/**  The error code, when the line is about an error. */
 	code: string | null,
 };
+
+/**  What a path in a repository is. */
+export type EntryType = "file" | "symbolicLink" | 
+/**  Another repository inside this one, recorded as one of its commits. */
+"submodule";
 
 /**
  *  Every error a user can see. The written form, `ARD-<AREA>-<NNN>`, is stable and appears both on
@@ -1812,7 +1836,12 @@ export type Layout = {
 };
 
 /**  Whether a line was added, removed, or is there for context. */
-export type LineKind = "added" | "removed" | "context";
+export type LineKind = "added" | "removed" | "context" | 
+/**
+ *  Not a line: Git's note that the line before it is the last of its file and has no newline
+ *  at its end. Its text is empty.
+ */
+"noNewline";
 
 /**  How much the log files record. */
 export type LogLevel = 

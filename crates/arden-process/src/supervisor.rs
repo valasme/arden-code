@@ -1,11 +1,11 @@
 //! Starting programs, keeping them in the job, and giving each its own log.
 
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -85,6 +85,20 @@ pub struct Separated {
     pub output: String,
     /// Whether `output` is all it wrote on its standard output.
     pub capture: Capture,
+    /// What it wrote as errors, without the end when there was a great deal. The log has all of it.
+    pub errors: String,
+    pub timed_out: bool,
+    pub log: PathBuf,
+}
+
+/// What a program run to its end with [`Supervisor::read_in`] did: what was made of its standard
+/// output as it wrote it, apart from its errors.
+#[derive(Debug)]
+pub struct ReadOut<T> {
+    /// The exit code, or nothing when the program was ended for taking too long.
+    pub exit_code: Option<i32>,
+    /// What the reader made of its standard output, or why its output was not read to its end.
+    pub answer: Result<T, String>,
     /// What it wrote as errors, without the end when there was a great deal. The log has all of it.
     pub errors: String,
     pub timed_out: bool,
@@ -333,6 +347,76 @@ impl Supervisor {
             exit_code,
             output,
             capture,
+            errors: finish(&errors, drained).0,
+            timed_out,
+            log: path,
+        })
+    }
+
+    /// Runs a program in `folder`, as [`Supervisor::run_in`] does, giving its standard output to
+    /// `read` as it writes it, byte for byte, so that nothing holds more of it than `read` keeps.
+    /// What `read` leaves is read to its end, so the program never waits to write it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the program cannot be started, as [`Supervisor::spawn`] does.
+    #[allow(clippy::too_many_arguments)]
+    pub fn read_in<T: Send + 'static>(
+        &self,
+        name: &str,
+        program: &Resolved,
+        args: &[Arg],
+        folder: &Path,
+        without: &[&str],
+        timeout: Duration,
+        read: impl FnOnce(&mut dyn BufRead) -> T + Send + 'static,
+    ) -> Result<ReadOut<T>, SpawnError> {
+        let mut command = command::build(program, args)?;
+        let (mut log, path) = self
+            .open_log(name, program, args)
+            .map_err(|error| SpawnError::Io(error.to_string()))?;
+        let _ = writeln!(
+            log,
+            "(what the program writes on its output is not kept here)"
+        );
+        command.current_dir(folder);
+        for variable in without {
+            command.env_remove(variable);
+        }
+        let (mut child, tree) = self.start_captured(command)?;
+
+        let log = Arc::new(Mutex::new(log));
+        let errors = Arc::new(Mutex::new(Captured::default()));
+        let readers = Arc::new(AtomicUsize::new(0));
+        let (answered, answer) = mpsc::channel();
+        if let Some(stream) = child.stdout.take() {
+            readers.fetch_add(1, Ordering::AcqRel);
+            let readers = Arc::clone(&readers);
+            thread::spawn(move || {
+                let mut stream = BufReader::new(stream);
+                let made = read(&mut stream);
+                let rest = io::copy(&mut stream, &mut io::sink());
+                let _ = answered.send(match rest {
+                    Ok(_) => Ok(made),
+                    Err(error) => Err(format!("its output could not be read: {error}")),
+                });
+                readers.fetch_sub(1, Ordering::AcqRel);
+            });
+        }
+        if let Some(stream) = child.stderr.take() {
+            copy_in_background(stream, Some(&log), &errors, CAPTURE_LIMIT, &readers);
+        }
+        let (exit_code, timed_out, drained) = wait_for(&mut child, &tree, timeout, &readers)?;
+        let answer = if drained {
+            answer
+                .try_recv()
+                .unwrap_or_else(|_| Err("its output could not be read".to_owned()))
+        } else {
+            Err("something it started still held its output".to_owned())
+        };
+        Ok(ReadOut {
+            exit_code,
+            answer,
             errors: finish(&errors, drained).0,
             timed_out,
             log: path,
@@ -1292,5 +1376,73 @@ mod capture_tests {
 
         assert!(done.capture.drain_incomplete);
         assert!(!done.capture.is_whole());
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod reading_tests {
+    use std::io::BufRead;
+
+    use super::*;
+    use crate::resolve::ProgramKind;
+
+    fn read<T: Send + 'static>(
+        script: &str,
+        reader: impl FnOnce(&mut dyn BufRead) -> T + Send + 'static,
+    ) -> ReadOut<T> {
+        let logs = tempfile::tempdir().expect("a temporary folder");
+        let supervisor = Supervisor::new(logs.path().join("agents")).expect("a supervisor");
+        supervisor
+            .read_in(
+                "sh",
+                &Resolved {
+                    path: PathBuf::from("/bin/sh"),
+                    kind: ProgramKind::Executable,
+                },
+                &[Arg::Literal("-c"), Arg::Untrusted(script.to_owned())],
+                logs.path(),
+                &[],
+                Duration::from_secs(20),
+                reader,
+            )
+            .expect("the program runs")
+    }
+
+    #[test]
+    fn a_program_s_output_is_read_as_it_writes_it_byte_for_byte() {
+        let done = read("printf 'bad\\377name\\0'; echo oops >&2", |output| {
+            let mut bytes = Vec::new();
+            output.read_to_end(&mut bytes).map(|_| bytes)
+        });
+
+        assert_eq!(done.exit_code, Some(0));
+        assert!(!done.timed_out);
+        assert_eq!(done.errors.trim(), "oops");
+        let bytes = done.answer.expect("read whole").expect("no error");
+        assert_eq!(bytes, b"bad\xffname\0");
+    }
+
+    #[test]
+    fn what_the_reader_leaves_is_read_to_its_end_so_the_program_ends() {
+        // Far more than a pipe holds: the program would wait for ever to write the rest.
+        let done = read("head -c 10000000 /dev/zero; echo done >&2", |output| {
+            let mut first = [0_u8; 4];
+            output.read_exact(&mut first).map(|()| first)
+        });
+
+        assert_eq!(done.exit_code, Some(0));
+        assert!(!done.timed_out);
+        assert_eq!(done.errors.trim(), "done");
+        assert_eq!(done.answer.expect("read").expect("no error"), [0; 4]);
+    }
+
+    #[test]
+    fn output_still_held_open_when_the_wait_gives_up_has_no_answer() {
+        let done = read("setsid sleep 3 &", |output| {
+            let mut bytes = Vec::new();
+            output.read_to_end(&mut bytes).map(|_| bytes)
+        });
+
+        assert!(done.answer.is_err(), "{:?}", done.answer);
     }
 }
