@@ -617,7 +617,7 @@ impl Inner {
         &mut self,
         session_id: &str,
         summaries: Vec<String>,
-    ) -> Result<(Session, Turn), StoreError> {
+    ) -> Result<(AgentKind, Turn), StoreError> {
         let turn_id = self.next_id("turn");
         let last_id = self.last_id;
         let Self {
@@ -647,7 +647,7 @@ impl Inner {
         }
         entry.session.updated_at = header.updated_at;
         entry.session.turns.push(turn.clone());
-        Ok((entry.session.clone(), turn))
+        Ok((entry.session.agent, turn))
     }
 
     /// Gives a session the name its agent suggested for its first message (ADR 0050), trimmed, but
@@ -952,12 +952,13 @@ pub enum SessionEvent {
     },
     /// The session's agent named it from its first message (ADR 0050).
     Named { session_id: String, title: String },
-    /// The session's agent started a turn by itself, when background work finished (ADR 0077).
-    /// `session` is as it is then, with the turn last; its events follow as
-    /// [`SessionEvent::TurnChanged`].
+    /// The session's agent started a turn by itself, when background work finished (ADR 0077):
+    /// `turn`, which the session now ends with, and when the session was last used, which is then.
+    /// Its events follow as [`SessionEvent::TurnChanged`].
     TurnStarted {
         session_id: String,
-        session: Session,
+        turn: Turn,
+        updated_at: String,
     },
     /// An event of a turn the session's agent started by itself, as a reply's go to whoever sent
     /// the message.
@@ -1014,7 +1015,7 @@ impl Shared {
         let event = match change {
             SessionChange::TurnStartedByItself { id, summaries } => {
                 let opened = self.lock().open_by_itself(session_id, summaries);
-                let (session, turn) = match opened {
+                let (agent, turn) = match opened {
                     Ok(opened) => opened,
                     Err(error) => {
                         // No session shows it: its agent has nothing left to do for the session.
@@ -1025,11 +1026,11 @@ impl Shared {
                         return;
                     }
                 };
-                let agent = session.agent;
                 // Told before any of its events.
                 self.tell(SessionEvent::TurnStarted {
                     session_id: session_id.to_owned(),
-                    session,
+                    turn: turn.clone(),
+                    updated_at: turn.started_at.clone(),
                 });
                 let store = SessionStore {
                     shared: Arc::clone(self),
@@ -2291,11 +2292,13 @@ impl SessionStore {
                 .save_session(&entry.header(), entry.order, last_id)
                 .map_err(not_saved);
         }
+        // A reply streams into the last turn, or one near it: it is looked for from the end, so a
+        // long session is not gone through for each piece of a reply (#334).
         let Some(position) = entry
             .session
             .turns
             .iter()
-            .position(|turn| turn.id == event.turn_id())
+            .rposition(|turn| turn.id == event.turn_id())
         else {
             return Ok(());
         };

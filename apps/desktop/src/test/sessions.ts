@@ -1068,7 +1068,7 @@ export function startSessionsRust({
     },
     /**
      * Starts a turn in a session as Rust does when its agent starts one by itself, as background
-     * work finished (ADR 0077), and tells the page, with the session as it is then. Answers the
+     * work finished (ADR 0077), and tells the page the turn, as Rust does (#334). Answers the
      * turn's id.
      */
     async startTurnByItself(sessionId: string, summaries: string[]): Promise<string> {
@@ -1083,7 +1083,12 @@ export function startSessionsRust({
         items: [],
       };
       session.turns.push(turn);
-      await emit("turn-started-by-itself", { sessionId, session: structuredClone(session) });
+      session.updatedAt = turn.startedAt;
+      await emit("turn-started-by-itself", {
+        sessionId,
+        turn: structuredClone(turn),
+        updatedAt: turn.startedAt,
+      });
       return turn.id;
     },
     /** Changes a session's background work, and tells the page, as Rust does (ADR 0077). */

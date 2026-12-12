@@ -15,7 +15,7 @@ use arden_agents::files::{FileMatch, ProjectFiles};
 use arden_agents::folders::FolderProblem;
 use arden_agents::model::{
     AgentKind, ApprovalAction, ApprovalState, Effort, Item, Model, NewSession, PermissionMode,
-    PlanState, Project, QuestionAnswer, QuestionState, Session, SessionList, SessionSummary,
+    PlanState, Project, QuestionAnswer, QuestionState, Session, SessionList, SessionSummary, Turn,
     TurnEvent,
 };
 use arden_agents::playground::PLAYGROUND_ID;
@@ -384,11 +384,13 @@ pub fn report_events_to(app: &tauri::AppHandle, sessions: &SessionStore) {
         }
         SessionEvent::TurnStarted {
             session_id,
-            session,
+            turn,
+            updated_at,
         } => {
             let _ = TurnStartedByItself {
                 session_id,
-                session,
+                turn,
+                updated_at,
             }
             .emit(&page);
         }
@@ -419,13 +421,15 @@ pub fn report_events_to(app: &tauri::AppHandle, sessions: &SessionStore) {
 }
 
 /// Tells the page that a session's agent started a turn by itself, when background work finished
-/// (ADR 0077): the session as it is then, with the turn last. Its events follow as
-/// [`TurnChangedByItself`].
+/// (ADR 0077): the turn, which the session now ends with, and when the session was last used,
+/// which is then. Only the turn, so that a long session is not sent whole (#334). Its events follow
+/// as [`TurnChangedByItself`].
 #[derive(Debug, Clone, serde::Serialize, specta::Type, tauri_specta::Event)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnStartedByItself {
     pub session_id: String,
-    pub session: Session,
+    pub turn: Turn,
+    pub updated_at: String,
 }
 
 /// Tells the page that a session's background work changed: what runs, and what ended (ADR 0077).

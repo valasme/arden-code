@@ -14,7 +14,7 @@ import { showNoticeToast } from "@/lib/errorToasts";
 import { useTakeOnce } from "@/lib/useTakeOnce";
 import { useTauriListener } from "@/lib/useTauriListener";
 
-import { applyTurnEvent, hasTurn } from "./turnEvents";
+import { applyTurnEvent, hasTurn, withTurnStarted } from "./turnEvents";
 
 /**
  * Keeps the page in step with what Rust did with the sessions on its own. It shows the session Rust
@@ -92,8 +92,9 @@ export function SessionsSync() {
   );
 
   // Claude Code started a turn by itself, as background work finished (ADR 0077). Rust gives the
-  // session as it is then, and the turn's events follow; a read of the session still on its way is
-  // older, so it is dropped first, and the events that come meanwhile wait.
+  // turn, which the session now ends with, and the turn's events follow; a read of the session
+  // still on its way is older, so it is dropped first, and the events that come meanwhile wait. A
+  // session the page has not read yet is read now, with the turn.
   const waitingEvents = useRef(new Map<string, TurnEvent[]>());
   const applyToSession = (sessionId: string, event: TurnEvent) => {
     queryClient.setQueryData(sessionQuery(sessionId).queryKey, (session) =>
@@ -106,8 +107,16 @@ export function SessionsSync() {
       waitingEvents.current.set(payload.sessionId, []);
       queryClient
         .cancelQueries({ queryKey: key, exact: true })
-        .then(() => {
-          queryClient.setQueryData(key, payload.session);
+        .then(async () => {
+          if (queryClient.getQueryData(key) === undefined) {
+            // The sidebar shows the reply running from the session the page keeps. One that
+            // cannot be read now is read when it is opened.
+            await queryClient.fetchQuery(sessionQuery(payload.sessionId)).catch(() => {});
+          } else {
+            queryClient.setQueryData(key, (session) =>
+              session ? withTurnStarted(session, payload.turn, payload.updatedAt) : session,
+            );
+          }
           const waited = waitingEvents.current.get(payload.sessionId) ?? [];
           waitingEvents.current.delete(payload.sessionId);
           for (const event of waited) applyToSession(payload.sessionId, event);

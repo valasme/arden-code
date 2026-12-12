@@ -31,7 +31,8 @@ export function useSendMessage() {
       };
 
       const channel = new Channel<TurnEvent>((event) => {
-        if (queryClient.getQueryData(key)?.turns.some((turn) => turn.id === event.turnId)) {
+        const session = queryClient.getQueryData(key);
+        if (session && hasTurn(session, event)) {
           apply(event);
         } else {
           waiting.push(event);

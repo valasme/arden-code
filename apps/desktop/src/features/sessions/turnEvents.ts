@@ -1,12 +1,25 @@
 import type { Item, Session, Turn, TurnEvent } from "@/ipc/bindings";
 
-/** Whether the session has the turn an event is about. */
-export function hasTurn(session: Session, event: TurnEvent): boolean {
-  return session.turns.some((turn) => turn.id === event.turnId);
+/**
+ * Where the turn an event is about is in the session, or -1. A reply streams into the last turn,
+ * or one near it, so it is looked for from the end: a long session is not gone through for each
+ * piece of a reply (#334).
+ */
+function turnAt(session: Session, turnId: string): number {
+  return session.turns.findLastIndex((turn) => turn.id === turnId);
 }
 
-function withDelta(item: Item, itemId: string, text: string): Item {
-  if (item.id !== itemId) return item;
+/** Whether the session has the turn an event is about. */
+export function hasTurn(session: Session, event: TurnEvent): boolean {
+  return turnAt(session, event.turnId) !== -1;
+}
+
+/** Where an item is in a turn, or -1, looked for from the end, where a reply adds to it. */
+function itemAt(turn: Turn, itemId: string): number {
+  return turn.items.findLastIndex((item) => item.id === itemId);
+}
+
+function withDelta(item: Item, text: string): Item {
   return item.type === "text" || item.type === "thinking"
     ? { ...item, text: item.text + text }
     : item;
@@ -43,32 +56,31 @@ function stopped(turn: Turn): Turn {
 function applyToTurn(turn: Turn, event: TurnEvent): Turn {
   switch (event.type) {
     case "itemAdded": {
-      const known = turn.items.some((item) => item.id === event.item.id);
+      const at = itemAt(turn, event.item.id);
       return {
         ...turn,
-        items: known
-          ? turn.items.map((item) => (item.id === event.item.id ? event.item : item))
-          : [...turn.items, event.item],
+        items: at === -1 ? [...turn.items, event.item] : turn.items.with(at, event.item),
       };
     }
     case "textDelta": {
-      const known = turn.items.some((item) => item.id === event.itemId);
+      const at = itemAt(turn, event.itemId);
       return {
         ...turn,
-        items: known
-          ? turn.items.map((item) => withDelta(item, event.itemId, event.text))
-          : [...turn.items, { type: "text", id: event.itemId, text: event.text }],
+        items:
+          at === -1
+            ? [...turn.items, { type: "text", id: event.itemId, text: event.text }]
+            : turn.items.with(at, withDelta(turn.items[at]!, event.text)),
       };
     }
-    case "toolCallEnded":
+    case "toolCallEnded": {
+      const at = itemAt(turn, event.itemId);
+      const item = turn.items[at];
+      if (item?.type !== "toolCall") return turn;
       return {
         ...turn,
-        items: turn.items.map((item) =>
-          item.type === "toolCall" && item.id === event.itemId
-            ? { ...item, status: event.status, output: event.output }
-            : item,
-        ),
+        items: turn.items.with(at, { ...item, status: event.status, output: event.output }),
       };
+    }
     case "stopped":
       return stopped(turn);
     // The agent gave what a rewind needs (ADR 0071). A turn it started by itself has no message to
@@ -96,10 +108,16 @@ export function applyTurnEvent(session: Session, event: TurnEvent): Session {
   if (event.type === "contextWindowChanged") {
     return { ...session, contextWindow: event.contextWindow };
   }
-  return {
-    ...session,
-    turns: session.turns.map((turn) =>
-      turn.id === event.turnId ? applyToTurn(turn, event) : turn,
-    ),
-  };
+  const at = turnAt(session, event.turnId);
+  if (at === -1) return session;
+  return { ...session, turns: session.turns.with(at, applyToTurn(session.turns[at]!, event)) };
+}
+
+/**
+ * The session with a turn its agent started by itself (ADR 0077), last, and when it was last used,
+ * which is then: Rust tells only the turn (#334). A session that has it already is as it is.
+ */
+export function withTurnStarted(session: Session, turn: Turn, updatedAt: string): Session {
+  if (turnAt(session, turn.id) !== -1) return session;
+  return { ...session, updatedAt, turns: [...session.turns, turn] };
 }

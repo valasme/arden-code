@@ -2654,12 +2654,14 @@ export type TurnOrigin =
 
 /**
  *  Tells the page that a session's agent started a turn by itself, when background work finished
- *  (ADR 0077): the session as it is then, with the turn last. Its events follow as
- *  [`TurnChangedByItself`].
+ *  (ADR 0077): the turn, which the session now ends with, and when the session was last used,
+ *  which is then. Only the turn, so that a long session is not sent whole (#334). Its events follow
+ *  as [`TurnChangedByItself`].
  */
 export type TurnStartedByItself = {
 	sessionId: string,
-	session: Session,
+	turn: Turn,
+	updatedAt: string,
 };
 
 /**  How far a turn has come. */

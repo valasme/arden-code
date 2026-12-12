@@ -154,11 +154,26 @@ fn claude_streams_its_thinking_and_text_and_ends_with_its_result() {
             ("text", "Good morning!".to_owned())
         ]
     );
-    assert!(
-        events
-            .iter()
-            .any(|event| matches!(event, TurnEvent::TextDelta { text, .. } if text == "Good ")),
-        "the text streamed: {events:#?}"
+    // Every piece streamed live, in order, each into its own item: none dropped on the way,
+    // whatever the turn holds once Claude sends the whole message.
+    let live: Vec<(&str, &str)> = events
+        .iter()
+        .filter_map(|event| match event {
+            TurnEvent::TextDelta { item_id, text, .. } => Some((item_id.as_str(), text.as_str())),
+            _ => None,
+        })
+        .collect();
+    let (thinking, text) = (
+        format!("{}-msg_1-0", turn.id),
+        format!("{}-msg_1-1", turn.id),
+    );
+    assert_eq!(
+        live,
+        vec![
+            (thinking.as_str(), "A greeting."),
+            (text.as_str(), "Good "),
+            (text.as_str(), "morning!"),
+        ]
     );
     assert!(matches!(events.last(), Some(TurnEvent::Finished { .. })));
 }
@@ -4744,9 +4759,11 @@ fn a_turn_claude_code_starts_by_itself_shows_in_the_session_with_the_summary_of_
     assert_eq!(second.origin, TurnOrigin::Message);
     assert_eq!(texts(&second), [("text", "Two.".to_owned())]);
     let events = events.lock().expect("the events");
+    // Only the turn is told, not the whole session again: a long one would be sent whole.
     let Some(SessionEvent::TurnStarted {
         session_id,
-        session: told,
+        turn: started,
+        updated_at,
     }) = events
         .iter()
         .find(|event| matches!(event, SessionEvent::TurnStarted { .. }))
@@ -4754,11 +4771,7 @@ fn a_turn_claude_code_starts_by_itself_shows_in_the_session_with_the_summary_of_
         panic!("the turn is told: {events:#?}");
     };
     assert_eq!(session_id, &session);
-    let started = told
-        .turns
-        .last()
-        .expect("the session as it starts, with the turn last");
-    assert_eq!(told.turns.len(), 2, "the turn before it, and the turn");
+    assert_eq!(updated_at, &started.started_at);
     assert_eq!(started.id, own.id);
     assert_eq!(started.status, TurnStatus::Running);
     assert_eq!(started.origin, own.origin);
