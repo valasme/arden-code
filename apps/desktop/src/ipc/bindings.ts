@@ -590,28 +590,34 @@ export const commands = {
 	 */
 	removeProject: (projectId: string) => __TAURI_INVOKE<null>("remove_project", { projectId }),
 	/**
-	 *  Answers an approval request that waits in a session's running turn (ADR 0039).
+	 *  Answers an approval request that waits in a session's running turn (ADR 0039), once the agent
+	 *  took the answer: away from the main thread, as that can take a while (#292).
 	 * 
 	 *  # Errors
 	 * 
-	 *  Returns an error when there is no such session, or no such request waits for an answer.
+	 *  Returns an error when there is no such session, no such request waits for an answer, or the
+	 *  answer did not reach the agent, so the request still waits.
 	 */
 	answerApproval: (sessionId: string, itemId: string, answer: Answer) => __TAURI_INVOKE<null>("answer_approval", { sessionId, itemId, answer }),
 	/**
-	 *  Hands the person's answers to questions that wait in a session's running turn (ADR 0039).
+	 *  Hands the person's answers to questions that wait in a session's running turn (ADR 0039), once
+	 *  the agent took them, as [`answer_approval`] does.
 	 * 
 	 *  # Errors
 	 * 
-	 *  Returns an error when there is no such session, or no such questions wait for answers.
+	 *  Returns an error when there is no such session, no such questions wait for answers, or the
+	 *  answers did not reach the agent, so the questions still wait.
 	 */
 	answerQuestions: (sessionId: string, itemId: string, answers: QuestionAnswer[]) => __TAURI_INVOKE<null>("answer_questions", { sessionId, itemId, answers }),
 	/**
 	 *  Hands the person's answer to a plan that waits in a session's running turn (ADR 0044), with
-	 *  what should change when they keep planning.
+	 *  what should change when they keep planning, once the agent took it, as [`answer_approval`]
+	 *  does.
 	 * 
 	 *  # Errors
 	 * 
-	 *  Returns an error when there is no such session, or no such plan waits for an answer.
+	 *  Returns an error when there is no such session, no such plan waits for an answer, or the
+	 *  answer did not reach the agent, so the plan still waits.
 	 */
 	answerPlan: (sessionId: string, itemId: string, answer: PlanAnswer, feedback: string | null) => __TAURI_INVOKE<null>("answer_plan", { sessionId, itemId, answer, feedback }),
 	/**
