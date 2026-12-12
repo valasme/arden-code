@@ -224,7 +224,7 @@ describe("Changes in the inspector (ADR 0070)", () => {
   });
 
   it("says what went wrong when Git fails, and Refresh reads it again", async () => {
-    const failing: Options["failing"] = { project_changes: "ARD-AGT-025" };
+    const failing: NonNullable<Options>["failing"] = { project_changes: "ARD-AGT-025" };
     const { rust, user, inspector } = await inSession({ failing });
 
     expect(

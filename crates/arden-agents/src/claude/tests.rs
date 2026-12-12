@@ -3975,6 +3975,97 @@ fn a_dry_run_asks_the_running_claude_code_by_the_message_s_id_and_one_that_ends_
     assert_eq!(scripted.starts.lock().expect("starts").len(), 1);
 }
 
+/// A Claude Code that answered "Hello", then is asked about rewinding the files since it, with
+/// `dry_run`, and says nothing more.
+fn asked_to_rewind_and_silent(dry_run: bool) -> Vec<Step> {
+    let mut script = handshake();
+    script.extend([
+        message("Hello"),
+        replayed("Hello", "user-a"),
+        entry(
+            "msg_1",
+            &json!([{ "type": "text", "text": "Hi." }]),
+            "entry-a1",
+        ),
+        success("Hi."),
+        asks_for_context(),
+    ]);
+    let mut request = json!({ "subtype": "rewind_files", "user_message_id": "user-a" });
+    if dry_run {
+        request["dry_run"] = json!(true);
+    }
+    script.push(Step::Expect(
+        json!({ "type": "control_request", "request": request }),
+    ));
+    script
+}
+
+#[test]
+fn a_session_takes_no_message_while_its_claude_code_works_out_a_rewind() {
+    let (scripted, driver) = claude_with(vec![Ok(asked_to_rewind_and_silent(true))], |driver| {
+        driver.with_rewind_patience(Duration::from_millis(800))
+    });
+    let store = Arc::new(store(&driver));
+    let session = claude_session(&store);
+    send(&store, &session, "Hello");
+    let turn_id = turn(&store, &session, 0).id;
+
+    let previewing = {
+        let (store, session) = (Arc::clone(&store), session.clone());
+        std::thread::spawn(move || store.preview_rewind(&session, &turn_id))
+    };
+    scripted.assert_followed();
+    let refused = store.start_turn(&session, "Again");
+    let preview = previewing.join().expect("the preview").expect("a preview");
+
+    assert!(
+        matches!(refused, Err(StoreError::TurnRunning)),
+        "{refused:?}"
+    );
+    assert!(
+        matches!(
+            preview.files,
+            crate::rewind::FilesRewind::NotRewindable {
+                refusal: crate::rewind::FilesRefusal::Unreachable { .. }
+            }
+        ),
+        "{preview:#?}"
+    );
+    assert!(
+        store.start_turn(&session, "Again").is_ok(),
+        "taken after it"
+    );
+}
+
+#[test]
+fn a_rewind_of_the_files_unanswered_in_time_ends_claude_code_and_says_it_may_have_happened() {
+    let mut again = handshake();
+    again.extend([Step::Expect(json!({
+        "type": "control_request",
+        "request": { "subtype": "rewind_files", "user_message_id": "user-a", "dry_run": true }
+    }))]);
+    let (scripted, driver) = claude_with(
+        vec![Ok(asked_to_rewind_and_silent(false)), Ok(again)],
+        |driver| driver.with_rewind_patience(Duration::from_millis(300)),
+    );
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Hello");
+    let turn_id = turn(&store, &session, 0).id;
+
+    let rewound = store.rewind(&session, &turn_id, crate::rewind::RewindScope::FilesOnly);
+    // The Claude Code that did not answer is gone: what comes next is asked of another.
+    let _ = store.preview_rewind(&session, &turn_id);
+
+    assert!(
+        matches!(rewound, Err(StoreError::FilesRewindUnsettled)),
+        "{rewound:?}"
+    );
+    scripted.assert_followed();
+    assert_eq!(scripted.starts.lock().expect("starts").len(), 2);
+    assert_eq!(store.session(&session).expect("the session").turns.len(), 1);
+}
+
 #[test]
 fn after_a_rewind_the_next_claude_code_resumes_the_conversation_at_the_kept_turn_s_last_entry() {
     let mut script = handshake();

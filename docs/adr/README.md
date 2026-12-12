@@ -104,3 +104,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0096](0096-a-copy-is-cut-at-the-last-answer-and-kept-whole.md) | A copy is cut at the last answer, and kept whole | Accepted |
 | [0097](0097-a-session-name-records-who-chose-it-and-counts-code-points.md) | A session's name records who chose it, and counts code points | Accepted |
 | [0098](0098-changes-reads-one-diff-and-says-what-else-changed.md) | Changes reads one diff, and says what else changed | Accepted |
+| [0099](0099-a-rewind-is-settled-before-it-is-reported.md) | A rewind is settled before it is reported | Accepted |

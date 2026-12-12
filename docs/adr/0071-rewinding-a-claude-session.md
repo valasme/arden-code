@@ -1,6 +1,7 @@
 # 0071. Rewinding a Claude session
 
-- Status: Accepted
+- Status: Accepted; a rewind of the files not answered in time, and when a session takes no message, superseded
+  by [0099](0099-a-rewind-is-settled-before-it-is-reported.md)
 - Date: 2026-11-29
 - Adds `/rewind` to the slash commands Arden Code runs itself
   ([0069](0069-slash-commands-claude-code-keeps-to-its-terminal.md)), and changes how the Claude driver starts Claude

@@ -60,6 +60,9 @@ pub enum FilesRefusal {
     Unreachable { code: ErrorCode, details: String },
     /// Claude Code refused, for a reason it gave in its own words.
     Refused { reason: String },
+    /// Claude Code did not answer a rewind of the files in time, so it was ended: it may have put
+    /// back some of them, or all, or none.
+    Unsettled,
 }
 
 /// What rewinding the files does, or would do in a dry run, as Claude Code says.

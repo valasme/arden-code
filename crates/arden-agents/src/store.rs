@@ -69,6 +69,9 @@ pub enum StoreError {
     NotRewindable(String),
     /// Claude Code did not rewind the files, so nothing was rewound (ADR 0071).
     FilesNotRewound(FilesRefusal),
+    /// Claude Code did not answer a rewind of the files in time, and was ended: some of the files
+    /// may be back, so the turns stay (ADR 0071).
+    FilesRewindUnsettled,
     /// Claude Code rewound the files, but the turns could not be cut back, as the change could not
     /// be written: the session keeps its turns (ADR 0071). Says why, for the logs.
     TurnsNotRewound(String),
@@ -2971,7 +2974,8 @@ impl SessionStore {
     /// What rewinding a Claude session to one of its turns would do (ADR 0071): the turns that go,
     /// whether they can, and what rewinding the files would change, from a dry run of the session's
     /// Claude Code, which is started for it when none is running. Nothing changes. Blocks while
-    /// Claude Code answers, so the app calls it on a thread of its own.
+    /// Claude Code answers, so the app calls it on a thread of its own; the session takes no message
+    /// meanwhile.
     ///
     /// # Errors
     ///
@@ -2986,7 +2990,18 @@ impl SessionStore {
         session_id: &str,
         turn_id: &str,
     ) -> Result<RewindPreview, StoreError> {
-        let target = self.lock().rewind_target(session_id, turn_id)?;
+        let target = {
+            let mut inner = self.lock();
+            let target = inner.rewind_target(session_id, turn_id)?;
+            // The dry run asks the session's Claude Code, and hears its answer among what it
+            // writes: a reply begun meanwhile would be heard by neither (#325).
+            inner.rewinding.insert(session_id.to_owned());
+            target
+        };
+        let _marked = RewindMark {
+            store: self,
+            session_id,
+        };
         let files = self.rewind_files(session_id, &target, true);
         Ok(RewindPreview {
             turn_ids: target.turn_ids,
@@ -3006,7 +3021,8 @@ impl SessionStore {
     ///
     /// As [`Self::preview_rewind`], and also [`StoreError::NotRewindable`] when the turns are to
     /// be rewound and cannot be, [`StoreError::FilesNotRewound`] when Claude Code did not rewind
-    /// the files, in which case the turns stay, and [`StoreError::NotSaved`] when dropping the
+    /// the files, in which case the turns stay, [`StoreError::FilesRewindUnsettled`] when it did not
+    /// say in time whether it did, and was ended, in which case the turns stay too, and [`StoreError::NotSaved`] when dropping the
     /// turns cannot be written.
     pub fn rewind(
         &self,
@@ -3046,6 +3062,9 @@ impl SessionStore {
             && let FilesRewind::NotRewindable { refusal } =
                 self.rewind_files(session_id, target, false)
         {
+            if refusal == FilesRefusal::Unsettled {
+                return Err(StoreError::FilesRewindUnsettled);
+            }
             tracing::warn!(session = %session_id, ?refusal, "Claude Code did not rewind the files");
             return Err(StoreError::FilesNotRewound(refusal));
         }

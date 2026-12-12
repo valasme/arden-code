@@ -368,6 +368,52 @@ describe("Rewind (ADR 0071)", () => {
     expect(box).not.toHaveFocus();
   });
 
+  it.each([
+    ["ARD-AGT-029", /The files went back, but the turns could not be taken back/],
+    ["ARD-AGT-044", /Claude Code did not say in time whether it put the files back/],
+  ] as const)(
+    "reads Changes again when the files may have gone back though the rewind failed (%s)",
+    async (code, said) => {
+      useLayoutStore.setState({ inspectorOpen: true });
+      const { rust, user, dialog } = await dialogFor({
+        changes,
+        failing: { rewind_session: code },
+      });
+      await waitFor(() => {
+        expect(reads(rust)).toBeGreaterThan(0);
+      });
+      const before = reads(rust);
+      const sessionReads = rust.callsTo("get_session").length;
+
+      await user.click(within(dialog).getByRole("button", { name: "Rewind" }));
+
+      expect(await screen.findByText(said)).toBeInTheDocument();
+      await waitFor(() => {
+        expect(reads(rust)).toBeGreaterThan(before);
+      });
+      expect(rust.callsTo("get_session").length).toBeGreaterThan(sessionReads);
+      expect(screen.getByText("Write notes.txt with two")).toBeVisible();
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
+    },
+  );
+
+  it("leaves Changes alone when nothing was rewound", async () => {
+    useLayoutStore.setState({ inspectorOpen: true });
+    const { rust, user, dialog } = await dialogFor({
+      changes,
+      failing: { rewind_session: "ARD-AGT-028" },
+    });
+    await waitFor(() => {
+      expect(reads(rust)).toBeGreaterThan(0);
+    });
+    const before = reads(rust);
+
+    await user.click(within(dialog).getByRole("button", { name: "Rewind" }));
+
+    await screen.findByText(/Claude Code did not rewind the files, so nothing was rewound/);
+    expect(reads(rust)).toBe(before);
+  });
+
   it("says why when the dry run fails, and closes the dialog", async () => {
     const { user } = await open({ failing: { preview_rewind: "ARD-AGT-026" } });
     const menu = await openMenuOf(user, "Write notes.txt with one");

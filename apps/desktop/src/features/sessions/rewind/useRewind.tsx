@@ -18,6 +18,9 @@ import { firstLine } from "./rewindBlock";
 
 const noTurns: Session["turns"] = [];
 
+/** The failures of a rewind after which some of the files may be back. */
+const filesMayHaveMoved: ReadonlySet<string> = new Set(["ARD-AGT-029", "ARD-AGT-044"]);
+
 /**
  * Rewinding a Claude session (ADR 0071): the dialog for a message, opened from its menu or from
  * the list `/rewind` opens, with the dry run's answer. Once rewound, the message's text comes back
@@ -95,8 +98,15 @@ export function useRewind(session: Session | undefined, keepWork: BackgroundWork
             await queryClient.invalidateQueries({ queryKey: changesQuery(projectId).queryKey });
           }
         })
-        .catch((error: unknown) => {
-          showErrorToast(toAppError(error));
+        .catch(async (error: unknown) => {
+          const appError = toAppError(error);
+          showErrorToast(appError);
+          // The files may have gone back though the rewind failed: the turns could not be cut
+          // back after, or Claude Code did not say in time whether it put them back (#325).
+          if (filesMayHaveMoved.has(appError.code)) {
+            await queryClient.invalidateQueries({ queryKey: sessionQuery(id).queryKey });
+            await queryClient.invalidateQueries({ queryKey: changesQuery(projectId).queryKey });
+          }
         });
       return true;
     };
