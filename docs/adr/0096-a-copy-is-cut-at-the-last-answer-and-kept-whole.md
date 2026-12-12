@@ -29,7 +29,7 @@ copy's first message, so that a copy "stops where the original was". The audit o
   says so with Rename's error and keeps the command. With no name, "{title} (copy)" is cut short with "…" before
   " (copy)" when it would be longer, a whole character at a time as the person sees characters.
 - **A `/fork` prompt that is not sent waits in the copy's message box.** The error says why, and the notice says
-  "Copied to “{name}”. Your task was not sent: it waits in that session's message box.", with Open.
+  "Copied to “{name}”. Your message was not sent: it waits in that session's message box.", with Open.
 
 ## Consequences
 

@@ -106,7 +106,7 @@ describe("copying a session (ADR 0076)", () => {
     });
   });
 
-  it("/fork keeps its task in the copy's message box when it is not sent, with Open", async () => {
+  it("/fork keeps its message in the copy's message box when it is not sent, with Open", async () => {
     const { rust, user, box, history } = await open([answered()], {
       send_message: "ARD-AGT-002",
     });
@@ -114,7 +114,7 @@ describe("copying a session (ADR 0076)", () => {
     await user.type(box, "/fork Open a draft pull request{Enter}");
 
     const notice = await screen.findByText(
-      "Copied to “Fix the build (copy)”. Your task was not sent: it waits in that session's message box.",
+      "Copied to “Fix the build (copy)”. Your message was not sent: it waits in that session's message box.",
     );
     expect(rust.callsTo("copy_session")).toHaveLength(1);
     expect(history.location.pathname).toBe("/session/session-1");

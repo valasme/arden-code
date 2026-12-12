@@ -962,7 +962,7 @@
     "copy": {
       "made": "Copied to “{{title}}”.",
       "name": "{{title}} (copy)",
-      "notSent": "Copied to “{{title}}”. Your task was not sent: it waits in that session's message box.",
+      "notSent": "Copied to “{{title}}”. Your message was not sent: it waits in that session's message box.",
       "open": "Open"
     },
     "delete": {
