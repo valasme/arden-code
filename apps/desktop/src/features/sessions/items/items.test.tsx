@@ -273,9 +273,9 @@ describe("File changes", () => {
     ]);
     expect(shown).toEqual([
       ["context", ' import { greet } from "./greet";'],
-      ["removed", '−greet("world");'],
-      ["added", "+greet(name);"],
-      ["added", '+console.log("Done.");'],
+      ["removed", 'Removed −greet("world");'],
+      ["added", "Added +greet(name);"],
+      ["added", 'Added +console.log("Done.");'],
     ]);
     await expectNoAccessibilityViolations(container);
   });

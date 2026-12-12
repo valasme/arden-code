@@ -286,7 +286,7 @@ test.describe("rich replies in the real app", () => {
       await expect(added).toBeHidden();
       await edit.getByText("src/main.ts", { exact: true }).click();
       await expect(added).toBeVisible();
-      await expect(edit.locator("[data-line=removed]")).toHaveText('−greet("world");');
+      await expect(edit.locator("[data-line=removed]")).toHaveText('Removed −greet("world");');
     } finally {
       app.kill();
     }
