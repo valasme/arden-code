@@ -1,5 +1,6 @@
 import {
   ChevronRightIcon,
+  CopyIcon,
   FileMinusIcon,
   FilePenIcon,
   FilePlusIcon,
@@ -7,8 +8,14 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
 
 import type { ChangedFile, ChangeNote } from "@/ipc/bindings";
+import { writeClipboard } from "@/lib/clipboard";
+import { showErrorToast } from "@/lib/errorToasts";
+import { toAppError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 import { ChangedLines } from "./ChangedLines";
@@ -75,7 +82,7 @@ export function ChangedFileRow({
           </span>
         ) : null}
         <span aria-hidden className="shrink-0 tabular-nums text-muted-foreground">
-          +{file.added} −{file.removed}
+          +{file.added ?? "?"} −{file.removed}
         </span>
       </button>
       {/* Read after the name, as the row's description: where it was, and the lines. */}
@@ -83,7 +90,9 @@ export function ChangedFileRow({
         {[
           file.oldPath === null ? null : t("changes.from", { path: file.oldPath }),
           file.stagedOnly ? t("changes.stagedOnly") : null,
-          t("items.file.lines", { added: file.added, removed: file.removed }),
+          file.added === null
+            ? t("changes.uncounted")
+            : t("items.file.lines", { added: file.added, removed: file.removed }),
         ]
           .filter((part) => part !== null)
           .join(", ")}
@@ -95,11 +104,37 @@ export function ChangedFileRow({
           aria-label={file.path}
           className="border-y border-sidebar-border text-xs"
         >
+          {/* The row cuts a long path short: here it is whole, and can be copied. */}
+          <div className="flex items-start gap-1 py-1 pr-1.5 pl-3">
+            <p className="min-w-0 flex-1 py-1 font-mono break-all">
+              {file.path}
+              {file.oldPath === null ? null : (
+                <span className="block text-muted-foreground">
+                  {t("changes.from", { path: file.oldPath })}
+                </span>
+              )}
+            </p>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("changes.copyPath")}
+              title={t("changes.copyPath")}
+              onClick={() => {
+                writeClipboard(file.path)
+                  .then(() => toast.success(t("changes.pathCopied")))
+                  .catch((error: unknown) => {
+                    showErrorToast(toAppError(error));
+                  });
+              }}
+            >
+              <CopyIcon aria-hidden className="size-3.5" strokeWidth={1.5} />
+            </Button>
+          </div>
           {file.stagedOnly ? (
-            <p className="px-3 pt-2 text-muted-foreground">{t("changes.stagedOnlyNote")}</p>
+            <p className="px-3 pb-1 text-muted-foreground">{t("changes.stagedOnlyNote")}</p>
           ) : null}
           {file.note === null ? null : (
-            <p className="px-3 pt-2 text-muted-foreground">
+            <p className="px-3 pb-1 text-muted-foreground">
               <NoteText note={file.note} />
             </p>
           )}

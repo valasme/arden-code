@@ -3,7 +3,10 @@ import { useTranslation } from "react-i18next";
 import type { ChangeBody, ChangeLine } from "@/ipc/bindings";
 import { cn } from "@/lib/utils";
 
-/** Each line starts with what it is, so color is never the only sign (ADR 0070). */
+/**
+ * Each line starts with what it is, so color is never the only sign (ADR 0070), and a screen reader
+ * says Added or Removed in place of the mark.
+ */
 const markers = { added: "+", removed: "−", context: " " } as const;
 
 const tints = {
@@ -73,7 +76,13 @@ function Line({ line }: { line: ChangeLine }) {
   }
   return (
     <div data-line={line.kind} className={cn("whitespace-pre px-3", tints[line.kind])}>
-      <span className="inline-block w-3 select-none">{markers[line.kind]}</span>
+      {/* The mark is seen; what it means is read out instead. */}
+      {line.kind === "context" ? null : (
+        <span className="sr-only">{`${t(`changes.line.${line.kind}`)} `}</span>
+      )}
+      <span data-marker aria-hidden className="inline-block w-3 select-none">
+        {markers[line.kind]}
+      </span>
       {line.text}
     </div>
   );

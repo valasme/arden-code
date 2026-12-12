@@ -56,7 +56,7 @@ test.describe("Changes in the inspector (ADR 0070)", () => {
       });
       await list.getByRole("button", { name: "Changed notes.txt" }).click();
       const lines = inspector.getByRole("region", { name: "notes.txt" });
-      await expect(lines.locator("[data-line]")).toHaveText([" one", "−two", "+2"]);
+      await expect(lines.locator("[data-line]")).toHaveText([" one", "Removed −two", "Added +2"]);
     } finally {
       app.kill();
       rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

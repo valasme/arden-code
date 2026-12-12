@@ -36,6 +36,7 @@ export default defineConfig({
       "sessions.figures.*",
       "changes.kind.*",
       "changes.entry.*",
+      "changes.line.*",
       "sessions.rewind.*",
       "sessions.backgroundWork.kinds.*",
       "sessions.backgroundWork.ended.*",
