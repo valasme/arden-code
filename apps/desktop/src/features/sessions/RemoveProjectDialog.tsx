@@ -10,9 +10,9 @@ import { noSessions, sessionListQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 import { useDraftsStore } from "@/state/drafts";
-import { useSideQuestionsStore } from "@/state/sideQuestions";
 import { useRepliesStore } from "@/state/replies";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
+import { useSideQuestionsStore } from "@/state/sideQuestions";
 
 import { allSessions } from "./sessionList";
 
