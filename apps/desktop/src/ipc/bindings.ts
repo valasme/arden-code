@@ -1550,6 +1550,11 @@ export type ErrorCode =
 "ARD-AGT-042" | 
 /**  The agent did not take the person's Stop of a piece of background work, so it may still run. */
 "ARD-AGT-043" | 
+/**
+ *  Claude Code did not answer a rewind of the files in time, and was ended: some of the files
+ *  may be back (ADR 0071).
+ */
+"ARD-AGT-044" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */
@@ -1587,7 +1592,12 @@ export type FilesRefusal =
  */
 { kind: "unreachable"; code: ErrorCode; details: string } | 
 /**  Claude Code refused, for a reason it gave in its own words. */
-{ kind: "refused"; reason: string };
+{ kind: "refused"; reason: string } | 
+/**
+ *  Claude Code did not answer a rewind of the files in time, so it was ended: it may have put
+ *  back some of them, or all, or none.
+ */
+{ kind: "unsettled" };
 
 /**  What rewinding the files does, or would do in a dry run, as Claude Code says. */
 export type FilesRewind = 

@@ -63,6 +63,7 @@ fn app_error(error: StoreError) -> AppError {
             AppError::new(ErrorCode::RewindUnavailable).with_details(reason)
         }
         StoreError::FilesNotRewound(refusal) => files_not_rewound(refusal),
+        StoreError::FilesRewindUnsettled => AppError::new(ErrorCode::FilesRewindUnsettled),
         StoreError::TurnsNotRewound(reason) => {
             AppError::new(ErrorCode::TurnsNotRewound).with_details(reason)
         }
@@ -81,6 +82,7 @@ fn files_not_rewound(refusal: FilesRefusal) -> AppError {
             not_rewound.with_details("Claude Code's file checkpointing setting is off")
         }
         FilesRefusal::Refused { reason } => not_rewound.with_details(reason),
+        FilesRefusal::Unsettled => AppError::new(ErrorCode::FilesRewindUnsettled),
     }
 }
 
@@ -1387,6 +1389,10 @@ mod tests {
         assert_eq!(
             code(StoreError::TurnsNotRewound("the disk is full".into())),
             ErrorCode::TurnsNotRewound
+        );
+        assert_eq!(
+            code(StoreError::FilesRewindUnsettled),
+            ErrorCode::FilesRewindUnsettled
         );
         let refused = rewind_error(StoreError::FilesNotRewound(FilesRefusal::Refused {
             reason: "rewindFiles: no turn received yet".into(),

@@ -200,6 +200,10 @@ pub enum ErrorCode {
     /// The agent did not take the person's Stop of a piece of background work, so it may still run.
     #[serde(rename = "ARD-AGT-043")]
     TaskNotStopped,
+    /// Claude Code did not answer a rewind of the files in time, and was ended: some of the files
+    /// may be back (ADR 0071).
+    #[serde(rename = "ARD-AGT-044")]
+    FilesRewindUnsettled,
     /// Programs cannot be started and supervised on this computer.
     #[serde(rename = "ARD-PROC-001")]
     ProcessSupervisor,
@@ -279,6 +283,7 @@ impl ErrorCode {
             Self::AnswerNotDelivered => "ARD-AGT-041",
             Self::FoldersWhileReplying => "ARD-AGT-042",
             Self::TaskNotStopped => "ARD-AGT-043",
+            Self::FilesRewindUnsettled => "ARD-AGT-044",
             Self::ProcessSupervisor => "ARD-PROC-001",
             Self::UpdateInstall => "ARD-UPD-001",
             Self::WindowsSystemMenu => "ARD-WIN-001",

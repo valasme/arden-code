@@ -502,6 +502,11 @@
       "what": "The background work may still run.",
       "why": "Its agent could not be asked to stop it, refused, or did not answer in time."
     },
+    "ARD-AGT-044": {
+      "action": "Look at Changes to see which files are back before you rewind again.",
+      "what": "Claude Code did not say in time whether it put the files back.",
+      "why": "It was ended so that nothing changes later, and may have put back some of the files, all of them or none. The turns stayed."
+    },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
       "what": "Something unexpected went wrong inside Arden Code.",
@@ -1125,7 +1130,8 @@
         "checkpointsOff": "Not possible: Claude Code's file checkpointing setting is off.",
         "noCheckpoint": "Not possible: Claude Code kept no copy of the files for this message.",
         "refused": "Not possible: Claude Code says “{{reason}}”",
-        "unreachable": "Not possible: {{what}}"
+        "unreachable": "Not possible: {{what}}",
+        "unsettled": "Not known: Claude Code did not say in time whether it put the files back."
       },
       "filesRewound": "The files went back to how they were. The turns stay.",
       "final": "This can't be undone.",

@@ -1256,6 +1256,8 @@ pub struct ClaudeDriver {
     awaiting: Arc<Awaiting>,
     /// How long a side question's Claude Code may say nothing (ADR 0075).
     side_silence: Duration,
+    /// How long Claude Code has to answer a request to rewind the files.
+    rewind_patience: Duration,
     /// [`STALL_SILENCE`], shorter in tests.
     stall_silence: Duration,
     /// When the idle sweeper last looked.
@@ -1307,6 +1309,7 @@ impl ClaudeDriver {
             bypass_allowed: AtomicBool::new(false),
             awaiting: Arc::new(Awaiting::default()),
             side_silence: SIDE_SILENCE,
+            rewind_patience: REWIND_PATIENCE,
             stall_silence: STALL_SILENCE,
             sweeps,
         }
@@ -1381,6 +1384,14 @@ impl ClaudeDriver {
         lock(&self.live)
             .get(session_id)
             .and_then(|live| lock(&live.unreadable).clone())
+    }
+
+    /// The driver, with another time Claude Code has to answer a request to rewind the files.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_rewind_patience(mut self, patience: Duration) -> Self {
+        self.rewind_patience = patience;
+        self
     }
 
     /// The driver, with another time a side question's Claude Code may say nothing.
@@ -2859,7 +2870,7 @@ impl AgentDriver for ClaudeDriver {
                 "Claude Code could not be written to: {error}"
             )));
         }
-        let deadline = Instant::now() + REWIND_PATIENCE;
+        let deadline = Instant::now() + self.rewind_patience;
         let events = lock(&live.events);
         loop {
             match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
@@ -2877,10 +2888,21 @@ impl AgentDriver for ClaudeDriver {
                         "Claude Code ended before it answered the rewind".into(),
                     ));
                 }
-                Err(RecvTimeoutError::Timeout) => {
+                Err(RecvTimeoutError::Timeout) if request.dry_run => {
                     return unreachable(&Problem::NotUnderstood(
                         "Claude Code did not answer the rewind".into(),
                     ));
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    // It may still be putting the files back, and could finish after the person is
+                    // told it did not: it is ended now, before the rewind is done with, so nothing
+                    // changes after.
+                    drop(events);
+                    tracing::warn!(session = %session_id, "Claude Code did not answer the rewind of the files in time, and was ended");
+                    self.forget(session_id);
+                    return FilesRewind::NotRewindable {
+                        refusal: FilesRefusal::Unsettled,
+                    };
                 }
                 Ok(_) => {}
             }
