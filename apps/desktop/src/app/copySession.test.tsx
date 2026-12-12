@@ -33,8 +33,11 @@ function answered(): Session {
   };
 }
 
-async function open(sessions: Session[] = [answered()]) {
-  const rust = startSessionsRust({ sessions, catalog });
+async function open(
+  sessions: Session[] = [answered()],
+  failing: NonNullable<Parameters<typeof startSessionsRust>[0]>["failing"] = {},
+) {
+  const rust = startSessionsRust({ sessions, catalog, failing });
   const user = userEvent.setup();
   const history = createMemoryHistory({ initialEntries: ["/session/session-1"] });
   render(<App history={history} />);
@@ -101,6 +104,58 @@ describe("copying a session (ADR 0076)", () => {
     await waitFor(() => {
       expect(history.location.pathname).toBe("/session/session-2");
     });
+  });
+
+  it("/fork keeps its task in the copy's message box when it is not sent, with Open", async () => {
+    const { rust, user, box, history } = await open([answered()], {
+      send_message: "ARD-AGT-002",
+    });
+
+    await user.type(box, "/fork Open a draft pull request{Enter}");
+
+    const notice = await screen.findByText(
+      "Copied to “Fix the build (copy)”. Your task was not sent: it waits in that session's message box.",
+    );
+    expect(rust.callsTo("copy_session")).toHaveLength(1);
+    expect(history.location.pathname).toBe("/session/session-1");
+    expect(box).toHaveValue("");
+    await user.click(within(notice.closest("li") ?? notice).getByRole("button", { name: "Open" }));
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/session/session-2");
+    });
+    expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue(
+      "Open a draft pull request",
+    );
+  });
+
+  it("names a copy of a long-named session within a name's 100 characters, whole characters only", async () => {
+    // 100 characters, counted as Rust counts them, with a family emoji of 5 where the name is cut.
+    const family = "👨‍👩‍👧";
+    const title = `${"a".repeat(90)}${family}${"b".repeat(5)}`;
+    const { rust, user, box } = await open([{ ...answered(), title }]);
+
+    await user.type(box, "/fork{Enter}");
+
+    await waitFor(() => {
+      expect(rust.callsTo("copy_session")).toEqual([
+        { fromId: "session-1", name: `${"a".repeat(90)}… (copy)` },
+      ]);
+    });
+    expect(await screen.findByText(`Copied to “${"a".repeat(90)}… (copy)”.`)).toBeInTheDocument();
+  });
+
+  it("/branch with a name longer than a name can be says so, and keeps the command", async () => {
+    const { rust, user, box, history } = await open();
+    const command = `/branch ${"x".repeat(101)}`;
+
+    await user.click(box);
+    await user.paste(command);
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByText(/That name cannot be used/)).toBeInTheDocument();
+    expect(rust.callsTo("copy_session")).toHaveLength(1);
+    expect(history.location.pathname).toBe("/session/session-1");
+    expect(box).toHaveValue(command);
   });
 
   it("/fork alone copies the session and sends nothing", async () => {

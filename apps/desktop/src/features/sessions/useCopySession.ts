@@ -10,6 +10,9 @@ import { noSessions, sessionListQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 
+import { useDraftsStore } from "@/state/drafts";
+
+import { copyName } from "./sessionName";
 import { findSession } from "./sessionList";
 import { useSendMessage } from "./useSendMessage";
 
@@ -17,7 +20,10 @@ import { useSendMessage } from "./useSendMessage";
 export interface CopyOptions {
   /** The copy's name; empty or none names it "… (copy)" after the original. */
   name?: string;
-  /** A message to send in the copy at once; empty or none sends nothing. */
+  /**
+   * A message to send in the copy at once; empty or none sends nothing. When it is not sent, it
+   * waits in the copy's message box.
+   */
   prompt?: string;
   /** Whether to open the copy, as /branch does, or stay, as /fork does. */
   open: boolean;
@@ -30,7 +36,9 @@ export function sayNothingToCopy(t: TFunction) {
 
 /**
  * Copies a Claude session into a linked session with its turns so far (ADR 0076). The copy opens,
- * or a notice offers to open it. Answers whether it was copied; why not is said in a notice.
+ * or a notice offers to open it. Answers whether it was copied; why not is said in a notice. A
+ * message that was to be sent in the copy and was not is not lost: it waits in the copy's message
+ * box, and the notice says so.
  */
 export function useCopySession(): (sessionId: string, options: CopyOptions) => Promise<boolean> {
   const { t } = useTranslation();
@@ -43,7 +51,7 @@ export function useCopySession(): (sessionId: string, options: CopyOptions) => P
       // The name is said here, in the person's language; with no title there is none to say.
       const list = queryClient.getQueryData(sessionListQuery.queryKey) ?? noSessions;
       const title = findSession(list, sessionId)?.title ?? null;
-      const named = name !== "" ? name : title === null ? null : t("sessions.copy.name", { title });
+      const named = name !== "" ? name : title === null ? null : copyName(t, title);
       let copy: SessionSummary;
       try {
         copy = await commands.copySession(sessionId, named);
@@ -59,19 +67,21 @@ export function useCopySession(): (sessionId: string, options: CopyOptions) => P
       }
       await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
       const openCopy = () => navigate({ to: "/session/$id", params: { id: copy.id } });
-      if (open) {
-        await openCopy();
-      } else {
-        toast.success(t("sessions.copy.made", { title: copy.title ?? "" }), {
-          action: {
-            label: t("sessions.copy.open"),
-            onClick: () => {
-              void openCopy();
-            },
+      if (open) await openCopy();
+      const sent = prompt === "" || (await send(copy.id, prompt));
+      // Why it was not sent is said already; the message waits in the copy, to send again.
+      if (!sent) useDraftsStore.getState().giveBack(copy.id, prompt);
+      if (!open) {
+        const said = { title: copy.title ?? "" };
+        const action = {
+          label: t("sessions.copy.open"),
+          onClick: () => {
+            void openCopy();
           },
-        });
+        };
+        if (sent) toast.success(t("sessions.copy.made", said), { action });
+        else toast.info(t("sessions.copy.notSent", said), { action });
       }
-      if (prompt !== "") void send(copy.id, prompt);
       return true;
     },
     [t, queryClient, navigate, send],

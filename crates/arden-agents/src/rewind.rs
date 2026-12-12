@@ -134,6 +134,23 @@ pub(crate) fn landing(
     }
 }
 
+/// The entry a copy of a session made now carries the agent conversation on from (ADR 0076): the
+/// last assistant entry of the latest turn Claude answered in the conversation the session carries
+/// on. A turn stopped before Claude answered kept none, so the copy stops at the answer before it;
+/// never one before the turn the conversation began in, which is in another conversation. None
+/// when Claude has answered no turn of that conversation, or none that kept its entry.
+pub(crate) fn copy_point(turns: &[Turn]) -> Option<String> {
+    for turn in turns.iter().rev() {
+        if let Some(entry) = &turn.rewind.last_entry {
+            return Some(entry.clone());
+        }
+        if began_a_conversation(turn) {
+            return None;
+        }
+    }
+    None
+}
+
 /// Whether the agent moved to a new agent conversation during the turn.
 fn began_a_conversation(turn: &Turn) -> bool {
     turn.items.iter().any(|item| {

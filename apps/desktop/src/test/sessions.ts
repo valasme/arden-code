@@ -511,6 +511,11 @@ export function startSessionsRust({
             .object({ fromId: z.string(), name: z.string().nullable() })
             .parse(payload);
           const original = find(fromId);
+          // Rust takes a copy's name as a rename does: trimmed, 1 to 100 characters.
+          const given = name?.trim();
+          if (given !== undefined && (given === "" || Array.from(given).length > 100)) {
+            throw failure("ARD-AGT-006");
+          }
           // Rust copies Claude's conversation, which a finished reply has started (ADR 0076).
           if (
             original.agent !== "claude" ||
@@ -523,7 +528,7 @@ export function startSessionsRust({
           const session: Session = {
             ...structuredClone(original),
             id,
-            title: name ?? original.title,
+            title: given ?? original.title,
             pinned: false,
             archivedAt: null,
             linkedFrom: fromId,

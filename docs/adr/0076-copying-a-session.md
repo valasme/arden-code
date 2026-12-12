@@ -1,6 +1,7 @@
 # 0076. Copying a session
 
-- Status: Accepted
+- Status: Accepted; where the copy is cut, its name and the `/fork` notice superseded by
+  [0096](0096-a-copy-is-cut-at-the-last-answer-and-kept-whole.md)
 - Date: 2026-11-30
 - Widens the glossary's Linked session; changes the linked session of
   [0036](0036-managing-sessions.md), which left copying the turns out, and plan sections 6.11 and 6.12.

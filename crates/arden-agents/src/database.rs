@@ -897,8 +897,9 @@ impl Database {
         })
     }
 
-    /// Writes a session copied from another one with its turns, and the other's agent conversation,
-    /// which it carries on in a copy of, from `resume_at` if there is one (ADR 0076).
+    /// Writes a new session copied from another one, with its turns and the other's agent
+    /// conversation, which it carries on in a copy of, from `resume_at` if there is one (ADR 0076):
+    /// all of it, or nothing.
     ///
     /// # Errors
     ///
@@ -912,7 +913,7 @@ impl Database {
         last_id: u64,
     ) -> Result<(), DatabaseError> {
         self.write(last_id, |transaction| {
-            put_session(transaction, session, order, Write::Over)?;
+            put_session(transaction, session, order, Write::New)?;
             for (position, turn) in session.turns.iter().enumerate() {
                 put_turn(transaction, &session.id, position, turn)?;
             }
