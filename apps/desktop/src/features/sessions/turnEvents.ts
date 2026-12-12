@@ -13,12 +13,12 @@ function withDelta(item: Item, itemId: string, text: string): Item {
 }
 
 /**
- * The turn after the person stopped its reply: a tool that was running stopped with it, an approval
- * request, questions or a plan that still waited need no answer any more, and a marker says so.
+ * What was still under way in a turn that is over, settled, as Rust's turn settles it: a tool that
+ * was running stopped with it, and an approval request, questions or a plan that still waited need
+ * no answer any more.
  */
-function stopped(turn: Turn): Turn {
-  const marker = `${turn.id}-stopped`;
-  const items: Item[] = turn.items.map((item) => {
+function settled(items: readonly Item[]): Item[] {
+  return items.map((item) => {
     if (item.type === "toolCall" && item.status === "running")
       return { ...item, status: "stopped" };
     if (item.type === "approval" && item.state === "waiting")
@@ -28,6 +28,12 @@ function stopped(turn: Turn): Turn {
     if (item.type === "plan" && item.state === "waiting") return { ...item, state: "cancelled" };
     return item;
   });
+}
+
+/** The turn after the person stopped its reply: what was under way is settled, and a marker says so. */
+function stopped(turn: Turn): Turn {
+  const marker = `${turn.id}-stopped`;
+  const items = settled(turn.items);
   if (!items.some((item) => item.id === marker)) {
     items.push({ type: "status", id: marker, kind: "stopped" });
   }
@@ -76,7 +82,12 @@ function applyToTurn(turn: Turn, event: TurnEvent): Turn {
     case "failed":
       break;
   }
-  return { ...turn, status: event.type === "finished" ? "done" : "failed" };
+  // A reply that ended, finished or failed, settles what was under way, as a stopped one does (#292).
+  return {
+    ...turn,
+    status: event.type === "finished" ? "done" : "failed",
+    items: settled(turn.items),
+  };
 }
 
 /** The session after one event of a reply. Events about turns it does not have change nothing. */

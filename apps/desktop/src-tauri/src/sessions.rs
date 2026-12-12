@@ -41,6 +41,9 @@ fn app_error(error: StoreError) -> AppError {
         StoreError::Archived => AppError::new(ErrorCode::SessionArchived),
         StoreError::NotEmpty => AppError::new(ErrorCode::SessionNotEmpty),
         StoreError::NotWaiting => AppError::new(ErrorCode::RequestNotWaiting),
+        StoreError::NotDelivered(reason) => {
+            AppError::new(ErrorCode::AnswerNotDelivered).with_details(reason)
+        }
         StoreError::NotTrusted => AppError::new(ErrorCode::ProjectNotTrusted),
         StoreError::Playground => AppError::new(ErrorCode::PlaygroundStays),
         StoreError::BypassNotAllowed => AppError::new(ErrorCode::BypassNotAllowed),
@@ -1273,6 +1276,14 @@ mod tests {
             .expect("a session");
         store.remember_open(&session.id).expect("remembered");
         (store, session.id)
+    }
+
+    #[test]
+    fn an_answer_that_did_not_reach_the_agent_says_so_and_why() {
+        let error = app_error(StoreError::NotDelivered("the pipe is closed".into()));
+
+        assert_eq!(error.code, ErrorCode::AnswerNotDelivered);
+        assert_eq!(error.details.as_deref(), Some("the pipe is closed"));
     }
 
     #[test]

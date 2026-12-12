@@ -14,11 +14,14 @@ import type { QuestionsHandler } from "./QuestionsItem";
 
 import "@/styles/global.css";
 
+/** A handler whose answer Rust takes. */
+const taken = () => Promise.resolve("taken" as const);
+
 /** An item as a turn draws it, in a transcript view. */
 function itemTree(
   item: Item,
   streaming = false,
-  onAnswer = vi.fn<AnswerHandler>(),
+  onAnswer = vi.fn<AnswerHandler>(taken),
   view: TranscriptView = "normal",
 ) {
   return (
@@ -28,8 +31,8 @@ function itemTree(
         streaming={streaming}
         agent="claude"
         onAnswer={onAnswer}
-        onAnswerQuestions={vi.fn<QuestionsHandler>()}
-        onAnswerPlan={vi.fn<PlanHandler>()}
+        onAnswerQuestions={vi.fn<QuestionsHandler>(taken)}
+        onAnswerPlan={vi.fn<PlanHandler>(taken)}
       />
     </TranscriptViewContext>
   );
@@ -63,9 +66,9 @@ const streamingText = (value: string) => (
     item={textItem(value)}
     streaming
     agent="claude"
-    onAnswer={vi.fn<AnswerHandler>()}
-    onAnswerQuestions={vi.fn<QuestionsHandler>()}
-    onAnswerPlan={vi.fn<PlanHandler>()}
+    onAnswer={vi.fn<AnswerHandler>(taken)}
+    onAnswerQuestions={vi.fn<QuestionsHandler>(taken)}
+    onAnswerPlan={vi.fn<PlanHandler>(taken)}
   />
 );
 const nextFrame = () =>
@@ -200,9 +203,9 @@ describe("Transcript views (ADR 0051)", () => {
   });
 
   it("Thinking opens the thinking, and keeps tools' output and file changes' lines folded", () => {
-    renderItem(thinking, false, vi.fn<AnswerHandler>(), "thinking");
-    renderItem(toolCall, false, vi.fn<AnswerHandler>(), "thinking");
-    renderItem(edit, false, vi.fn<AnswerHandler>(), "thinking");
+    renderItem(thinking, false, vi.fn<AnswerHandler>(taken), "thinking");
+    renderItem(toolCall, false, vi.fn<AnswerHandler>(taken), "thinking");
+    renderItem(edit, false, vi.fn<AnswerHandler>(taken), "thinking");
 
     expect(screen.getByText("First I will read the file.")).toBeVisible();
     expect(screen.getByText("test result: ok")).not.toBeVisible();
@@ -210,9 +213,9 @@ describe("Transcript views (ADR 0051)", () => {
   });
 
   it("Verbose shows everything, each tool's input in full", () => {
-    renderItem(thinking, false, vi.fn<AnswerHandler>(), "verbose");
-    renderItem(toolCall, false, vi.fn<AnswerHandler>(), "verbose");
-    renderItem(edit, false, vi.fn<AnswerHandler>(), "verbose");
+    renderItem(thinking, false, vi.fn<AnswerHandler>(taken), "verbose");
+    renderItem(toolCall, false, vi.fn<AnswerHandler>(taken), "verbose");
+    renderItem(edit, false, vi.fn<AnswerHandler>(taken), "verbose");
 
     expect(screen.getByText("First I will read the file.")).toBeVisible();
     expect(screen.getByText("test result: ok")).toBeVisible();
@@ -222,9 +225,9 @@ describe("Transcript views (ADR 0051)", () => {
 
   it("Verbose shows a tool's output as soon as it comes back", () => {
     const running: Item = { ...toolCall, status: "running", output: null };
-    const { rerender } = renderItem(running, true, vi.fn<AnswerHandler>(), "verbose");
+    const { rerender } = renderItem(running, true, vi.fn<AnswerHandler>(taken), "verbose");
 
-    rerender(itemTree(toolCall, true, vi.fn<AnswerHandler>(), "verbose"));
+    rerender(itemTree(toolCall, true, vi.fn<AnswerHandler>(taken), "verbose"));
 
     expect(screen.getByText("test result: ok")).toBeVisible();
   });
@@ -288,7 +291,7 @@ describe("File changes", () => {
     };
     const { container } = render(
       <div style={{ width: "20rem" }}>
-        {itemTree(wide, false, vi.fn<AnswerHandler>(), "verbose")}
+        {itemTree(wide, false, vi.fn<AnswerHandler>(taken), "verbose")}
       </div>,
     );
 
@@ -421,7 +424,7 @@ describe("A disclosure", () => {
   it("shows as it is when the transcript view changes to Verbose and back", async () => {
     const item: Item = { type: "thinking", id: "t", text: "First I will read the file." };
     const view = (transcript: TranscriptView) =>
-      itemTree(item, false, vi.fn<AnswerHandler>(), transcript);
+      itemTree(item, false, vi.fn<AnswerHandler>(taken), transcript);
     const { rerender } = render(view("normal"));
     const note = thinkingNote();
     expect(drawnHeight(note), "folded, it has no height").toBe(0);
@@ -443,7 +446,7 @@ describe("A disclosure", () => {
     renderItem(
       { type: "thinking", id: "t", text: "First I will read the file." },
       false,
-      vi.fn<AnswerHandler>(),
+      vi.fn<AnswerHandler>(taken),
       "thinking",
     );
 
@@ -535,7 +538,7 @@ describe("Approval requests", () => {
     ["Deny", "deny"],
   ] as const)("hand %s back", async (button, answer) => {
     const user = userEvent.setup();
-    const onAnswer = vi.fn<AnswerHandler>();
+    const onAnswer = vi.fn<AnswerHandler>(taken);
     renderItem(approval({ rule: "Bash(npm test:*)" }), true, onAnswer);
 
     await user.click(screen.getByRole("button", { name: button }));
@@ -614,9 +617,9 @@ describe("Every kind of item", () => {
             item={item}
             streaming={false}
             agent="claude"
-            onAnswer={vi.fn<AnswerHandler>()}
-            onAnswerQuestions={vi.fn<QuestionsHandler>()}
-            onAnswerPlan={vi.fn<PlanHandler>()}
+            onAnswer={vi.fn<AnswerHandler>(taken)}
+            onAnswerQuestions={vi.fn<QuestionsHandler>(taken)}
+            onAnswerPlan={vi.fn<PlanHandler>(taken)}
           />
         ))}
       </div>,

@@ -471,6 +471,11 @@
       "what": "This turn could not be read.",
       "why": "Its saved form was damaged, or was written by a newer version of Arden Code. It was left as it is in the sessions file."
     },
+    "ARD-AGT-041": {
+      "action": "Answer again. If the agent has stopped, its reply ends and needs no answer.",
+      "what": "Your answer did not reach the agent.",
+      "why": "Its agent CLI could not be written to, or did not take the answer in time, so the request still waits."
+    },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
       "what": "Something unexpected went wrong inside Arden Code.",

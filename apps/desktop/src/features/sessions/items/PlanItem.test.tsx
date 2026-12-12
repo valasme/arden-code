@@ -21,6 +21,7 @@ function renderPlan(state: PlanState, text: string | null = plan, feedback: stri
       state={state}
       onAnswer={(itemId, answer, words) => {
         answers.push([itemId, answer, words]);
+        return Promise.resolve("taken");
       }}
     />,
   );

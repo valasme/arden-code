@@ -2,6 +2,8 @@
 //! `can_use_tool` like an approval request, and answered by handing the tool its input back with
 //! the person's answers, keyed by each question's text.
 
+use std::collections::HashSet;
+
 use serde_json::{Map, Value};
 
 use super::protocol::Permission;
@@ -10,7 +12,7 @@ use crate::model::{Item, Question, QuestionAnswer, QuestionOption, QuestionState
 /// The tool Claude asks its questions with.
 pub const TOOL: &str = "AskUserQuestion";
 
-/// A field's text, when it has some.
+/// A field's text, trimmed, when it has some.
 fn text(value: &Value) -> Option<String> {
     value
         .as_str()
@@ -19,36 +21,59 @@ fn text(value: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The questions in the tool's input. One without text is left out.
+/// A question's text exactly as Claude asked it, when it has some: Claude Code looks the answer up
+/// by it, so it is kept as it is, not trimmed (#292).
+fn key(value: &Value) -> Option<String> {
+    value
+        .as_str()
+        .filter(|text| !text.trim().is_empty())
+        .map(str::to_owned)
+}
+
+/// A question's options, each label once: the answer is the label, so two options with one label
+/// are one choice, the first (#292).
+fn options(asked: &Value) -> Vec<QuestionOption> {
+    let mut labels = HashSet::new();
+    asked["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|option| {
+            Some(QuestionOption {
+                label: text(&option["label"])?,
+                description: text(&option["description"]),
+            })
+        })
+        .filter(|option| labels.insert(option.label.clone()))
+        .collect()
+}
+
+/// The questions in the tool's input. One without text is left out. Nothing, when two share a text:
+/// Claude Code keys the answers by it, so they could not be told apart (#292).
 fn questions(input: &Value) -> Vec<Question> {
     let Some(asked) = input["questions"].as_array() else {
         return Vec::new();
     };
-    asked
+    let questions: Vec<Question> = asked
         .iter()
         .filter_map(|asked| {
-            let options = asked["options"]
-                .as_array()
-                .map(|options| {
-                    options
-                        .iter()
-                        .filter_map(|option| {
-                            Some(QuestionOption {
-                                label: text(&option["label"])?,
-                                description: text(&option["description"]),
-                            })
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
             Some(Question {
                 header: text(&asked["header"]).unwrap_or_default(),
-                question: text(&asked["question"])?,
-                options,
+                question: key(&asked["question"])?,
+                options: options(asked),
                 multi_select: asked["multiSelect"].as_bool().unwrap_or(false),
             })
         })
-        .collect()
+        .collect();
+    let mut texts = HashSet::new();
+    if questions
+        .iter()
+        .all(|question| texts.insert(question.question.as_str()))
+    {
+        questions
+    } else {
+        Vec::new()
+    }
 }
 
 /// The questions Claude Code asks, waiting for the person, or nothing when none can be read.

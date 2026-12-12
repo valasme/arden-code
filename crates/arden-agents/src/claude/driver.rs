@@ -31,7 +31,7 @@ use crate::background::BackgroundWork;
 use crate::context_window::ContextWindow;
 use crate::driver::{
     AgentDriver, Answer, AnsweredSideQuestion, Control, FilesRewindRequest, Flow, PlanAnswer,
-    ReplyRequest, SessionChange, SessionListener, SideAnswerEvent, SideQuestionRequest,
+    Receipt, ReplyRequest, SessionChange, SessionListener, SideAnswerEvent, SideQuestionRequest,
 };
 use crate::model::{
     ApprovalState, Choices, Item, PermissionMode, PlanState, QuestionAnswer, QuestionState,
@@ -1534,7 +1534,13 @@ impl ClaudeDriver {
             self.requests.fetch_add(1, Ordering::Relaxed) + 1
         );
         lock(&live.modes.asked).insert(id.clone(), mode);
-        let _ = live.write(&protocol::set_permission_mode(&id, mode.claude_name()));
+        if let Err(error) = live.write(&protocol::set_permission_mode(&id, mode.claude_name())) {
+            // Nothing waits for an answer to it, and the next ask for the mode asks again (#292).
+            tracing::warn!(%error, "the permission mode could not be asked of Claude Code");
+            lock(&live.modes.asked).remove(&id);
+            let applied = *lock(&live.modes.applied);
+            *lock(&live.modes.wanted) = applied;
+        }
     }
 
     /// Hears the usage limits each time they change.
@@ -1910,28 +1916,33 @@ impl ClaudeDriver {
 
 /// Hands the person's answer to a request back to Claude Code, and says what became of it. A
 /// denial stops the turn: its result is still to come, `owed` to the next reply as an interrupted
-/// one's is.
-fn hand_back(live: &Live, answered: &Pending, answer: Answer, owed: bool) -> ApprovalState {
+/// one's is. Nothing changes when the answer could not be written (#292).
+fn hand_back(
+    live: &Live,
+    answered: &Pending,
+    answer: Answer,
+    owed: bool,
+) -> io::Result<ApprovalState> {
     let allow_once = || {
-        let _ = live.write(&protocol::allow(&answered.request_id, &answered.input, &[]));
-        ApprovalState::Allowed
+        live.write(&protocol::allow(&answered.request_id, &answered.input, &[]))?;
+        Ok(ApprovalState::Allowed)
     };
     match answer {
         Answer::Deny => {
-            let _ = live.write(&protocol::deny(&answered.request_id, DENIED, true));
+            live.write(&protocol::deny(&answered.request_id, DENIED, true))?;
             if owed {
                 live.owed.fetch_add(1, Ordering::AcqRel);
             }
-            ApprovalState::Denied
+            Ok(ApprovalState::Denied)
         }
         Answer::AlwaysAllow if answered.rule.is_some() => {
             let rules: Vec<serde_json::Value> = answered.rule.iter().cloned().collect();
-            let _ = live.write(&protocol::allow(
+            live.write(&protocol::allow(
                 &answered.request_id,
                 &answered.input,
                 &rules,
-            ));
-            ApprovalState::AlwaysAllowed
+            ))?;
+            Ok(ApprovalState::AlwaysAllowed)
         }
         Answer::AllowAndAddFolder => {
             if let Item::Approval {
@@ -1940,11 +1951,11 @@ fn hand_back(live: &Live, answered: &Pending, answer: Answer, owed: bool) -> App
             } = &answered.item
             {
                 let added = protocol::add_directory(folder);
-                let _ = live.write(&protocol::allow(
+                live.write(&protocol::allow(
                     &answered.request_id,
                     &answered.input,
                     &[added],
-                ));
+                ))?;
                 // It has the folder now, as the session does, so the next message needs no
                 // other Claude Code.
                 let mut choices = lock(&live.choices);
@@ -1952,13 +1963,19 @@ fn hand_back(live: &Live, answered: &Pending, answer: Answer, owed: bool) -> App
                 if !choices.added_folders.contains(&folder) {
                     choices.added_folders.push(folder);
                 }
-                ApprovalState::AllowedAndAddedFolder
+                Ok(ApprovalState::AllowedAndAddedFolder)
             } else {
                 allow_once()
             }
         }
         Answer::Allow | Answer::AlwaysAllow => allow_once(),
     }
+}
+
+/// Says on a receipt that an answer could not be written to Claude Code, and logs it.
+fn not_delivered(receipt: &Receipt, session_id: &str, error: &io::Error) {
+    tracing::warn!(session = %session_id, %error, "the person's answer could not be written to Claude Code, so the request still waits");
+    receipt.failed(format!("Claude Code could not be written to: {error}"));
 }
 
 /// Ends a reply that could not reach Claude, with what to do.
@@ -2096,24 +2113,37 @@ impl Answering<'_> {
         self.show(event, emit)
     }
 
+    /// Where the request that is `item_id` waits, when it is of the kind `is`.
+    fn waiting(&self, item_id: &str, is: fn(&Item) -> bool) -> Option<usize> {
+        self.pending
+            .iter()
+            .position(|waiting| waiting.item.id() == item_id && is(&waiting.item))
+    }
+
     /// The person answers questions: they go back to Claude Code, keyed by each question's text.
+    /// Answers that could not be written leave the questions waiting (#292).
     fn on_answers(
         &mut self,
         item_id: &str,
         answers: &[QuestionAnswer],
+        receipt: &Receipt,
         emit: &mut dyn FnMut(TurnEvent) -> Flow,
     ) -> Next {
-        let Some(at) = self.pending.iter().position(|waiting| {
-            waiting.item.id() == item_id && matches!(waiting.item, Item::Questions { .. })
-        }) else {
+        let Some(at) = self.waiting(item_id, |item| matches!(item, Item::Questions { .. })) else {
             return Next::Continue;
         };
-        let answered = self.pending.remove(at);
-        let answers = question::to_asked(&answered.item, answers);
-        let input = question::answered_input(&answered.input, &answers);
-        let _ = self
+        let asked = &self.pending[at];
+        let answers = question::to_asked(&asked.item, answers);
+        let input = question::answered_input(&asked.input, &answers);
+        if let Err(error) = self
             .live
-            .write(&protocol::allow(&answered.request_id, &input, &[]));
+            .write(&protocol::allow(&asked.request_id, &input, &[]))
+        {
+            not_delivered(receipt, self.session_id, &error);
+            return Next::Continue;
+        }
+        receipt.delivered();
+        let answered = self.pending.remove(at);
         let event = self.added(question::with_answers(
             &answered.item,
             answers,
@@ -2123,28 +2153,29 @@ impl Answering<'_> {
     }
 
     /// The person answers a plan: starting it sets the mode to work in, and keeping on planning
-    /// hands Claude their words without stopping the reply (ADR 0044).
+    /// hands Claude their words without stopping the reply (ADR 0044). An answer that could not be
+    /// written leaves the plan waiting, and the mode as it was (#292).
     fn on_plan(
         &mut self,
         item_id: &str,
         answer: PlanAnswer,
         feedback: Option<String>,
+        receipt: &Receipt,
         emit: &mut dyn FnMut(TurnEvent) -> Flow,
     ) -> Next {
-        let Some(at) = self.pending.iter().position(|waiting| {
-            waiting.item.id() == item_id && matches!(waiting.item, Item::Plan { .. })
-        }) else {
+        let Some(at) = self.waiting(item_id, |item| matches!(item, Item::Plan { .. })) else {
             return Next::Continue;
         };
-        let answered = self.pending.remove(at);
         let given = feedback.filter(|_| answer == PlanAnswer::KeepPlanning);
-        let (frame, state) = plan::answer(
-            &answered.request_id,
-            &answered.input,
-            answer,
-            given.as_deref(),
-        );
-        let _ = self.live.write(&frame);
+        let asked = &self.pending[at];
+        let (frame, state) =
+            plan::answer(&asked.request_id, &asked.input, answer, given.as_deref());
+        if let Err(error) = self.live.write(&frame) {
+            not_delivered(receipt, self.session_id, &error);
+            return Next::Continue;
+        }
+        receipt.delivered();
+        let answered = self.pending.remove(at);
         // The session takes the mode the plan starts in at once, whether or not Claude Code
         // reports it (ADR 0044).
         if let Some(mode) = plan::starts_in(answer) {
@@ -2158,20 +2189,27 @@ impl Answering<'_> {
         self.show(event, emit)
     }
 
-    /// The person answers a request. Denying it stops the reply.
+    /// The person answers a request. Denying it stops the reply. An answer that could not be
+    /// written leaves the request waiting (#292).
     fn on_answer(
         &mut self,
         item_id: &str,
         answer: Answer,
+        receipt: &Receipt,
         emit: &mut dyn FnMut(TurnEvent) -> Flow,
     ) -> Next {
-        let Some(at) = self.pending.iter().position(|waiting| {
-            waiting.item.id() == item_id && matches!(waiting.item, Item::Approval { .. })
-        }) else {
+        let Some(at) = self.waiting(item_id, |item| matches!(item, Item::Approval { .. })) else {
             return Next::Continue;
         };
+        let state = match hand_back(self.live, &self.pending[at], answer, !self.by_itself) {
+            Ok(state) => state,
+            Err(error) => {
+                not_delivered(receipt, self.session_id, &error);
+                return Next::Continue;
+            }
+        };
+        receipt.delivered();
         let answered = self.pending.remove(at);
-        let state = hand_back(self.live, &answered, answer, !self.by_itself);
         let event = self.added(approval::with_state(&answered.item, state));
         if state != ApprovalState::Denied {
             return self.show(event, emit);
@@ -2236,13 +2274,22 @@ impl Answering<'_> {
             Event::Frame(Frame::Cancel { id }) => self.on_cancel(&id, emit),
             Event::Frame(frame) => self.on_frame(&frame, emit),
             Event::Control { turn, control } if turn == self.turn_id => match control {
-                Control::Answer { item_id, answer } => self.on_answer(&item_id, answer, emit),
-                Control::Answers { item_id, answers } => self.on_answers(&item_id, &answers, emit),
+                Control::Answer {
+                    item_id,
+                    answer,
+                    receipt,
+                } => self.on_answer(&item_id, answer, &receipt, emit),
+                Control::Answers {
+                    item_id,
+                    answers,
+                    receipt,
+                } => self.on_answers(&item_id, &answers, &receipt, emit),
                 Control::Plan {
                     item_id,
                     answer,
                     feedback,
-                } => self.on_plan(&item_id, answer, feedback, emit),
+                    receipt,
+                } => self.on_plan(&item_id, answer, feedback, &receipt, emit),
                 Control::Stop => {
                     self.stop();
                     Next::Over

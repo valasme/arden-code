@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 
@@ -13,7 +13,7 @@ use time::format_description::well_known::Rfc3339;
 use crate::background::BackgroundWork;
 use crate::database::{Database, DatabaseError, Fault, Order};
 use crate::driver::{
-    Agents, Answer, AnsweredSideQuestion, Control, FilesRewindRequest, Flow, PlanAnswer,
+    Agents, Answer, AnsweredSideQuestion, Control, FilesRewindRequest, Flow, PlanAnswer, Receipt,
     ReplyRequest, SessionChange, SideAnswerEvent, SideQuestionRequest,
 };
 use crate::model::{
@@ -30,6 +30,10 @@ const TITLE_LENGTH: usize = 60;
 
 /// The most characters a name given to a session can have.
 pub const NAME_LENGTH: usize = 100;
+
+/// How long the person's answer may take to reach the agent before it is taken as lost (#292).
+/// A reply hears it at once, even while its agent works.
+const ANSWER_PATIENCE: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Why the store could not do what it was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +76,9 @@ pub enum StoreError {
     NotSaved(String),
     /// What the file holds could not be read. Says why, for the logs.
     NotRead(String),
+    /// The person's answer did not reach the agent, so the request still waits (#292). Says why,
+    /// for the logs.
+    NotDelivered(String),
 }
 
 /// Marks a session as being rewound for as long as it lives, so it takes no message meanwhile.
@@ -2393,9 +2400,10 @@ impl SessionStore {
                     }
                 )
             },
-            Control::Answer {
+            |receipt| Control::Answer {
                 item_id: item_id.to_owned(),
                 answer,
+                receipt,
             },
         )
     }
@@ -2472,9 +2480,10 @@ impl SessionStore {
                     }
                 )
             },
-            Control::Answers {
+            |receipt| Control::Answers {
                 item_id: item_id.to_owned(),
                 answers,
+                receipt,
             },
         )
     }
@@ -2508,16 +2517,40 @@ impl SessionStore {
                     }
                 )
             },
-            Control::Plan {
+            |receipt| Control::Plan {
                 item_id: item_id.to_owned(),
                 answer,
                 feedback,
+                receipt,
             },
         )
     }
 
-    /// Hands something the person did to the running reply whose item `item_id` still waits.
+    /// Hands the person's answer to the running reply whose item `item_id` still waits, and says
+    /// whether it reached the agent (#292): when it did not, the item still waits for an answer.
     fn hand_to_driver(
+        &self,
+        session_id: &str,
+        item_id: &str,
+        waits: fn(&Item) -> bool,
+        control: impl FnOnce(Receipt) -> Control,
+    ) -> Result<(), StoreError> {
+        let (receipt, said) = Receipt::new();
+        self.send_control(session_id, item_id, waits, control(receipt))?;
+        // The store is let go first: the reply takes it to show the answer.
+        match said.recv_timeout(ANSWER_PATIENCE) {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(why)) => Err(StoreError::NotDelivered(why)),
+            Err(RecvTimeoutError::Timeout) => Err(StoreError::NotDelivered(
+                "the agent did not take the answer in time".into(),
+            )),
+            // The reply had nothing waiting for it any more.
+            Err(RecvTimeoutError::Disconnected) => Err(StoreError::NotWaiting),
+        }
+    }
+
+    /// Hands a control to the running reply whose item `item_id` still waits.
+    fn send_control(
         &self,
         session_id: &str,
         item_id: &str,
@@ -4372,6 +4405,9 @@ mod tests {
             else {
                 return;
             };
+            if let Control::Answer { receipt, .. } = &control {
+                receipt.delivered();
+            }
             self.heard
                 .lock()
                 .expect("what it heard")
@@ -4434,7 +4470,8 @@ mod tests {
             heard,
             vec![Control::Answer {
                 item_id: "ask".into(),
-                answer: crate::driver::Answer::Allow
+                answer: crate::driver::Answer::Allow,
+                receipt: crate::driver::Receipt::new().0,
             }]
         );
         assert_eq!(turn.status, TurnStatus::Done);

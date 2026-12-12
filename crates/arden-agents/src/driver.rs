@@ -2,7 +2,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{self, Receiver, SyncSender};
 
 use arden_core::error::ErrorCode;
 use serde::{Deserialize, Serialize};
@@ -44,18 +44,58 @@ pub enum PlanAnswer {
     KeepPlanning,
 }
 
+/// Where a driver says whether the person's answer reached its agent (#292): that it did, or why
+/// not, in which case the request still waits. A receipt let go unanswered says the answer was for
+/// nothing that waits any more.
+#[derive(Debug, Clone)]
+pub struct Receipt(SyncSender<Result<(), String>>);
+
+impl Receipt {
+    /// A receipt, and where what it says arrives.
+    #[must_use]
+    pub fn new() -> (Self, Receiver<Result<(), String>>) {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        (Self(sender), receiver)
+    }
+
+    /// Says the answer reached the agent.
+    pub fn delivered(&self) {
+        let _ = self.0.try_send(Ok(()));
+    }
+
+    /// Says the answer did not reach the agent, and why, for the logs.
+    pub fn failed(&self, why: impl Into<String>) {
+        let _ = self.0.try_send(Err(why.into()));
+    }
+}
+
+/// Receipts are all alike: what the person did is what tells two controls apart.
+impl PartialEq for Receipt {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Receipt {}
+
 /// Something the person does while a reply runs. The driver hears it at once, even while it waits
-/// for its agent, as a real agent does during a long tool.
+/// for its agent, as a real agent does during a long tool. An answer carries the receipt the driver
+/// says on whether it reached the agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Control {
     /// The person stopped the reply.
     Stop,
     /// The person answered the approval request that is the item with this id.
-    Answer { item_id: String, answer: Answer },
+    Answer {
+        item_id: String,
+        answer: Answer,
+        receipt: Receipt,
+    },
     /// The person answered the questions that are the item with this id.
     Answers {
         item_id: String,
         answers: Vec<QuestionAnswer>,
+        receipt: Receipt,
     },
     /// The person answered the plan that is the item with this id, with what should change when
     /// they keep planning.
@@ -63,6 +103,7 @@ pub enum Control {
         item_id: String,
         answer: PlanAnswer,
         feedback: Option<String>,
+        receipt: Receipt,
     },
 }
 
