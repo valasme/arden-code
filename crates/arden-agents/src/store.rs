@@ -79,6 +79,9 @@ pub enum StoreError {
     /// The person's answer did not reach the agent, so the request still waits (#292). Says why,
     /// for the logs.
     NotDelivered(String),
+    /// The agent was not asked to stop a piece of background work, refused, or did not answer in
+    /// time, so it may still run (#328). Says why.
+    NotStopped(String),
 }
 
 /// Marks a session as being rewound for as long as it lives, so it takes no message meanwhile.
@@ -2372,15 +2375,19 @@ impl SessionStore {
     }
 
     /// Asks the session's agent to stop a piece of its background work, by the agent's id for it
-    /// (ADR 0077). What becomes of it is told as [`SessionEvent::BackgroundWorkChanged`].
+    /// (ADR 0077), once the agent took the request. What becomes of the work is told as
+    /// [`SessionEvent::BackgroundWorkChanged`].
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::UnknownSession`] when there is no such session.
+    /// Returns [`StoreError::UnknownSession`] when there is no such session, and
+    /// [`StoreError::NotStopped`] when its agent was not asked, refused, or did not answer in time.
     pub fn stop_background_task(&self, session_id: &str, task_id: &str) -> Result<(), StoreError> {
         let agent = find(&mut self.lock().sessions, session_id)?.session.agent;
-        self.agents().of(agent).stop_task(session_id, task_id);
-        Ok(())
+        self.agents()
+            .of(agent)
+            .stop_task(session_id, task_id)
+            .map_err(StoreError::NotStopped)
     }
 
     /// Asks for the reply that is running in a session to stop. The driver notices at its next
@@ -3138,8 +3145,9 @@ mod tests {
             self.note(Heard::Bypass(allowed));
         }
 
-        fn stop_task(&self, session_id: &str, task_id: &str) {
+        fn stop_task(&self, session_id: &str, task_id: &str) -> Result<(), String> {
             self.note(Heard::StopTask(session_id.to_owned(), task_id.to_owned()));
+            Ok(())
         }
 
         fn on_session_changes(&self, listener: SessionListener) {
@@ -3240,8 +3248,6 @@ mod tests {
         fn set_permission_mode(&self, _session_id: &str, _mode: PermissionMode) {}
 
         fn allow_bypass_permissions(&self, _allowed: bool) {}
-
-        fn stop_task(&self, _session_id: &str, _task_id: &str) {}
 
         fn on_session_changes(&self, _listener: SessionListener) {}
     }

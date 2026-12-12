@@ -264,9 +264,16 @@ pub trait AgentDriver: Send + Sync {
     fn on_session_changes(&self, _listener: SessionListener) {}
 
     /// Asks a session's running agent to stop one piece of its background work, by the agent's id
-    /// for it (ADR 0077). What becomes of it is told to [`Self::on_session_changes`]. With no agent
-    /// running, nothing runs to stop.
-    fn stop_task(&self, _session_id: &str, _task_id: &str) {}
+    /// for it (ADR 0077), and waits for the agent to take the request. What becomes of the work is
+    /// told to [`Self::on_session_changes`]. With no agent running, nothing runs to stop.
+    ///
+    /// # Errors
+    ///
+    /// Returns why, when the agent could not be asked, refused, or did not answer in time: the
+    /// work may still run.
+    fn stop_task(&self, _session_id: &str, _task_id: &str) -> Result<(), String> {
+        Ok(())
+    }
 
     /// How many pieces of a session's background work run in its agent, which starting the agent
     /// again stops (ADR 0077): none while no agent runs. With the choices and permission mode the

@@ -30,6 +30,8 @@ pub enum TaskEnd {
     Failed,
     /// Stopped by the person, or by the agent.
     Stopped,
+    /// The agent did not say how, or said it in words Arden Code does not know.
+    Unknown,
 }
 
 /// A piece of background work that runs.

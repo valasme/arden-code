@@ -197,6 +197,9 @@ pub enum ErrorCode {
     /// A session's folders did not change, because a reply runs or waits for an answer.
     #[serde(rename = "ARD-AGT-042")]
     FoldersWhileReplying,
+    /// The agent did not take the person's Stop of a piece of background work, so it may still run.
+    #[serde(rename = "ARD-AGT-043")]
+    TaskNotStopped,
     /// Programs cannot be started and supervised on this computer.
     #[serde(rename = "ARD-PROC-001")]
     ProcessSupervisor,
@@ -275,6 +278,7 @@ impl ErrorCode {
             Self::TurnUnreadable => "ARD-AGT-040",
             Self::AnswerNotDelivered => "ARD-AGT-041",
             Self::FoldersWhileReplying => "ARD-AGT-042",
+            Self::TaskNotStopped => "ARD-AGT-043",
             Self::ProcessSupervisor => "ARD-PROC-001",
             Self::UpdateInstall => "ARD-UPD-001",
             Self::WindowsSystemMenu => "ARD-WIN-001",

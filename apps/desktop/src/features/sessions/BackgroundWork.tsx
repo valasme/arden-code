@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,65 @@ import { toAppError } from "@/lib/errors";
 
 /** How often how long each piece has run is written again, while the popover is open. */
 const TICK_MS = 1000;
+
+/**
+ * How long a Stop the agent took waits for the work to end before Stop can be pressed again: the
+ * agent may take it and the work still run (#328).
+ */
+export const STOP_WAIT_MS = 15_000;
+
+/** A Stop being asked of the agent, or one it took, while the work has not ended yet. */
+type Stopping = "asking" | "asked";
+
+/**
+ * The Stops of a session's background work, kept while the popover is closed. One the agent does
+ * not take comes back at once and says why; one it takes comes back after {@link STOP_WAIT_MS}, if
+ * the work still runs then (#328).
+ */
+function useStops(sessionId: string) {
+  const [stops, setStops] = useState<ReadonlyMap<string, Stopping>>(() => new Map());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+
+  const mark = useCallback((taskId: string, stopping: Stopping | null) => {
+    setStops((before) => {
+      const after = new Map(before);
+      if (stopping === null) after.delete(taskId);
+      else after.set(taskId, stopping);
+      return after;
+    });
+  }, []);
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      for (const timer of pending.values()) clearTimeout(timer);
+      pending.clear();
+    };
+  }, []);
+
+  const stop = (taskId: string) => {
+    if (stops.has(taskId)) return;
+    mark(taskId, "asking");
+    commands.stopBackgroundTask(sessionId, taskId).then(
+      () => {
+        mark(taskId, "asked");
+        timers.current.set(
+          taskId,
+          setTimeout(() => {
+            timers.current.delete(taskId);
+            mark(taskId, null);
+          }, STOP_WAIT_MS),
+        );
+      },
+      (error: unknown) => {
+        mark(taskId, null);
+        showErrorToast(toAppError(error));
+      },
+    );
+  };
+
+  return { stopping: (taskId: string) => stops.has(taskId), stop };
+}
 
 /** The time now, again every second while the component is shown. */
 function useNow(): number {
@@ -34,28 +93,24 @@ function useNames(task: { kind: TaskKind; description: string }) {
   return { kind, description: task.description === "" ? kind : task.description };
 }
 
-/** A piece of work that runs: what it is, how long it has run, and its own Stop. */
+/**
+ * A piece of work that runs: what it is, how long it has run, and its own Stop. Stop keeps its
+ * focus while it waits.
+ */
 function RunningRow({
-  sessionId,
   task,
   now,
+  stopping,
+  onStop,
 }: {
-  sessionId: string;
   task: BackgroundTask;
   now: number;
+  stopping: boolean;
+  onStop: () => void;
 }) {
   const { t } = useTranslation();
   const formatters = useFormatters();
   const { kind, description } = useNames(task);
-  const [stopping, setStopping] = useState(false);
-
-  const stop = () => {
-    setStopping(true);
-    commands.stopBackgroundTask(sessionId, task.id).catch((error: unknown) => {
-      setStopping(false);
-      showErrorToast(toAppError(error));
-    });
-  };
 
   return (
     <li className="flex items-center gap-3">
@@ -73,8 +128,10 @@ function RunningRow({
         size="xs"
         className="shrink-0"
         aria-label={t("sessions.backgroundWork.stop", { description })}
-        disabled={stopping}
-        onClick={stop}
+        aria-disabled={stopping || undefined}
+        onClick={() => {
+          if (!stopping) onStop();
+        }}
       >
         {stopping ? t("sessions.backgroundWork.stopping") : t("sessions.backgroundWork.stopShort")}
       </Button>
@@ -102,15 +159,15 @@ function FinishedRow({ task }: { task: FinishedTask }) {
 
 /** The popover's lists. Drawn only while it is open, so the times tick only then. */
 function Details({
-  sessionId,
   running,
   finished,
   titleId,
+  stops,
 }: {
-  sessionId: string;
   running: BackgroundTask[];
   finished: FinishedTask[];
   titleId: string;
+  stops: ReturnType<typeof useStops>;
 }) {
   const { t } = useTranslation();
   const finishedId = useId();
@@ -125,7 +182,15 @@ function Details({
       ) : (
         <ul aria-labelledby={titleId} className="flex flex-col gap-2">
           {running.map((task) => (
-            <RunningRow key={task.id} sessionId={sessionId} task={task} now={now} />
+            <RunningRow
+              key={task.id}
+              task={task}
+              now={now}
+              stopping={stops.stopping(task.id)}
+              onStop={() => {
+                stops.stop(task.id);
+              }}
+            />
           ))}
         </ul>
       )}
@@ -163,6 +228,7 @@ export function BackgroundWork({
   const { t } = useTranslation();
   const titleId = useId();
   const { data: work } = useQuery(backgroundWorkQuery(sessionId));
+  const stops = useStops(sessionId);
   const running = work?.running ?? [];
   const finished = work?.finished ?? [];
   const empty = running.length === 0 && finished.length === 0;
@@ -187,7 +253,7 @@ export function BackgroundWork({
         </Button>
       </PopoverTrigger>
       <PopoverContent aria-labelledby={titleId} className="flex w-80 flex-col gap-3">
-        <Details sessionId={sessionId} running={running} finished={finished} titleId={titleId} />
+        <Details running={running} finished={finished} titleId={titleId} stops={stops} />
       </PopoverContent>
     </Popover>
   );

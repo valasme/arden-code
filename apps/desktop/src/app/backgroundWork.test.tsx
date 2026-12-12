@@ -1,15 +1,17 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { page } from "vitest/browser";
 
-import type { BackgroundWork, Session } from "@/ipc/bindings";
+import type { BackgroundWork, FinishedTask, Session } from "@/ipc/bindings";
 import { useDraftsStore } from "@/state/drafts";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { sessionNamed, startSessionsRust } from "@/test/sessions";
+
+import { STOP_WAIT_MS } from "@/features/sessions/BackgroundWork";
 
 import { App } from "./App";
 
@@ -242,6 +244,17 @@ const messageBoxArea = () => {
   return area;
 };
 
+/** Opens the popover, and answers it with the Stop of the dev server. */
+async function serverStop(options: Options = {}) {
+  const opened = await open({ backgroundWork: { "session-1": work }, ...options });
+  await opened.user.click(
+    await within(messageBoxArea()).findByRole("button", { name: "2 in the background" }),
+  );
+  const popover = await screen.findByRole("dialog", { name: "Background work" });
+  const stop = within(popover).getByRole("button", { name: "Stop npm run dev" });
+  return { ...opened, popover, stop };
+}
+
 describe("The background work popover (ADR 0077)", () => {
   it("lists what runs, with its kind and how long it has run, and what finished", async () => {
     const { user } = await open({ backgroundWork: { "session-1": work } });
@@ -267,6 +280,27 @@ describe("The background work popover (ADR 0077)", () => {
     await expectNoAccessibilityViolations(document.body);
   });
 
+  it("says so when the agent did not say how a piece of work ended (#328)", async () => {
+    const vanished: FinishedTask = {
+      ...lint,
+      id: "t-build",
+      description: "npm run build",
+      ended: "unknown",
+    };
+    const { user } = await open({
+      backgroundWork: { "session-1": { running: [], finished: [vanished] } },
+    });
+    await user.click(
+      await within(messageBoxArea()).findByRole("button", { name: "1 finished in the background" }),
+    );
+
+    const popover = await screen.findByRole("dialog", { name: "Background work" });
+    const finished = within(popover).getByRole("list", { name: "Finished" });
+    expect(within(finished).getByRole("listitem")).toHaveTextContent(
+      "npm run buildCommand · Outcome unknownLint passed.",
+    );
+  });
+
   it("follows what Rust reports, and shows no button while there is nothing to list", async () => {
     const { rust } = await open();
     await screen.findByRole("heading", { level: 1, name: "Fix the build" });
@@ -287,24 +321,79 @@ describe("The background work popover (ADR 0077)", () => {
   });
 
   it("stops one piece of work with its own Stop, once", async () => {
-    const { rust, user } = await open({ backgroundWork: { "session-1": work } });
-    await user.click(
-      await within(messageBoxArea()).findByRole("button", { name: "2 in the background" }),
-    );
-    const popover = await screen.findByRole("dialog", { name: "Background work" });
+    const { rust, user, popover, stop } = await serverStop();
 
-    const stop = within(popover).getByRole("button", { name: "Stop npm run dev" });
+    await user.click(stop);
     await user.click(stop);
 
     expect(rust.callsTo("stop_background_task")).toEqual([
       { sessionId: "session-1", taskId: "t-server" },
     ]);
-    expect(stop).toBeDisabled();
+    expect(stop).toHaveAttribute("aria-disabled", "true");
     expect(stop).toHaveTextContent("Stopping…");
+    expect(stop).toHaveFocus();
     await rust.reportBackgroundWork("session-1", { running: [review], finished: [lint] });
     await waitFor(() => {
       expect(within(popover).queryByRole("button", { name: "Stop npm run dev" })).toBeNull();
     });
+  });
+
+  it("gives Stop back, and says the work may still run, when the agent does not take it (#328)", async () => {
+    const { rust, user, stop } = await serverStop({ holding: ["stop_background_task"] });
+
+    await user.click(stop);
+    expect(stop).toHaveTextContent("Stopping…");
+    rust.release("stop_background_task", "ARD-AGT-043");
+
+    expect(await screen.findByText("The background work may still run.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(stop).toHaveTextContent("Stop");
+    });
+    expect(stop).not.toHaveAttribute("aria-disabled");
+    await user.click(stop);
+    expect(rust.callsTo("stop_background_task")).toHaveLength(2);
+  });
+
+  it("gives Stop back when the work still runs a while after the agent took it (#328)", async () => {
+    const { rust, user, stop } = await serverStop({ holding: ["stop_background_task"] });
+
+    await user.click(stop);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => {
+        rust.release("stop_background_task");
+        await Promise.resolve();
+      });
+      expect(stop).toHaveTextContent("Stopping…");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(STOP_WAIT_MS - 1);
+      });
+      expect(stop).toHaveTextContent("Stopping…");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(stop).toHaveTextContent("Stop");
+    expect(stop).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("still says Stopping… when the popover opens again (#328)", async () => {
+    const { user, stop } = await serverStop();
+
+    await user.click(stop);
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Background work" })).toBeNull();
+    });
+    await user.click(within(messageBoxArea()).getByRole("button", { name: "2 in the background" }));
+
+    const popover = await screen.findByRole("dialog", { name: "Background work" });
+    expect(within(popover).getByRole("button", { name: "Stop npm run dev" })).toHaveTextContent(
+      "Stopping…",
+    );
   });
 
   it.each(["/tasks", "/bashes", "/workflows"])(

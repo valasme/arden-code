@@ -1,6 +1,7 @@
 //! A session's background work, as its Claude Code reports it in its task frames (ADR 0077): the
 //! set of live tasks `background_tasks_changed` sends, without foreground commands or Claude Code's
-//! ambient work, and what ended, from `task_notification`.
+//! ambient work, and what ended, from `task_notification`. What ended is told once, both in the
+//! list and in the summaries a turn Claude Code starts by itself opens with.
 
 use std::collections::{HashMap, HashSet};
 
@@ -21,12 +22,14 @@ fn kind_of(task_type: Option<&str>) -> TaskKind {
     }
 }
 
-/// How a task ended, by the `status` of its notification.
+/// How a task ended, by the `status` of its notification: unknown when it has none, or one Arden
+/// Code does not know.
 fn end_of(status: Option<&str>) -> TaskEnd {
     match status {
+        Some("completed") => TaskEnd::Completed,
         Some("failed") => TaskEnd::Failed,
         Some("stopped" | "killed") => TaskEnd::Stopped,
-        _ => TaskEnd::Completed,
+        _ => TaskEnd::Unknown,
     }
 }
 
@@ -45,13 +48,17 @@ pub(super) struct Tasks {
     started: HashMap<String, Started>,
     /// The tasks a set marked as Claude Code's own: never listed.
     ambient: HashSet<String>,
+    /// The tasks whose end was heard: Claude Code telling one again does not end it twice.
+    ended: HashSet<String>,
     work: BackgroundWork,
+    /// The summary of each piece of listed work that ended since Claude Code last started a turn
+    /// by itself, for the next one it starts.
+    summaries: Vec<String>,
 }
 
 impl Tasks {
     /// Takes in a frame. Answers whether the work it lists changed.
     pub(super) fn hear(&mut self, frame: &Frame) -> bool {
-        let before = self.work.clone();
         match frame {
             Frame::TaskStarted {
                 task_id,
@@ -68,6 +75,7 @@ impl Tasks {
                         foreground: *foreground,
                     },
                 );
+                false
             }
             Frame::TaskUpdated {
                 task_id,
@@ -79,9 +87,7 @@ impl Tasks {
                 {
                     started.foreground = !backgrounded;
                 }
-                if *ended || *backgrounded == Some(false) {
-                    self.stop_listing(task_id);
-                }
+                (*ended || *backgrounded == Some(false)) && self.stop_listing(task_id)
             }
             Frame::TaskNotification {
                 task_id,
@@ -90,14 +96,25 @@ impl Tasks {
                 ambient,
             } => self.finish(task_id, summary, status.as_deref(), *ambient),
             Frame::BackgroundTasksChanged { tasks } => self.replace(tasks),
-            _ => {}
+            // What finished joined the reply that runs: the next turn Claude Code starts by itself
+            // is for what finishes after.
+            Frame::NotificationReplayed => {
+                self.summaries.clear();
+                false
+            }
+            _ => false,
         }
-        self.work != before
     }
 
     /// What it lists.
     pub(super) fn work(&self) -> &BackgroundWork {
         &self.work
+    }
+
+    /// The summaries of what ended since it was last asked, for the turn Claude Code starts by
+    /// itself.
+    pub(super) fn take_summaries(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.summaries)
     }
 
     /// Claude Code ended, and its background work with it. Answers whether anything was running.
@@ -107,18 +124,29 @@ impl Tasks {
         running
     }
 
-    fn stop_listing(&mut self, task_id: &str) {
+    /// Answers whether it was listed.
+    fn stop_listing(&mut self, task_id: &str) -> bool {
+        let before = self.work.running.len();
         self.work.running.retain(|task| task.id != task_id);
+        self.work.running.len() != before
     }
 
-    /// A task ended: it is listed under what finished, unless it ran in the foreground or was
-    /// Claude Code's own.
-    fn finish(&mut self, task_id: &str, summary: &str, status: Option<&str>, ambient: bool) {
-        self.stop_listing(task_id);
+    /// A task ended: it is listed under what finished, and its summary kept for the next turn
+    /// Claude Code starts by itself, unless it ran in the foreground, was Claude Code's own, or its
+    /// end was heard before. Answers whether the work it lists changed.
+    fn finish(
+        &mut self,
+        task_id: &str,
+        summary: &str,
+        status: Option<&str>,
+        ambient: bool,
+    ) -> bool {
+        let listed = self.stop_listing(task_id);
         let started = self.started.remove(task_id);
         let ambient = self.ambient.remove(task_id) || ambient;
-        if ambient || started.as_ref().is_some_and(|started| started.foreground) {
-            return;
+        let first = self.ended.insert(task_id.to_owned());
+        if !first || ambient || started.as_ref().is_some_and(|started| started.foreground) {
+            return listed;
         }
         let (kind, description) = started.map_or((TaskKind::Other, String::new()), |started| {
             (started.kind, started.description)
@@ -134,12 +162,22 @@ impl Tasks {
             },
         );
         self.work.finished.truncate(FINISHED_KEPT);
+        if !summary.is_empty() {
+            self.summaries.push(summary.to_owned());
+        }
+        true
     }
 
     /// Takes the live set Claude Code sent in place of the one before, keeping when each task
-    /// started.
-    fn replace(&mut self, tasks: &[ListedTask]) {
-        let mut running = Vec::new();
+    /// started. Answers whether it differs.
+    fn replace(&mut self, tasks: &[ListedTask]) -> bool {
+        let before: HashMap<&str, &BackgroundTask> = self
+            .work
+            .running
+            .iter()
+            .map(|task| (task.id.as_str(), task))
+            .collect();
+        let mut running = Vec::with_capacity(tasks.len());
         for task in tasks {
             if task.ambient {
                 self.ambient.insert(task.task_id.clone());
@@ -149,11 +187,8 @@ impl Tasks {
             if started.is_some_and(|started| started.foreground) {
                 continue;
             }
-            let started_at = self
-                .work
-                .running
-                .iter()
-                .find(|listed| listed.id == task.task_id)
+            let started_at = before
+                .get(task.task_id.as_str())
                 .map(|listed| listed.started_at.clone())
                 .or_else(|| started.map(|started| started.since.clone()))
                 .unwrap_or_else(now_utc);
@@ -171,6 +206,73 @@ impl Tasks {
                 started_at,
             });
         }
+        drop(before);
+        if running == self.work.running {
+            return false;
+        }
         self.work.running = running;
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn set(ids: &[&str]) -> Frame {
+        Frame::BackgroundTasksChanged {
+            tasks: ids
+                .iter()
+                .map(|&id| ListedTask {
+                    task_id: id.to_owned(),
+                    task_type: Some("local_bash".to_owned()),
+                    description: id.to_owned(),
+                    ambient: false,
+                })
+                .collect(),
+        }
+    }
+
+    fn ends(id: &str, ambient: bool) -> Frame {
+        Frame::TaskNotification {
+            task_id: id.to_owned(),
+            summary: format!("{id} ended."),
+            status: Some("completed".to_owned()),
+            ambient,
+        }
+    }
+
+    #[test]
+    fn each_frame_answers_whether_the_work_it_lists_changed() {
+        let mut tasks = Tasks::default();
+
+        assert!(tasks.hear(&set(&["t-server"])));
+        assert!(!tasks.hear(&set(&["t-server"])), "the same set again");
+        assert!(!tasks.hear(&Frame::TaskStarted {
+            task_id: "t-test".to_owned(),
+            foreground: true,
+            task_type: None,
+            description: String::new(),
+        }));
+        assert!(
+            !tasks.hear(&Frame::TaskUpdated {
+                task_id: "t-test".to_owned(),
+                backgrounded: Some(false),
+                ended: false,
+            }),
+            "a task not listed moves to the foreground"
+        );
+        assert!(
+            !tasks.hear(&ends("t-test", false)),
+            "a foreground task ends"
+        );
+        assert!(
+            !tasks.hear(&ends("t-dream", true)),
+            "Claude Code's own work ends"
+        );
+        assert!(tasks.hear(&ends("t-server", false)));
+        assert!(!tasks.hear(&ends("t-server", false)), "the same end again");
+        assert!(!tasks.hear(&Frame::NotificationReplayed));
+        assert_eq!(tasks.work().finished.len(), 1);
     }
 }

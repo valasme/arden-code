@@ -4989,6 +4989,59 @@ fn a_turn_claude_code_started_by_itself_shows_only_what_finished_in_the_backgrou
 }
 
 #[test]
+fn a_turn_claude_code_started_by_itself_leaves_out_its_ambient_work_and_tells_each_end_once() {
+    let mut script = forks_the_search();
+    script.extend([
+        // Claude Code's own work, marked on its end, or only in the set it listed.
+        system(
+            "task_notification",
+            &json!({ "task_id": "t-dream", "status": "completed", "summary": "Dreamt.", "ambient": true }),
+        ),
+        system(
+            "background_tasks_changed",
+            &json!({ "tasks": [
+                { "task_id": "t-memory", "task_type": "local_agent", "description": "Memory", "ambient": true },
+            ] }),
+        ),
+        system(
+            "task_notification",
+            &json!({ "task_id": "t-memory", "status": "completed", "summary": "Remembered." }),
+        ),
+        // The same end, told twice.
+        system(
+            "task_notification",
+            &json!({ "task_id": "t-lint", "status": "completed", "summary": "Lint passed." }),
+        ),
+        system(
+            "task_notification",
+            &json!({ "task_id": "t-lint", "status": "completed", "summary": "Lint passed." }),
+        ),
+        system(
+            "task_notification",
+            &json!({ "task_id": "t-dream", "status": "completed", "summary": "Dreamt." }),
+        ),
+    ]);
+    script.extend(a_fork_finishes_and_claude_says_so(
+        "The fork found three files.",
+    ));
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Fork the search");
+    let own = until_turn(&store, &session, 1, over);
+
+    scripted.assert_followed();
+    assert_eq!(
+        own.origin,
+        background_work(&["Lint passed.", "The fork found three files."])
+    );
+    let work = store.background_work(&session).expect("the session");
+    let finished: Vec<&str> = work.finished.iter().map(|task| task.id.as_str()).collect();
+    assert_eq!(finished, ["t1", "t-lint"]);
+}
+
+#[test]
 fn a_turn_claude_code_started_by_itself_cannot_be_rewound_to_and_one_after_it_resumes_at_its_end() {
     let mut script = handshake();
     script.extend([
@@ -5090,8 +5143,11 @@ fn a_turn_claude_code_started_by_itself_is_saved_like_any_turn() {
     );
 }
 
+/// Only the flag. That a message sent while Claude Code runs a turn by itself waits for that turn
+/// and gets one of its own is
+/// `a_message_sent_while_claude_code_runs_a_turn_by_itself_waits_for_it_and_gets_a_turn_of_its_own`.
 #[test]
-fn a_message_waits_for_any_turn_claude_code_runs_by_itself_so_it_gets_a_turn_of_its_own() {
+fn each_message_is_sent_with_priority_later() {
     let mut script = handshake();
     script.extend([
         Step::Expect(json!({
@@ -5216,6 +5272,8 @@ fn server_running() -> Vec<(String, TaskKind, String)> {
     )]
 }
 
+/// The set Claude Code sends. What a single task's frame changes at once, without a set after it,
+/// is `a_task_that_ends_or_moves_to_the_foreground_leaves_what_runs_at_once_without_a_new_set`.
 #[test]
 fn the_session_keeps_the_background_work_claude_code_reports_without_foreground_or_ambient_tasks() {
     let mut script = handshake();
@@ -5263,6 +5321,85 @@ fn the_session_keeps_the_background_work_claude_code_reports_without_foreground_
                 if session_id == &session && told == &work
         )),
         "{events:#?}"
+    );
+}
+
+/// What the session was told of its background work, each time: the ids of what ran, and of what
+/// ended.
+fn told_work(
+    events: &std::sync::Mutex<Vec<SessionEvent>>,
+    session: &str,
+) -> Vec<(Vec<String>, Vec<String>)> {
+    events
+        .lock()
+        .expect("the events")
+        .iter()
+        .filter_map(|event| match event {
+            SessionEvent::BackgroundWorkChanged { session_id, work } if session_id == session => {
+                Some((
+                    work.running.iter().map(|task| task.id.clone()).collect(),
+                    work.finished.iter().map(|task| task.id.clone()).collect(),
+                ))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_task_that_ends_or_moves_to_the_foreground_leaves_what_runs_at_once_without_a_new_set() {
+    let mut script = handshake();
+    script.extend([
+        message("Start everything"),
+        task_started("t-server", "local_bash", "npm run dev", &json!({})),
+        task_started("t-lint", "local_bash", "npm run lint", &json!({})),
+        task_started("t-watch", "local_bash", "npm run watch", &json!({})),
+        system(
+            "background_tasks_changed",
+            &json!({ "tasks": [
+                listed("t-server", "local_bash", "npm run dev"),
+                listed("t-lint", "local_bash", "npm run lint"),
+                listed("t-watch", "local_bash", "npm run watch"),
+            ] }),
+        ),
+        system(
+            "task_updated",
+            &json!({ "task_id": "t-lint", "patch": { "status": "completed", "end_time": 1 } }),
+        ),
+        system(
+            "task_updated",
+            &json!({ "task_id": "t-watch", "patch": { "is_backgrounded": false } }),
+        ),
+        // Frames that change nothing tell nothing.
+        task_started(
+            "t-test",
+            "local_bash",
+            "npm test",
+            &json!({ "is_backgrounded": false }),
+        ),
+        system(
+            "background_tasks_changed",
+            &json!({ "tasks": [listed("t-server", "local_bash", "npm run dev")] }),
+        ),
+        success("Started."),
+        asks_for_context(),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let events = told(&store);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Start everything");
+
+    scripted.assert_followed();
+    let ids = |list: &[&str]| -> Vec<String> { list.iter().map(|&id| id.to_owned()).collect() };
+    assert_eq!(
+        told_work(&events, &session),
+        [
+            (ids(&["t-server", "t-lint", "t-watch"]), ids(&[])),
+            (ids(&["t-server", "t-watch"]), ids(&[])),
+            (ids(&["t-server"]), ids(&[])),
+        ]
     );
 }
 
@@ -5398,6 +5535,43 @@ fn what_ended_is_kept_newest_first_with_its_summary_and_how_it_ended() {
     );
 }
 
+#[test]
+fn a_task_that_ends_without_a_status_arden_code_knows_ended_unknown_not_completed() {
+    let mut script = handshake();
+    script.extend([
+        message("Check everything"),
+        task_started("t-lint", "local_bash", "npm run lint", &json!({})),
+        task_started("t-build", "local_bash", "npm run build", &json!({})),
+        system(
+            "task_notification",
+            &json!({ "task_id": "t-lint", "summary": "Lint ended." }),
+        ),
+        system(
+            "task_notification",
+            &json!({ "task_id": "t-build", "status": "timed_out", "summary": "Build ended." }),
+        ),
+        success("Checked."),
+        asks_for_context(),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+
+    send(&store, &session, "Check everything");
+
+    scripted.assert_followed();
+    let work = store.background_work(&session).expect("the session");
+    let ended: Vec<(&str, TaskEnd)> = work
+        .finished
+        .iter()
+        .map(|task| (task.id.as_str(), task.ended))
+        .collect();
+    assert_eq!(
+        ended,
+        [("t-build", TaskEnd::Unknown), ("t-lint", TaskEnd::Unknown)]
+    );
+}
+
 /// Waits until the session's background work is as `ready` says, and answers it.
 fn until_work(
     store: &SessionStore,
@@ -5460,6 +5634,60 @@ fn stop_sends_claude_code_the_documented_stop_task_and_the_task_ends_as_stopped(
     assert!(work.running.is_empty(), "{work:#?}");
     assert_eq!(work.finished[0].ended, TaskEnd::Stopped);
     assert_eq!(work.finished[0].summary, "The dev server was stopped.");
+}
+
+#[test]
+fn a_stop_claude_code_refuses_says_why_and_the_task_still_runs() {
+    let mut script = runs_the_server();
+    script.extend([
+        Step::Expect(json!({
+            "type": "control_request",
+            "request": { "subtype": "stop_task", "task_id": "t-server" }
+        })),
+        Step::Answer(json!({
+            "type": "control_response",
+            "response": { "subtype": "error", "error": "No task found with ID: t-server" }
+        })),
+    ]);
+    let (scripted, driver) = claude(vec![Ok(script)]);
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Start the server");
+
+    let refused = store.stop_background_task(&session, "t-server");
+
+    scripted.assert_followed();
+    assert_eq!(
+        refused,
+        Err(StoreError::NotStopped(
+            "No task found with ID: t-server".to_owned()
+        ))
+    );
+    let work = store.background_work(&session).expect("the session");
+    assert_eq!(running(&work), server_running());
+}
+
+#[test]
+fn a_stop_claude_code_does_not_answer_in_time_is_not_taken_for_one_that_worked() {
+    let mut script = runs_the_server();
+    script.push(Step::Expect(json!({
+        "type": "control_request",
+        "request": { "subtype": "stop_task", "task_id": "t-server" }
+    })));
+    let (scripted, driver) = claude_with(vec![Ok(script)], |driver| {
+        driver.with_stop_patience(Duration::from_millis(50))
+    });
+    let store = store(&driver);
+    let session = claude_session(&store);
+    send(&store, &session, "Start the server");
+
+    let unanswered = store.stop_background_task(&session, "t-server");
+
+    scripted.assert_followed();
+    assert!(
+        matches!(unanswered, Err(StoreError::NotStopped(_))),
+        "{unanswered:?}"
+    );
 }
 
 #[test]

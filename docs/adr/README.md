@@ -46,7 +46,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0036](0036-managing-sessions.md) | Managing sessions | Accepted |
 | [0037](0037-the-window-buttons-keep-the-arrow.md) | The window buttons keep the arrow | Accepted |
 | [0038](0038-claude-through-its-own-protocol.md) | Claude through its own protocol | Accepted |
-| [0039](0039-working-with-claude.md) | Working with Claude | Accepted |
+| [0039](0039-working-with-claude.md) | Working with Claude | Accepted; who is told of a request waiting in a session not on screen superseded by [0095](0095-a-request-waiting-in-a-session-not-on-screen-is-told-in-the-window.md) |
 | [0040](0040-finding-sessions-and-removing-projects.md) | Finding sessions in the command palette, and removing a project | Accepted |
 | [0041](0041-choosing-how-a-session-starts.md) | Choosing how a session starts: agent, project, model and effort | Accepted |
 | [0042](0042-slash-commands-and-exact-models.md) | Slash commands, exact models and Ultrathink | Accepted |
@@ -100,3 +100,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0092](0092-the-terminal-command-says-why-it-did-not-open-a-folder.md) | The terminal command says why it did not open a folder | Accepted |
 | [0093](0093-the-installer-takes-off-only-the-path-entry-it-added.md) | The installer takes off only the PATH entry it added | Accepted |
 | [0094](0094-archiving-asks-before-it-stops-background-work.md) | Archiving asks before it stops background work | Accepted |
+| [0095](0095-a-request-waiting-in-a-session-not-on-screen-is-told-in-the-window.md) | A request waiting in a session not on screen is told in the window | Accepted |
