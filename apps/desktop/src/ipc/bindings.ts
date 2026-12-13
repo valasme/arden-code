@@ -568,11 +568,12 @@ export const commands = {
 	removeFolder: (sessionId: string, folder: string) => __TAURI_INVOKE<boolean>("remove_folder", { sessionId, folder }),
 	/**
 	 *  A session's added folders, in the order they were added, each saying whether it is there
-	 *  (ADR 0074).
+	 *  (ADR 0074). Its turns are not read, and the folders are looked at away from the main thread, as
+	 *  a drive that is gone can take a while to say so (#314).
 	 * 
 	 *  # Errors
 	 * 
-	 *  Returns an error when there is no such session, or its turns cannot be read.
+	 *  Returns an error when there is no such session.
 	 */
 	addedFolders: (sessionId: string) => __TAURI_INVOKE<AddedFolder[]>("added_folders", { sessionId }),
 	/**

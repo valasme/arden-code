@@ -14,26 +14,31 @@ export interface FolderRequest {
 }
 
 interface FolderRequestsState {
-  /** The request being answered, if one is. */
+  /** The request being answered, if one is: the first of those asked. */
   request: FolderRequest | undefined;
-  /** Asks for a change, and answers once it is made or given up. One asked meanwhile waits. */
+  /** The requests asked while another is answered, in the order they were asked. */
+  waiting: FolderRequest[];
+  /**
+   * Asks for a change, and answers once it is made or given up. One asked meanwhile waits for those
+   * before it (#314).
+   */
   ask: (request: Omit<FolderRequest, "settle">) => Promise<boolean>;
-  /** Clears a request once answered, unless another has taken its place. */
+  /** Clears a request once answered, and answers the next one waiting, if any. */
   done: (request: FolderRequest) => void;
 }
 
 export const useFolderRequestsStore = create<FolderRequestsState>()((set, get) => ({
   request: undefined,
+  waiting: [],
   ask: (request) =>
     new Promise<boolean>((settle) => {
-      // A second request while one is being answered is given up rather than lost in silence.
-      if (get().request !== undefined) {
-        settle(false);
-        return;
-      }
-      set({ request: { ...request, settle } });
+      const asked = { ...request, settle };
+      if (get().request === undefined) set({ request: asked });
+      else set({ waiting: [...get().waiting, asked] });
     }),
   done: (request) => {
-    if (get().request === request) set({ request: undefined });
+    if (get().request !== request) return;
+    const [next, ...rest] = get().waiting;
+    set({ request: next, waiting: rest });
   },
 }));
