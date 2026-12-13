@@ -976,26 +976,29 @@ pub struct AddedFolder {
 }
 
 /// A session's added folders, in the order they were added, each saying whether it is there
-/// (ADR 0074).
+/// (ADR 0074). Its turns are not read, and the folders are looked at away from the main thread, as
+/// a drive that is gone can take a while to say so (#314).
 ///
 /// # Errors
 ///
-/// Returns an error when there is no such session, or its turns cannot be read.
+/// Returns an error when there is no such session.
 #[tauri::command]
 #[specta::specta]
-pub fn added_folders(
+pub async fn added_folders(
     session_id: String,
     sessions: State<'_, Sessions>,
 ) -> Result<Vec<AddedFolder>, AppError> {
-    let session = sessions.session(&session_id).map_err(app_error)?;
-    Ok(session
-        .added_folders
-        .into_iter()
-        .map(|path| AddedFolder {
-            found: Path::new(&path).is_dir(),
-            path,
-        })
-        .collect())
+    let folders = sessions.added_folders(&session_id).map_err(app_error)?;
+    off_the_main_thread(move || {
+        folders
+            .into_iter()
+            .map(|path| AddedFolder {
+                found: Path::new(&path).is_dir(),
+                path,
+            })
+            .collect()
+    })
+    .await
 }
 
 /// Answers an approval request that waits in a session's running turn (ADR 0039), once the agent

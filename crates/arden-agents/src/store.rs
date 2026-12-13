@@ -2194,6 +2194,17 @@ impl SessionStore {
         Ok(entry.session.clone())
     }
 
+    /// A session's added folders, in the order they were added (ADR 0074), without reading its
+    /// turns.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::UnknownSession`] when there is no such session.
+    pub fn added_folders(&self, id: &str) -> Result<Vec<String>, StoreError> {
+        let mut inner = self.lock();
+        Ok(find(&mut inner.sessions, id)?.session.added_folders.clone())
+    }
+
     /// Adds the person's message to a session as a turn that is still running. The session takes
     /// its title from the first message, unless it has one, and becomes the most recently used.
     /// While the agent runs a turn it started by itself, the message waits for it (ADR 0077).
@@ -3545,6 +3556,7 @@ mod tests {
         };
 
         let reopened = store_in(&file);
+        assert_eq!(reopened.added_folders(&id).expect("its folders"), added);
         assert_eq!(
             reopened.session(&id).expect("the session").added_folders,
             added
@@ -3560,6 +3572,34 @@ mod tests {
                 .map(|folder| FolderChange::Added { folder })
                 .collect::<Vec<_>>(),
             "the next reply still says what changed"
+        );
+    }
+
+    #[test]
+    fn a_session_s_added_folders_are_read_without_its_turns() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let (id, shared) = {
+            let store = store_in(&file);
+            let session = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+                .expect("a session");
+            let shared = trusted_project(&store, &work("shared"));
+            store.add_folder(&session.id, &shared.id).expect("added");
+            (session.id, shared.path)
+        };
+        let reopened = store_in(&file);
+        // Its turns cannot be read any more: reading them would fail.
+        rusqlite::Connection::open(&file)
+            .expect("the file")
+            .execute_batch("ALTER TABLE turns RENAME TO gone")
+            .expect("the turns are out of reach");
+
+        assert_eq!(reopened.added_folders(&id), Ok(vec![shared]));
+        assert!(matches!(reopened.session(&id), Err(StoreError::NotRead(_))));
+        assert_eq!(
+            reopened.added_folders("no-such-session"),
+            Err(StoreError::UnknownSession)
         );
     }
 

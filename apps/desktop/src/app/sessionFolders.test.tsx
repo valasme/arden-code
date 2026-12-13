@@ -172,6 +172,58 @@ describe("Added folders (ADR 0074)", () => {
     expect(notFound).toBeVisible();
   });
 
+  it("while the list checks whether the folders are there, each says so, not that it is there (#314)", async () => {
+    const { rust, user } = await open({
+      sessions: [claudeSession(["C:\\Work\\shared", "E:\\Drive"])],
+      missingFolders: ["E:\\Drive"],
+    });
+    rust.hold("added_folders");
+
+    await user.click(await screen.findByRole("button", { name: "+2 folders" }));
+    const list = await screen.findByRole("list", { name: "Added folders" });
+    const rows = () =>
+      within(list)
+        .getAllByRole("listitem")
+        .map((row) => row.textContent);
+    expect(rows()).toEqual([
+      expect.stringContaining("Checking…"),
+      expect.stringContaining("Checking…"),
+    ]);
+    rust.release("added_folders");
+
+    await waitFor(() => {
+      expect(rows()).toEqual([
+        expect.not.stringMatching(/Checking…|Not found/),
+        expect.stringContaining("Not found"),
+      ]);
+    });
+  });
+
+  it("a check that fails says so, claims nothing about each folder, and can be tried again (#314)", async () => {
+    const { rust, user } = await open({
+      sessions: [claudeSession(["E:\\Drive"])],
+      missingFolders: ["E:\\Drive"],
+    });
+    rust.hold("added_folders");
+    await user.click(await screen.findByRole("button", { name: "+1 folder" }));
+    const list = await screen.findByRole("list", { name: "Added folders" });
+
+    rust.release("added_folders", "ARD-AGT-001");
+
+    expect(
+      await screen.findByText("Arden Code could not check whether the folders are there."),
+    ).toBeVisible();
+    const [row] = within(list).getAllByRole("listitem");
+    expect(row?.textContent).not.toMatch(/Checking…|Not found/);
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+
+    expect(await within(list).findByText("Not found")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Arden Code could not check whether the folders are there."),
+    ).toBeNull();
+    expect(rust.callsTo("added_folders")).toHaveLength(2);
+  });
+
   it("the added folders' list has no accessibility violations", async () => {
     const { user } = await open({
       sessions: [claudeSession(["C:\\Work\\shared", "E:\\Drive"])],
@@ -196,6 +248,36 @@ describe("Added folders (ADR 0074)", () => {
       expect(rust.callsTo("add_folder")).toEqual([
         { sessionId: "session-1", projectId: "folder-9" },
       ]);
+    });
+  });
+
+  it("a folder asked for while another is being chosen waits for it, and is added after it (#314)", async () => {
+    const docs = { ...folderProject("folder-10", "docs"), path: "C:\\Work\\docs", trusted: true };
+    const { rust, user, box } = await open({
+      pickedFolder: { ...shared, trusted: true },
+      typedFolders: { "../docs": docs },
+    });
+    rust.hold("pick_folder");
+    await user.click(screen.getByRole("button", { name: "Session actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Add folder…/ }));
+
+    // The menu's action runs once the menu has closed.
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    await user.type(box, "/add-dir ../docs{Enter}");
+    expect(rust.callsTo("resolve_folder")).toEqual([]);
+    rust.release("pick_folder");
+
+    await waitFor(() => {
+      expect(rust.callsTo("add_folder")).toEqual([
+        { sessionId: "session-1", projectId: "folder-9" },
+        { sessionId: "session-1", projectId: "folder-10" },
+      ]);
+    });
+    await waitFor(() => {
+      expect(box).toHaveValue("");
     });
   });
 

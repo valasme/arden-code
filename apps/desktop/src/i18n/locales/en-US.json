@@ -1058,6 +1058,9 @@
         "replying": "Not while Claude is replying.",
         "waiting": "Not while Claude waits for your answer."
       },
+      "checkAgain": "Check again",
+      "checkFailed": "Arden Code could not check whether the folders are there.",
+      "checking": "Checking…",
       "count_one": "+{{count}} folder",
       "count_other": "+{{count}} folders",
       "list": "Added folders",
