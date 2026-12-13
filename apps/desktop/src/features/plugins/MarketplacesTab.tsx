@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -15,14 +15,19 @@ import { PluginsProblem } from "./PluginsProblem";
 
 /**
  * One marketplace: its name, where it comes from, Update, and Remove after a confirmation that
- * counts the plugins it uninstalls with it (ADR 0053).
+ * says which installed plugins it uninstalls with it (ADR 0053): `installedFrom` counts each plugin
+ * once, wherever it is installed, and is undefined when they could not be read.
  */
-function MarketplaceRow({ marketplace }: { marketplace: Marketplace }) {
+function MarketplaceRow({
+  marketplace,
+  installedFrom,
+}: {
+  marketplace: Marketplace;
+  installedFrom: number | undefined;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
-  const installed = useQuery(installedPluginsQuery).data ?? [];
-  const fromIt = installed.filter((plugin) => plugin.marketplace === marketplace.name).length;
   const change = useMutation({
     mutationFn: (action: MarketplaceAction) => commands.changeMarketplace(action, marketplace.name),
     onSettled: () => afterChange(queryClient),
@@ -66,7 +71,11 @@ function MarketplaceRow({ marketplace }: { marketplace: Marketplace }) {
         open={confirming}
         onOpenChange={setConfirming}
         title={t("plugins.marketplaces.removeTitle", { name: marketplace.name })}
-        description={t("plugins.marketplaces.removeDescription", { count: fromIt })}
+        description={
+          installedFrom === undefined
+            ? t("plugins.marketplaces.removeDescriptionUnknown")
+            : t("plugins.marketplaces.removeDescription", { count: installedFrom })
+        }
         confirmLabel={t("plugins.marketplaces.remove")}
         destructive
         onConfirm={() => {
@@ -129,6 +138,17 @@ export function AddMarketplace() {
 export function MarketplacesTab() {
   const { t } = useTranslation();
   const known = useQuery(marketplacesQuery);
+  const installed = useQuery(installedPluginsQuery).data;
+  // The plugins installed from each marketplace, each once however many scopes it is installed at.
+  const installedFrom = useMemo(() => {
+    if (installed === undefined) return undefined;
+    const ids = new Map<string, Set<string>>();
+    for (const plugin of installed) {
+      const key = `${plugin.agent}:${plugin.marketplace}`;
+      ids.set(key, (ids.get(key) ?? new Set()).add(plugin.id));
+    }
+    return ids;
+  }, [installed]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -145,6 +165,10 @@ export function MarketplacesTab() {
             <MarketplaceRow
               key={`${marketplace.agent}:${marketplace.name}`}
               marketplace={marketplace}
+              installedFrom={
+                installedFrom?.get(`${marketplace.agent}:${marketplace.name}`)?.size ??
+                (installedFrom ? 0 : undefined)
+              }
             />
           ))}
         </ul>

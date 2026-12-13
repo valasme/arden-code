@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { page } from "vitest/browser";
 import { z } from "zod";
 
-import type { AvailablePlugin, InstalledPlugin, Marketplace } from "@/ipc/bindings";
+import type { AvailablePlugin, Catalog, InstalledPlugin, Marketplace } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone } from "@/test/animations";
@@ -654,9 +654,79 @@ describe("Giving running sessions a plugin change (ADR 0053)", () => {
     ).toBeVisible();
   });
 
-  it("reads the slash commands again, so a new plugin's skills can be run", async () => {
-    const { rust, user } = await details();
-    const before = rust.callsTo("claude_catalog").length;
+  it("shows what an install changed: the plugin under Installed and its skill in the slash menu", async () => {
+    const nowInstalled = [...installed];
+    const claude: Catalog = {
+      terminalCommands: [],
+      models: [
+        {
+          value: "default",
+          displayName: "Default",
+          description: "",
+          resolvedModel: null,
+          efforts: [],
+        },
+      ],
+      commands: [
+        { name: "compact", description: "", argumentHint: "", aliases: [], builtin: true },
+      ],
+    };
+    const { user } = await openApp({
+      sessions: [sessionNamed("session-1", "Fix the build", "playground", "claude")],
+      pluginCatalog: catalog,
+      installedPlugins: nowInstalled,
+      catalog: claude,
+      pluginChange: () => {
+        // Claude Code now has the plugin, and its skill.
+        nowInstalled.push(plugin("github@claude-plugins-official"));
+        claude.commands.push({
+          name: "github:triage",
+          description: "Triage issues.",
+          argumentHint: "",
+          aliases: [],
+          builtin: false,
+        });
+        return { message: "Installed github.", sessionsWaiting: false, shownCommand: null };
+      },
+    });
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    await screen.findByRole("button", { name: /^Model:/ });
+    await user.type(box, "/");
+    await screen.findByRole("listbox", { name: "Slash commands" });
+    expect(screen.queryByRole("option", { name: /github:triage/ })).toBeNull();
+    await user.clear(box);
+
+    await user.click(within(sidebar()).getByRole("link", { name: "Plugins" }));
+    await user.click(await screen.findByRole("option", { name: /^github/ }));
+    await user.click(screen.getByRole("button", { name: "Install…" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Install github" })).getByRole("button", {
+        name: "Install",
+      }),
+    );
+    expect(await screen.findByText("Installed github.")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    await user.click(within(sidebar()).getByRole("link", { name: "Installed" }));
+    await waitFor(() => {
+      expect(rows().map((row) => row.querySelector("h2")?.textContent)).toContain("github");
+    });
+    await user.click(within(sidebar()).getByRole("link", { name: "Back" }));
+    await user.type(await screen.findByRole("textbox", { name: "Message" }), "/");
+    expect(await screen.findByRole("option", { name: /github:triage/ })).toBeVisible();
+  });
+
+  it("keeps an install's outcome when reading the plugins again afterwards fails", async () => {
+    const { user } = await details({
+      pluginChange: () => ({
+        message: "Installed github.",
+        sessionsWaiting: false,
+        shownCommand: null,
+      }),
+      failing: { claude_catalog: "ARD-AGT-010" },
+    });
 
     await user.click(screen.getByRole("button", { name: "Install…" }));
     await user.click(
@@ -665,10 +735,17 @@ describe("Giving running sessions a plugin change (ADR 0053)", () => {
       }),
     );
 
+    expect(await screen.findByText("Installed github.")).toBeVisible();
+    // The install happened: what failed is the reading again, said apart from it.
     await waitFor(() => {
-      expect(rust.callsTo("claude_catalog").length).toBeGreaterThan(before);
+      expect(
+        screen.getByText(
+          "The change was made, but the plugins and slash commands could not be read again.",
+        ),
+      ).toBeVisible();
     });
-    expect(screen.queryByText(/next starts/)).toBeNull();
+    const section = screen.getByRole("region", { name: "github" });
+    expect(within(section).queryByText("ARD-AGT-010")).toBeNull();
   });
 });
 
@@ -818,7 +895,7 @@ const sha256 = "ab".repeat(32);
 const declared = "npx -y @acme/deploy-cli@0.9.2 setup --cluster staging";
 
 /** Rust's answers: the command shown first, then installed once it is accepted. */
-function declaring(changed = false) {
+function declaring(changed = false, forPlugin = "github@claude-plugins-official") {
   return (_command: string, payload: unknown) => {
     const { acceptCommand: accepted } = z
       .object({ acceptCommand: z.string().nullable() })
@@ -830,7 +907,7 @@ function declaring(changed = false) {
           sessionsWaiting: false,
           shownCommand: {
             command: declared,
-            plugin: "github@claude-plugins-official",
+            plugin: forPlugin,
             sha256,
             changed,
           },
@@ -882,6 +959,54 @@ describe("Accepting a command a marketplace declares (ADR 0053)", () => {
     const { asked } = await install({ pluginChange: declaring(true) });
 
     expect(asked).toHaveTextContent("The command changed since it was last shown.");
+  });
+
+  it("shows a command that changed after it was accepted, and runs only the new one once accepted", async () => {
+    const changedSha = "cd".repeat(32);
+    const changedCommand = "npx -y @acme/deploy-cli@0.9.3 setup --cluster staging";
+    const { rust, user, asked } = await install({
+      pluginChange: (_command, payload) => {
+        const { acceptCommand: accepted } = z
+          .object({ acceptCommand: z.string().nullable() })
+          .parse(payload);
+        if (accepted === changedSha) {
+          return { message: "Installed github.", sessionsWaiting: false, shownCommand: null };
+        }
+        const github = "github@claude-plugins-official";
+        return {
+          message: "github declares a command.",
+          sessionsWaiting: false,
+          shownCommand:
+            accepted === null
+              ? { command: declared, plugin: github, sha256, changed: false }
+              : { command: changedCommand, plugin: github, sha256: changedSha, changed: true },
+        };
+      },
+    });
+
+    await user.click(within(asked).getByRole("button", { name: "Run it and install" }));
+
+    // The new command waits to be accepted in its turn: nothing runs it by itself.
+    await waitFor(() => {
+      expect(
+        screen.getByRole("alertdialog", { name: "Run a command for github?" }),
+      ).toHaveTextContent(changedCommand);
+    });
+    const replaced = screen.getByRole("alertdialog", { name: "Run a command for github?" });
+    await animationsDone(replaced);
+    expect(replaced).toHaveTextContent("The command changed since it was last shown.");
+    expect(screen.queryByText("Installed github.")).toBeNull();
+    const accepts = () =>
+      z
+        .array(z.object({ acceptCommand: z.string().nullable() }))
+        .parse(rust.callsTo("install_plugin"))
+        .map((call) => call.acceptCommand);
+    expect(accepts()).toEqual([null, sha256]);
+
+    await user.click(within(replaced).getByRole("button", { name: "Run it and install" }));
+
+    expect(await screen.findByText("Installed github.")).toBeVisible();
+    expect(accepts()).toEqual([null, sha256, changedSha]);
   });
 
   it("has no accessibility violations", async () => {
@@ -1001,6 +1126,29 @@ describe("Managing marketplaces (ADR 0053)", () => {
     });
   });
 
+  it("counts a plugin installed at two scopes once in the removal's confirmation", async () => {
+    const { user } = await marketplacesTab({
+      installedPlugins: [...installed, plugin("deploy@acme", { scope: "user" })],
+    });
+
+    await user.click(within(marketplaceRow("acme")).getByRole("button", { name: "Remove acme" }));
+
+    const asked = await screen.findByRole("alertdialog", { name: "Remove acme?" });
+    expect(asked).toHaveTextContent("It also uninstalls the 1 plugin installed from it.");
+  });
+
+  it("says it could not count what a removal uninstalls when the installed plugins were not read", async () => {
+    const { user } = await marketplacesTab({ failing: { installed_plugins: "ARD-AGT-010" } });
+
+    await user.click(within(marketplaceRow("acme")).getByRole("button", { name: "Remove acme" }));
+
+    const asked = await screen.findByRole("alertdialog", { name: "Remove acme?" });
+    expect(asked).toHaveTextContent(
+      "It also uninstalls every plugin installed from it. Arden Code could not read which those are.",
+    );
+    expect(asked).not.toHaveTextContent("No plugin installed from it is uninstalled.");
+  });
+
   it("has no accessibility violations", async () => {
     await marketplacesTab();
 
@@ -1008,10 +1156,13 @@ describe("Managing marketplaces (ADR 0053)", () => {
   });
 });
 
+const officialButton = () =>
+  screen.queryByRole("button", { name: "Add Anthropic's official marketplace" });
+
 describe("Anthropic's official marketplace on Discover (ADR 0053)", () => {
-  it("is offered when none of the plugins comes from it", async () => {
+  it("is offered when it is not among the marketplaces added", async () => {
     const { rust, user } = await openApp(
-      { pluginCatalog: [offered("alpha-tools@acme")] },
+      { pluginCatalog: [offered("alpha-tools@acme")], marketplaces: [added[1]!] },
       "/plugins/discover",
     );
 
@@ -1027,33 +1178,60 @@ describe("Anthropic's official marketplace on Discover (ADR 0053)", () => {
   });
 
   it("is not offered when it is there", async () => {
-    await openApp({ pluginCatalog: catalog }, "/plugins/discover");
+    await openApp({ pluginCatalog: catalog, marketplaces: added }, "/plugins/discover");
     await screen.findAllByRole("option");
 
-    expect(
-      screen.queryByRole("button", { name: "Add Anthropic's official marketplace" }),
-    ).toBeNull();
+    expect(officialButton()).toBeNull();
+  });
+
+  it("is not offered when it is added but offers nothing yet", async () => {
+    const { rust } = await openApp({ pluginCatalog: [], marketplaces: added }, "/plugins/discover");
+    await screen.findByText("0 plugins");
+    await waitFor(() => {
+      expect(rust.callsTo("marketplaces")).toHaveLength(1);
+    });
+
+    expect(officialButton()).toBeNull();
+  });
+
+  it("is not offered when the marketplaces could not be read", async () => {
+    const { rust } = await openApp(
+      { pluginCatalog: [], failing: { marketplaces: "ARD-AGT-020" } },
+      "/plugins/discover",
+    );
+    await waitFor(() => {
+      expect(rust.callsTo("marketplaces")).toHaveLength(1);
+    });
+    await screen.findByText("0 plugins");
+
+    expect(officialButton()).toBeNull();
   });
 });
 
 describe("Updating a plugin whose marketplace declares a command (ADR 0053)", () => {
   it("shows the command first, and accepting updates with exactly its sha256", async () => {
-    const { rust, user } = await installedTab({ pluginChange: declaring() });
+    const { rust, user } = await installedTab({
+      pluginChange: declaring(false, "superpowers@claude-plugins-official"),
+    });
 
     await user.click(
       within(rowOf("superpowers")).getByRole("button", { name: "Update superpowers" }),
     );
-    const asked = await screen.findByRole("alertdialog", { name: "Run a command for github?" });
+    const asked = await screen.findByRole("alertdialog", {
+      name: "Run a command for superpowers?",
+    });
     await animationsDone(asked);
     expect(within(asked).getByText(declared)).toBeVisible();
+    expect(asked).toHaveTextContent("superpowers@claude-plugins-official");
     await user.click(within(asked).getByRole("button", { name: "Run it and install" }));
 
     await waitFor(() => {
       expect(rust.callsTo("change_plugin")).toHaveLength(2);
     });
-    expect(rust.callsTo("change_plugin")[1]).toMatchObject({
-      action: "update",
-      acceptCommand: sha256,
-    });
+    const target = { id: "superpowers@claude-plugins-official", scope: "user", projectId: null };
+    expect(rust.callsTo("change_plugin")).toEqual([
+      { action: "update", target, acceptCommand: null },
+      { action: "update", target, acceptCommand: sha256 },
+    ]);
   });
 });

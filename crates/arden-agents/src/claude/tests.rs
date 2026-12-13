@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use arden_core::error::ErrorCode;
@@ -2356,18 +2357,34 @@ fn a_new_claude_code_started_to_hear_the_lists_sends_no_message_and_is_let_go() 
 
 #[test]
 fn the_lists_are_heard_once_and_not_while_they_are_being_heard() {
-    let script = handshake_listing(&listed_commands(), &listed_models());
-    let (scripted, driver) = claude(vec![Ok(script)]);
+    let held = Arc::new(std::sync::Barrier::new(2));
+    let mut script = handshake_listing(&listed_commands(), &listed_models());
+    // The first start is held after `initialize`, before it answers with the lists.
+    script.insert(1, Step::Wait(Arc::clone(&held)));
+    let second = handshake_listing(&listed_commands(), &listed_models());
+    let (scripted, driver) = claude(vec![Ok(script), Ok(second)]);
 
-    driver.ensure_catalog_with(Path::new(FOLDER), Duration::from_millis(100));
-    driver.ensure_catalog_with(Path::new(FOLDER), Duration::from_millis(100));
+    thread::scope(|scope| {
+        let first = scope.spawn(|| {
+            driver.ensure_catalog_with(Path::new(FOLDER), Duration::from_millis(100));
+        });
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while scripted.starts.lock().expect("starts").is_empty() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        // Asked again while the first is still listening, with nothing heard yet.
+        assert!(driver.catalog().is_empty());
+        driver.ensure_catalog_with(Path::new(FOLDER), Duration::from_millis(100));
+        held.wait();
+        first.join().expect("the first listing");
+    });
 
-    scripted.assert_followed();
     assert_eq!(
         scripted.starts.lock().expect("starts").len(),
         1,
-        "the second call found the lists"
+        "the second call did not start another Claude Code while the first listened"
     );
+    assert_eq!(driver.catalog().models.len(), 2);
 }
 
 #[test]

@@ -14,7 +14,7 @@ import {
   type Project,
   type ShownCommand,
 } from "@/ipc/bindings";
-import { pluginCatalogQuery } from "@/ipc/queries";
+import { marketplacesQuery, pluginCatalogQuery } from "@/ipc/queries";
 import { toAppError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { usePluginsPageStore } from "@/state/pluginsPage";
@@ -286,10 +286,12 @@ export function DiscoverTab() {
     mutationFn: () => commands.addMarketplace(OFFICIAL_SOURCE),
     onSettled: () => afterChange(queryClient),
   });
-  // A newcomer whose Claude Code never opened its terminal has no marketplace yet.
+  // A newcomer whose Claude Code never opened its terminal has no marketplace yet. Only the
+  // marketplaces Claude Code lists say so: one added may offer nothing, and a list not read says
+  // nothing either way.
+  const added = useQuery(marketplacesQuery).data;
   const officialMissing =
-    catalog.data !== undefined &&
-    !catalog.data.some((offered) => offered.marketplace === OFFICIAL_MARKETPLACE);
+    added !== undefined && !added.some((marketplace) => marketplace.name === OFFICIAL_MARKETPLACE);
   const problem = refresh.error ?? addOfficial.error ?? catalog.error;
   return (
     <div className="flex flex-col gap-3">

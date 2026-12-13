@@ -67,6 +67,8 @@ const infrastructure = new Set<string>([
   "set_maximize_button",
   // Claude Code's usage limits, asked for after a reply (ADR 0062).
   "refresh_usage_limits",
+  // The UI's lines in Rust's log.
+  "log_from_ui",
 ]);
 
 /** The commands called since the last look that the stand-in does not know. */

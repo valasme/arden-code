@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Barrier, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -33,6 +33,9 @@ pub enum Step {
     /// Claude Code's input breaks, as when it is going away: each write fails from now on, while
     /// what it writes still reaches the driver.
     CloseInput,
+    /// Claude Code waits here until the test waits at the same barrier, so that the test can act
+    /// while this start is held.
+    Wait(Arc<Barrier>),
 }
 
 /// The usual start: the driver's `initialize`, and Claude Code's answer.
@@ -336,6 +339,9 @@ fn play_steps(
             }
             Step::End => return false,
             Step::CloseInput => player.input_closed.store(true, Ordering::Release),
+            Step::Wait(barrier) => {
+                barrier.wait();
+            }
         }
     }
     true
