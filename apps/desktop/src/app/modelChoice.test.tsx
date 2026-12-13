@@ -53,7 +53,7 @@ afterEach(() => {
 });
 
 describe("Choosing the effort (ADR 0041)", () => {
-  it("is offered beside the model for Claude, saved when chosen, and waits while a reply runs", async () => {
+  it("is offered beside the model for Claude, and saved when chosen", async () => {
     const user = userEvent.setup();
     const rust = startSessionsRust({ sessions: [answered()] });
     renderApp("/session/session-1");
@@ -121,9 +121,11 @@ describe("Choosing the model (ADR 0041)", () => {
     expect(await screen.findByRole("button", { name: "Model: Opus" })).toBeVisible();
   });
 
-  it("waits while a reply runs", async () => {
+  it("waits while a reply runs, as the effort does, and both come back when it ends", async () => {
     const user = userEvent.setup();
-    startSessionsRust({ sessions: [sessionNamed("session-1", null, "playground", "claude")] });
+    const rust = startSessionsRust({
+      sessions: [sessionNamed("session-1", null, "playground", "claude")],
+    });
     renderApp("/session/session-1");
 
     await user.type(await screen.findByRole("textbox", { name: "Message" }), "Hello{Enter}");
@@ -131,6 +133,12 @@ describe("Choosing the model (ADR 0041)", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Model: Default" })).toBeDisabled();
     });
+    expect(screen.getByRole("button", { name: "Effort: Default" })).toBeDisabled();
+    rust.emit({ type: "finished", turnId: "turn-1" });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Model: Default" })).toBeEnabled();
+    });
+    expect(screen.getByRole("button", { name: "Effort: Default" })).toBeEnabled();
   });
 
   it("is chosen on the welcome screen too, and the session starts with it", async () => {
@@ -243,6 +251,60 @@ describe("Choosing any model Claude Code lists (ADR 0042)", () => {
         .getAllByRole("menuitemradio")
         .map((item) => item.querySelector("[data-name]")?.textContent),
     ).toEqual(["Default", "Low", "Medium", "High", "Max"]);
+  });
+
+  it("marks a chosen effort the model does not take with the effort Claude Code runs instead", async () => {
+    const user = userEvent.setup();
+    startSessionsRust({
+      sessions: [{ ...answered(), model: "claude-opus-4-6", effort: "extraHigh" }],
+      catalog,
+    });
+    renderApp("/session/session-1");
+
+    await user.click(
+      await screen.findByRole("button", { name: "Effort: Extra high, runs as High" }),
+    );
+    const menu = await screen.findByRole("menu");
+    await animationsDone(menu);
+
+    expect(within(menu).getByRole("menuitemradio", { name: /^Extra high/ })).toHaveTextContent(
+      "Opus 4.6 does not take it: Claude Code runs High",
+    );
+    expect(within(menu).getByRole("menuitemradio", { name: /^Extra high/ })).toBeChecked();
+  });
+
+  it("offers no effort for Haiku, and marks one chosen before as not taken", async () => {
+    const user = userEvent.setup();
+    startSessionsRust({
+      sessions: [
+        { ...answered(), model: "haiku" },
+        { ...answered(), id: "session-2", model: "haiku", effort: "high" },
+      ],
+      catalog,
+    });
+    const history = createMemoryHistory({ initialEntries: ["/session/session-1"] });
+    render(<App history={history} />);
+
+    await user.click(await screen.findByRole("button", { name: "Effort: Default" }));
+    let menu = await screen.findByRole("menu");
+    await animationsDone(menu);
+    expect(
+      within(menu)
+        .getAllByRole("menuitemradio")
+        .map((item) => item.querySelector("[data-name]")?.textContent),
+    ).toEqual(["Default"]);
+    await user.keyboard("{Escape}");
+    await menuClosed();
+
+    history.push("/session/session-2");
+    await user.click(
+      await screen.findByRole("button", { name: "Effort: High, runs without an effort" }),
+    );
+    menu = await screen.findByRole("menu");
+    await animationsDone(menu);
+    expect(within(menu).getByRole("menuitemradio", { name: /^High/ })).toHaveTextContent(
+      "Haiku 4.5 does not take an effort",
+    );
   });
 
   it("shows a saved model that Claude Code no longer lists, as it is, and marks it", async () => {

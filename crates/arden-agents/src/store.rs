@@ -2291,8 +2291,17 @@ impl SessionStore {
         let Ok(entry) = find(sessions, session_id) else {
             return Ok(());
         };
-        // What the agent reported about the session itself is the session's to keep (ADR 0044).
-        if let TurnEvent::ContextWindowChanged { context_window, .. } = event {
+        // What the agent reported about the session itself is the session's to keep (ADR 0044),
+        // while the turn it came with is still the session's: a late report from a turn rewound
+        // away tells of a conversation that is not this one any more.
+        if let TurnEvent::ContextWindowChanged {
+            turn_id,
+            context_window,
+        } = event
+        {
+            if !entry.session.turns.iter().any(|turn| &turn.id == turn_id) {
+                return Ok(());
+            }
             entry.session.context_window = Some(context_window.clone());
             return database
                 .save_session(&entry.header(), entry.order, last_id)
@@ -6645,6 +6654,30 @@ mod tests {
                 .context_window,
             Some(two_thirds_full())
         );
+    }
+
+    #[test]
+    fn a_context_report_for_a_turn_the_session_no_longer_has_changes_nothing() {
+        let store = store_with(
+            Arc::new(DemoDriver::instant()),
+            Arc::new(Reporting(two_thirds_full())),
+        );
+        let session = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session");
+
+        // Late, from a turn rewound away since.
+        store
+            .apply(
+                &session.id,
+                &TurnEvent::ContextWindowChanged {
+                    turn_id: "turn-rewound".into(),
+                    context_window: two_thirds_full(),
+                },
+            )
+            .expect("applied");
+
+        assert_eq!(store.session(&session.id).expect("it").context_window, None);
     }
 
     #[test]

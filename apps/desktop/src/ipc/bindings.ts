@@ -776,8 +776,8 @@ export const commands = {
 	projectChanges: (projectId: string) => __TAURI_INVOKE<Changes>("project_changes", { projectId }),
 	/**
 	 *  What was found about the Claude Code and Codex programs: where they are, which version, and
-	 *  whether Claude Code is signed in. It changes nothing. What was found is kept; `fresh` looks
-	 *  again, as Look again does.
+	 *  whether Claude Code is signed in. It changes nothing. What was found is kept, and a look under
+	 *  way is waited for; `fresh` looks again, as Look again does.
 	 * 
 	 *  # Errors
 	 * 

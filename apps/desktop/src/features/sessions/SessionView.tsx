@@ -33,7 +33,7 @@ import { BackgroundWork } from "./BackgroundWork";
 import { MessageBox } from "./MessageBox";
 import { EffortMenu } from "./EffortMenu";
 import { Figures } from "./Figures";
-import { ModelMenu } from "./ModelMenu";
+import { ModelMenu, useModelName } from "./ModelMenu";
 import { PermissionModeMenu } from "./PermissionModeMenu";
 import { ProjectMenu } from "./ProjectMenu";
 import { PLAYGROUND_ID, projectsByUse } from "./sessionList";
@@ -108,6 +108,7 @@ export function SessionView({ id }: { id: string }) {
   const busy = turns.some((turn) => turn.status === "running");
   const agent = session?.agent ?? "demo";
   const catalog = useClaudeCatalog(agent === "claude", session?.projectId ?? PLAYGROUND_ID);
+  const modelName = useModelName();
   const runHandled = useHandledSlashCommands();
   const slashCommands = useSlashCommands(catalog);
   const waiting = waitingRequest(lastTurn) !== undefined;
@@ -358,6 +359,7 @@ export function SessionView({ id }: { id: string }) {
           <EffortMenu
             effort={session.effort ?? null}
             levels={effortsFor(catalog, session.model ?? null)}
+            modelName={session.model ? modelName(session.model, catalog.models) : undefined}
             disabled={busy}
             ultrathink={ultrathink}
             onUltrathink={setUltrathink}

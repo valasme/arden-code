@@ -21,7 +21,7 @@ import { AgentMenu } from "./AgentMenu";
 import { EffortMenu } from "./EffortMenu";
 import { Figures } from "./Figures";
 import { MessageBox } from "./MessageBox";
-import { ModelMenu } from "./ModelMenu";
+import { ModelMenu, useModelName } from "./ModelMenu";
 import { PermissionModeMenu } from "./PermissionModeMenu";
 import { ProjectMenu } from "./ProjectMenu";
 import { latestProjectId, PLAYGROUND_ID, projectsByUse } from "./sessionList";
@@ -108,6 +108,7 @@ export function Welcome() {
   const effort = chosenEffort === undefined ? inherited.effort : chosenEffort;
   const mode = chosenMode ?? inherited.permissionMode;
   const catalog = useClaudeCatalog(agent === "claude", projectId);
+  const modelName = useModelName();
   const runHandled = useHandledSlashCommands();
   const slashCommands = useSlashCommands(catalog);
 
@@ -162,6 +163,7 @@ export function Welcome() {
                 <EffortMenu
                   effort={effort}
                   levels={effortsFor(catalog, model)}
+                  modelName={model ? modelName(model, catalog.models) : undefined}
                   ultrathink={ultrathink}
                   onUltrathink={setUltrathink}
                   onChoose={setChosenEffort}

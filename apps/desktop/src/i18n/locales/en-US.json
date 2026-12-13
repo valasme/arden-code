@@ -1011,9 +1011,13 @@
       "extraHigh": "Extra high",
       "high": "High",
       "label": "Effort: {{effort}}",
+      "labelNoEffort": "Effort: {{effort}}, runs without an effort",
+      "labelRuns": "Effort: {{effort}}, runs as {{runs}}",
       "low": "Low",
       "max": "Max",
       "medium": "Medium",
+      "noEffort": "{{model}} does not take an effort: Claude Code runs it without one",
+      "notTaken": "{{model}} does not take it: Claude Code runs {{runs}}",
       "ultrathink": "Ultrathink",
       "ultrathinkHint": "Think deeper on the next message"
     },
