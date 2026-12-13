@@ -11,6 +11,7 @@ import { commands, type MemoryFile } from "@/ipc/bindings";
 import { memoryFilesQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
+import { useSettledValue } from "@/lib/useSettledValue";
 import { useFormatters } from "@/features/settings/useFormatters";
 import { matchesSearch } from "@/lib/search";
 import { useClaudeCodePageStore } from "@/state/claudeCodePage";
@@ -19,6 +20,9 @@ import { useClaudeCodeProject } from "./useClaudeCodeProject";
 import { useReadOnFocus } from "./useReadOnFocus";
 
 /** The name of a file, after the last slash of either kind. */
+/** How long the status line waits for the list to settle before it says what is listed. */
+const ANNOUNCE_DELAY_MS = 500;
+
 function fileName(path: string): string {
   return path.split(/[\\/]/u).at(-1) ?? path;
 }
@@ -120,6 +124,16 @@ export function MemoryTab() {
     else openFile.mutate({ projectId, path: file.path });
   };
 
+  // What the status line says, once it settles: where the search's typing ended, not each letter.
+  const announced = useSettledValue(
+    memory.isFetching
+      ? t("claudeCode.memory.reading")
+      : data
+        ? t("claudeCode.memory.count", { count: shown.length })
+        : "",
+    ANNOUNCE_DELAY_MS,
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">{t("claudeCode.memory.whenRead")}</p>
@@ -131,11 +145,7 @@ export function MemoryTab() {
         </p>
       ) : null}
       <p role="status" aria-label={t("claudeCode.memory.label")} className="sr-only">
-        {memory.isFetching
-          ? t("claudeCode.memory.reading")
-          : data
-            ? t("claudeCode.memory.count", { count: shown.length })
-            : ""}
+        {announced}
       </p>
       {memory.isError ? <ErrorNote error={toAppError(memory.error)} className="text-sm" /> : null}
       {data === undefined ? (

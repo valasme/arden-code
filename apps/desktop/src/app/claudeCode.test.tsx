@@ -402,6 +402,33 @@ describe("The Claude Code page (ADR 0079)", () => {
     expect(await memoryList()).toHaveAttribute("aria-busy", "false");
   });
 
+  it("announces the count once typing in the search settles, not at each letter (#321)", async () => {
+    const { user } = await openApp();
+    await openPage(user);
+    await memoryList();
+    const status = screen.getByRole("status", { name: "Memory files" });
+    await waitFor(() => {
+      expect(status).toHaveTextContent("5 memory files");
+    });
+    const said: string[] = [];
+    const listening = new MutationObserver(() => {
+      said.push(status.textContent);
+    });
+    listening.observe(status, { childList: true, characterData: true, subtree: true });
+
+    // "b" finds the project's 4 files, "billing-api\." 1 of them.
+    await user.type(
+      within(sidebar()).getByRole("searchbox", { name: "Search Claude Code" }),
+      "billing-api\\.",
+    );
+    await waitFor(() => {
+      expect(status).toHaveTextContent("1 memory file");
+    });
+    listening.disconnect();
+
+    expect(said).toEqual(["1 memory file"]);
+  });
+
   it("has no accessibility violations", async () => {
     const { user } = await openApp();
     await openPage(user);
