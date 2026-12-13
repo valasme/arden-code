@@ -811,6 +811,55 @@ describe("Installing a plugin for a project (ADR 0053)", () => {
     });
   });
 
+  it("starts afresh each time it opens, not with the choices of an install that was cancelled", async () => {
+    const { user, dialog } = await fromSession();
+    await user.click(within(dialog).getByRole("radio", { name: /For everyone in this project/ }));
+    await user.selectOptions(
+      within(dialog).getByRole("combobox", { name: "Project" }),
+      "billing-api",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Install…" }));
+    const again = await screen.findByRole("dialog", { name: "Install github" });
+
+    expect(within(again).getByRole("radio", { name: /For you, in every project/ })).toBeChecked();
+    await user.click(within(again).getByRole("radio", { name: /For you, in this project/ }));
+    expect(within(again).getByRole("combobox", { name: "Project" })).toHaveDisplayValue("website");
+  });
+
+  it("tells apart projects whose folders share a name, and shows the chosen one's full path", async () => {
+    const { rust, user, dialog } = await fromSession({
+      folders: [
+        { id: "api", kind: "folder", name: "app", path: "C:\\Work\\billing\\app", trusted: true },
+        { id: "site", kind: "folder", name: "app", path: "C:\\Work\\website\\app", trusted: true },
+      ],
+    });
+
+    await user.click(within(dialog).getByRole("radio", { name: /For you, in this project/ }));
+    const menu = within(dialog).getByRole("combobox", { name: "Project" });
+    expect(
+      within(menu)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["app — C:\\Work\\website\\app", "app — C:\\Work\\billing\\app"]);
+    await user.selectOptions(menu, "app — C:\\Work\\billing\\app");
+    expect(dialog).toHaveTextContent("Installs in C:\\Work\\billing\\app");
+    await user.click(within(dialog).getByRole("button", { name: "Install" }));
+
+    await waitFor(() => {
+      expect(rust.callsTo("install_plugin")).toEqual([
+        {
+          target: { id: "github@claude-plugins-official", scope: "local", projectId: "api" },
+          acceptCommand: null,
+        },
+      ]);
+    });
+  });
+
   it("installs for everyone in the project chosen", async () => {
     const { rust, user, dialog } = await fromSession();
 
