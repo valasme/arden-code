@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderOpenIcon } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -77,24 +77,33 @@ export function MemoryTab() {
   const search = useClaudeCodePageStore((state) => state.query);
   const notInstalled = useUnavailableAgents().includes("claude");
   const memory = useQuery(memoryFilesQuery(projectId));
-  const [creating, setCreating] = useState<MemoryFile | null>(null);
-  useReadOnFocus(memory.refetch);
+  // The file a confirmation asks about, with the project it was asked in: on another project it
+  // is no longer asked.
+  const [asking, setAsking] = useState<{ file: MemoryFile; projectId: string } | null>(null);
+  const creating = asking?.projectId === projectId ? asking.file : null;
+  const { refetch } = memory;
+  // A read under way is waited for, not started again (ADR 0079).
+  const readOnFocus = useCallback(() => refetch({ cancelRefetch: false }), [refetch]);
+  useReadOnFocus(readOnFocus);
 
-  const readAgain = () =>
-    queryClient.invalidateQueries({ queryKey: memoryFilesQuery(projectId).queryKey });
+  // Each read again is of the project the action was taken in, whichever is shown by then.
+  const readAgain = (of: { projectId: string }) =>
+    queryClient.invalidateQueries({ queryKey: memoryFilesQuery(of.projectId).queryKey });
   const openFile = useMutation({
-    mutationFn: (path: string) => commands.openMemoryFile(projectId, path),
+    mutationFn: (asked: { projectId: string; path: string }) =>
+      commands.openMemoryFile(asked.projectId, asked.path),
     onError: (error) => {
       showErrorToast(toAppError(error));
     },
-    onSettled: readAgain,
+    onSettled: (_done, _error, asked) => readAgain(asked),
   });
   const openFolder = useMutation({
-    mutationFn: (folder: string) => commands.openAutoMemoryFolder(projectId, folder),
+    mutationFn: (asked: { projectId: string; folder: string }) =>
+      commands.openAutoMemoryFolder(asked.projectId, asked.folder),
     onError: (error) => {
       showErrorToast(toAppError(error));
     },
-    onSettled: readAgain,
+    onSettled: (_done, _error, asked) => readAgain(asked),
   });
 
   const untrusted = project?.kind === "folder" && !project.trusted;
@@ -103,11 +112,12 @@ export function MemoryTab() {
   const shown = (data?.files ?? []).filter((file) =>
     matchesSearch({ label: kindName(file), description: file.path }, search),
   );
-  // Creating CLAUDE.md or CLAUDE.local.md stops Claude Code reading the project's AGENTS.md.
+  // Creating CLAUDE.md or CLAUDE.local.md stops Claude Code reading the project's AGENTS.md, while
+  // it reads it.
   const open = (file: MemoryFile) => {
     const hidesAgentsMd = file.kind === "project" || file.kind === "local";
-    if (!file.exists && hidesAgentsMd && data?.agentsMd) setCreating(file);
-    else openFile.mutate(file.path);
+    if (!file.exists && hidesAgentsMd && data?.agentsMd) setAsking({ file, projectId });
+    else openFile.mutate({ projectId, path: file.path });
   };
 
   return (
@@ -120,6 +130,13 @@ export function MemoryTab() {
           {notInstalled ? t("claudeCode.memory.notInstalled") : t("claudeCode.memory.notCounted")}
         </p>
       ) : null}
+      <p role="status" aria-label={t("claudeCode.memory.label")} className="sr-only">
+        {memory.isFetching
+          ? t("claudeCode.memory.reading")
+          : data
+            ? t("claudeCode.memory.count", { count: shown.length })
+            : ""}
+      </p>
       {memory.isError ? <ErrorNote error={toAppError(memory.error)} className="text-sm" /> : null}
       {data === undefined ? (
         memory.isPending ? (
@@ -130,6 +147,7 @@ export function MemoryTab() {
       ) : (
         <ul
           aria-label={t("claudeCode.memory.label")}
+          aria-busy={memory.isFetching}
           className="divide-y divide-border rounded-lg border border-border"
         >
           {shown.map((file) => (
@@ -143,7 +161,9 @@ export function MemoryTab() {
             variant="outline"
             size="sm"
             onClick={() => {
-              if (data.autoMemoryFolder) openFolder.mutate(data.autoMemoryFolder);
+              if (data.autoMemoryFolder) {
+                openFolder.mutate({ projectId, folder: data.autoMemoryFolder });
+              }
             }}
           >
             <FolderOpenIcon aria-hidden strokeWidth={1.5} />
@@ -154,7 +174,7 @@ export function MemoryTab() {
       <ConfirmDialog
         open={creating !== null}
         onOpenChange={(isOpen) => {
-          if (!isOpen) setCreating(null);
+          if (!isOpen) setAsking(null);
         }}
         title={t("claudeCode.memory.agentsMd.title", {
           name: creating ? fileName(creating.path) : "",
@@ -162,8 +182,9 @@ export function MemoryTab() {
         description={t("claudeCode.memory.agentsMd.description")}
         confirmLabel={t("claudeCode.memory.agentsMd.confirm")}
         onConfirm={() => {
-          if (creating) openFile.mutate(creating.path);
-          setCreating(null);
+          if (asking && creating)
+            openFile.mutate({ projectId: asking.projectId, path: creating.path });
+          setAsking(null);
         }}
       />
     </div>

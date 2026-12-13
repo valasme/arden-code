@@ -232,6 +232,30 @@ describe("The Claude Code page (ADR 0079)", () => {
     expect(rust.callsTo("open_memory_file")).toHaveLength(2);
   });
 
+  it("drops a question about creating a file when the page moves to another project", async () => {
+    const missing = file("project", "C:\\Work\\billing-api\\CLAUDE.md", null);
+    const { rust, user, history } = await openApp({
+      memory: (projectId) =>
+        projectId === billing.id
+          ? { ...billingMemory, files: [userFile, missing], agentsMd: true }
+          : ownMemory,
+    });
+    await openPage(user);
+    await user.click(
+      within(await rowOf(missing.path)).getByRole("button", { name: `Open ${missing.path}` }),
+    );
+    await screen.findByRole("alertdialog", { name: "Create CLAUDE.md?" });
+
+    // Forward, or a link, moves the page to the Playground while it asks.
+    history.push("/claude/memory?project=playground");
+
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+    expect(await screen.findByRole("button", { name: "Project: Playground" })).toBeVisible();
+    expect(rust.callsTo("open_memory_file")).toEqual([]);
+  });
+
   it("says why a file could not be opened, with its code", async () => {
     const { user } = await openApp({ failing: { open_memory_file: "ARD-AGT-035" } });
     await openPage(user);
@@ -308,6 +332,46 @@ describe("The Claude Code page (ADR 0079)", () => {
     await waitFor(() => {
       expect(memoryReads(rust).length).toBeGreaterThan(before);
     });
+  });
+
+  it("asks once when the window gets the focus back while a read is under way", async () => {
+    const { rust, user } = await openApp();
+    await openPage(user);
+    await memoryList();
+    const before = memoryReads(rust).length;
+
+    rust.hold("memory_files");
+    fireEvent.focus(globalThis.window);
+    fireEvent.focus(globalThis.window);
+    fireEvent.focus(globalThis.window);
+    rust.release("memory_files");
+
+    await waitFor(() => {
+      expect(memoryReads(rust).length).toBe(before + 1);
+    });
+  });
+
+  it("says how many files it lists, and that it is reading, in a status line", async () => {
+    const { rust, user } = await openApp();
+    await openPage(user);
+    await memoryList();
+
+    const status = screen.getByRole("status", { name: "Memory files" });
+    await waitFor(() => {
+      expect(status).toHaveTextContent("5 memory files");
+    });
+
+    rust.hold("memory_files");
+    fireEvent.focus(globalThis.window);
+    await waitFor(() => {
+      expect(status).toHaveTextContent("Reading the memory files…");
+    });
+    expect(await memoryList()).toHaveAttribute("aria-busy", "true");
+    rust.release("memory_files");
+    await waitFor(() => {
+      expect(status).toHaveTextContent("5 memory files");
+    });
+    expect(await memoryList()).toHaveAttribute("aria-busy", "false");
   });
 
   it("has no accessibility violations", async () => {

@@ -36,6 +36,9 @@ pub enum Step {
     /// Claude Code waits here until the test waits at the same barrier, so that the test can act
     /// while this start is held.
     Wait(Arc<Barrier>),
+    /// The driver lets Claude Code go, closing its input, before the script's patience runs out;
+    /// whatever it writes meanwhile is kept. Claude Code ends then.
+    LetGo,
 }
 
 /// The usual start: the driver's `initialize`, and Claude Code's answer.
@@ -342,6 +345,25 @@ fn play_steps(
             Step::Wait(barrier) => {
                 barrier.wait();
             }
+            Step::LetGo => loop {
+                match lines.next(player.patience) {
+                    Ok(line) => {
+                        let actual: Value =
+                            serde_json::from_str(&line).unwrap_or(Value::String(line));
+                        written
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .push(actual);
+                    }
+                    Err(RecvTimeoutError::Disconnected) => return false,
+                    Err(RecvTimeoutError::Timeout) => {
+                        fail(format!(
+                            "step {number}: the driver never let Claude Code go"
+                        ));
+                        return false;
+                    }
+                }
+            },
         }
     }
     true

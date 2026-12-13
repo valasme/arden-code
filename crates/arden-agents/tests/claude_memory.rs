@@ -186,12 +186,15 @@ fn with_no_project_only_the_persons_own_files_are_listed() {
         ),
     ];
 
+    write(&user, "Be brief.");
+
     let memory = ClaudeConfiguration::new(&at.config).memory(None, Some(&reported));
 
     assert_eq!(
         memory.files,
         [
-            file(managed, MemoryKind::Managed, true, Some(7)),
+            // Not on this machine: loaded once, not there now.
+            file(managed, MemoryKind::Managed, false, Some(7)),
             file(&user, MemoryKind::User, true, Some(10)),
         ]
     );
@@ -337,4 +340,111 @@ fn the_auto_memory_folder_is_created_when_missing_and_no_other_folder_is() {
         Err(MemoryError::NotAMemoryFile)
     ));
     assert!(!other.exists());
+}
+
+#[test]
+fn a_file_claude_code_loaded_that_has_gone_since_is_shown_as_not_there() {
+    let at = places();
+    let gone = at.project.join("CLAUDE.md");
+    let rule = at.project.join(".claude").join("rules").join("gone.md");
+
+    let memory = ClaudeConfiguration::new(&at.config).memory(
+        Some(&at.project),
+        Some(&[
+            loaded(&gone, MemoryKind::Project, 12),
+            loaded(&rule, MemoryKind::Project, 15),
+        ]),
+    );
+
+    assert!(
+        memory
+            .files
+            .contains(&file(&gone, MemoryKind::Project, false, Some(12)))
+    );
+    assert!(
+        memory
+            .files
+            .contains(&file(&rule, MemoryKind::Project, false, Some(15)))
+    );
+}
+
+#[test]
+fn a_folder_where_a_memory_file_would_be_is_not_opened_as_the_file() {
+    let at = places();
+    let local = at.project.join("CLAUDE.local.md");
+    fs::create_dir_all(&local).expect("a folder of that name");
+
+    let refused =
+        ClaudeConfiguration::new(&at.config).prepare_memory_file(Some(&at.project), &local);
+
+    assert!(
+        matches!(refused, Err(MemoryError::NotAMemoryFile)),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn the_auto_memory_folder_is_the_one_auto_memory_directory_names_and_is_created_there() {
+    let at = places();
+    let chosen = at.config.join("notes-of-mine");
+    write(
+        &at.config.join("settings.json"),
+        &serde_json::json!({ "autoMemoryDirectory": chosen.display().to_string() }).to_string(),
+    );
+    let configuration = ClaudeConfiguration::new(&at.config);
+
+    let memory = configuration.memory(Some(&at.project), None);
+
+    assert_eq!(
+        memory.auto_memory_folder,
+        Some(chosen.display().to_string())
+    );
+    let ready = configuration
+        .prepare_auto_memory_folder(&at.project, &chosen)
+        .expect("ready to open");
+    assert_eq!(ready, chosen);
+    assert!(chosen.is_dir());
+    let usual = at.config.join("projects");
+    assert!(
+        !usual.exists(),
+        "the usual folder Claude Code does not use is not created"
+    );
+}
+
+#[test]
+fn a_projects_shared_settings_cannot_move_the_auto_memory_folder() {
+    let at = places();
+    let elsewhere = at.project.join("notes");
+    write(
+        &at.project.join(".claude").join("settings.json"),
+        &serde_json::json!({ "autoMemoryDirectory": elsewhere.display().to_string() }).to_string(),
+    );
+    let configuration = ClaudeConfiguration::new(&at.config);
+
+    let folder = configuration
+        .memory(Some(&at.project), None)
+        .auto_memory_folder
+        .expect("a folder");
+
+    assert_ne!(folder, elsewhere.display().to_string());
+    assert!(matches!(
+        configuration.prepare_auto_memory_folder(&at.project, &elsewhere),
+        Err(MemoryError::NotAMemoryFile)
+    ));
+}
+
+#[test]
+fn agents_md_is_said_only_while_no_claude_md_has_stopped_claude_code_reading_it() {
+    let at = places();
+    write(&at.project.join("AGENTS.md"), "Use pnpm.");
+    let configuration = ClaudeConfiguration::new(&at.config);
+    assert!(configuration.memory(Some(&at.project), None).agents_md);
+
+    // Another CLAUDE file already stopped it: creating one more changes nothing.
+    write(
+        &at.project.join(".claude").join("CLAUDE.md"),
+        "Run the tests.",
+    );
+
+    assert!(!configuration.memory(Some(&at.project), None).agents_md);
 }

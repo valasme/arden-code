@@ -102,9 +102,11 @@
     "memory": {
       "agentsMd": {
         "confirm": "Create and open",
-        "description": "Claude Code stops reading this project's AGENTS.md once it is there. To keep using AGENTS.md, write @AGENTS.md in the new file.",
+        "description": "Claude Code stops reading this project's AGENTS.md once it is there, unless it is set to read both. To keep using AGENTS.md, write @AGENTS.md in the new file.",
         "title": "Create {{name}}?"
       },
+      "count_one": "{{count}} memory file",
+      "count_other": "{{count}} memory files",
       "kinds": {
         "autoMemory": "Auto memory",
         "local": "Local",

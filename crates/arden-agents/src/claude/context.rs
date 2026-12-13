@@ -81,8 +81,9 @@ pub struct LoadedSkills {
 /// What Claude Code loaded, as it answers `get_context_usage` (ADR 0079).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Loaded {
-    /// The memory files, in Claude Code's order.
-    pub memory_files: Vec<LoadedMemoryFile>,
+    /// The memory files, in Claude Code's order. None when its answer has no list of them: not
+    /// said is not counted, even as none.
+    pub memory_files: Option<Vec<LoadedMemoryFile>>,
     /// The skills, when it said them.
     pub skills: Option<LoadedSkills>,
 }
@@ -186,8 +187,7 @@ pub fn loaded_in(error: Option<&str>, answer: &Value) -> Option<Loaded> {
     Some(Loaded {
         memory_files: answer["memoryFiles"]
             .as_array()
-            .map(|files| files.iter().filter_map(memory_file).collect())
-            .unwrap_or_default(),
+            .map(|files| files.iter().filter_map(memory_file).collect()),
         skills: skills(&answer["skills"]),
     })
 }
@@ -248,6 +248,8 @@ mod tests {
 
         let files: Vec<_> = loaded
             .memory_files
+            .as_deref()
+            .expect("the memory files")
             .iter()
             .map(|file| (file.path.as_str(), file.kind, file.tokens))
             .collect();
@@ -359,7 +361,12 @@ mod tests {
 
         let loaded = loaded_in(None, &answer).expect("what Claude Code loaded");
 
-        let kinds: Vec<_> = loaded.memory_files.iter().map(|file| file.kind).collect();
+        let kinds: Vec<_> = loaded
+            .memory_files
+            .iter()
+            .flatten()
+            .map(|file| file.kind)
+            .collect();
         assert_eq!(kinds, [MemoryKind::Managed, MemoryKind::Other]);
         let skills = loaded.skills.expect("the skills");
         assert_eq!((skills.total, skills.included, skills.tokens), (2, 1, 9));
@@ -380,8 +387,11 @@ mod tests {
         assert_eq!(loaded_in(Some("Unknown subtype"), &recorded_loads()), None);
 
         let without = loaded_in(None, &json!({ "totalTokens": 10 })).expect("an answer");
-        assert_eq!(without.memory_files, []);
+        assert_eq!(without.memory_files, None, "not said is not none counted");
         assert_eq!(without.skills, None);
+
+        let empty = loaded_in(None, &json!({ "memoryFiles": [] })).expect("an answer");
+        assert_eq!(empty.memory_files, Some(Vec::new()));
     }
 
     #[test]
