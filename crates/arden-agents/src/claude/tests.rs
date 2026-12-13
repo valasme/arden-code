@@ -2301,14 +2301,14 @@ fn the_driver_keeps_the_commands_and_models_claude_code_lists_and_the_commands_i
     let store = store(&driver);
     let session = claude_session(&store);
     assert!(
-        driver.catalog().is_empty(),
+        driver.catalog_in(Path::new(FOLDER)).is_empty(),
         "nothing is known before Claude Code has said it"
     );
 
     send(&store, &session, "Hello");
 
     scripted.assert_followed();
-    let catalog = driver.catalog();
+    let catalog = driver.catalog_in(Path::new(FOLDER));
     assert_eq!(
         catalog
             .commands
@@ -2374,7 +2374,7 @@ fn the_lists_are_heard_once_and_not_while_they_are_being_heard() {
             thread::sleep(Duration::from_millis(5));
         }
         // Asked again while the first is still listening, with nothing heard yet.
-        assert!(driver.catalog().is_empty());
+        assert!(driver.catalog_in(Path::new(FOLDER)).is_empty());
         driver.ensure_catalog_with(Path::new(FOLDER), Duration::from_millis(100));
         held.wait();
         first.join().expect("the first listing");
@@ -2385,7 +2385,43 @@ fn the_lists_are_heard_once_and_not_while_they_are_being_heard() {
         1,
         "the second call did not start another Claude Code while the first listened"
     );
-    assert_eq!(driver.catalog().models.len(), 2);
+    assert_eq!(driver.catalog_in(Path::new(FOLDER)).models.len(), 2);
+}
+
+#[test]
+fn each_projects_commands_are_heard_in_its_own_folder_and_kept_apart() {
+    let billing = Path::new(r"C:\Work\billing");
+    let website = Path::new(r"C:\Work\website");
+    let website_commands = json!([
+        { "name": "compact", "description": "Free up context", "argumentHint": "", "builtin": true },
+        { "name": "deploy-site", "description": "The website's own", "argumentHint": "" }
+    ]);
+    let (scripted, driver) = claude(vec![
+        Ok(handshake_listing(&listed_commands(), &listed_models())),
+        Ok(handshake_listing(&website_commands, &listed_models())),
+    ]);
+
+    driver.ensure_catalog_with(billing, Duration::from_millis(50));
+    assert!(
+        driver.catalog_in(website).is_empty(),
+        "billing's commands are not the website's"
+    );
+    driver.ensure_catalog_with(website, Duration::from_millis(50));
+
+    let names = |folder: &Path| -> Vec<String> {
+        driver
+            .catalog_in(folder)
+            .commands
+            .into_iter()
+            .map(|command| command.name)
+            .collect()
+    };
+    assert!(names(billing).contains(&"mattpocock-skills:tdd".to_owned()));
+    assert!(!names(billing).contains(&"deploy-site".to_owned()));
+    assert!(names(website).contains(&"deploy-site".to_owned()));
+    let starts = scripted.starts.lock().expect("starts");
+    assert_eq!(starts.len(), 2);
+    assert_eq!(starts[1].folder, website);
 }
 
 #[test]
@@ -2411,7 +2447,7 @@ fn a_claude_code_that_lists_nothing_is_not_asked_again_and_again() {
         1,
         "once for each start of Arden Code"
     );
-    assert!(driver.catalog().is_empty());
+    assert!(driver.catalog_in(Path::new(FOLDER)).is_empty());
 }
 
 #[test]
@@ -2862,13 +2898,13 @@ fn a_claude_code_started_only_to_ask_for_usage_leaves_the_lists_to_the_one_that_
     driver.refresh_usage(Path::new(FOLDER), Duration::ZERO);
 
     assert!(
-        driver.catalog().is_empty(),
+        driver.catalog_in(Path::new(FOLDER)).is_empty(),
         "it left before the commands that plugins push could arrive"
     );
     driver.ensure_catalog_with(Path::new(FOLDER), Duration::from_millis(100));
     scripted.assert_followed();
     assert_eq!(scripted.starts.lock().expect("starts").len(), 2);
-    assert_eq!(driver.catalog().models.len(), 2);
+    assert_eq!(driver.catalog_in(Path::new(FOLDER)).models.len(), 2);
 }
 
 /// The driver's `get_context_usage`, as Claude Code expects it (ADR 0044).
@@ -3620,7 +3656,7 @@ fn reloading(answer: &Value) -> Vec<Step> {
 
 fn command_names(driver: &ClaudeDriver) -> Vec<String> {
     driver
-        .catalog()
+        .catalog_in(Path::new(FOLDER))
         .commands
         .into_iter()
         .map(|command| command.name)

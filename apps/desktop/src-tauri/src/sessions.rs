@@ -214,9 +214,11 @@ pub fn new_session(
     ))
 }
 
-/// The slash commands and models of the person's Claude Code, as it last said them (ADR 0042):
-/// nothing yet before it has been heard. When nothing is known and Claude Code is installed, one
-/// is started in the Playground, without a message, to hear them, and the page asks again.
+/// The slash commands and models of the person's Claude Code in a project, as it last said them
+/// there (ADR 0042): nothing yet before it has been heard there, and nothing for a project not
+/// trusted, where no Claude Code starts. When nothing is known and Claude Code is installed, one is
+/// started in the project's folder, without a message, to hear them, and the page asks again; it
+/// shows the Playground's meanwhile.
 ///
 /// # Errors
 ///
@@ -226,15 +228,21 @@ pub fn new_session(
 #[tauri::command]
 #[specta::specta]
 pub fn claude_catalog(
+    project_id: String,
     claude: State<'_, crate::agents::Claude>,
     sessions: State<'_, Sessions>,
     detections: State<'_, crate::agents::Detections>,
 ) -> Result<Catalog, AppError> {
-    let catalog = claude.0.catalog();
-    if catalog.is_empty()
-        && detections.claude_installed()
-        && let Some(folder) = playground_folder(&sessions)
-    {
+    // A Claude Code started in a folder runs its hooks, so never in one not trusted.
+    let Some(folder) = sessions
+        .project(&project_id)
+        .filter(|project| project.trusted)
+        .map(|project| std::path::PathBuf::from(project.path))
+    else {
+        return Ok(Catalog::default());
+    };
+    let catalog = claude.0.catalog_in(&folder);
+    if catalog.is_empty() && detections.claude_installed() {
         let driver = std::sync::Arc::clone(&claude.0);
         std::thread::spawn(move || driver.ensure_catalog(&folder));
     }

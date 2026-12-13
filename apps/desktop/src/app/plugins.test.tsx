@@ -719,15 +719,22 @@ describe("Giving running sessions a plugin change (ADR 0053)", () => {
   });
 
   it("keeps an install's outcome when reading the plugins again afterwards fails", async () => {
-    const { user } = await details({
+    const { rust, user } = await openApp({
+      sessions: [sessionNamed("session-1", "Fix the build", "playground", "claude")],
+      pluginCatalog: catalog,
       pluginChange: () => ({
         message: "Installed github.",
         sessionsWaiting: false,
         shownCommand: null,
       }),
+      // The session's slash commands are asked for, and reading them fails, again too.
       failing: { claude_catalog: "ARD-AGT-010" },
     });
-
+    await waitFor(() => {
+      expect(rust.callsTo("claude_catalog").length).toBeGreaterThan(0);
+    });
+    await user.click(within(sidebar()).getByRole("link", { name: "Plugins" }));
+    await user.click(await screen.findByRole("option", { name: /^github/ }));
     await user.click(screen.getByRole("button", { name: "Install…" }));
     await user.click(
       within(await screen.findByRole("dialog", { name: "Install github" })).getByRole("button", {

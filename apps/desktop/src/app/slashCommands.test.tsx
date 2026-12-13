@@ -9,7 +9,7 @@ import { useOverlayStore } from "@/state/overlays";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
 import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
-import { sessionNamed, startSessionsRust } from "@/test/sessions";
+import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
 import { App } from "./App";
 
@@ -152,6 +152,46 @@ describe("Slash commands in the message box (ADR 0042)", () => {
     expect(within(list).getByRole("option", { name: /\/mattpocock-skills:tdd/ })).toHaveTextContent(
       "mattpocock-skills",
     );
+  });
+
+  it("lists a project's own commands in its sessions only, and the Playground's until a project's are heard", async () => {
+    const billing = folderProject("billing", "billing-api", true);
+    const website = folderProject("website", "website", true);
+    const fresh = folderProject("fresh", "fresh", true);
+    const deploy = command("deploy-site", { description: "The website's own." });
+    startSessionsRust({
+      folders: [billing, website, fresh],
+      sessions: [
+        { ...answered(), id: "in-billing", projectId: billing.id },
+        { ...answered(), id: "in-website", projectId: website.id },
+        { ...answered(), id: "in-fresh", projectId: fresh.id },
+      ],
+      catalog: (projectId) =>
+        projectId === website.id
+          ? { ...catalog, commands: [...catalog.commands, deploy] }
+          : projectId === fresh.id
+            ? { commands: [], models: [], terminalCommands: [] }
+            : catalog,
+    });
+    const user = userEvent.setup();
+    const history = createMemoryHistory({ initialEntries: ["/session/in-website"] });
+    render(<App history={history} />);
+    const slashIn = async (id: string) => {
+      history.push(`/session/${id}`);
+      await screen.findByRole("button", { name: /^Model:/ });
+      const box = await screen.findByRole("textbox", { name: "Message" });
+      await user.clear(box);
+      await user.type(box, "/");
+      await screen.findByRole("listbox", { name: "Slash commands" });
+      const names = optionNames();
+      await user.clear(box);
+      return names;
+    };
+
+    expect(await slashIn("in-website")).toContain("/deploy-site");
+    expect(await slashIn("in-billing")).not.toContain("/deploy-site");
+    // Nothing heard in the fresh project yet: the Playground's stand in.
+    expect(await slashIn("in-fresh")).toContain("/compact");
   });
 
   it("filters as the person types, by an alias too", async () => {
