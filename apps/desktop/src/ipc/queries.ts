@@ -151,21 +151,27 @@ const CATALOG_RETRY_MS = 1500;
 const CATALOG_RETRIES = 20;
 
 /**
- * What Claude Code says it can do: its slash commands and models (ADR 0042). Rust has them once a
- * Claude Code has been heard, so until then the page asks again, a few times.
+ * What Claude Code says it can do in a project: its slash commands and models (ADR 0042), the
+ * project's own commands, skills and plugins among them. Rust has them once a Claude Code has been
+ * heard in the project's folder, so until then the page asks again, a few times.
  */
-export const claudeCatalogQuery = queryOptions({
-  queryKey: ["claude-catalog"],
-  queryFn: (): Promise<Catalog> =>
-    isTauri()
-      ? commands.claudeCatalog()
-      : Promise.resolve({ commands: [], models: [], terminalCommands: [] }),
-  staleTime: Number.POSITIVE_INFINITY,
-  refetchInterval: (query) => {
-    const known = (query.state.data?.commands.length ?? 0) + (query.state.data?.models.length ?? 0);
-    return known > 0 || query.state.dataUpdateCount > CATALOG_RETRIES ? false : CATALOG_RETRY_MS;
-  },
-});
+export const claudeCatalogQuery = (projectId: string) =>
+  queryOptions({
+    queryKey: ["claude-catalog", projectId],
+    queryFn: (): Promise<Catalog> =>
+      isTauri()
+        ? commands.claudeCatalog(projectId)
+        : Promise.resolve({ commands: [], models: [], terminalCommands: [] }),
+    staleTime: Number.POSITIVE_INFINITY,
+    // It asks again by itself below, and a read again after a plugin change says when it failed.
+    retry: false,
+    refetchInterval: (query) => {
+      const known =
+        (query.state.data?.commands.length ?? 0) + (query.state.data?.models.length ?? 0);
+      const asked = query.state.dataUpdateCount + query.state.errorUpdateCount;
+      return known > 0 || asked > CATALOG_RETRIES ? false : CATALOG_RETRY_MS;
+    },
+  });
 
 /**
  * One session with its turns. While a reply streams the cache is updated from the channel, so it

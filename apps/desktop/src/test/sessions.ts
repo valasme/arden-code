@@ -180,8 +180,11 @@ interface Options {
   allowBypassPermissions?: boolean;
   /** The folder the person picks in the system's dialog, or null when they cancel. */
   pickedFolder?: Project | null;
-  /** What Claude Code says it can do (ADR 0042). Nothing, until it has been heard. */
-  catalog?: Catalog;
+  /**
+   * What Claude Code says it can do (ADR 0042), in every project or in each. Nothing, until it has
+   * been heard.
+   */
+  catalog?: Catalog | ((projectId: string) => Catalog);
   /** The usage limits Claude Code reports (ADR 0043). None, until it has been asked. */
   usageLimits?: UsageLimits;
   /** The default transcript view in the settings (ADR 0051). */
@@ -559,7 +562,8 @@ export function startSessionsRust({
           return null;
         }
         case "claude_catalog": {
-          return structuredClone(catalog);
+          const { projectId } = z.object({ projectId: z.string() }).parse(payload);
+          return structuredClone(typeof catalog === "function" ? catalog(projectId) : catalog);
         }
         case "usage_limits": {
           return structuredClone(usageLimits);

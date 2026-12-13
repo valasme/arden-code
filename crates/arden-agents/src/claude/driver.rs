@@ -1261,11 +1261,13 @@ pub struct ClaudeDriver {
     launcher: Arc<dyn Launcher>,
     live: Arc<Running>,
     requests: AtomicU64,
-    /// What Claude Code last said it can do, from any of its Claude Codes (ADR 0042).
-    catalog: Arc<Mutex<Catalog>>,
-    /// Whether a Claude Code was started only to list its commands and models, which is done once
-    /// for each start of Arden Code: a Claude Code that lists nothing is not asked again and again.
-    listing: AtomicBool,
+    /// What Claude Code last said it can do in each folder it ran in (ADR 0042): a project's own
+    /// commands, skills and plugins are its own.
+    catalogs: Mutex<HashMap<PathBuf, Arc<Mutex<Catalog>>>>,
+    /// The folders a Claude Code was started in only to list its commands and models, which is done
+    /// once for each folder in each start of Arden Code: one that lists nothing is not asked again
+    /// and again.
+    listing: Mutex<HashSet<PathBuf>>,
     /// The usage limits Claude Code last reported (ADR 0043).
     usage: Arc<Usage>,
     /// The least time between two requests for them.
@@ -1328,8 +1330,8 @@ impl ClaudeDriver {
             launcher,
             live,
             requests: AtomicU64::new(0),
-            catalog: Arc::new(Mutex::new(Catalog::default())),
-            listing: AtomicBool::new(false),
+            catalogs: Mutex::new(HashMap::new()),
+            listing: Mutex::new(HashSet::new()),
             usage: Arc::new(Usage::default()),
             usage_floor: USAGE_FLOOR,
             context_patience: CONTEXT_PATIENCE,
@@ -1441,23 +1443,36 @@ impl ClaudeDriver {
         self
     }
 
-    /// The slash commands and models Claude Code last said it has: nothing until one of its Claude
-    /// Codes has been heard.
-    #[must_use]
-    pub fn catalog(&self) -> Catalog {
-        lock(&self.catalog).clone()
+    /// Where the commands and models heard in `folder` are kept.
+    fn catalog_of(&self, folder: &Path) -> Arc<Mutex<Catalog>> {
+        Arc::clone(
+            lock(&self.catalogs)
+                .entry(folder.to_path_buf())
+                .or_default(),
+        )
     }
 
-    /// Hears Claude Code's commands and models when no Claude Code has said them yet, and does
-    /// nothing when they are known, or this was done before (ADR 0042). Blocks while it listens, so
-    /// the app calls it on a thread of its own.
+    /// The slash commands and models a Claude Code in `folder` last said it has: nothing until one
+    /// has been heard there.
+    #[must_use]
+    pub fn catalog_in(&self, folder: &Path) -> Catalog {
+        lock(&self.catalogs)
+            .get(folder)
+            .map(|catalog| lock(catalog).clone())
+            .unwrap_or_default()
+    }
+
+    /// Hears Claude Code's commands and models in `folder` when no Claude Code has said them there
+    /// yet, and does nothing when they are known, or this was done before for the folder (ADR
+    /// 0042). Blocks while it listens, so the app calls it on a thread of its own.
     pub fn ensure_catalog(&self, folder: &Path) {
         self.ensure_catalog_with(folder, LIST_SETTLE);
     }
 
     /// [`Self::ensure_catalog`], with the time without news after which the lists are complete.
     pub fn ensure_catalog_with(&self, folder: &Path, settle: Duration) {
-        if !lock(&self.catalog).is_empty() || self.listing.swap(true, Ordering::AcqRel) {
+        if !self.catalog_in(folder).is_empty() || !lock(&self.listing).insert(folder.to_path_buf())
+        {
             return;
         }
         self.warm_with(folder, settle);
@@ -1468,14 +1483,14 @@ impl ClaudeDriver {
     pub fn warm_with(&self, folder: &Path, settle: Duration) -> Catalog {
         let started = Instant::now();
         let Some(live) = self.listen(folder, true) else {
-            return self.catalog();
+            return self.catalog_in(folder);
         };
         // More of the commands arrive as plugins load: wait until it has been quiet for a while.
         while started.elapsed() < LIST_LIMIT && lock(&live.heard).elapsed() < settle {
             thread::sleep(Duration::from_millis(25));
         }
         drop(live);
-        self.catalog()
+        self.catalog_in(folder)
     }
 
     /// Starts a Claude Code in a folder with no conversation and no message, so no call to the
@@ -1497,7 +1512,7 @@ impl ClaudeDriver {
             connection,
             "listing",
             &start,
-            hears_lists.then(|| Arc::clone(&self.catalog)),
+            hears_lists.then(|| self.catalog_of(folder)),
             None,
             self.reading(),
         );
@@ -1820,7 +1835,7 @@ impl ClaudeDriver {
             connection,
             session_id,
             &start,
-            Some(Arc::clone(&self.catalog)),
+            Some(self.catalog_of(&start.folder)),
             Some(Arc::clone(&self.listening)),
             self.reading(),
         ));

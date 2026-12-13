@@ -107,7 +107,7 @@ export function Welcome() {
   const model = chosenModel === undefined ? inherited.model : chosenModel;
   const effort = chosenEffort === undefined ? inherited.effort : chosenEffort;
   const mode = chosenMode ?? inherited.permissionMode;
-  const catalog = useClaudeCatalog(agent === "claude");
+  const catalog = useClaudeCatalog(agent === "claude", projectId);
   const runHandled = useHandledSlashCommands();
   const slashCommands = useSlashCommands(catalog);
 

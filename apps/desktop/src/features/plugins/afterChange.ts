@@ -2,7 +2,6 @@ import type { QueryClient } from "@tanstack/react-query";
 import { t } from "i18next";
 import { toast } from "sonner";
 
-import { claudeCatalogQuery } from "@/ipc/queries";
 import { toAppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 
@@ -14,7 +13,8 @@ import { logger } from "@/lib/logger";
 export async function afterChange(queryClient: QueryClient): Promise<void> {
   const read = await Promise.allSettled([
     queryClient.invalidateQueries({ queryKey: ["plugins"], refetchType: "all" }),
-    queryClient.fetchQuery({ ...claudeCatalogQuery, staleTime: 0 }),
+    // Each project's slash commands that the page has asked for.
+    queryClient.refetchQueries({ queryKey: ["claude-catalog"] }, { throwOnError: true }),
   ]);
   const failed = read.find((result) => result.status === "rejected");
   if (failed === undefined) return;

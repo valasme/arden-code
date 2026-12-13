@@ -1,6 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import i18n, { t } from "i18next";
 import { page } from "vitest/browser";
 
 import type { Memory, MemoryFile, Session } from "@/ipc/bindings";
@@ -124,6 +125,33 @@ describe("The Claude Code page (ADR 0079)", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Claude Code" })).toBeVisible();
     expect(await memoryList()).toBeVisible();
+  });
+
+  it("runs the command chosen in the palette when another has the same name", async () => {
+    const own = t("commands.claudeCodeOpen");
+    // A translation can give two commands the same words.
+    i18n.addResource("en-US", "translation", "commands.claudeCodeOpen", "Plugins");
+    try {
+      const { user } = await openApp();
+      await user.keyboard("{Control>}k{/Control}");
+      const palette = await screen.findByRole("dialog", { name: "Command palette" });
+      await user.keyboard("Plugins");
+      await waitFor(() => {
+        expect(within(palette).getAllByRole("option", { name: /^Plugins/ })).toHaveLength(2);
+      });
+      const [first, second] = within(palette).getAllByRole("option", { name: /^Plugins/ });
+      expect(first).toHaveAttribute("aria-selected", "true");
+      expect(second).toHaveAttribute("aria-selected", "false");
+
+      await user.keyboard("{ArrowDown}");
+      expect(second).toHaveAttribute("aria-selected", "true");
+      expect(first).toHaveAttribute("aria-selected", "false");
+      await user.keyboard("{Enter}");
+
+      expect(await screen.findByRole("heading", { level: 1, name: "Claude Code" })).toBeVisible();
+    } finally {
+      i18n.addResource("en-US", "translation", "commands.claudeCodeOpen", own);
+    }
   });
 
   it("/memory opens Memory on the session's project, and sends nothing to Claude Code", async () => {

@@ -41,17 +41,24 @@ function Hint({ keys, label }: { keys: readonly string[]; label: string }) {
   );
 }
 
-/** What a session's item in the palette is known by, apart from every command's. */
+/**
+ * What an item in the palette is known by: a command's id or a session's, never its words, which
+ * two items can share in a translation.
+ */
 const sessionPrefix = "session:";
+const commandPrefix = "command:";
 const sessionValue = (id: string) => `${sessionPrefix}${id}`;
+const commandValue = (id: string) => `${commandPrefix}${id}`;
 
 /**
- * Commands are scored by the palette's own filter. Sessions were filtered already
- * (`paletteSessions`), so each one that is listed gets the same small score: they stay after the
- * commands, the most recently used first.
+ * Commands are scored by the palette's own filter, on their words, which are their keywords.
+ * Sessions were filtered already (`paletteSessions`), so each one that is listed gets the same
+ * small score: they stay after the commands, the most recently used first.
  */
 function filter(value: string, search: string, keywords?: string[]): number {
-  return value.startsWith(sessionPrefix) ? 0.001 : defaultFilter(value, search, keywords);
+  if (value.startsWith(sessionPrefix)) return 0.001;
+  const [label = "", ...more] = keywords ?? [];
+  return defaultFilter(label, search, more);
 }
 
 /** A session the palette offers: choosing it opens the session. */
@@ -127,7 +134,8 @@ export function CommandPalette() {
                     return (
                       <CommandItem
                         key={command.id}
-                        value={label}
+                        value={commandValue(command.id)}
+                        keywords={[label]}
                         onSelect={() => {
                           setOpen(false);
                           run(command.id);

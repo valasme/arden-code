@@ -719,15 +719,17 @@ export const commands = {
 /**  Claude, through the person's own Claude Code (ADR 0038). */
 "claude" | null) => __TAURI_INVOKE<NewSession>("new_session", { projectId, agent }),
 	/**
-	 *  The slash commands and models of the person's Claude Code, as it last said them (ADR 0042):
-	 *  nothing yet before it has been heard. When nothing is known and Claude Code is installed, one
-	 *  is started in the Playground, without a message, to hear them, and the page asks again.
+	 *  The slash commands and models of the person's Claude Code in a project, as it last said them
+	 *  there (ADR 0042): nothing yet before it has been heard there, and nothing for a project not
+	 *  trusted, where no Claude Code starts. When nothing is known and Claude Code is installed, one is
+	 *  started in the project's folder, without a message, to hear them, and the page asks again; it
+	 *  shows the Playground's meanwhile.
 	 * 
 	 *  # Errors
 	 * 
 	 *  Never fails today; it returns a `Result` like every command.
 	 */
-	claudeCatalog: () => __TAURI_INVOKE<Catalog>("claude_catalog"),
+	claudeCatalog: (projectId: string) => __TAURI_INVOKE<Catalog>("claude_catalog", { projectId }),
 	/**
 	 *  The files of a project that match what was typed after `@` in the message box (ADR 0052): at
 	 *  most 15, the best first, with paths relative to the project. The folder is listed on a

@@ -36,7 +36,7 @@ import { Figures } from "./Figures";
 import { ModelMenu } from "./ModelMenu";
 import { PermissionModeMenu } from "./PermissionModeMenu";
 import { ProjectMenu } from "./ProjectMenu";
-import { projectsByUse } from "./sessionList";
+import { PLAYGROUND_ID, projectsByUse } from "./sessionList";
 import { foldersBlocked, useRemoveFolder } from "./SessionFolders";
 import { replyStateOf } from "./replyState";
 import { useBackgroundWorkGate } from "./useBackgroundWorkGate";
@@ -107,7 +107,7 @@ export function SessionView({ id }: { id: string }) {
   const lastTurn = turns.at(-1);
   const busy = turns.some((turn) => turn.status === "running");
   const agent = session?.agent ?? "demo";
-  const catalog = useClaudeCatalog(agent === "claude");
+  const catalog = useClaudeCatalog(agent === "claude", session?.projectId ?? PLAYGROUND_ID);
   const runHandled = useHandledSlashCommands();
   const slashCommands = useSlashCommands(catalog);
   const waiting = waitingRequest(lastTurn) !== undefined;

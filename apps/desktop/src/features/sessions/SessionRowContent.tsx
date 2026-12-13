@@ -53,7 +53,7 @@ export function SessionRowContent({
   const formatters = useFormatters();
   const now = useMinuteClock();
   const reply = useReplyState(session.id);
-  const { models } = useClaudeCatalog(false);
+  const { models } = useClaudeCatalog(false, session.projectId);
   const modelName = useModelName();
   const Icon = agentIcons[session.agent];
 
