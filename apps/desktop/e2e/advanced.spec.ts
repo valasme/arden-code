@@ -137,6 +137,9 @@ test.describe("Advanced settings in the real app", () => {
         const question = app.page.getByRole("alertdialog", { name: "Reset all settings?" });
         await expect(question).toBeVisible();
         await question.getByRole("button", { name: "Cancel" }).click();
+        // Until the question has gone, the page behind it is hidden, and its own "Reset settings"
+        // button is the only one there: clicking now would answer the closing question instead.
+        await expect(question).toBeHidden();
         expect(readSettings(app.dataDir).appearance.zoom).toBe(110);
 
         await app.page.getByRole("button", { name: "Reset settings" }).click();
