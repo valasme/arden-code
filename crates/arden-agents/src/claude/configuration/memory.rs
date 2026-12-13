@@ -237,7 +237,8 @@ impl ClaudeConfiguration {
             .creatable(project)
             .into_iter()
             .any(|(file, _)| same_path(&file.display().to_string(), &wanted));
-        if !creatable {
+        // Something there that is not a file, such as a folder, is not the memory file.
+        if !creatable || path.exists() {
             return Err(MemoryError::NotAMemoryFile);
         }
         if let Some(folder) = path.parent() {
