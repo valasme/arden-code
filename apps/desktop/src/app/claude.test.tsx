@@ -752,6 +752,29 @@ describe("The figures in the message box (ADR 0044)", () => {
     );
   });
 
+  it("starts a window again when its reset passes with the session open", async () => {
+    const soon = new Date(Date.now() + 1500).toISOString();
+    startSessionsRust({
+      sessions: [answeredClaudeSession()],
+      usageLimits: {
+        report: "reported",
+        windows: [
+          { kind: "fiveHour", percent: 42, resetsAt: soon, status: "warning" },
+          { kind: "weekly", percent: 18, resetsAt: "2099-10-13T09:00:00Z", status: "allowed" },
+        ],
+      },
+    });
+    renderApp("/session/session-1");
+    const area = await messageBoxArea();
+    expect(
+      await within(area).findByRole("button", { name: "5-hour 42% Weekly 18%" }),
+    ).toBeVisible();
+
+    expect(
+      await within(area).findByRole("button", { name: "5-hour 0% Weekly 18%" }, { timeout: 6000 }),
+    ).toBeVisible();
+  });
+
   it("shows no usage limits in a Demo agent session's message box", async () => {
     startSessionsRust({
       sessions: [sessionNamed("session-1", "Hi", "playground", "demo")],

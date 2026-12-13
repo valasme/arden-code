@@ -41,29 +41,58 @@ fn whole(percent: f64) -> u32 {
     }
 }
 
-/// The usage limits in Claude Code's answer to `get_usage`, or in its error.
+/// Whether an error answering a request says Claude Code does not know the request at all.
+fn unknown_request(error: &str) -> bool {
+    let error = error.to_ascii_lowercase();
+    (error.contains("unknown") || error.contains("unsupported")) && error.contains("subtype")
+}
+
+/// The usage limits in Claude Code's answer to `get_usage`, or in its error: unsupported when it
+/// does not know the request, or answers without the limits Arden Code reads. Nothing for another
+/// error, which may not happen again: it says nothing of the limits.
 #[must_use]
-pub fn limits_in(error: Option<&str>, answer: &Value) -> UsageLimits {
-    if error.is_some() {
-        return UsageLimits {
-            report: UsageReport::Unsupported,
-            windows: Vec::new(),
-        };
+pub fn limits_in(error: Option<&str>, answer: &Value) -> Option<UsageLimits> {
+    let unsupported = UsageLimits {
+        report: UsageReport::Unsupported,
+        windows: Vec::new(),
+    };
+    if let Some(error) = error {
+        return unknown_request(error).then_some(unsupported);
     }
     if answer["rate_limits_available"] == false {
-        return UsageLimits {
+        return Some(UsageLimits {
             report: UsageReport::NotForThisSignIn,
             windows: Vec::new(),
-        };
+        });
     }
     let reported = &answer["rate_limits"];
-    UsageLimits {
+    if !reported.is_object() {
+        return Some(unsupported);
+    }
+    Some(UsageLimits {
         report: UsageReport::Reported,
         windows: WINDOWS
             .iter()
             .filter_map(|(name, kind)| window(*kind, &reported[*name]))
             .collect(),
+    })
+}
+
+/// An answer's limits, with each warning or refusal heard for the same window, as long as it is
+/// still the same window, until the same reset: `get_usage` says how much, not whether Claude Code
+/// warns.
+fn with_statuses_kept(mut answered: UsageLimits, before: &UsageLimits) -> UsageLimits {
+    for window in &mut answered.windows {
+        if let Some(heard) = before.windows.iter().find(|heard| {
+            heard.kind == window.kind
+                && heard.status != UsageStatus::Allowed
+                && heard.resets_at.is_some()
+                && heard.resets_at == window.resets_at
+        }) {
+            window.status = heard.status;
+        }
     }
+    answered
 }
 
 /// The usage limits, with what a `rate_limit_event` says about the window it names: its percentage
@@ -169,33 +198,146 @@ impl Usage {
     }
 
     /// Keeps the usage limits Claude Code answered with. A Claude Code that cannot answer takes
-    /// nothing away from what its `rate_limit_event`s said.
+    /// nothing away from what its `rate_limit_event`s said, and a warning they said stays until its
+    /// window resets.
     pub fn answer(&self, limits: UsageLimits) {
         *lock(&self.answered) = Some(Instant::now());
-        if limits.report == UsageReport::Unsupported
-            && self.limits().report == UsageReport::Reported
-        {
-            return;
-        }
-        self.keep(limits);
+        self.change(|kept| {
+            if limits.report == UsageReport::Unsupported && kept.report == UsageReport::Reported {
+                kept.clone()
+            } else {
+                with_statuses_kept(limits, kept)
+            }
+        });
     }
 
     /// Keeps what a `rate_limit_event` says about the window it names.
     pub fn hear_rate_limit(&self, info: &Value) {
-        self.keep(with_rate_limit(self.limits(), info));
+        self.change(|kept| with_rate_limit(kept.clone(), info));
     }
 
     /// Keeps new usage limits, and tells the listener when they changed.
     pub fn keep(&self, limits: UsageLimits) {
+        self.change(|_| limits);
+    }
+
+    /// Changes the usage limits under one lock, so that two changes at once both count, and tells
+    /// the listener what this change made of them, once the lock is let go.
+    fn change(&self, change: impl FnOnce(&UsageLimits) -> UsageLimits) {
         let changed = {
             let mut kept = lock(&self.limits);
-            let changed = *kept != limits;
-            *kept = limits;
-            changed
+            let limits = change(&kept);
+            if *kept == limits {
+                None
+            } else {
+                *kept = limits.clone();
+                Some(limits)
+            }
         };
         let listener = lock(&self.listener).clone();
-        if changed && let Some(listener) = listener {
-            listener(&self.limits());
+        if let (Some(limits), Some(listener)) = (changed, listener) {
+            listener(&limits);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn event(window: &str, status: &str, utilization: f64) -> Value {
+        json!({ "rateLimitType": window, "status": status, "utilization": utilization, "resetsAt": 1_798_000_000 })
+    }
+
+    #[test]
+    fn rate_limit_events_heard_at_once_for_two_windows_both_stay() {
+        for _ in 0..200 {
+            let usage = Arc::new(Usage::default());
+            let start = Arc::new(std::sync::Barrier::new(2));
+            let hear = |window: &'static str| {
+                let (usage, start) = (Arc::clone(&usage), Arc::clone(&start));
+                std::thread::spawn(move || {
+                    start.wait();
+                    usage.hear_rate_limit(&event(window, "allowed", 0.4));
+                })
+            };
+            let (five_hour, weekly) = (hear("five_hour"), hear("seven_day"));
+            five_hour.join().expect("heard");
+            weekly.join().expect("heard");
+
+            assert_eq!(usage.limits().windows.len(), 2, "{:?}", usage.limits());
+        }
+    }
+
+    #[test]
+    fn the_listener_hears_the_limits_its_own_change_made() {
+        let usage = Usage::default();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&heard);
+        usage.listen(Arc::new(move |limits: &UsageLimits| {
+            lock(&kept).push(limits.windows.len());
+        }));
+
+        usage.hear_rate_limit(&event("five_hour", "allowed", 0.4));
+        usage.hear_rate_limit(&event("seven_day", "allowed", 0.2));
+
+        assert_eq!(*lock(&heard), [1, 2]);
+    }
+
+    #[test]
+    fn a_warning_heard_stays_when_an_answer_for_the_same_window_comes_after_it() {
+        let usage = Usage::default();
+        usage.hear_rate_limit(&event("five_hour", "allowed_warning", 0.82));
+        let resets_at = usage.limits().windows[0].resets_at.clone();
+
+        let answer = json!({
+            "rate_limits": { "five_hour": { "utilization": 83.0, "resets_at": resets_at } }
+        });
+        usage.answer(limits_in(None, &answer).expect("an answer"));
+
+        let five_hour = &usage.limits().windows[0];
+        assert_eq!(five_hour.percent, 83);
+        assert_eq!(five_hour.status, UsageStatus::Warning);
+    }
+
+    #[test]
+    fn an_answer_for_a_new_window_after_the_reset_brings_no_old_warning() {
+        let usage = Usage::default();
+        usage.hear_rate_limit(&event("five_hour", "allowed_warning", 0.82));
+
+        let answer = json!({
+            "rate_limits": { "five_hour": { "utilization": 3.0, "resets_at": "2027-01-01T00:00:00Z" } }
+        });
+        usage.answer(limits_in(None, &answer).expect("an answer"));
+
+        assert_eq!(usage.limits().windows[0].status, UsageStatus::Allowed);
+    }
+
+    #[test]
+    fn only_a_request_claude_code_does_not_know_is_unsupported() {
+        assert_eq!(
+            limits_in(Some("Unknown subtype: get_usage"), &json!({})).map(|limits| limits.report),
+            Some(UsageReport::Unsupported)
+        );
+        assert_eq!(
+            limits_in(
+                Some("Unsupported control request subtype: get_usage"),
+                &json!({})
+            )
+            .map(|limits| limits.report),
+            Some(UsageReport::Unsupported)
+        );
+        // Anything else may go another time: nothing is said of the limits.
+        assert_eq!(limits_in(Some("The request timed out"), &json!({})), None);
+    }
+
+    #[test]
+    fn an_answer_without_the_limits_arden_code_reads_is_not_reported_as_none() {
+        assert_eq!(
+            limits_in(None, &json!({ "something_new": true })).map(|limits| limits.report),
+            Some(UsageReport::Unsupported)
+        );
     }
 }

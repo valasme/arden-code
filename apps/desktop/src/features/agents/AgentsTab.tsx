@@ -13,8 +13,7 @@ import { agentsQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 
-import { shownWindows } from "./usageLimits";
-import { useUsageLimits } from "./useUsageLimits";
+import { useShownUsage } from "./useUsageLimits";
 
 /**
  * A button to the agent's page, saying how to install it when it is missing or how to update it
@@ -50,9 +49,8 @@ function NextStep({ agent, name }: { agent: Detection; name: string }) {
 function UsageRows() {
   const { t } = useTranslation();
   const formatters = useFormatters();
-  const limits = useUsageLimits();
+  const { limits, windows, now } = useShownUsage();
   const shown = useSettings().agents.showUsageLimits;
-  const now = new Date();
 
   if (!shown) return null;
   if (limits.report === "notForThisSignIn" || limits.report === "unsupported") {
@@ -63,7 +61,7 @@ function UsageRows() {
       </div>
     );
   }
-  return shownWindows(limits, now).map((window) => (
+  return windows.map((window) => (
     <div key={window.kind} className="flex gap-2 py-0.5">
       <dt className="w-20 shrink-0 text-muted-foreground">
         {t(`settings.agents.usage.${window.kind}`)}
