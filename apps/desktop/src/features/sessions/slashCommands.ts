@@ -189,22 +189,23 @@ export interface HandledSlashCommand {
   argument: string;
 }
 
-const local: Record<string, HandledSlashCommand["kind"]> = {
-  model: "model",
-  effort: "effort",
-  rename: "rename",
-  clear: "clear",
-  reset: "clear",
-  new: "clear",
-  ...Object.fromEntries(ardenSlashCommands.map((name) => [name, name])),
-  ...Object.fromEntries(
-    Object.entries(ardenAliases).flatMap(([name, aliases]) =>
-      aliases.map((alias) => [alias, name]),
-    ),
+/** The names Arden Code runs itself, by what is typed: a map, so no name every object has is one. */
+const local = new Map<string, HandledSlashCommand["kind"]>([
+  ["model", "model"],
+  ["effort", "effort"],
+  ["rename", "rename"],
+  ["clear", "clear"],
+  ["reset", "clear"],
+  ["new", "clear"],
+  ...ardenSlashCommands.map((name) => [name, name] as const),
+  ...ardenSlashCommands.flatMap((name) =>
+    (ardenAliases[name] ?? []).map((alias) => [alias, name] as const),
   ),
-  ...Object.fromEntries(Object.keys(terminalSlashCommands).map((name) => [name, name])),
-  ...terminalAliases,
-};
+  ...Object.keys(terminalSlashCommands)
+    .filter((name) => isTerminalSlashCommand(name))
+    .map((name) => [name, name] as const),
+  ...Object.entries(terminalAliases),
+]);
 
 /**
  * Claude Code's commands, then the ones Arden Code runs itself that it does not list already, with
@@ -238,7 +239,7 @@ export function isSideQuestion(text: string): boolean {
 /** The command a message is, when Arden Code runs it itself. */
 export function parseHandledSlashCommand(text: string): HandledSlashCommand | null {
   const match = /^\/([^\s]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
-  const kind = match?.[1] ? local[match[1].toLowerCase()] : undefined;
+  const kind = match?.[1] ? local.get(match[1].toLowerCase()) : undefined;
   if (!kind) return null;
   // Only what is typed after the name, the line ends of a multi-line message included, is kept.
   return { kind, argument: (match?.[2] ?? "").trim() };
@@ -267,18 +268,19 @@ export function resolveModel(catalog: Catalog, argument: string): { model: Model
   return found ? { model: found.value } : null;
 }
 
-const efforts: Record<string, Effort | null> = {
-  low: "low",
-  medium: "medium",
-  high: "high",
-  xhigh: "extraHigh",
-  max: "max",
-  auto: null,
-  default: null,
-};
+/** Claude Code's words for each effort: a map, so no name every object has is one. */
+const efforts = new Map<string, Effort | null>([
+  ["low", "low"],
+  ["medium", "medium"],
+  ["high", "high"],
+  ["xhigh", "extraHigh"],
+  ["max", "max"],
+  ["auto", null],
+  ["default", null],
+]);
 
 /** The effort a `/effort` argument means, by Claude Code's words, `auto` meaning its own setting. */
 export function resolveEffort(argument: string): { effort: Effort | null } | null {
-  const wanted = argument.trim().toLowerCase();
-  return wanted in efforts ? { effort: efforts[wanted] ?? null } : null;
+  const effort = efforts.get(argument.trim().toLowerCase());
+  return effort === undefined ? null : { effort };
 }

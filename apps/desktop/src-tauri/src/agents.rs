@@ -1,7 +1,7 @@
 //! The commands for the agent programs: finding out which are installed.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use arden_agents::claude::driver::ClaudeDriver;
@@ -108,7 +108,7 @@ impl Launcher for Unsupervised {
 /// What was found about the agent programs, once they were looked for: kept, so that Settings →
 /// Agents and the agent of a new session need not look again (ADR 0039).
 #[derive(Default)]
-pub struct Detections(Mutex<Detected>);
+pub struct Detections(Mutex<Detected>, Condvar);
 
 /// Something to do once the first look for the agent programs has settled, told whether Claude Code
 /// was found.
@@ -120,6 +120,12 @@ struct Detected {
     /// Whether the first look has settled: found something, or could not look.
     settled: bool,
     waiting: Vec<WhenSettled>,
+    /// How many looks have begun: only the latest one's finding is kept.
+    looks: u64,
+    /// Whether the latest look is under way, for a request that can wait for it.
+    looking: bool,
+    /// Why the latest look could not run, for the requests that waited for it.
+    failed: Option<AppError>,
 }
 
 /// Whether Claude Code is among what was found.
@@ -147,17 +153,6 @@ impl Detections {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn kept(&self) -> Option<Vec<Detection>> {
-        self.lock().found.clone()
-    }
-
-    /// Keeps what was found, and does what waited for it.
-    fn keep(&self, found: Vec<Detection>) {
-        let mut detected = self.lock();
-        detected.found = Some(found);
-        settle_with(detected);
-    }
-
     /// Marks the first look as settled though nothing was found, as when it could not run, and does
     /// what waited for it.
     fn settle(&self) {
@@ -177,6 +172,61 @@ impl Detections {
         }
     }
 
+    /// Looks for the agent programs with `look`, or answers what was found (ADR 0039): what is
+    /// kept, unless `fresh`; else the finding of a look under way, waited for, unless `fresh`; else
+    /// a new look's. Only the latest look's finding is kept, so one that ends after a fresher one
+    /// began is answered but not kept. With the finding, whether it was kept. Blocks while it looks
+    /// or waits.
+    fn look_with(
+        &self,
+        fresh: bool,
+        look: impl FnOnce() -> Result<Vec<Detection>, AppError>,
+    ) -> Result<(Vec<Detection>, bool), AppError> {
+        let mut detected = self.lock();
+        if !fresh {
+            if let Some(kept) = &detected.found
+                && !detected.looking
+            {
+                return Ok((kept.clone(), true));
+            }
+            if detected.looking {
+                let awaited = detected.looks;
+                while detected.looking && detected.looks == awaited {
+                    detected = self
+                        .1
+                        .wait(detected)
+                        .unwrap_or_else(PoisonError::into_inner);
+                }
+                if let Some(failed) = &detected.failed {
+                    return Err(failed.clone());
+                }
+                if let Some(kept) = &detected.found {
+                    return Ok((kept.clone(), true));
+                }
+            }
+        }
+        detected.looks += 1;
+        let this = detected.looks;
+        detected.looking = true;
+        detected.failed = None;
+        drop(detected);
+
+        let found = look();
+
+        let mut detected = self.lock();
+        let latest = detected.looks == this;
+        if latest {
+            detected.looking = false;
+            match &found {
+                Ok(found) => detected.found = Some(found.clone()),
+                Err(error) => detected.failed = Some(error.clone()),
+            }
+            self.1.notify_all();
+            settle_with(detected);
+        }
+        found.map(|found| (found, latest))
+    }
+
     /// Whether Claude Code was found, the last time the agent programs were looked for.
     pub fn claude_installed(&self) -> bool {
         has_claude(self.lock().found.as_ref())
@@ -190,16 +240,24 @@ pub struct AgentsDetected {
     pub detections: Vec<Detection>,
 }
 
-/// Looks for the agent programs. Asking each for its version can take a moment, so it runs off the
-/// thread of the window.
-async fn look(supervisor: Arc<Supervisor>) -> Result<Vec<Detection>, AppError> {
-    tauri::async_runtime::spawn_blocking(move || detect::detect_all(&supervisor))
-        .await
-        .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))
+/// Looks for the agent programs as [`Detections::look_with`] does. Asking each for its version can
+/// take a moment, so it runs off the thread of the window.
+async fn look(
+    app: &AppHandle,
+    supervisor: Arc<Supervisor>,
+    fresh: bool,
+) -> Result<(Vec<Detection>, bool), AppError> {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Detections>()
+            .look_with(fresh, || Ok(detect::detect_all(&supervisor)))
+    })
+    .await
+    .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))?
 }
 
 /// Looks for the agent programs once, in the background after start, keeps what was found, and
-/// tells the page (ADR 0039).
+/// tells the page (ADR 0039). A Look again that began meanwhile has the last word.
 pub fn detect_after_start(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -207,9 +265,11 @@ pub fn detect_after_start(app: &AppHandle) {
             app.state::<Detections>().settle();
             return;
         };
-        match look(supervisor).await {
-            Ok(found) => {
-                app.state::<Detections>().keep(found.clone());
+        match look(&app, supervisor, false).await {
+            Ok((found, kept)) => {
+                if !kept {
+                    return;
+                }
                 let claude_installed = app.state::<Detections>().claude_installed();
                 let _ = AgentsDetected { detections: found }.emit(&app);
                 if claude_installed {
@@ -229,8 +289,8 @@ pub fn detect_after_start(app: &AppHandle) {
 }
 
 /// What was found about the Claude Code and Codex programs: where they are, which version, and
-/// whether Claude Code is signed in. It changes nothing. What was found is kept; `fresh` looks
-/// again, as Look again does.
+/// whether Claude Code is signed in. It changes nothing. What was found is kept, and a look under
+/// way is waited for; `fresh` looks again, as Look again does.
 ///
 /// # Errors
 ///
@@ -240,14 +300,10 @@ pub fn detect_after_start(app: &AppHandle) {
 #[specta::specta]
 pub async fn detect_agents(
     fresh: bool,
+    app: AppHandle,
     programs: State<'_, Programs>,
-    detections: State<'_, Detections>,
 ) -> Result<Vec<Detection>, AppError> {
-    if !fresh && let Some(kept) = detections.kept() {
-        return Ok(kept);
-    }
-    let found = look(programs.supervisor()?).await?;
-    detections.keep(found.clone());
+    let (found, _) = look(&app, programs.supervisor()?, fresh).await?;
     Ok(found)
 }
 
@@ -348,12 +404,85 @@ mod detections_tests {
     }
 
     #[test]
+    fn a_look_asked_for_while_one_is_under_way_waits_for_it_and_looks_no_more() {
+        let detections = Arc::new(Detections::default());
+        let looks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let held = Arc::new(std::sync::Barrier::new(2));
+        let first = {
+            let (detections, looks, held) = (
+                Arc::clone(&detections),
+                Arc::clone(&looks),
+                Arc::clone(&held),
+            );
+            std::thread::spawn(move || {
+                detections.look_with(false, || {
+                    looks.fetch_add(1, Ordering::SeqCst);
+                    held.wait();
+                    Ok(vec![claude(true)])
+                })
+            })
+        };
+        while looks.load(Ordering::SeqCst) == 0 {
+            std::thread::yield_now();
+        }
+        let second = {
+            let (detections, looks) = (Arc::clone(&detections), Arc::clone(&looks));
+            std::thread::spawn(move || {
+                detections.look_with(false, || {
+                    looks.fetch_add(1, Ordering::SeqCst);
+                    Ok(vec![claude(false)])
+                })
+            })
+        };
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        held.wait();
+
+        assert_eq!(first.join().unwrap(), Ok((vec![claude(true)], true)));
+        assert_eq!(second.join().unwrap(), Ok((vec![claude(true)], true)));
+        assert_eq!(looks.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_look_that_ends_after_a_fresher_one_began_is_not_kept() {
+        let detections = Arc::new(Detections::default());
+        let held = Arc::new(std::sync::Barrier::new(2));
+        let started = Arc::new(AtomicBool::new(false));
+        let older = {
+            let (detections, held, started) = (
+                Arc::clone(&detections),
+                Arc::clone(&held),
+                Arc::clone(&started),
+            );
+            std::thread::spawn(move || {
+                detections.look_with(false, || {
+                    started.store(true, Ordering::SeqCst);
+                    held.wait();
+                    Ok(vec![claude(false)])
+                })
+            })
+        };
+        while !started.load(Ordering::SeqCst) {
+            std::thread::yield_now();
+        }
+
+        // Look again, while the first look is still under way.
+        let fresh = detections.look_with(true, || Ok(vec![claude(true)]));
+        held.wait();
+
+        assert_eq!(fresh, Ok((vec![claude(true)], true)));
+        assert_eq!(older.join().unwrap(), Ok((vec![claude(false)], false)));
+        assert!(detections.claude_installed(), "the fresher look is kept");
+    }
+
+    #[test]
     fn what_waits_for_the_first_look_is_done_once_it_finds_claude_code() {
         let detections = Detections::default();
         let told = told(&detections);
         assert!(told.lock().unwrap().is_empty(), "it waits for the look");
 
-        detections.keep(vec![claude(true)]);
+        detections
+            .look_with(true, || Ok(vec![claude(true)]))
+            .expect("a look");
 
         assert_eq!(*told.lock().unwrap(), vec![true]);
     }
@@ -371,7 +500,9 @@ mod detections_tests {
     #[test]
     fn once_the_look_has_settled_what_asks_is_done_at_once() {
         let detections = Detections::default();
-        detections.keep(vec![claude(false)]);
+        detections
+            .look_with(true, || Ok(vec![claude(false)]))
+            .expect("a look");
 
         let told = told(&detections);
 
@@ -383,8 +514,12 @@ mod detections_tests {
         let detections = Detections::default();
         let told = told(&detections);
 
-        detections.keep(vec![claude(true)]);
-        detections.keep(vec![claude(false)]);
+        detections
+            .look_with(true, || Ok(vec![claude(true)]))
+            .expect("a look");
+        detections
+            .look_with(true, || Ok(vec![claude(false)]))
+            .expect("a look");
 
         assert_eq!(*told.lock().unwrap(), vec![true]);
         assert!(!detections.claude_installed());

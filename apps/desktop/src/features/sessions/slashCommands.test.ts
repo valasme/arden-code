@@ -169,6 +169,13 @@ describe("parseHandledSlashCommand", () => {
     expect(parseHandledSlashCommand(text)).toBeNull();
   });
 
+  it.each(["/constructor", "/toString", "/__proto__", "/hasOwnProperty"])(
+    "leaves %s, a name every object has, to Claude Code",
+    (text) => {
+      expect(parseHandledSlashCommand(text)).toBeNull();
+    },
+  );
+
   it("is nothing for another command or for text", () => {
     expect(parseHandledSlashCommand("/compact")).toBeNull();
     expect(parseHandledSlashCommand("/models")).toBeNull();
@@ -222,6 +229,13 @@ describe("resolveModel", () => {
 });
 
 describe("resolveEffort", () => {
+  it.each(["constructor", "toString", "__proto__", "valueOf"])(
+    "means no effort by %s, a name every object has",
+    (word) => {
+      expect(resolveEffort(word)).toBeNull();
+    },
+  );
+
   it("takes Claude Code's words, and auto for its own setting", () => {
     expect(resolveEffort("low")).toEqual({ effort: "low" });
     expect(resolveEffort("XHIGH")).toEqual({ effort: "extraHigh" });
