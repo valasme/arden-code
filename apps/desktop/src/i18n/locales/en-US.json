@@ -1411,7 +1411,7 @@
       "notInstalled": "Not installed",
       "path": "Location",
       "showUsageLimits": {
-        "description": "Ask Claude Code for your 5-hour and weekly limits, and show them in the status bar and here. Claude Code asks Anthropic with your own sign-in.",
+        "description": "Ask Claude Code for your 5-hour and weekly limits, and show them in the figures under the message box and here in Settings → Agents. Claude Code asks Anthropic with your own sign-in.",
         "label": "Show usage limits"
       },
       "signedIn": "Signed in",

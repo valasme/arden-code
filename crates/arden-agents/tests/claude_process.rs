@@ -227,19 +227,35 @@ fn the_usage_limits_come_from_a_real_process_started_only_to_ask() {
 }
 
 /// Run by the maintainer, with `cargo test -p arden-agents --test claude_process -- --ignored`:
-/// the person's own signed-in `claude` on the `PATH` answers `get_usage`, and one message shows
-/// whether a `rate_limit_event` carries a percentage on an ordinary turn (ADR 0043). The message is
-/// a real call to the model. Arden Code never signs in.
+/// the person's own `claude` on the `PATH`, signed in with a Claude subscription, answers
+/// `get_usage` with its windows, and after one message that ends well, a `rate_limit_event` or a
+/// new answer is heard within a minute (ADR 0043). The message is a real call to the model. Arden
+/// Code never signs in.
 #[test]
-#[ignore = "needs a real, signed-in claude on the PATH, and sends it one message"]
+#[ignore = "needs a real claude on the PATH, signed in with a subscription, and sends it one message"]
 fn a_real_signed_in_claude_code_reports_its_usage_limits() {
     let project = tempfile::tempdir().expect("a folder");
     let (driver, _logs) = asking_driver(None);
 
     let asked = driver.refresh_usage(project.path(), Duration::ZERO);
     println!("get_usage: {asked:#?}");
-    assert_ne!(asked.report, UsageReport::Unknown, "claude answered");
+    assert_eq!(
+        asked.report,
+        UsageReport::Reported,
+        "a subscription's Claude Code reports its usage limits"
+    );
+    assert!(
+        asked
+            .windows
+            .iter()
+            .any(|window| window.kind == UsageWindowKind::FiveHour),
+        "{asked:#?}"
+    );
 
+    let (heard_tx, heard) = std::sync::mpsc::channel();
+    driver.on_usage_limits(Arc::new(move |limits| {
+        let _ = heard_tx.send(limits.clone());
+    }));
     let store = store_for(project.path(), Arc::clone(&driver));
     let session = store
         .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
@@ -250,6 +266,12 @@ fn a_real_signed_in_claude_code_reports_its_usage_limits() {
     store
         .stream_reply(&session.id, &turn, |_| true)
         .expect("saved");
-    std::thread::sleep(Duration::from_secs(5));
-    println!("after a turn: {:#?}", driver.usage_limits());
+    let turn: &Turn = &store.session(&session.id).expect("the session").turns[0];
+    assert_eq!(turn.status, TurnStatus::Done, "{:#?}", turn.items);
+
+    let after = heard
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the usage limits were heard again after the turn");
+    println!("after a turn: {after:#?}");
+    assert_eq!(after.report, UsageReport::Reported);
 }

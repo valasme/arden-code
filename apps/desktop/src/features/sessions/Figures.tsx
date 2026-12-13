@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { levelOf, shownWindows, type UsageLevel } from "@/features/agents/usageLimits";
-import { useUsageLimits } from "@/features/agents/useUsageLimits";
+import { levelOf, type UsageLevel } from "@/features/agents/usageLimits";
+import { useShownUsage } from "@/features/agents/useUsageLimits";
 import { useFormatters } from "@/features/settings/useFormatters";
 import { useSettings } from "@/features/settings/useSettings";
 import type { ContextWindow, UsageWindow } from "@/ipc/bindings";
@@ -139,9 +139,9 @@ function UsageDetails({
 export function Figures({ contextWindow = null }: { contextWindow?: ContextWindow | null }) {
   const { t } = useTranslation();
   const id = useId();
-  const now = new Date();
-  const limits = useUsageLimits();
-  const windows = useSettings().agents.showUsageLimits ? shownWindows(limits, now) : [];
+  const usage = useShownUsage();
+  const { now } = usage;
+  const windows = useSettings().agents.showUsageLimits ? usage.windows : [];
   if (contextWindow === null && windows.length === 0) return null;
 
   const figures = [

@@ -257,6 +257,27 @@ describe("Settings → Agents", () => {
     expect(within(agent).getByText(/^18% · resets /u)).toBeVisible();
   });
 
+  it("starts a window again when its reset passes while the tab is open, and asks again", async () => {
+    const soon = new Date(Date.now() + 1500).toISOString();
+    const calls = startApp([claude, codex], {
+      report: "reported",
+      windows: [{ kind: "fiveHour", percent: 42, resetsAt: soon, status: "warning" }],
+    });
+    renderTab();
+    const agent = await screen.findByRole("region", { name: "Claude Code" });
+    expect(await within(agent).findByText(/^42% · resets /u)).toBeVisible();
+
+    await waitFor(
+      () => {
+        expect(within(agent).getByText("0%")).toBeVisible();
+      },
+      { timeout: 6000 },
+    );
+    expect(
+      calls.filter((call) => call.command === "refresh_usage_limits").map((call) => call.payload),
+    ).toContainEqual({ onFocus: false });
+  });
+
   it("says when Claude Code reports no usage limits for this sign-in", async () => {
     startApp([claude, codex], { report: "notForThisSignIn", windows: [] });
     renderTab();

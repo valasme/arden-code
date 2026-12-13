@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import { commands, events } from "@/ipc/bindings";
 import { usageLimitsQuery } from "@/ipc/queries";
+import { logger } from "@/lib/logger";
 import { useTauriListener } from "@/lib/useTauriListener";
 
 /**
@@ -14,16 +15,24 @@ import { useTauriListener } from "@/lib/useTauriListener";
 export function UsageLimitsSync() {
   const queryClient = useQueryClient();
 
-  useTauriListener(() =>
-    events.usageLimitsChanged.listen(({ payload }) => {
+  useTauriListener(async () => {
+    const stop = await events.usageLimitsChanged.listen(({ payload }) => {
       queryClient.setQueryData(usageLimitsQuery.queryKey, payload.limits);
-    }),
-  );
+    });
+    // A change told before it listened is in the limits as they are now.
+    void queryClient.fetchQuery({ ...usageLimitsQuery, staleTime: 0 }).catch((error: unknown) => {
+      logger.warn("usage", `The usage limits could not be read: ${String(error)}`);
+    });
+    return stop;
+  });
 
   useEffect(() => {
     if (!isTauri()) return undefined;
+    // A failure is logged, not shown: the window gets the focus back often.
     const askAgain = () => {
-      commands.refreshUsageLimits(true).catch(() => {});
+      commands.refreshUsageLimits(true).catch((error: unknown) => {
+        logger.warn("usage", `The usage limits could not be asked for again: ${String(error)}`);
+      });
     };
     globalThis.addEventListener("focus", askAgain);
     return () => {

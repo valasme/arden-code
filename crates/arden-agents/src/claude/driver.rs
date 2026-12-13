@@ -846,8 +846,15 @@ impl Hearing {
         };
         match frame {
             Frame::Response { id, error, answer } if id.starts_with(USAGE_REQUEST) => {
-                self.usage
-                    .answer(usage::limits_in(error.as_deref(), answer));
+                // Another error says nothing of the limits: they are asked for again later.
+                if let Some(limits) = usage::limits_in(error.as_deref(), answer) {
+                    self.usage.answer(limits);
+                } else {
+                    tracing::warn!(
+                        error = error.as_deref().unwrap_or_default(),
+                        "Claude Code could not say the usage limits this time"
+                    );
+                }
                 false
             }
             Frame::Response { id, error, .. } if id.starts_with(MODE_REQUEST) => {
