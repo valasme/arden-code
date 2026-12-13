@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { ShieldAlertIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -56,10 +57,17 @@ export function InstallDialog({
 }
 
 /** A project's name in the menu, with its path when another project has the same name. */
-function projectLabel(project: Project, projects: readonly Project[]): string {
+function projectLabel(project: Project, projects: readonly Project[], t: TFunction): string {
   const shared = projects.some((other) => other.id !== project.id && other.name === project.name);
-  return shared ? `${project.name} — ${project.path}` : project.name;
+  return shared
+    ? t("plugins.install.projectWithPath", { name: project.name, path: project.path })
+    : project.name;
 }
+
+/**
+ * The dialog's choices and its buttons, mounted afresh each time it opens: the project chosen is
+ * the one installed for, and one that closes meanwhile is chosen again, never swapped for another.
+ */
 
 function InstallChoices({
   projects,
@@ -135,7 +143,7 @@ function InstallChoices({
             )}
             {projects.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
-                {projectLabel(candidate, projects)}
+                {projectLabel(candidate, projects, t)}
               </option>
             ))}
           </select>

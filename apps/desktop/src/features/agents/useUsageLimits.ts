@@ -24,6 +24,12 @@ export function useUsageLimits(): UsageLimits {
 const LONGEST_WAIT = 2_147_483_647;
 
 /**
+ * The latest reset Claude Code was asked again at: each reset is asked about once, however many
+ * places show the limits.
+ */
+let askedAtReset = 0;
+
+/**
  * The usage limits to show now, and the time they are shown for (ADR 0043): read again each minute,
  * for "resets in", and at the moment the next window resets, when it starts again at 0% and Claude
  * Code is asked again, without waiting for a minute or another render.
@@ -45,7 +51,8 @@ export function useShownUsage(): { limits: UsageLimits; windows: UsageWindow[]; 
     const timer = setTimeout(
       () => {
         setPassed(Date.now());
-        if (!isTauri()) return;
+        if (!isTauri() || nextReset <= askedAtReset) return;
+        askedAtReset = nextReset;
         commands.refreshUsageLimits(false).catch((error: unknown) => {
           logger.warn(
             "usage",

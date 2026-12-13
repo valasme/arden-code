@@ -829,6 +829,7 @@
       "project": "Project",
       "projectDetail": "Everyone who works in the project gets it once you commit its .claude/settings.json, which this changes.",
       "projectGone": "The project you chose is no longer open. Choose another.",
+      "projectWithPath": "{{name}} — {{path}}",
       "title": "Install {{name}}",
       "underWay": "Installing {{name}}…",
       "userDetail": "Only you get it, wherever you work.",

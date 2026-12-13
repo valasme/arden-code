@@ -4,6 +4,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { defaultSettings } from "@/ipc/defaults.gen";
 
 import { fallbackSystemPreferences } from "@/features/settings/systemPreferences";
+import { saysAnything } from "@/features/sessions/claudeCatalog";
 
 import {
   type Catalog,
@@ -166,10 +167,8 @@ export const claudeCatalogQuery = (projectId: string) =>
     // It asks again by itself below, and a read again after a plugin change says when it failed.
     retry: false,
     refetchInterval: (query) => {
-      const known =
-        (query.state.data?.commands.length ?? 0) + (query.state.data?.models.length ?? 0);
       const asked = query.state.dataUpdateCount + query.state.errorUpdateCount;
-      return known > 0 || asked > CATALOG_RETRIES ? false : CATALOG_RETRY_MS;
+      return saysAnything(query.state.data) || asked > CATALOG_RETRIES ? false : CATALOG_RETRY_MS;
     },
   });
 
