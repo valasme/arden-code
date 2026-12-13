@@ -13,6 +13,9 @@ import { afterChange } from "./afterChange";
 import { ChangeOutcome } from "./ChangeOutcome";
 import { PluginsProblem } from "./PluginsProblem";
 
+/** What tells a marketplace apart: the agent it is for, and its name. */
+const marketplaceKey = (agent: string, name: string) => `${agent}:${name}`;
+
 /**
  * One marketplace: its name, where it comes from, Update, and Remove after a confirmation that
  * says which installed plugins it uninstalls with it (ADR 0053): `installedFrom` counts each plugin
@@ -144,7 +147,7 @@ export function MarketplacesTab() {
     if (installed === undefined) return undefined;
     const ids = new Map<string, Set<string>>();
     for (const plugin of installed) {
-      const key = `${plugin.agent}:${plugin.marketplace}`;
+      const key = marketplaceKey(plugin.agent, plugin.marketplace);
       ids.set(key, (ids.get(key) ?? new Set()).add(plugin.id));
     }
     return ids;
@@ -163,10 +166,10 @@ export function MarketplacesTab() {
         >
           {known.data.map((marketplace) => (
             <MarketplaceRow
-              key={`${marketplace.agent}:${marketplace.name}`}
+              key={marketplaceKey(marketplace.agent, marketplace.name)}
               marketplace={marketplace}
               installedFrom={
-                installedFrom?.get(`${marketplace.agent}:${marketplace.name}`)?.size ??
+                installedFrom?.get(marketplaceKey(marketplace.agent, marketplace.name))?.size ??
                 (installedFrom ? 0 : undefined)
               }
             />

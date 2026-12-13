@@ -3,6 +3,11 @@ import type { Catalog, Effort, Model, ModelOption } from "@/ipc/bindings";
 /** What is known before Claude Code has said anything. */
 export const emptyCatalog: Catalog = { commands: [], models: [], terminalCommands: [] };
 
+/** Whether Claude Code has said any of its commands or models in a catalog. */
+export function saysAnything(catalog: Catalog | undefined): boolean {
+  return (catalog?.commands.length ?? 0) + (catalog?.models.length ?? 0) > 0;
+}
+
 /** Every effort, in the order the menu lists them. */
 export const allEfforts = [
   "low",
