@@ -2336,6 +2336,7 @@ fn a_new_claude_code_started_to_hear_the_lists_sends_no_message_and_is_let_go() 
         "type": "system", "subtype": "commands_changed", "session_id": "c1",
         "commands": [{ "name": "compact", "description": "", "argumentHint": "" }, { "name": "tdd", "description": "", "argumentHint": "" }, { "name": "loop", "description": "", "argumentHint": "" }]
     })));
+    script.push(Step::LetGo);
     let (scripted, driver) = claude(vec![Ok(script)]);
 
     let catalog = driver.warm_with(Path::new(FOLDER), Duration::from_millis(150));
@@ -3724,6 +3725,7 @@ fn memory_paths(loaded: &super::context::Loaded) -> Vec<&str> {
     loaded
         .memory_files
         .iter()
+        .flatten()
         .map(|file| file.path.as_str())
         .collect()
 }
@@ -3759,7 +3761,7 @@ fn a_running_claude_code_of_the_folder_is_asked_what_it_loaded() {
 #[test]
 fn with_none_running_in_the_folder_one_is_started_with_no_message_asked_and_ended() {
     let mut script = handshake();
-    script.extend([asks_for_context(), loaded_answer(), Step::End]);
+    script.extend([asks_for_context(), loaded_answer(), Step::LetGo]);
     let (scripted, driver) = claude(vec![Ok(script)]);
 
     let loaded = driver

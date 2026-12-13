@@ -1916,8 +1916,9 @@ export type Memory = {
 	/**  Where Claude keeps its notes for the project. None with no project. */
 	autoMemoryFolder: string | null,
 	/**
-	 *  Whether the project has an `AGENTS.md`, which Claude Code stops reading once a `CLAUDE.md`
-	 *  or `CLAUDE.local.md` is there.
+	 *  Whether Claude Code reads the project's `AGENTS.md` now, and so stops once a `CLAUDE.md` or
+	 *  `CLAUDE.local.md` is created: the project has one, and no `CLAUDE.md`, `.claude/CLAUDE.md`
+	 *  or `CLAUDE.local.md` is in its folder or above it.
 	 */
 	agentsMd: boolean,
 };
@@ -1926,9 +1927,9 @@ export type Memory = {
 export type MemoryFile = {
 	kind: MemoryKind,
 	path: string,
-	/**  Whether it is there: one that is not is Not created, and Open creates it. */
+	/**  Whether it is there now: one that is not is Not created, and Open creates it. */
 	exists: boolean,
-	/**  What it costs in the context window, when Claude Code said. */
+	/**  What it cost in the context window when Claude Code last loaded it, when it said. */
 	tokens: number | null,
 };
 

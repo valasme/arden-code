@@ -82,7 +82,9 @@ pub async fn memory_files(
         let loaded = asked_in(&project).and_then(|folder| driver.loaded(&folder));
         configuration.memory(
             own_files(&project).as_deref(),
-            loaded.as_ref().map(|loaded| loaded.memory_files.as_slice()),
+            loaded
+                .as_ref()
+                .and_then(|loaded| loaded.memory_files.as_deref()),
         )
     })
     .await

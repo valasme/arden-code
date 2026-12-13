@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use specta::Type;
 
+use super::settings::{ReadSettingsFile, SettingsScope, applied_setting};
 use super::{ClaudeConfiguration, repository_root, same_path};
 use crate::claude::context::{LoadedMemoryFile, MemoryKind};
 
@@ -18,9 +19,9 @@ use crate::claude::context::{LoadedMemoryFile, MemoryKind};
 pub struct MemoryFile {
     pub kind: MemoryKind,
     pub path: String,
-    /// Whether it is there: one that is not is Not created, and Open creates it.
+    /// Whether it is there now: one that is not is Not created, and Open creates it.
     pub exists: bool,
-    /// What it costs in the context window, when Claude Code said.
+    /// What it cost in the context window when Claude Code last loaded it, when it said.
     pub tokens: Option<u32>,
 }
 
@@ -34,8 +35,9 @@ pub struct Memory {
     pub counted: bool,
     /// Where Claude keeps its notes for the project. None with no project.
     pub auto_memory_folder: Option<String>,
-    /// Whether the project has an `AGENTS.md`, which Claude Code stops reading once a `CLAUDE.md`
-    /// or `CLAUDE.local.md` is there.
+    /// Whether Claude Code reads the project's `AGENTS.md` now, and so stops once a `CLAUDE.md` or
+    /// `CLAUDE.local.md` is created: the project has one, and no `CLAUDE.md`, `.claude/CLAUDE.md`
+    /// or `CLAUDE.local.md` is in its folder or above it.
     pub agents_md: bool,
 }
 
@@ -87,12 +89,50 @@ impl ClaudeConfiguration {
         self.folder.join("CLAUDE.md")
     }
 
-    /// Where Claude keeps its notes for `project` unless Claude Code says otherwise.
-    fn default_auto_memory_folder(&self, project: &Path) -> PathBuf {
-        self.folder
-            .join("projects")
-            .join(folder_name(repository_root(project).unwrap_or(project)))
-            .join("memory")
+    /// Where Claude keeps its notes for `project` unless Claude Code says otherwise: the folder
+    /// `autoMemoryDirectory` names in the managed, local or user settings (a project's shared
+    /// settings cannot move it), else the one under the configuration folder named for the
+    /// repository.
+    fn effective_auto_memory_folder(&self, project: &Path) -> PathBuf {
+        let (files, _) = self.read_settings_files(Some(project));
+        applied_setting(&files, |file| self.auto_memory_directory_in(file)).map_or_else(
+            || {
+                self.folder
+                    .join("projects")
+                    .join(folder_name(repository_root(project).unwrap_or(project)))
+                    .join("memory")
+            },
+            |(_, folder)| folder,
+        )
+    }
+
+    /// The folder a settings file's `autoMemoryDirectory` names: an absolute path, or one from
+    /// the home folder with `~/`. None for a project's shared file, which Claude Code does not take
+    /// it from, and for any other value.
+    fn auto_memory_directory_in(&self, file: &ReadSettingsFile) -> Option<PathBuf> {
+        if file.scope == SettingsScope::Project {
+            return None;
+        }
+        let named = file.settings.get("autoMemoryDirectory")?.as_str()?.trim();
+        let folder = match named
+            .strip_prefix("~/")
+            .or_else(|| named.strip_prefix("~\\"))
+        {
+            Some(rest) => self.home.as_ref()?.join(rest),
+            None => PathBuf::from(named),
+        };
+        folder.is_absolute().then_some(folder)
+    }
+
+    /// Whether Claude Code reads `project`'s `AGENTS.md` now: it has one, and no CLAUDE file is
+    /// in its folder or above it.
+    fn reads_agents_md(project: &Path) -> bool {
+        project.join("AGENTS.md").is_file()
+            && !project.ancestors().any(|folder| {
+                folder.join("CLAUDE.md").is_file()
+                    || folder.join(".claude").join("CLAUDE.md").is_file()
+                    || folder.join("CLAUDE.local.md").is_file()
+            })
     }
 
     /// The files Open may create: the user `CLAUDE.md`, and with a project its `CLAUDE.md`, unless
@@ -146,10 +186,11 @@ impl ClaudeConfiguration {
                 path: path.display().to_string(),
                 tokens: None,
             })
+            // Loaded when Claude Code was asked, and perhaps gone since.
             .chain(reported.iter().map(|file| MemoryFile {
                 kind: file.kind,
                 path: file.path.clone(),
-                exists: true,
+                exists: Path::new(&file.path).is_file(),
                 tokens: Some(file.tokens),
             }))
             .collect();
@@ -159,7 +200,7 @@ impl ClaudeConfiguration {
                 .iter()
                 .find(|file| file.kind == MemoryKind::AutoMemory)
                 .and_then(|notes| Path::new(&notes.path).parent().map(Path::to_path_buf))
-                .unwrap_or_else(|| self.default_auto_memory_folder(project))
+                .unwrap_or_else(|| self.effective_auto_memory_folder(project))
                 .display()
                 .to_string()
         });
@@ -167,7 +208,7 @@ impl ClaudeConfiguration {
             files,
             counted: loaded.is_some(),
             auto_memory_folder,
-            agents_md: project.is_some_and(|project| project.join("AGENTS.md").is_file()),
+            agents_md: project.is_some_and(Self::reads_agents_md),
         }
     }
 
@@ -204,14 +245,21 @@ impl ClaudeConfiguration {
         }
         match OpenOptions::new().write(true).create_new(true).open(path) {
             Ok(_) => Ok(path.to_path_buf()),
-            // Made meanwhile: it is opened as it is.
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(path.to_path_buf()),
+            // Made meanwhile: it is opened as it is, if it is a file.
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                if path.is_file() {
+                    Ok(path.to_path_buf())
+                } else {
+                    Err(MemoryError::NotAMemoryFile)
+                }
+            }
             Err(error) => Err(MemoryError::Io(error)),
         }
     }
 
     /// Makes the auto memory folder of `project` ready to open (ADR 0079): one that is there, or
-    /// the one where Claude Code keeps its notes, created when it is not there yet.
+    /// the one where Claude Code keeps its notes, as its settings say, created when it is not there
+    /// yet.
     ///
     /// # Errors
     ///
@@ -225,7 +273,7 @@ impl ClaudeConfiguration {
         if folder.is_dir() {
             return Ok(folder.to_path_buf());
         }
-        let default = self.default_auto_memory_folder(project);
+        let default = self.effective_auto_memory_folder(project);
         if !same_path(
             &default.display().to_string(),
             &folder.display().to_string(),
