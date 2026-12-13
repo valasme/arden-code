@@ -399,7 +399,15 @@ pub struct ClaudePlugins {
     /// Held while a command runs, so that two never change Claude Code's settings at once.
     running: Mutex<()>,
     /// The catalog, once it has been read in this run of Arden Code.
-    catalog: Mutex<Option<Vec<AvailablePlugin>>>,
+    catalog: Mutex<KeptCatalog>,
+}
+
+/// The catalog as last read, and how many changes have run, so that a read a change overtook is
+/// not kept.
+#[derive(Default)]
+struct KeptCatalog {
+    changes: u64,
+    plugins: Option<Vec<AvailablePlugin>>,
 }
 
 impl ClaudePlugins {
@@ -413,7 +421,7 @@ impl ClaudePlugins {
             patience: PATIENCE,
             versions: VersionCache::default(),
             running: Mutex::new(()),
-            catalog: Mutex::new(None),
+            catalog: Mutex::new(KeptCatalog::default()),
         }
     }
 
@@ -501,15 +509,13 @@ impl ClaudePlugins {
     ///
     /// Says why it could not be read.
     pub fn catalog(&self, fresh: bool) -> Result<Vec<AvailablePlugin>, PluginError> {
-        if !fresh
-            && let Some(kept) = self
-                .catalog
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone()
-        {
-            return Ok(kept);
-        }
+        let changes = {
+            let kept = self.catalog.lock().unwrap_or_else(PoisonError::into_inner);
+            if !fresh && let Some(plugins) = &kept.plugins {
+                return Ok(plugins.clone());
+            }
+            kept.changes
+        };
         let output = self.run(
             &self.playground,
             &[
@@ -526,7 +532,11 @@ impl ClaudePlugins {
             .into_iter()
             .map(ListedPlugin::shown)
             .collect();
-        *self.catalog.lock().unwrap_or_else(PoisonError::into_inner) = Some(catalog.clone());
+        // A change that ran since this read began may have made it stale: it is answered, not kept.
+        let mut kept = self.catalog.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.changes == changes {
+            kept.plugins = Some(catalog.clone());
+        }
         Ok(catalog)
     }
 
@@ -609,7 +619,7 @@ impl ClaudePlugins {
     ///
     /// Says why they could not be read.
     pub fn marketplaces(&self) -> Result<Vec<Marketplace>, PluginError> {
-        let output = self.run(
+        let output = self.run_at(
             &self.playground,
             &[
                 Arg::Literal("plugin"),
@@ -617,6 +627,7 @@ impl ClaudePlugins {
                 Arg::Literal("list"),
                 Arg::Literal("--json"),
             ],
+            MARKETPLACE_MINIMUM_VERSION,
         )?;
         let listed: Vec<ListedMarketplace> =
             serde_json::from_str(&output).map_err(|_| PluginError::NotUnderstood)?;
@@ -739,8 +750,14 @@ impl ClaudePlugins {
         args: &[Arg],
         minimum: &str,
     ) -> Result<PluginChange, PluginError> {
-        let done = self.run_to_end(folder, args, minimum)?;
-        *self.catalog.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        let done = self.run_to_end(folder, args, minimum);
+        // Even a change that failed or ran too long may have changed what the marketplaces offer.
+        {
+            let mut kept = self.catalog.lock().unwrap_or_else(PoisonError::into_inner);
+            kept.changes += 1;
+            kept.plugins = None;
+        }
+        let done = done?;
         let result = done
             .output
             .lines()
@@ -798,7 +815,12 @@ impl ClaudePlugins {
     /// Runs `claude` with `args` in `folder`, after any command still running, and answers what
     /// it wrote on its standard output, failing when it did.
     fn run(&self, folder: &Path, args: &[Arg]) -> Result<String, PluginError> {
-        let done = self.run_to_end(folder, args, PLUGINS_MINIMUM_VERSION)?;
+        self.run_at(folder, args, PLUGINS_MINIMUM_VERSION)
+    }
+
+    /// Runs `claude` as [`Self::run`] does, with a Claude Code of `minimum` or later.
+    fn run_at(&self, folder: &Path, args: &[Arg], minimum: &str) -> Result<String, PluginError> {
+        let done = self.run_to_end(folder, args, minimum)?;
         if done.exit_code != Some(0) {
             return Err(failure(&done.errors));
         }

@@ -452,6 +452,46 @@ fn the_catalog_is_read_again_after_a_change() {
 }
 
 #[test]
+fn a_catalog_read_that_overlaps_a_change_is_never_kept_over_the_change() {
+    for _ in 0..5 {
+        let playground = tempfile::tempdir().expect("a folder");
+        let logs = tempfile::tempdir().expect("a folder");
+        let log = playground.path().join("stand-in.log");
+        let bin = claude_on_path(&json!({
+            "log": log, "plugins": { "available": catalog(), "delayMs": 40 }
+        }));
+        let module = plugins(bin.path(), playground.path(), logs.path());
+
+        std::thread::scope(|scope| {
+            scope.spawn(|| module.catalog(true).expect("the catalog"));
+            scope.spawn(|| {
+                module
+                    .install(
+                        "agent-sdk-dev@claude-plugins-official",
+                        PluginScope::User,
+                        None,
+                        None,
+                    )
+                    .expect("installed")
+            });
+        });
+        module.catalog(false).expect("the catalog");
+
+        // Whichever ran first, the catalog kept afterwards was read after the install.
+        let starts = plugin_starts(&log);
+        let install = starts
+            .iter()
+            .position(|start| start["args"][1] == "install")
+            .expect("the install");
+        let last_read = starts
+            .iter()
+            .rposition(|start| start["args"][1] == "list")
+            .expect("a read");
+        assert!(last_read > install, "{starts:?}");
+    }
+}
+
+#[test]
 fn an_installed_plugin_is_turned_off_and_on_updated_and_uninstalled_at_its_scope() {
     let playground = tempfile::tempdir().expect("a folder");
     let logs = tempfile::tempdir().expect("a folder");
@@ -956,15 +996,51 @@ fn a_source_claude_code_refuses_says_its_message_and_code() {
 }
 
 #[test]
-fn the_marketplace_commands_need_claude_code_2_1_287() {
-    let playground = tempfile::tempdir().expect("a folder");
-    let logs = tempfile::tempdir().expect("a folder");
-    let bin = claude_on_path(&json!({ "version": "2.1.286" }));
+fn every_marketplace_command_needs_claude_code_2_1_287() {
+    type Command = fn(&ClaudePlugins) -> Result<(), PluginError>;
+    let commands: [(&str, Command); 4] = [
+        ("list", |plugins| plugins.marketplaces().map(drop)),
+        ("add", |plugins| {
+            plugins.add_marketplace("owner/repo").map(drop)
+        }),
+        ("update", |plugins| {
+            plugins
+                .change_marketplace(MarketplaceAction::Update, "acme")
+                .map(drop)
+        }),
+        ("remove", |plugins| {
+            plugins
+                .change_marketplace(MarketplaceAction::Remove, "acme")
+                .map(drop)
+        }),
+    ];
+    for (name, command) in commands {
+        // Between the plugin commands' 2.1.268 and the marketplace commands' 2.1.287.
+        let playground = tempfile::tempdir().expect("a folder");
+        let logs = tempfile::tempdir().expect("a folder");
+        let log = playground.path().join("stand-in.log");
+        let bin = claude_on_path(&json!({
+            "log": log, "version": "2.1.286", "plugins": { "marketplaces": marketplaces() }
+        }));
+        assert_eq!(
+            command(&plugins(bin.path(), playground.path(), logs.path())),
+            Err(PluginError::TooOld("2.1.286".into())),
+            "{name} on 2.1.286"
+        );
+        assert!(plugin_starts(&log).is_empty(), "{name} ran on 2.1.286");
 
-    assert_eq!(
-        plugins(bin.path(), playground.path(), logs.path()).add_marketplace("owner/repo"),
-        Err(PluginError::TooOld("2.1.286".into()))
-    );
+        let playground = tempfile::tempdir().expect("a folder");
+        let logs = tempfile::tempdir().expect("a folder");
+        let log = playground.path().join("stand-in.log");
+        let bin = claude_on_path(&json!({
+            "log": log, "version": "2.1.287", "plugins": { "marketplaces": marketplaces() }
+        }));
+        assert_eq!(
+            command(&plugins(bin.path(), playground.path(), logs.path())),
+            Ok(()),
+            "{name} on 2.1.287"
+        );
+    }
 }
 
 #[test]

@@ -859,6 +859,7 @@
       "removeDescription_zero": "No plugin installed from it is uninstalled.",
       "removeDescription_one": "It also uninstalls the {{count}} plugin installed from it.",
       "removeDescription_other": "It also uninstalls the {{count}} plugins installed from it.",
+      "removeDescriptionUnknown": "It also uninstalls every plugin installed from it. Arden Code could not read which those are.",
       "removeLabel": "Remove {{name}}",
       "removeTitle": "Remove {{name}}?",
       "source": "Source",
@@ -866,6 +867,7 @@
       "update": "Update",
       "updateLabel": "Update {{name}}"
     },
+    "notReadAgain": "The change was made, but the plugins and slash commands could not be read again.",
     "scope": {
       "local": "For you, in this project",
       "managed": "From your organization",
