@@ -1,5 +1,5 @@
 import { waitFor } from "@testing-library/react";
-import { onTestFinished } from "vitest";
+import { onTestFinished, vi } from "vitest";
 import { cdp } from "vitest/browser";
 
 /** Waits until an element and everything inside it has finished animating, so it can be measured. */
@@ -120,6 +120,73 @@ export async function catchDisclosureMoves(): Promise<{ next: () => Promise<Disc
         },
       };
     },
+  };
+}
+
+/** An element's fade out as it started: how, and what it was then. */
+export interface FadeOut {
+  /** The element that fades: the one watched, or one it is in, which takes it along. */
+  readonly element: Element;
+  /** The opacity it is drawn at from start to end. */
+  readonly opacity: readonly number[];
+  /** How long it runs, in milliseconds. */
+  readonly duration: number;
+  /** Whether the element watched was out of reach (`inert`) as it started. */
+  readonly inert: boolean;
+  /** Whether the element watched was out of what a screen reader reads (`aria-hidden`) as it started. */
+  readonly hidden: boolean;
+}
+
+/**
+ * Catches, from now on, the fade out of the element `watched` finds: Motion's, of the element or of
+ * one it is in (ADR 0054). Motion fades through the browser's `element.animate()`, so the fade is
+ * caught as Motion starts it, without a frame drawn. Looking at frames instead misses a 120 ms fade
+ * on a busy machine, where one frame can take longer than the whole fade.
+ */
+export function catchFadeOut(watched: () => Element | null): {
+  next: () => Promise<FadeOut>;
+  caught: () => readonly FadeOut[];
+} {
+  const fades: FadeOut[] = [];
+  // oxlint-disable-next-line typescript/unbound-method -- called below with its element as `this`
+  const animate = Element.prototype.animate;
+  const spy = vi.spyOn(Element.prototype, "animate").mockImplementation(function (
+    this: Element,
+    keyframes,
+    options,
+  ) {
+    const animation = animate.call(this, keyframes, options);
+    const { effect } = animation;
+    const opacity = (effect instanceof KeyframeEffect ? effect.getKeyframes() : [])
+      .map((keyframe) => keyframe.opacity)
+      .filter((value) => value !== undefined)
+      .map(Number);
+    const element = watched();
+    if (element && this.contains(element) && opacity.length > 0 && opacity.at(-1) === 0) {
+      fades.push({
+        element: this,
+        opacity,
+        duration: Number(effect?.getComputedTiming().duration),
+        inert: element.closest("[inert]") !== null,
+        hidden: element.closest("[aria-hidden=true]") !== null,
+      });
+    }
+    return animation;
+  });
+  onTestFinished(() => {
+    spy.mockRestore();
+  });
+  return {
+    /** The first fade out caught, once there is one. */
+    async next() {
+      return waitFor(() => {
+        const [fade] = fades;
+        if (!fade) throw new Error("No fade out has started.");
+        return fade;
+      });
+    },
+    /** Every fade out caught so far. */
+    caught: () => fades,
   };
 }
 
