@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 
@@ -121,9 +121,6 @@ function StopsBackgroundWorkDialog({
 }) {
   const { t } = useTranslation();
   const answered = useRef(false);
-  // What had the focus, such as the message box, a folder's Remove or a menu's button, gets it back:
-  // the dialog has no trigger of its own.
-  const [returnFocusTo] = useState(() => document.activeElement);
   const answer = (go: boolean) => {
     if (answered.current) return;
     answered.current = true;
@@ -151,12 +148,6 @@ function StopsBackgroundWorkDialog({
       confirmLabel={texts.confirm}
       onConfirm={() => {
         answer(true);
-      }}
-      onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        if (returnFocusTo instanceof HTMLElement && returnFocusTo.isConnected) {
-          returnFocusTo.focus();
-        }
       }}
     />
   );

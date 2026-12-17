@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -19,8 +19,6 @@ export function TrustDialog({
 }) {
   const { t } = useTranslation();
   const answered = useRef(false);
-  // The message box had the focus, and gets it back: the dialog has no trigger of its own.
-  const [returnFocusTo] = useState(() => document.activeElement);
   const answer = (trusted: boolean) => {
     if (answered.current) return;
     answered.current = true;
@@ -38,12 +36,6 @@ export function TrustDialog({
       confirmLabel={t("sessions.trust.confirm")}
       onConfirm={() => {
         answer(true);
-      }}
-      onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        if (returnFocusTo instanceof HTMLElement && returnFocusTo.isConnected) {
-          returnFocusTo.focus();
-        }
       }}
     />
   );

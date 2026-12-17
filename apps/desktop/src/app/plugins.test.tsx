@@ -445,6 +445,25 @@ describe("Installing a plugin for you in every project (ADR 0053)", () => {
     expect(rust.callsTo("install_plugin")).toEqual([]);
   });
 
+  it("fits the smallest window at 200%, scrolling its choices under its buttons (#324)", async () => {
+    await page.viewport(500, 560);
+    const { user } = await details({ zoom: 200, folders: [folderProject("work", "arden-code")] });
+
+    await user.click(await screen.findByRole("button", { name: "Install…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Install github" });
+    await animationsDone(dialog);
+
+    const box = dialog.getBoundingClientRect();
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(dialog.scrollHeight).toBeGreaterThan(dialog.clientHeight);
+    for (const name of ["Cancel", "Install"]) {
+      const button = within(dialog).getByRole("button", { name }).getBoundingClientRect();
+      expect(button.top).toBeGreaterThanOrEqual(box.top);
+      expect(button.bottom).toBeLessThanOrEqual(box.bottom);
+    }
+  });
+
   it("has no accessibility violations while it asks", async () => {
     const { user } = await details();
 

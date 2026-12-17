@@ -1,5 +1,6 @@
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { usePanelRef } from "react-resizable-panels";
 
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
@@ -79,6 +80,7 @@ function useReturnFromSettings() {
 
 /** The frame around every page: title bar, sidebar, page, inspector and status bar. */
 export function AppShell() {
+  const { t } = useTranslation();
   useReturnFromSettings();
   const navigation = useNavigationHistory();
   useMouseNavigation(navigation);
@@ -131,13 +133,13 @@ export function AppShell() {
             >
               <Sidebar hidden={!sidebarOpen} />
             </ResizablePanel>
-            <ResizableHandle />
+            <ResizableHandle aria-label={t("regions.resizeSidebar")} />
             <ResizablePanel id="session-view" minSize="320px">
               <div data-area="session" tabIndex={-1} className="h-full overflow-auto">
                 <Outlet />
               </div>
             </ResizablePanel>
-            <ResizableHandle />
+            <ResizableHandle aria-label={t("regions.resizeInspector")} />
             <ResizablePanel
               id="inspector"
               panelRef={inspectorPanel}

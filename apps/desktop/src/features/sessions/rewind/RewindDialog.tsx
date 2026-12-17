@@ -37,7 +37,6 @@ export function RewindDialog({
   nameOf,
   onRewind,
   onClose,
-  onCloseAutoFocus,
 }: {
   /** The text of the message rewound to. */
   message: string;
@@ -48,7 +47,6 @@ export function RewindDialog({
   nameOf: (turnId: string) => string | undefined;
   onRewind: (scope: RewindScope) => void;
   onClose: () => void;
-  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -95,7 +93,6 @@ export function RewindDialog({
       onConfirm={() => {
         if (scope) onRewind(scope);
       }}
-      {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
     >
       <RadioGroup
         value={scope ?? ""}

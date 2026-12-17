@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -33,10 +32,6 @@ function RemoveQuestion({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  // What had the focus gets it back when nothing is removed: the dialog has no trigger of its own.
-  const [returnFocusTo] = useState(() => document.activeElement);
-  // Read as the dialog goes away, which happens in the same moment as the click that confirms.
-  const confirmed = useRef(false);
   const archived = sessions.filter((session) => session.archivedAt !== null).length;
 
   const remove = async () => {
@@ -73,20 +68,9 @@ function RemoveQuestion({
       } ${t("projects.remove.kept")}`}
       confirmLabel={t("projects.remove.confirm")}
       destructive
-      onConfirm={() => {
-        confirmed.current = true;
-        void remove();
-      }}
-      onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        // Once the project is removed, the removing says where the focus goes.
-        if (confirmed.current) return;
-        if (returnFocusTo instanceof HTMLElement && returnFocusTo.isConnected) {
-          returnFocusTo.focus();
-        } else {
-          focusNewSession();
-        }
-      }}
+      // Once the project is removed, the removing says where the focus goes; when it could not
+      // be, the focus goes back to what asked.
+      onConfirm={remove}
     />
   );
 }

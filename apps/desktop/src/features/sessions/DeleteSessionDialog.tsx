@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -25,10 +24,6 @@ function DeleteQuestion({
 }) {
   const { t } = useTranslation();
   const deleteSession = useDeleteSession();
-  // What had the focus gets it back when nothing is deleted: the dialog has no trigger of its own.
-  const [returnFocusTo] = useState(() => document.activeElement);
-  // Read as the dialog goes away, which happens in the same moment as the click that confirms.
-  const confirmed = useRef(false);
 
   return (
     <ConfirmDialog
@@ -45,25 +40,16 @@ function DeleteQuestion({
       }
       confirmLabel={t("sessions.delete.confirm")}
       destructive
-      onConfirm={() => {
-        confirmed.current = true;
-        void deleteSession(sessionId, fromRow);
-      }}
-      onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        // Once the session is deleted, the deleting says where the focus goes.
-        if (confirmed.current) return;
-        if (returnFocusTo instanceof HTMLElement && returnFocusTo.isConnected) {
-          returnFocusTo.focus();
-        }
-      }}
+      // Once the session is deleted, the deleting says where the focus goes; when it could not
+      // be, the focus goes back to what asked.
+      onConfirm={() => deleteSession(sessionId, fromRow)}
     />
   );
 }
 
 /**
  * Asks before a session is deleted for good (ADR 0036). The focus starts on Cancel, and Esc
- * cancels.
+ * cancels; it goes back to what asked when nothing is deleted.
  */
 export function DeleteSessionDialog() {
   const { t } = useTranslation();

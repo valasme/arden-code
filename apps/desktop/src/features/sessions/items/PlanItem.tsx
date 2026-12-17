@@ -3,6 +3,7 @@ import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ErrorNote } from "@/components/ErrorNote";
+import { ScrollRegion } from "@/components/ScrollRegion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AgentKind, PlanAnswer, PlanState } from "@/ipc/bindings";
@@ -85,9 +86,9 @@ export function PlanItem({ id, agent, plan, feedback, state, onAnswer }: PlanIte
       {plan === null ? (
         <p className="text-muted-foreground">{t("items.plan.noText", { agent: name })}</p>
       ) : (
-        <div className="max-h-96 overflow-y-auto">
+        <ScrollRegion aria-label={t("items.plan.region", { agent: name })} className="max-h-96">
           <MarkdownText text={plan} streaming={false} />
-        </div>
+        </ScrollRegion>
       )}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <Button
