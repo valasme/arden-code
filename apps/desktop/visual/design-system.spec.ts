@@ -76,8 +76,10 @@ const systemColors = (page: Page) =>
     const canvas = getComputedStyle(sample).color;
     sample.style.color = "LinkText";
     const linkText = getComputedStyle(sample).color;
+    sample.style.color = "Highlight";
+    const highlight = getComputedStyle(sample).color;
     sample.remove();
-    return { canvas, linkText };
+    return { canvas, linkText, highlight };
   });
 
 /**
@@ -140,6 +142,26 @@ for (const { name, colorScheme, forcedColors } of themes) {
       await expect(page.locator("[data-message-choices-sample]")).toHaveScreenshot(
         `choices-${name}.png`,
       );
+    },
+  );
+}
+
+for (const { name, colorScheme, forcedColors } of themes) {
+  test(
+    `an open menu, the keyboard on a row that is not checked, looks right in ${name} (#290)`,
+    { tag: "@screenshot" },
+    async ({ page }) => {
+      await page.emulateMedia({ colorScheme, forcedColors });
+      await openDesignSystem(page);
+
+      await page.getByRole("button", { name: "Model: Opus" }).focus();
+      await page.keyboard.press("Enter");
+      const menu = page.getByRole("menu");
+      await menu.getByRole("menuitemradio", { name: "Opus" }).focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(menu.getByRole("menuitemradio", { name: "Sonnet" })).toBeFocused();
+
+      await expect(menu).toHaveScreenshot(`menu-${name}.png`, { animations: "disabled" });
     },
   );
 }
@@ -324,6 +346,38 @@ test("in a high contrast theme, a checked radio button keeps its ring and dot (#
   expect(checked.dot).not.toBe("rgba(0, 0, 0, 0)");
   expect(unchecked.ring).not.toBe(canvas);
   expect(unchecked.dot).toBeNull();
+});
+
+/** How a menu row shows the focus and the check: its outline and its underline. */
+const rowLook = (row: ReturnType<Page["getByRole"]>) =>
+  row.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      outline: style.outlineStyle === "none" ? null : style.outlineColor,
+      underline: style.textDecorationLine.includes("underline"),
+    };
+  });
+
+test("in a high contrast theme, the menu row the keyboard is on has an outline, apart from the checked one (#290)", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active", colorScheme: "dark" });
+  await openDesignSystem(page);
+
+  await page.getByRole("button", { name: "Model: Opus" }).focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu");
+  const opus = menu.getByRole("menuitemradio", { name: "Opus" });
+  const sonnet = menu.getByRole("menuitemradio", { name: "Sonnet" });
+  await expect(opus).toHaveAttribute("aria-checked", "true");
+  // The keyboard goes from the checked row to the next one, which is not checked.
+  await opus.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(sonnet).toBeFocused();
+  const { highlight } = await systemColors(page);
+
+  expect(await rowLook(sonnet)).toEqual({ outline: highlight, underline: false });
+  expect(await rowLook(opus)).toEqual({ outline: null, underline: true });
 });
 
 test("in a high contrast theme, a link in an agent's reply has the theme's link color", async ({
