@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -24,17 +24,22 @@ import { firstLine } from "./rewindBlock";
  * The person's messages to rewind to, opened by `/rewind` in the style of the command palette
  * (ADR 0071): the newest first, each by its first line and time, filtered by what is typed. A
  * message sent before Arden Code kept what a rewind needs is listed, dimmed, with that reason.
+ * Left without a choice, it gives the focus back to `returnFocusTo`; a choice leaves the focus to
+ * the dialog it opens (#291).
  */
 export function RewindList({
   turns,
+  returnFocusTo,
   onChoose,
   onClose,
 }: {
   turns: readonly Turn[];
+  returnFocusTo: Element | null;
   onChoose: (turnId: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const chosen = useRef(false);
   const formatters = useFormatters();
   const [search, setSearch] = useState("");
   const wanted = search.trim().toLowerCase();
@@ -53,6 +58,13 @@ export function RewindList({
       <DialogContent
         className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 shadow-lg sm:max-w-[40rem]"
         showCloseButton={false}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (chosen.current) return;
+          if (returnFocusTo instanceof HTMLElement && returnFocusTo.isConnected) {
+            returnFocusTo.focus();
+          }
+        }}
       >
         <DialogHeader className="sr-only">
           <DialogTitle>{t("sessions.rewind.list.title")}</DialogTitle>
@@ -81,6 +93,7 @@ export function RewindList({
                     ? { "aria-label": t("sessions.rewind.list.item", { message: line, time }) }
                     : {})}
                   onSelect={() => {
+                    chosen.current = true;
                     onChoose(turn.id);
                   }}
                 >

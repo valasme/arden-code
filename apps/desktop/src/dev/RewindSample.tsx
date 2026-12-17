@@ -40,7 +40,7 @@ export function RewindSample() {
           message={prompts["turn-2"] ?? ""}
           preview={preview}
           nameOf={(turnId) => prompts[turnId]}
-          onRewind={() => {}}
+          onRewind={() => Promise.resolve()}
           onClose={() => {
             setOpen(false);
           }}

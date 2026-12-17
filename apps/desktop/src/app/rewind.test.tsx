@@ -10,6 +10,7 @@ import { useOverlayStore } from "@/state/overlays";
 import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
+import { settled } from "@/test/settled";
 
 import { App } from "./App";
 
@@ -424,6 +425,183 @@ describe("Rewind (ADR 0071)", () => {
     await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
+  });
+});
+
+/** A long message, the `n`th. */
+const said = (n: number) =>
+  `Message ${n}: rewrite the session view so that a long transcript scrolls smoothly at every zoom, keeping the message box in place`;
+
+/** A Claude session of `count` messages, each a long one, the first sent before the ids. */
+function longSession(count: number): Session {
+  return {
+    ...sessionNamed("session-1", "Fix the build", project.id, "claude"),
+    turns: Array.from({ length: count }, (_, index) =>
+      turn(index + 1, said(index + 1), {
+        id: `turn-${index + 1}`,
+        startedAt: new Date(Date.UTC(2026, 9, 3, 9, index)).toISOString(),
+        canRewind: index > 0,
+      }),
+    ),
+  };
+}
+
+/** The dry run for a rewind to the second message of a long session, with `files` files. */
+function longPreview(count: number, files: number) {
+  return () => ({
+    turnIds: Array.from({ length: count - 1 }, (_, index) => `turn-${index + 2}`),
+    turnsRefusal: null,
+    files: {
+      kind: "rewindable" as const,
+      files: Array.from(
+        { length: files },
+        (_, index) =>
+          `apps/desktop/src/features/sessions/rewind/a-very-long-folder-name/component-${index}.test.tsx`,
+      ),
+      insertions: 1200,
+      deletions: 870,
+    },
+  });
+}
+
+/**
+ * Opens the rewind dialog through `/rewind`'s list, for the message that starts with `typed`: a
+ * long session draws only its latest turns, so an early message's menu is not on the page.
+ */
+async function rewindFromTheList(user: ReturnType<typeof userEvent.setup>, typed: string) {
+  await slash(user, "/rewind");
+  await animationsDone(await screen.findByRole("dialog", { name: "Rewind" }));
+  await user.keyboard(typed);
+  await user.keyboard("{Enter}");
+  return screen.findByRole("alertdialog", { name: "Rewind to here?" });
+}
+
+describe("The rewind dialog at large text sizes (#291)", () => {
+  it("stays inside the smallest window at 200% with the longest preview, its buttons in view", async () => {
+    await page.viewport(500, 560);
+    const { user } = await open({
+      sessions: [longSession(120)],
+      rewindPreview: longPreview(120, 80),
+      zoom: 200,
+    });
+    const dialog = await rewindFromTheList(user, "Message 2:");
+    await within(dialog).findByRole("list", { name: "119 turns go" });
+    await animationsDone(dialog);
+
+    const box = dialog.getBoundingClientRect();
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+    for (const name of ["Cancel", "Rewind"]) {
+      const button = within(dialog).getByRole("button", { name }).getBoundingClientRect();
+      expect(button.top).toBeGreaterThanOrEqual(box.top);
+      expect(button.bottom).toBeLessThanOrEqual(box.bottom);
+      expect(button.right).toBeLessThanOrEqual(box.right);
+    }
+    // What it says scrolls, in a region the keyboard reaches, and nothing runs off the side.
+    const body = within(dialog).getByRole("region", { name: "Rewind to here?" });
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    expect(body).toHaveAttribute("tabindex", "0");
+    expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth);
+    await expectNoAccessibilityViolations(document.body);
+  });
+
+  it("draws at most 100 of the turns and files that go, and says how many more", async () => {
+    const { user } = await open({
+      sessions: [longSession(301)],
+      rewindPreview: longPreview(301, 250),
+    });
+    const dialog = await rewindFromTheList(user, "Message 2:");
+
+    const turnsGoing = await within(dialog).findByRole("list", { name: "300 turns go" });
+    expect(within(turnsGoing).getAllByRole("listitem")).toHaveLength(100);
+    expect(within(turnsGoing).getAllByRole("listitem")[0]?.textContent).toMatch(/^Message 2:/);
+    expect(dialog).toHaveTextContent("and 200 more");
+    const files = within(dialog).getByRole("list", { name: /^250 files go back/ });
+    expect(within(files).getAllByRole("listitem")).toHaveLength(100);
+    expect(dialog).toHaveTextContent("and 150 more");
+  });
+});
+
+describe("Where the focus goes from the rewind dialog (#291)", () => {
+  it("goes back to the message's … button when the dialog is cancelled", async () => {
+    const { user, dialog } = await dialogFor({});
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Actions for “Write notes.txt with one”" }),
+      ).toHaveFocus();
+    });
+  });
+
+  it("goes back to the message's … button when the rewind fails", async () => {
+    const { user, dialog } = await dialogFor({ failing: { rewind_session: "ARD-AGT-028" } });
+
+    await user.click(within(dialog).getByRole("button", { name: "Rewind" }));
+
+    await screen.findByText(/Claude Code did not rewind the files, so nothing was rewound/);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Actions for “Write notes.txt with one”" }),
+      ).toHaveFocus();
+    });
+  });
+
+  it("goes back to the message box, through /rewind's list, when the dialog it opened is cancelled", async () => {
+    const { user } = await open();
+    await slash(user, "/rewind");
+    const list = await screen.findByRole("dialog", { name: "Rewind" });
+    await animationsDone(list);
+    await user.keyboard("ONE{Enter}");
+    const dialog = await screen.findByRole("alertdialog", { name: "Rewind to here?" });
+    await within(dialog).findByRole("list", { name: /turns? go/ });
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => {
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+    });
+  });
+
+  it("goes back to the message box when /rewind's list is left with Esc", async () => {
+    const { user } = await open();
+    await slash(user, "/rewind");
+    await animationsDone(await screen.findByRole("dialog", { name: "Rewind" }));
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => {
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+    });
+  });
+
+  it("stays where the person put it when they went to another session before the rewind ended", async () => {
+    const other = sessionNamed("session-2", "Write the docs", project.id, "claude");
+    const { rust, user, dialog } = await dialogFor({
+      sessions: [claudeSession(), other],
+      holding: ["rewind_session"],
+    });
+
+    await user.click(within(dialog).getByRole("button", { name: "Rewind" }));
+    const row = within(screen.getByRole("complementary", { name: "Sidebar" })).getByRole("link", {
+      name: "Write the docs",
+    });
+    await user.click(row);
+    await screen.findByRole("heading", { name: "Write the docs" });
+    // The other session's message box takes the focus as it opens; the person moves it on.
+    row.focus();
+    rust.release("rewind_session");
+
+    await waitFor(() => {
+      expect(useDraftsStore.getState().texts["session-1"]).toBe(
+        "Write notes.txt with one\nand more",
+      );
+    });
+    await settled();
+    expect(row).toHaveFocus();
   });
 });
 

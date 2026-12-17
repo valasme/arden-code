@@ -1171,6 +1171,7 @@
         "title": "Rewind"
       },
       "menuItem": "Rewind to here…",
+      "more": "and {{number}} more",
       "noFiles": "Claude edited no files since this message.",
       "nothing": "There is no message to rewind to yet.",
       "onlyClaude": "Only Claude's file edits are restored, not changes from commands it ran or from you.",
