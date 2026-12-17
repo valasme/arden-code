@@ -7,7 +7,8 @@ import type { ReduceMotion, Session } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
-import { animationsDone, catchDisclosureMoves, motionDone } from "@/test/animations";
+import { closing } from "@/lib/motion";
+import { animationsDone, catchDisclosureMoves, catchFadeOut, motionDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
@@ -30,20 +31,8 @@ async function shownItem(name: RegExp) {
 const sessionRow = (id: string) =>
   sidebar().querySelector<HTMLElement>(`li[data-session-id="${id}"]`);
 
-/** How opaque a row is drawn: its own opacity, times its section's as that fades with it. */
-function drawnOpacity(row: HTMLElement) {
-  let opacity = 1;
-  for (let at: HTMLElement | null = row; at && at !== sidebar(); at = at.parentElement) {
-    opacity *= Number(getComputedStyle(at).opacity);
-  }
-  return opacity;
-}
-
 /** Where a row is moved to from its place in the list, in pixels down. */
 const offset = (row: HTMLElement) => new DOMMatrix(getComputedStyle(row).transform).m42;
-
-/** A row that has left the sidebar. */
-const gone = (row: HTMLElement | null) => row === null;
 
 /** A row at rest under Pinned. */
 const restingInPinned = (row: HTMLElement | null) =>
@@ -52,40 +41,42 @@ const restingInPinned = (row: HTMLElement | null) =>
   within(sidebar()).queryByRole("region", { name: "Pinned" })?.contains(row) === true;
 
 /**
- * How a row is drawn on each frame until it has `arrived`: where it is moved to, how opaque, and
- * whether it, or the section it leaves with, is out of reach and out of what a screen reader reads.
- * A session's action lands some frames after its menu item is clicked, later when the machine is
- * busy, so the frames run until then, for 3s at most.
+ * Where a row is drawn on each frame until it has `arrived`, moved from its place in the list. A
+ * session's action lands some frames after its menu item is clicked, later when the machine is
+ * busy, so the frames run until then, for 3s at most. Motion moves a row frame by frame, at most
+ * 40ms of its move each, so a move is drawn on a few frames however slowly they come.
  */
 async function framesOf(id: string, arrived: (row: HTMLElement | null) => boolean) {
-  const frames: { y: number; opacity: number; inert: boolean; hidden: boolean }[] = [];
+  const frames: { y: number }[] = [];
   const end = performance.now() + 3000;
   while (performance.now() < end) {
     // oxlint-disable-next-line no-await-in-loop -- one look at the row on each frame
     await new Promise((resolve) => requestAnimationFrame(resolve));
     const row = sessionRow(id);
-    if (row) {
-      frames.push({
-        y: offset(row),
-        opacity: drawnOpacity(row),
-        inert: row.closest("[inert]") !== null,
-        hidden: row.closest("[aria-hidden=true]") !== null,
-      });
-    }
+    if (row) frames.push({ y: offset(row) });
     if (arrived(row)) break;
   }
   return frames;
 }
 
 /**
- * A row fading out rather than going at once, out of reach and unread while it fades, and gone at
- * the end. On a busy machine, as few as one frame may be drawn during the 120ms fade.
+ * Runs an action that takes a session's row away, and checks the row fades out rather than going at
+ * once, with its section or alone: out of reach and unread from the start of its fade, and gone at
+ * the end. The fade is caught as it starts, since a busy machine can draw no frame during it.
  */
-function expectFadedOut(frames: Awaited<ReturnType<typeof framesOf>>, id: string) {
-  const leaving = frames.filter(({ opacity }) => opacity > 0 && opacity < 1);
-  expect(leaving.length, "it fades").toBeGreaterThan(0);
-  expect(leaving.every(({ inert, hidden }) => inert && hidden)).toBe(true);
-  expect(sessionRow(id)).toBeNull();
+async function expectFadesOut(id: string, act: () => Promise<void>) {
+  const fades = catchFadeOut(() => sessionRow(id));
+  await act();
+  const fade = await fades.next();
+  expect(fade.opacity, "it fades").toEqual([1, 0]);
+  expect(fade.duration, "as everything leaving does").toBe(closing.duration * 1000);
+  expect({ inert: fade.inert, hidden: fade.hidden }, "out of reach and unread").toEqual({
+    inert: true,
+    hidden: true,
+  });
+  await waitFor(() => {
+    expect(sessionRow(id), "gone at the end").toBeNull();
+  });
 }
 
 async function showSidebar(sessions: Session[], reduceMotion: ReduceMotion = "off") {
@@ -140,17 +131,17 @@ describe("A sidebar row", () => {
 
   it("fades out of the sidebar, out of reach at once, when its session is archived", async () => {
     const user = await twoSessions();
-    await user.click(await screen.findByRole("button", { name: "Session actions" }));
-    await user.click(await shownItem(/^Archive/));
 
-    expectFadedOut(await framesOf("session-1", gone), "session-1");
+    await expectFadesOut("session-1", async () => {
+      await user.click(await screen.findByRole("button", { name: "Session actions" }));
+      await user.click(await shownItem(/^Archive/));
+    });
   });
 
   it("fades out of the Playground before the Playground says it has no sessions", async () => {
     const user = await showSidebar([sessionNamed("session-1", "Fix the build")]);
-    await actOn(user, "Fix the build", /^Archive/);
 
-    expectFadedOut(await framesOf("session-1", gone), "session-1");
+    await expectFadesOut("session-1", () => actOn(user, "Fix the build", /^Archive/));
     expect(within(sidebar()).getByText("No sessions yet.")).toBeVisible();
   });
 
@@ -159,9 +150,8 @@ describe("A sidebar row", () => {
       sessionNamed("session-1", "Fix the build"),
       sessionNamed("session-2", "In the folder", "folder-1"),
     ]);
-    await actOn(user, "In the folder", /^Archive/);
 
-    expectFadedOut(await framesOf("session-2", gone), "session-2");
+    await expectFadesOut("session-2", () => actOn(user, "In the folder", /^Archive/));
     expect(within(sidebar()).queryByRole("heading", { name: "my-app" })).toBeNull();
   });
 
@@ -170,9 +160,8 @@ describe("A sidebar row", () => {
     await actOn(user, "Write the docs", /^Pin/);
     await within(sidebar()).findByRole("heading", { name: "Pinned" });
     await motionDone(sidebar());
-    await actOn(user, "Write the docs", /^Archive/);
 
-    expectFadedOut(await framesOf("session-2", gone), "session-2");
+    await expectFadesOut("session-2", () => actOn(user, "Write the docs", /^Archive/));
     expect(within(sidebar()).queryByRole("heading", { name: "Pinned" })).toBeNull();
   });
 
@@ -185,9 +174,10 @@ describe("A sidebar row", () => {
     await user.click(await shownItem(/^Remove project/));
     const question = await screen.findByRole("alertdialog", { name: "Remove “my-app”?" });
     await animationsDone(question);
-    await user.click(within(question).getByRole("button", { name: "Remove project" }));
 
-    expectFadedOut(await framesOf("session-2", gone), "session-2");
+    await expectFadesOut("session-2", () =>
+      user.click(within(question).getByRole("button", { name: "Remove project" })),
+    );
   });
 
   it("moves to its place at once, and leaves at once, with reduced motion", async () => {
@@ -201,12 +191,17 @@ describe("A sidebar row", () => {
       "pinned by now",
     ).toBeVisible();
 
+    const fades = catchFadeOut(() => sessionRow("session-1"));
     await user.click(await screen.findByRole("button", { name: "Session actions" }));
     await user.click(await shownItem(/^Archive/));
 
-    const archiving = await framesOf("session-1", gone);
-    expect(archiving.every(({ opacity }) => opacity === 0 || opacity === 1)).toBe(true);
-    expect(sessionRow("session-1"), "archived by now").toBeNull();
+    await waitFor(() => {
+      expect(sessionRow("session-1"), "archived").toBeNull();
+    });
+    expect(
+      fades.caught().filter(({ duration }) => duration > 0),
+      "it leaves without a fade",
+    ).toEqual([]);
   });
 });
 
