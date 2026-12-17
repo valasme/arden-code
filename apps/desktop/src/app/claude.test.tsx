@@ -129,12 +129,31 @@ describe("Choosing the agent of a session (ADR 0039)", () => {
     expect(within(statusBar).getByText("Claude: replying")).toBeVisible();
   });
 
-  it("has no accessibility violations with the agent menu in the message box", async () => {
+  it("has no accessibility violations with the agent menu in the message box, closed or open", async () => {
     startSessionsRust({ sessions: [sessionNamed("session-1", null)] });
+    const user = userEvent.setup();
     renderApp("/session/session-1");
-
-    await screen.findByRole("button", { name: "Agent: Demo agent" });
+    const button = await screen.findByRole("button", { name: "Agent: Demo agent" });
     await expectNoAccessibilityViolations(document.body);
+
+    // Opened by keyboard, as a screen reader's user opens it.
+    button.focus();
+    await user.keyboard("{Enter}");
+    const menu = await screen.findByRole("menu");
+    const claude = within(menu).getByRole("menuitemradio", { name: "Claude" });
+    await waitFor(() => {
+      expect(claude, "the first agent, focused").toHaveFocus();
+    });
+    await animationsDone(menu);
+
+    expect(within(menu).getAllByRole("menuitemradio")).toHaveLength(2);
+    expect(claude).toHaveAttribute("aria-checked", "false");
+    expect(within(menu).getByRole("menuitemradio", { name: "Demo agent" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    // The menu itself: Radix hides the page behind an open menu and keeps the focus in the menu.
+    await expectNoAccessibilityViolations(menu);
   });
 });
 

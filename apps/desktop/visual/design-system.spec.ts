@@ -23,17 +23,32 @@ async function openDesignSystem(page: Page, search = "") {
 
 /**
  * What a screenshot of the window would miss, in CSS pixels: nothing, when every value is 0 or
- * less.
+ * less. It looks down and to both sides: a control pushed past the side of the page is cut off as
+ * surely as one below the window.
  */
 const missedByTheWindow = (page: Page) =>
   page.evaluate(() => {
     const region = document.querySelector("[data-area=session]");
     const content = region?.querySelector("main");
     const statusBar = document.querySelector("[data-area=statusbar]");
+    const bounds = region?.getBoundingClientRect();
+    const controls = [
+      ...(content?.querySelectorAll(
+        "button, input, [role=switch], [role=radio], [role=slider], [role=checkbox]",
+      ) ?? []),
+    ].map((control) => control.getBoundingClientRect());
     return {
       scrolledAway: region ? region.scrollHeight - region.clientHeight : Number.NaN,
       pageBelowTheWindow: (content?.getBoundingClientRect().bottom ?? Number.NaN) - innerHeight,
       frameBelowTheWindow: (statusBar?.getBoundingClientRect().bottom ?? Number.NaN) - innerHeight,
+      scrolledSideways: region ? region.scrollWidth - region.clientWidth : Number.NaN,
+      windowScrolledSideways: document.documentElement.scrollWidth - innerWidth,
+      controlPastTheRight: Math.max(
+        ...controls.map(({ right }) => right - (bounds?.right ?? Number.NaN)),
+      ),
+      controlPastTheLeft: Math.max(
+        ...controls.map(({ left }) => (bounds?.left ?? Number.NaN) - left),
+      ),
     };
   });
 
@@ -88,17 +103,21 @@ async function showWholePage(page: Page, search = "") {
 }
 
 for (const { name, colorScheme, forcedColors } of themes) {
-  test(`the design system page looks right in ${name}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme, forcedColors });
-    await showWholePage(page);
+  test(
+    `the design system page looks right in ${name}`,
+    { tag: "@screenshot" },
+    async ({ page }) => {
+      await page.emulateMedia({ colorScheme, forcedColors });
+      await showWholePage(page);
 
-    // The window is the whole page now; the document itself never scrolls.
-    await expect(page).toHaveScreenshot(`${name}.png`);
-  });
+      // The window is the whole page now; the document itself never scrolls.
+      await expect(page).toHaveScreenshot(`${name}.png`);
+    },
+  );
 }
 
 for (const { name, colorScheme, forcedColors } of themes) {
-  test(`a toast looks right in ${name}`, async ({ page }) => {
+  test(`a toast looks right in ${name}`, { tag: "@screenshot" }, async ({ page }) => {
     await page.emulateMedia({ colorScheme, forcedColors });
     await openDesignSystem(page);
 
@@ -110,19 +129,23 @@ for (const { name, colorScheme, forcedColors } of themes) {
 }
 
 for (const { name, colorScheme, forcedColors } of themes) {
-  test(`the message box's choices look right in ${name}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme, forcedColors });
-    await openDesignSystem(page);
+  test(
+    `the message box's choices look right in ${name}`,
+    { tag: "@screenshot" },
+    async ({ page }) => {
+      await page.emulateMedia({ colorScheme, forcedColors });
+      await openDesignSystem(page);
 
-    // The whole page's screenshot is 1% tolerant: this one is of the four menus alone.
-    await expect(page.locator("[data-message-choices-sample]")).toHaveScreenshot(
-      `choices-${name}.png`,
-    );
-  });
+      // The whole page's screenshot is 1% tolerant: this one is of the four menus alone.
+      await expect(page.locator("[data-message-choices-sample]")).toHaveScreenshot(
+        `choices-${name}.png`,
+      );
+    },
+  );
 }
 
 for (const { name, colorScheme, forcedColors } of themes) {
-  test(`Changes looks right in ${name}`, async ({ page }) => {
+  test(`Changes looks right in ${name}`, { tag: "@screenshot" }, async ({ page }) => {
     await page.emulateMedia({ colorScheme, forcedColors });
     await openDesignSystem(page);
 
@@ -132,7 +155,7 @@ for (const { name, colorScheme, forcedColors } of themes) {
 }
 
 for (const { name, colorScheme, forcedColors } of themes) {
-  test(`the rewind dialog looks right in ${name}`, async ({ page }) => {
+  test(`the rewind dialog looks right in ${name}`, { tag: "@screenshot" }, async ({ page }) => {
     await page.emulateMedia({ colorScheme, forcedColors });
     await openDesignSystem(page);
 
@@ -145,12 +168,31 @@ for (const { name, colorScheme, forcedColors } of themes) {
   });
 }
 
-test("the design system page looks right at 200% zoom", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
-  await showWholePage(page, "?zoom=2");
+test(
+  "the design system page looks right at 200% zoom",
+  { tag: "@screenshot" },
+  async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await showWholePage(page, "?zoom=2");
 
-  await expect(page).toHaveScreenshot("zoom-200.png");
-});
+    await expect(page).toHaveScreenshot("zoom-200.png");
+  },
+);
+
+// The window's minimum width (tauri.conf.json) at 100% and 150%, and the same layout width at 200%:
+// the Zoom setting grows every rem, so a wider window at a larger zoom lays out as a narrow one.
+for (const { width, zoom } of [
+  { width: 500, zoom: 1 },
+  { width: 500, zoom: 1.5 },
+  { width: 1000, zoom: 2 },
+]) {
+  test(`at ${zoom * 100}% zoom in a ${width} px window, nothing runs off a side`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await showWholePage(page, `?zoom=${zoom}`);
+  });
+}
 
 test("the page follows the Windows theme live", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
@@ -198,14 +240,32 @@ test("keyboard focus shows a 1px outline, and mouse clicks show none", async ({ 
     };
   });
   expect(keyboardRing).toEqual({ width: "1px", style: "solid", offset: "1px", shadow: "none" });
-  expect(await outline("input")).toMatchObject({ style: "none" });
+  expect(await outline("#ds-field-filled")).toMatchObject({ style: "none" });
+});
+
+test("the text fields are the app's own Input, filled, empty and invalid", async ({ page }) => {
+  await openDesignSystem(page);
+  const filled = page.getByRole("textbox", { name: "A text field" });
+  const empty = page.getByRole("textbox", { name: "An empty field" });
+  const invalid = page.getByRole("textbox", { name: "A name that is too long" });
+
+  await Promise.all(
+    [filled, empty, invalid].map((field) => expect(field).toHaveAttribute("data-slot", "input")),
+  );
+  await expect(filled).toHaveValue("A rounded field");
+  await expect(empty).toHaveValue("");
+  await expect(empty).toHaveAttribute("placeholder", "owner/repo");
+  await expect(invalid).toHaveAttribute("aria-invalid", "true");
+  const border = (field: typeof filled) =>
+    field.evaluate((element) => getComputedStyle(element).borderTopColor);
+  expect(await border(invalid)).not.toBe(await border(filled));
 });
 
 test("in a high contrast theme, borders and the focus outline stay visible", async ({ page }) => {
   await page.emulateMedia({ forcedColors: "active", colorScheme: "dark" });
   await openDesignSystem(page);
 
-  const input = page.getByRole("textbox");
+  const input = page.getByRole("textbox", { name: "A text field" });
   await input.focus();
   await page.keyboard.press("Shift+Tab");
   await input.focus();

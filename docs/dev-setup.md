@@ -103,7 +103,7 @@ CI runs `pnpm check`'s steps on Windows and on Linux, and these as well, which t
 |---|---|---|---|
 | The app builds | `pnpm build` | Yes | Yes |
 | End-to-end tests against the real app | `pnpm test:e2e` on Windows, `pnpm test:e2e:linux` on Linux | Yes | Yes |
-| Design system screenshots | `pnpm test:visual` | Yes | No: the baselines are Windows' |
+| Design system screenshots and interaction tests | `pnpm test:visual` | Yes | The interaction tests: the screenshots' baselines are Windows' |
 | Performance gates on the release build | `pnpm test:perf` | Yes | No: the targets are Windows' |
 | Security advisories and licenses of the Rust crates | `pnpm deny` | Once, on Linux | |
 | Spelling | `pnpm typos` | Once, on Linux | |
@@ -124,7 +124,7 @@ drives it through WebDriver (see [Linux](#linux)).
 A new or changed end-to-end test runs ten times before it is merged (CLAUDE.md). Locally, add `--repeat-each 10`
 to either command. On CI, start the CI workflow by hand on the branch with how many times to run each test:
 `gh workflow run CI --ref <branch> -f repeat-each=10`. It runs the end-to-end tests on Windows and on Linux that many
-times (about 12 minutes a time on Windows).
+times (about 12 minutes a time on Windows), and the design system tests as many times on each.
 
 `pnpm check:dev-restart` runs `pnpm dev` through a restart and a reset, and checks that it keeps serving the app, and
 ends when the app is closed. It runs on Windows only. CI cannot run it; run it after changing how the app restarts.

@@ -33,7 +33,7 @@ export function ToolCallItem({ name, input, status, output }: ToolCallItemProps)
         className="mt-[5px] size-3.5 shrink-0 self-start text-muted-foreground"
         strokeWidth={1.5}
       />
-      <code className="font-medium">{name}</code>
+      <code className="min-w-0 truncate font-medium">{name}</code>
       <code
         className={cn(
           "min-w-0 flex-1 text-muted-foreground",

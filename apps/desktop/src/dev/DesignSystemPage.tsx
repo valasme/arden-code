@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { Logo, Mark, Wordmark } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { RadioGroup, RadioGroupButton, RadioGroupItem } from "@/components/ui/radio-group";
 import { Slider } from "@/components/ui/slider";
@@ -183,7 +184,7 @@ export function DesignSystemPage({
           Inter Variable for the interface. Numbers in tables use tabular figures:{" "}
           <span className="tabular-nums">0123456789 · 1111111111</span>
         </p>
-        <pre className="border border-border bg-muted p-3 text-sm">
+        <pre className="border border-border bg-muted p-3 text-sm whitespace-pre-wrap">
           <code>
             {"const isEqual = a !== b && c === d; // -> => >= <= Cascadia Code, no ligatures"}
           </code>
@@ -213,13 +214,21 @@ export function DesignSystemPage({
           <Button>Default</Button>
           <Button size="lg">Large</Button>
         </div>
-        <label className="flex max-w-xs flex-col gap-1 text-sm">
-          A text field
-          <input
-            className="h-8 border border-input bg-background px-2.5 text-sm"
-            defaultValue="A rounded field"
-          />
-        </label>
+        {/* The states the app shows a field in: filled, empty with a hint, and refused (Rename). */}
+        <div className="flex flex-wrap gap-4 text-sm">
+          <span className="flex w-48 flex-col gap-1">
+            <label htmlFor="ds-field-filled">A text field</label>
+            <Input id="ds-field-filled" defaultValue="A rounded field" />
+          </span>
+          <span className="flex w-48 flex-col gap-1">
+            <label htmlFor="ds-field-empty">An empty field</label>
+            <Input id="ds-field-empty" placeholder="owner/repo" />
+          </span>
+          <span className="flex w-48 flex-col gap-1">
+            <label htmlFor="ds-field-invalid">A name that is too long</label>
+            <Input id="ds-field-invalid" aria-invalid defaultValue="A rounded field, and more" />
+          </span>
+        </div>
         <div className="flex flex-wrap items-center gap-6 text-sm">
           <span className="flex items-center gap-2">
             <Switch id="ds-switch-on" defaultChecked />
@@ -249,7 +258,11 @@ export function DesignSystemPage({
           </RadioGroup>
         </div>
         <div className="flex flex-wrap items-center gap-6">
-          <RadioGroup aria-label="A choice" defaultValue="system" className="flex w-auto gap-0">
+          <RadioGroup
+            aria-label="A choice"
+            defaultValue="system"
+            className="flex w-auto flex-wrap gap-0"
+          >
             <RadioGroupButton value="system">Same as Windows</RadioGroupButton>
             <RadioGroupButton value="light">Light</RadioGroupButton>
             <RadioGroupButton value="dark">Dark</RadioGroupButton>
@@ -308,7 +321,7 @@ export function DesignSystemPage({
           <div className="flex items-center border-b border-border bg-background px-2">
             Title bar
           </div>
-          <div className="grid grid-cols-[10rem_1fr_8rem]">
+          <div className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,8rem)] break-words">
             <div className="border-r border-border bg-sidebar p-2 text-sidebar-foreground">
               Sidebar
             </div>

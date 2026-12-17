@@ -1,6 +1,15 @@
 # Screenshot tests of the design system page
 
-`design-system.spec.ts` takes screenshots of `/dev/design-system`. Run it with `pnpm test:visual`.
+`design-system.spec.ts` takes screenshots of `/dev/design-system` and checks how the page behaves: themes, focus,
+high contrast, and that nothing runs off a side at the larger zooms. Run it with `pnpm test:visual`.
+
+The screenshots' baselines are Windows' own: fonts and antialiasing differ by platform. The screenshot tests carry the
+`@screenshot` tag, and `playwright.visual.config.ts` leaves them out on any other platform, so on Linux
+`pnpm test:visual` runs the interaction tests alone. CI runs both on Windows and the interaction tests on Linux.
+
+To get new baselines without a Windows machine, push the change: the Windows check fails on the shots it changes and
+keeps what it saw in its `test-results` artifact, where each failed shot has an `-actual.png`. Look at each one before
+committing it as the baseline.
 
 ## After an intended visual change
 
