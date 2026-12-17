@@ -27,7 +27,7 @@ export function ActionRow({ id, label, description, button, onClick, waiting }: 
         </p>
         {/* Always there, so a screen reader hears it when it fills; empty, it takes no room. */}
         {waiting ? (
-          <p role="status" className="text-xs text-muted-foreground empty:hidden">
+          <p role="status" className="text-xs text-muted-foreground empty:sr-only">
             {busy && waiting.slow ? waiting.text : ""}
           </p>
         ) : null}
