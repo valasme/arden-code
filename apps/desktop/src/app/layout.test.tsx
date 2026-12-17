@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { page } from "vitest/browser";
 import { z } from "zod";
 
+import { type SettingsTab, settingsTabs } from "@/features/settings/tabs";
 import type { Settings } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { expectNoAccessibilityViolations } from "@/test/axe";
@@ -233,19 +234,26 @@ describe("the layout controls in the title bar", () => {
 });
 
 describe("the routes", () => {
-  it.each([
-    ["general", "General"],
-    ["appearance", "Appearance"],
-    ["keyboard", "Keyboard"],
-    ["notifications", "Notifications"],
-    ["agents", "Agents"],
-    ["advanced", "Advanced"],
-    ["about", "About"],
-  ])("has a page for the %s settings tab", async (tab, title) => {
-    renderApp([`/settings/${tab}`]);
+  // Every tab Settings lists, each with the title its page must have: a tab added without one
+  // does not compile.
+  const titles: Record<SettingsTab, string> = {
+    general: "General",
+    appearance: "Appearance",
+    keyboard: "Keyboard",
+    notifications: "Notifications",
+    agents: "Agents",
+    git: "Git",
+    advanced: "Advanced",
+    about: "About",
+  };
+  it.each(settingsTabs.map((tab) => [tab, titles[tab]]))(
+    "has a page for the %s settings tab",
+    async (tab, title) => {
+      renderApp([`/settings/${tab}`]);
 
-    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeVisible();
-  });
+      expect(await screen.findByRole("heading", { level: 1, name: title })).toBeVisible();
+    },
+  );
 
   it("opens the first settings tab for /settings", async () => {
     renderApp(["/settings"]);

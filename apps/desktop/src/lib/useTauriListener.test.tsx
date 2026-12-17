@@ -43,6 +43,14 @@ function pretendListener() {
   };
 }
 
+/** Lets the test, not the clock, say when the waits between tries are over. */
+function controlTimers() {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+
 /** Renders a hook beside the notices, so what it tells the person can be seen. */
 const withToaster = ({ children }: { children: ReactNode }) => (
   <>
@@ -120,6 +128,7 @@ describe("useTauriListener", () => {
   });
 
   it("stops trying after a few times, and says so for a listener the app cannot do without", async () => {
+    controlTimers();
     const listener = pretendListener();
     listener.failNext(Number.POSITIVE_INFINITY);
     renderHook(
@@ -129,26 +138,30 @@ describe("useTauriListener", () => {
       { wrapper: withToaster },
     );
 
-    expect(await screen.findByText("Something went wrong (ARD-APP-002)")).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(screen.getByText("Something went wrong (ARD-APP-002)")).toBeInTheDocument();
+    });
     const tries = listener.started();
     expect(tries).toBeGreaterThan(1);
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    // Every wait the hook could still have set runs out now.
+    await vi.runAllTimersAsync();
     expect(listener.started()).toBe(tries);
     expect(listener.listening()).toBe(0);
   });
 
   it("does not try again once the component has gone", async () => {
+    controlTimers();
     const listener = pretendListener();
     listener.failNext(1);
     const { unmount } = renderHook(() => {
       useTauriListener(() => listener.listen());
     });
     await vi.waitFor(() => {
-      expect(listener.started()).toBe(1);
+      expect(vi.getTimerCount(), "a try again waits").toBe(1);
     });
 
     unmount();
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await vi.runAllTimersAsync();
 
     expect(listener.started()).toBe(1);
   });

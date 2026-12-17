@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { Project } from "@/ipc/bindings";
-import { animationsDone } from "@/test/animations";
+import { openMenu } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { folderProject, playground } from "@/test/sessions";
 
@@ -28,13 +28,6 @@ function renderMenu(projectId = "playground") {
     />,
   );
   return { chosen, opened: () => opened, ...view };
-}
-
-async function openMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
-  await user.click(screen.getByRole("button", { name }));
-  const menu = await screen.findByRole("menu");
-  await animationsDone(menu);
-  return menu;
 }
 
 describe("ProjectMenu", () => {

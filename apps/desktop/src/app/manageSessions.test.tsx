@@ -11,6 +11,7 @@ import { useSessionDialogsStore } from "@/state/sessionDialogs";
 import { animationsDone, motionDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
+import { settled } from "@/test/settled";
 
 import { App } from "./App";
 
@@ -497,10 +498,8 @@ describe("Deleting a session", () => {
     await deleteWithClicks("Write the docs");
     await focusGoesTo(within(sidebar()).getByRole("button", { name: "New session" }));
 
-    // Past the tooltip's delay: one opened by the focus would be showing by now.
-    await new Promise((resolve) => {
-      setTimeout(resolve, 700);
-    });
+    // Radix opens a tooltip on focus at once, with no delay: one opened by it would be open by now.
+    await settled();
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 

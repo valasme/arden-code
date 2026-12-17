@@ -13,7 +13,7 @@ import type {
   Theme,
 } from "@/ipc/bindings";
 import { rowDetails } from "@/features/sessions/rowDetail";
-import { defaultSettings } from "@/ipc/defaults.gen";
+import { defaultSettings, zoomRange } from "@/ipc/defaults.gen";
 
 import { ChoiceControl, RangeControl, ToggleControl } from "./controls";
 import { RegionalPreview } from "./RegionalPreview";
@@ -21,7 +21,6 @@ import { RestartNote, RestartToggle } from "./RestartControls";
 import { useStartupSettings } from "./startup";
 import type { SettingsTab } from "./tabs";
 import type { useChangeSetting } from "./useSettings";
-import { zoomRange } from "./zoom";
 
 /** What a setting's control is given. */
 interface ControlProps {

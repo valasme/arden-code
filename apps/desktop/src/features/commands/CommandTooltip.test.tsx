@@ -2,6 +2,8 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { userEvent as realInput } from "vitest/browser";
 
+import { settled } from "@/test/settled";
+
 import { CommandTooltip } from "./CommandTooltip";
 
 import "@/styles/global.css";
@@ -17,15 +19,6 @@ function renderButtons() {
   );
 }
 
-/** Waits past the tooltip's hover delay, so a tooltip that was going to open has opened. */
-async function waitPastDelay() {
-  await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 700);
-    });
-  });
-}
-
 describe("CommandTooltip", () => {
   it("opens no tooltip when the app moves focus to its control after a click, as a closing dialog does", async () => {
     renderButtons();
@@ -35,7 +28,8 @@ describe("CommandTooltip", () => {
     act(() => {
       screen.getByRole("button", { name: "New session" }).focus();
     });
-    await waitPastDelay();
+    // Radix opens a tooltip on focus at once, with no delay: by now it would be open.
+    await settled();
 
     expect(screen.queryByRole("tooltip")).toBeNull();
   });

@@ -1,6 +1,6 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { expectNoAccessibilityViolations } from "@/test/axe";
@@ -9,10 +9,10 @@ import { App } from "./App";
 
 import "@/styles/global.css";
 
-function mockAppInfo() {
+function mockAppInfo(version = "0.1.0") {
   mockIPC((command) => {
     if (command === "app_info") {
-      return { name: "Arden Code", version: "0.1.0" };
+      return { name: "Arden Code", version };
     }
     throw new Error(`unexpected command: ${command}`);
   });
@@ -23,7 +23,7 @@ function renderApp(entries = ["/"], initialIndex = entries.length - 1) {
 }
 
 describe("App", () => {
-  it("shows the app name and version reported by Rust", async () => {
+  it("opens on the welcome state", async () => {
     mockAppInfo();
 
     renderApp();
@@ -33,13 +33,41 @@ describe("App", () => {
     ).toBeVisible();
   });
 
-  it("puts the title bar above every page", async () => {
-    mockAppInfo();
+  it("shows the version Rust reports in the status bar", async () => {
+    mockAppInfo("9.8.7");
 
     renderApp();
 
-    expect(await screen.findByRole("banner")).toBeVisible();
-    expect(screen.getByRole("main")).toBeVisible();
+    expect(
+      await within(await screen.findByRole("contentinfo")).findByText("Version 9.8.7"),
+    ).toBeVisible();
+  });
+
+  it.each([
+    "/",
+    "/session/session-1",
+    "/archived",
+    "/settings/general",
+    "/plugins/installed",
+    "/claude/memory",
+    "/logs",
+    "/dev/design-system",
+  ])("puts the title bar above the page at %s", async (route) => {
+    mockAppInfo();
+
+    renderApp([route]);
+
+    // A page's own header counts as a banner to Testing Library too; the title bar comes first.
+    const [banner] = await screen.findAllByRole("banner");
+    if (!banner) throw new Error("no title bar");
+    expect(banner).toHaveAttribute("data-area", "titlebar");
+    const main = screen.getByRole("main");
+    expect(banner).toBeVisible();
+    expect(main).toBeVisible();
+    expect(
+      banner.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "the page comes after the title bar",
+    ).toBeTruthy();
   });
 
   it("has no accessibility violations", async () => {

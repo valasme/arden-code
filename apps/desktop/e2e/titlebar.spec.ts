@@ -4,6 +4,7 @@ import { expect, launchApp, test } from "./fixtures";
 import {
   bringForward,
   clientToScreen,
+  dragOnScreen,
   getWindow,
   hitTest,
   isMenuOpen,
@@ -121,7 +122,30 @@ test.describe("the title bar in the real app", () => {
     }
   });
 
-  test("clicking the logo opens the same system menu", async () => {
+  test("dragging the logo moves the window, as the bar's empty space does", async () => {
+    const app = await launchApp();
+    try {
+      await expect.poll(() => getWindow(app.pid), { timeout: 15_000 }).toBeDefined();
+      const before = getWindow(app.pid);
+      if (!before) throw new Error("the window is gone");
+      // The logo is the bar's first 32 pixels, the mark in their middle.
+      const scale = await app.page.evaluate(() => globalThis.devicePixelRatio);
+      const logo = clientToScreen(app.pid, 16 * scale, 16 * scale);
+
+      expect(dragOnScreen(app.pid, logo, { x: logo.x + 120, y: logo.y + 80 })).toBe(true);
+
+      await expect
+        .poll(() => {
+          const after = getWindow(app.pid);
+          return after && { x: after.x - before.x, y: after.y - before.y };
+        })
+        .toEqual({ x: 120, y: 80 });
+    } finally {
+      app.kill();
+    }
+  });
+
+  test("the Window menu button opens the same system menu", async () => {
     const app = await launchApp();
     try {
       await expect.poll(() => getWindow(app.pid), { timeout: 15_000 }).toBeDefined();

@@ -7,6 +7,7 @@ import type { ContextWindow, UsageLimits, UsageWindow } from "@/ipc/bindings";
 import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { settingsWith } from "@/test/settings";
+import { settled } from "@/test/settled";
 
 import { Figures } from "./Figures";
 
@@ -29,14 +30,17 @@ const plan: UsageLimits = {
 
 function startApp(usage: UsageLimits, showUsageLimits = true) {
   Object.assign(globalThis, { isTauri: true });
+  const asked: string[] = [];
   mockIPC(
     (command) => {
+      asked.push(command);
       if (command === "get_settings") return settingsWith({ agents: { showUsageLimits } });
       if (command === "usage_limits") return usage;
       return null;
     },
     { shouldMockEvents: true },
   );
+  return asked;
 }
 
 function renderFigures(contextWindow: ContextWindow | null = null) {
@@ -116,21 +120,26 @@ describe("Figures, with the usage limits", () => {
   });
 
   it("shows nothing when Claude Code reports no usage limits", async () => {
-    startApp({ report: "notForThisSignIn", windows: [] });
+    const asked = startApp({ report: "notForThisSignIn", windows: [] });
     renderFigures();
 
     await screen.findByText("Before");
-    // Give the figures every chance to arrive before saying there are none.
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await waitFor(() => {
+      expect(asked).toContain("usage_limits");
+    });
+    await settled();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("shows nothing when Show usage limits is off", async () => {
-    startApp(plan, false);
+    const asked = startApp(plan, false);
     renderFigures();
 
     await screen.findByText("Before");
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await waitFor(() => {
+      expect(asked).toContain("get_settings");
+    });
+    await settled();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
