@@ -236,7 +236,8 @@ describe("the layout controls in the title bar", () => {
       });
 
       const bar = screen.getByRole("banner");
-      expect(bar.scrollWidth, spilling(bar)).toBeLessThanOrEqual(bar.clientWidth);
+      expect(pastEdge(bar)).toEqual([]);
+      expect(bar.scrollWidth - bar.clientWidth, ROUNDING).toBeLessThanOrEqual(1);
       const strip = screen.getByRole("button", { name: /Search or run a command/ });
       expect(strip.getBoundingClientRect().width).toBeGreaterThanOrEqual(24);
       expect(getComputedStyle(screen.getByText("Search or run a command")).position).toBe(
@@ -246,7 +247,8 @@ describe("the layout controls in the title bar", () => {
       // The sidebar stays beside the page, which keeps its own width and does not scroll sideways.
       const main = screen.getByRole("main");
       expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeVisible();
-      expect(main.scrollWidth, spilling(main)).toBeLessThanOrEqual(main.clientWidth);
+      expect(pastEdge(main)).toEqual([]);
+      expect(main.scrollWidth - main.clientWidth, ROUNDING).toBeLessThanOrEqual(1);
     });
 
     it("still show the layout controls at 100% zoom", async () => {
@@ -350,16 +352,25 @@ describe("going back and forward", () => {
   });
 });
 
-/** What reaches past the right edge of an element's content, to name it when a test finds a spill. */
-function spilling(element: HTMLElement): string {
-  const box = element.getBoundingClientRect();
-  const edge = box.left + element.clientLeft + element.clientWidth;
-  const past = [...element.querySelectorAll("*")]
+/**
+ * Why a test allows a pixel between an element's scrolling width and its width: at a zoom the layout
+ * comes out in fractions of a pixel, and the browser rounds one down and the other up. On Windows
+ * the page at 200% is 318.72px wide, which reads as 319 and scrolls as 320 with nothing past it.
+ */
+const ROUNDING = "a pixel of rounding at most; what spills is named by pastEdge";
+
+/**
+ * What reaches past an element's right edge, and by how much. What an SVG draws inside itself is
+ * left out, as the SVG clips it to its own box.
+ */
+function pastEdge(element: HTMLElement): string[] {
+  const edge = element.getBoundingClientRect().right;
+  return [...element.querySelectorAll("*")]
+    .filter((child) => !child.parentElement?.closest("svg"))
     .map((child) => ({ child, right: child.getBoundingClientRect().right }))
     .filter(({ right }) => right > edge)
     .map(({ child, right }) => {
       const name = child.getAttribute("aria-label") ?? child.textContent?.slice(0, 40) ?? "";
-      return `<${child.tagName.toLowerCase()} class="${child.getAttribute("class") ?? ""}"> "${name}" ${(right - edge).toFixed(2)}px past`;
+      return `<${child.tagName.toLowerCase()}> "${name}" ${(right - edge).toFixed(2)}px past`;
     });
-  return `${element.tagName.toLowerCase()} is ${box.width.toFixed(2)}px wide; ${past.length > 0 ? past.join("; ") : "nothing reaches past its edge"}`;
 }
