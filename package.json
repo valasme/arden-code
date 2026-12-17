@@ -32,6 +32,7 @@
     "i18n:lint": "pnpm --filter @arden/desktop i18n:lint",
     "typos": "typos",
     "deny": "cargo deny check",
+    "advisories:js": "node scripts/js-advisories.ts",
     "brand:check": "node scripts/check-brand-outputs.mjs",
     "check:dev-restart": "node scripts/check-dev-restart.mjs",
     "licenses:build": "node scripts/generate-licenses.mjs",
