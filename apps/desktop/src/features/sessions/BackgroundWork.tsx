@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ScrollRegion } from "@/components/ScrollRegion";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useFormatters } from "@/features/settings/useFormatters";
@@ -199,11 +200,13 @@ function Details({
           <h3 id={finishedId} className="text-xs font-medium">
             {t("sessions.backgroundWork.finishedHeading")}
           </h3>
-          <ul aria-labelledby={finishedId} className="flex max-h-64 flex-col gap-2 overflow-y-auto">
-            {finished.map((task) => (
-              <FinishedRow key={task.id} task={task} />
-            ))}
-          </ul>
+          <ScrollRegion aria-labelledby={finishedId} className="max-h-64">
+            <ul aria-labelledby={finishedId} className="flex flex-col gap-2">
+              {finished.map((task) => (
+                <FinishedRow key={task.id} task={task} />
+              ))}
+            </ul>
+          </ScrollRegion>
         </section>
       )}
     </>

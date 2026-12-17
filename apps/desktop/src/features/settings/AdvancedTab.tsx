@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -28,33 +28,89 @@ function openLogsFolder() {
   commands.openLogsFolder().catch(report);
 }
 
+/** How long a file dialog may take to open before its row says it is waiting for it. */
+const SLOW_MS = 400;
+
+/** The actions that open a file dialog of the system's. */
+type FileAction = "export-diagnostics" | "export-settings" | "import-settings";
+
+/**
+ * Each file dialog opens once at a time (#324): its button does nothing until it is answered, and
+ * says it waits for it when it is slow to come. The others stay free.
+ */
+function useFileDialogs() {
+  const [waiting, setWaiting] = useState<ReadonlySet<FileAction>>(new Set());
+  const [slow, setSlow] = useState<ReadonlySet<FileAction>>(new Set());
+  // Read at once, so a second click before the page draws again opens nothing.
+  const open = useRef(new Set<FileAction>());
+  const timers = useRef(new Map<FileAction, number>());
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      for (const timer of pending.values()) window.clearTimeout(timer);
+    };
+  }, []);
+
+  const change = (set: ReadonlySet<FileAction>, action: FileAction, on: boolean) => {
+    const next = new Set(set);
+    if (on) next.add(action);
+    else next.delete(action);
+    return next;
+  };
+
+  const run = (action: FileAction, ask: () => Promise<unknown>) => {
+    if (open.current.has(action)) return;
+    open.current.add(action);
+    setWaiting((set) => change(set, action, true));
+    timers.current.set(
+      action,
+      window.setTimeout(() => {
+        setSlow((set) => change(set, action, true));
+      }, SLOW_MS),
+    );
+    void ask().finally(() => {
+      open.current.delete(action);
+      window.clearTimeout(timers.current.get(action));
+      timers.current.delete(action);
+      setWaiting((set) => change(set, action, false));
+      setSlow((set) => change(set, action, false));
+    });
+  };
+
+  return { run, waiting: (action: FileAction) => waiting.has(action), slow };
+}
+
 /** Advanced: the settings for people who look under the hood, and the ways to back up or reset. */
 export function AdvancedTab({ onViewLogs }: { onViewLogs: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState<"settings" | "app" | undefined>(undefined);
+  const dialogs = useFileDialogs();
+  const waitingFor = (action: FileAction) => ({
+    shown: dialogs.waiting(action),
+    slow: dialogs.slow.has(action),
+    text: t("settings.advanced.waitingForDialog"),
+  });
 
-  const exportDiagnostics = () => {
+  const exportDiagnostics = () =>
     commands
       .exportDiagnostics()
       .then((path) => {
         if (path) toast.success(t("settings.advanced.diagnostics.done", { path }));
       })
       .catch(report);
-  };
 
-  const exportSettings = () => {
+  const exportSettings = () =>
     commands
       .exportSettings()
       .then((path) => {
         if (path) toast.success(t("settings.advanced.export.done", { path }));
       })
       .catch(report);
-  };
 
   const importSettings = () => {
     const importing = beginChange(queryClient);
-    commands
+    return commands
       .importSettings()
       .then((imported) => {
         endChange(queryClient, importing, imported ?? undefined);
@@ -106,7 +162,10 @@ export function AdvancedTab({ onViewLogs }: { onViewLogs: () => void }) {
           label={t("settings.advanced.diagnostics.label")}
           description={t("settings.advanced.diagnostics.description")}
           button={t("settings.advanced.diagnostics.button")}
-          onClick={exportDiagnostics}
+          waiting={waitingFor("export-diagnostics")}
+          onClick={() => {
+            dialogs.run("export-diagnostics", exportDiagnostics);
+          }}
         />
       </div>
       <h2 className="mt-8 mb-2 text-xs font-medium text-muted-foreground">
@@ -125,14 +184,20 @@ export function AdvancedTab({ onViewLogs }: { onViewLogs: () => void }) {
           label={t("settings.advanced.export.label")}
           description={t("settings.advanced.export.description")}
           button={t("settings.advanced.export.button")}
-          onClick={exportSettings}
+          waiting={waitingFor("export-settings")}
+          onClick={() => {
+            dialogs.run("export-settings", exportSettings);
+          }}
         />
         <ActionRow
           id="import-settings"
           label={t("settings.advanced.import.label")}
           description={t("settings.advanced.import.description")}
           button={t("settings.advanced.import.button")}
-          onClick={importSettings}
+          waiting={waitingFor("import-settings")}
+          onClick={() => {
+            dialogs.run("import-settings", importSettings);
+          }}
         />
       </div>
       <h2 className="mt-8 mb-2 text-xs font-medium text-muted-foreground">

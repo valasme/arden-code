@@ -571,6 +571,46 @@ describe("Approval requests", () => {
   });
 });
 
+const planOf = (text: string): Item => ({
+  type: "plan",
+  id: "turn-1-plan-r1",
+  toolCallId: null,
+  plan: text,
+  feedback: null,
+  state: "waiting",
+});
+
+describe("A plan (#324)", () => {
+  it("scrolls a long plan in a region the keyboard reaches, named for it", async () => {
+    const user = userEvent.setup();
+    const steps = Array.from({ length: 60 }, (_, index) => `${index + 1}. Step ${index + 1}`);
+    renderItem(planOf(steps.join("\n")));
+
+    const region = await screen.findByRole("region", { name: "Claude's plan" });
+    await waitFor(() => {
+      expect(region.scrollHeight).toBeGreaterThan(region.clientHeight);
+    });
+    await user.tab();
+    expect(region).toHaveFocus();
+    // A real key press, which the browser itself scrolls with.
+    await browserUser.keyboard("{End}");
+    await waitFor(() => {
+      expect(region.scrollTop).toBeGreaterThan(0);
+    });
+  });
+
+  it("keeps a short plan out of the tab order, with nothing to scroll", async () => {
+    const user = userEvent.setup();
+    renderItem(planOf("1. Read the build script\n2. Fix the path"));
+
+    const region = await screen.findByRole("region", { name: "Claude's plan" });
+    await user.tab();
+
+    expect(region).not.toHaveFocus();
+    expect(screen.getByRole("button", { name: "Start, accepting edits" })).toHaveFocus();
+  });
+});
+
 describe("Every kind of item", () => {
   it("has no accessibility violations", async () => {
     const items: Item[] = [

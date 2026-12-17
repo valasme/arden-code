@@ -88,8 +88,7 @@ describe("the window's regions", () => {
     const user = userEvent.setup();
     renderApp();
     const sidebar = await screen.findByRole("complementary", { name: "Sidebar" });
-    const separator = screen.getAllByRole("separator")[0];
-    if (!separator) throw new Error("no separator between the sidebar and the session view");
+    const separator = screen.getByRole("separator", { name: "Resize the sidebar" });
     const before = width(sidebar);
 
     separator.focus();
@@ -100,12 +99,20 @@ describe("the window's regions", () => {
     });
   });
 
+  it("names each resize handle after the pane it resizes (#324)", async () => {
+    renderApp();
+    await screen.findByRole("complementary", { name: "Sidebar" });
+
+    expect(
+      screen.getAllByRole("separator").map((handle) => handle.getAttribute("aria-label")),
+    ).toEqual(["Resize the sidebar", "Resize the inspector"]);
+  });
+
   it("keeps the sidebar collapsed state in sync when it is dragged shut", async () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByRole("complementary", { name: "Sidebar" });
-    const separator = screen.getAllByRole("separator")[0];
-    if (!separator) throw new Error("no separator between the sidebar and the session view");
+    const separator = screen.getByRole("separator", { name: "Resize the sidebar" });
 
     separator.focus();
     // Far more than the sidebar's width, so it shrinks past its minimum and collapses.
@@ -261,10 +268,15 @@ describe("the routes", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "General" })).toBeVisible();
   });
 
-  it("says so when a page does not exist", async () => {
+  it("says so when a page does not exist, under a heading that takes the focus (#324)", async () => {
     renderApp(["/settings/nonsense"]);
 
-    expect(await screen.findByText("This page does not exist.")).toBeVisible();
+    const heading = await screen.findByRole("heading", { level: 1, name: "Page not found" });
+    expect(screen.getByText("This page does not exist.")).toBeVisible();
+    await waitFor(() => {
+      expect(heading).toHaveFocus();
+    });
+    expect(screen.getByRole("link", { name: "Go to the session view" })).toBeVisible();
   });
 
   it("has the design system page", async () => {

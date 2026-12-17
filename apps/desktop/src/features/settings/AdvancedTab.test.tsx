@@ -28,6 +28,8 @@ interface Options {
   saving?: Promise<void>;
   /** Changing a setting fails, as when the file cannot be written. */
   failChange?: boolean;
+  /** Holds the file dialogs open, as the person choosing a file does, until it resolves. */
+  choosing?: Promise<void>;
 }
 
 /** Rust as a test double, recording what the tab asks of it. */
@@ -39,6 +41,7 @@ function startApp({
   diagnosticsTo = null,
   saving,
   failChange = false,
+  choosing,
 }: Options = {}) {
   Object.assign(globalThis, { isTauri: true });
   let current = settings;
@@ -67,6 +70,9 @@ function startApp({
           advanced.logLevel = z.enum(["error", "warn", "info", "debug"]).parse(value);
         current = { ...current, advanced };
         return current;
+      }
+      if (["export_settings", "export_diagnostics", "import_settings"].includes(command)) {
+        await choosing;
       }
       if (command === "export_settings") return exportedTo;
       if (command === "export_diagnostics") return diagnosticsTo;
@@ -292,6 +298,38 @@ describe("Advanced → files", () => {
     await waitFor(() => {
       expect(screen.getByText(/^Settings exported to C:/)).toBeVisible();
     });
+  });
+
+  it("opens one file dialog at a time, saying so while it waits for one (#324)", async () => {
+    const dialog = heldBack();
+    const calls = startApp({
+      exportedTo: "C:\\Users\\Ada\\settings.json",
+      choosing: dialog.saving,
+    });
+    const user = userEvent.setup();
+    renderTab();
+    const exporting = await screen.findByRole("button", { name: "Export settings" });
+
+    await user.click(exporting);
+    await user.click(exporting);
+
+    expect(exporting).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByText("Waiting for the file dialog…")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(asked(calls, "export_settings")).toHaveLength(1);
+    // The others are not held up by it.
+    expect(screen.getByRole("button", { name: "Import settings" })).not.toHaveAttribute(
+      "aria-disabled",
+    );
+
+    dialog.saved();
+    await waitFor(() => {
+      expect(exporting).not.toHaveAttribute("aria-disabled");
+    });
+    expect(screen.queryByText("Waiting for the file dialog…")).toBeNull();
+    expect(await screen.findByText(/^Settings exported to C:/)).toBeInTheDocument();
   });
 
   it("says nothing when the person cancels the export", async () => {

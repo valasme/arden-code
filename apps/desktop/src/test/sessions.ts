@@ -193,6 +193,11 @@ interface Options {
   reduceMotion?: ReduceMotion;
   /** How much a session's row in the sidebar shows (#239). Title only by default. */
   rowDetail?: RowDetail;
+  /**
+   * The Zoom setting, in percent: 100 by default. The page puts it on the root element, where it
+   * stays after the test; `startSessionsRust` takes it off again as the test ends.
+   */
+  zoom?: number;
   /** The plugins Claude Code has installed (ADR 0053). None by default. */
   installedPlugins?: InstalledPlugin[];
   /** The plugins the person's marketplaces offer (ADR 0053). None by default. */
@@ -273,6 +278,7 @@ export function startSessionsRust({
   usageLimits = { report: "unknown", windows: [] },
   transcriptView = "normal",
   reduceMotion = "system",
+  zoom = 100,
   rowDetail = "title",
   installedPlugins = [],
   pluginCatalog = [],
@@ -330,6 +336,12 @@ export function startSessionsRust({
   };
   Object.assign(globalThis, { isTauri: true });
   mockWindows("main");
+  if (zoom !== 100) {
+    // The page leaves the zoom on the root element: the next test starts at 100% again.
+    onTestFinished(() => {
+      document.documentElement.style.removeProperty("--zoom");
+    });
+  }
   const sessions: Session[] = structuredClone(kept);
   const calls: { command: string; payload: unknown }[] = [];
   let made = sessions.length;
@@ -426,7 +438,7 @@ export function startSessionsRust({
         case "get_settings": {
           return settingsWith({
             general: { regionalFormat },
-            appearance: { transcriptView, reduceMotion, rowDetail },
+            appearance: { transcriptView, reduceMotion, rowDetail, zoom },
             agents: { allowBypassPermissions },
           });
         }

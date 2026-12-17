@@ -9,7 +9,6 @@ const ignore = [
   "src/routes/dev/**",
   "src/ipc/bindings.ts",
   "src/routeTree.gen.ts",
-  "src/components/ui/**",
 ];
 
 export default defineConfig({

@@ -280,6 +280,30 @@ describe("The background work popover (ADR 0077)", () => {
     await expectNoAccessibilityViolations(document.body);
   });
 
+  it("scrolls a long list of what finished in a region the keyboard reaches (#324)", async () => {
+    const many: FinishedTask[] = Array.from({ length: 30 }, (_, index) => ({
+      ...lint,
+      id: `t-${index}`,
+      description: `npm run check-${index}`,
+    }));
+    const { user } = await open({
+      backgroundWork: { "session-1": { running: [], finished: many } },
+    });
+    await user.click(
+      await within(messageBoxArea()).findByRole("button", {
+        name: "30 finished in the background",
+      }),
+    );
+
+    const popover = await screen.findByRole("dialog", { name: "Background work" });
+    const region = within(popover).getByRole("region", { name: "Finished" });
+    await waitFor(() => {
+      expect(region.scrollHeight).toBeGreaterThan(region.clientHeight);
+    });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(within(region).getByRole("list", { name: "Finished" })).toBeInTheDocument();
+  });
+
   it("says so when the agent did not say how a piece of work ended (#328)", async () => {
     const vanished: FinishedTask = {
       ...lint,

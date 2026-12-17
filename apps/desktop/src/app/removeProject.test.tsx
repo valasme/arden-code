@@ -152,6 +152,27 @@ describe("Removing a project", () => {
     });
   });
 
+  it("gives the focus back to the project's … button when the project could not be removed (#324)", async () => {
+    const rust = startSessionsRust({
+      folders: [work],
+      sessions: [sessionNamed("s2", "Fix login", "work")],
+      failing: { remove_project: "ARD-AGT-001" },
+    });
+    const user = userEvent.setup();
+    render(<App history={createMemoryHistory({ initialEntries: ["/"] })} />);
+    await screen.findByRole("link", { name: "Fix login" });
+    const actions = within(sidebar()).getByRole("button", { name: "Actions for arden-code" });
+
+    const question = await askToRemove(user);
+    await user.click(within(question).getByRole("button", { name: "Remove project" }));
+
+    expect(await screen.findByText(/ARD-AGT-001/)).toBeInTheDocument();
+    expect(rust.callsTo("remove_project")).toHaveLength(1);
+    await waitFor(() => {
+      expect(actions).toHaveFocus();
+    });
+  });
+
   it("has no accessibility violations while it asks", async () => {
     const { user } = await withProject();
 

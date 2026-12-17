@@ -468,6 +468,18 @@ describe("Deleting a session", () => {
     await focusGoesTo(row("Fix the build"));
   });
 
+  it("gives the focus back to the row when the session could not be deleted (#324)", async () => {
+    const { user } = await twoSessions({ entry: "/", failing: { delete_session: "ARD-AGT-001" } });
+    row("Write the docs").focus();
+
+    await user.keyboard("{Delete}");
+    const question = await screen.findByRole("alertdialog", { name: "Delete this session?" });
+    await user.click(within(question).getByRole("button", { name: "Delete session" }));
+
+    expect(await screen.findByText(/ARD-AGT-001/)).toBeInTheDocument();
+    await focusGoesTo(row("Write the docs"));
+  });
+
   it("moves the focus to the row before when the last row goes, and to New session when none is left", async () => {
     const { user } = await twoSessions({ entry: "/" });
     row("Fix the build").focus();

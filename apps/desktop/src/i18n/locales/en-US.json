@@ -281,7 +281,8 @@
     "zoomReset": "Reset zoom"
   },
   "common": {
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "close": "Close"
   },
   "contextMenu": {
     "copy": "Copy",
@@ -686,6 +687,7 @@
       "asks": "{{agent}} has a plan",
       "keepPlanning": "Keep planning",
       "noText": "{{agent}} did not send the plan's text.",
+      "region": "{{agent}}'s plan",
       "send": "Send",
       "startAcceptingEdits": "Start, accepting edits",
       "startAskingFirst": "Start, asking first",
@@ -761,7 +763,8 @@
   },
   "notFound": {
     "home": "Go to the session view",
-    "message": "This page does not exist."
+    "message": "This page does not exist.",
+    "title": "Page not found"
   },
   "notices": {
     "close": "Close notice",
@@ -912,6 +915,8 @@
   },
   "regions": {
     "inspector": "Inspector",
+    "resizeInspector": "Resize the inspector",
+    "resizeSidebar": "Resize the sidebar",
     "sidebar": "Sidebar"
   },
   "rowDetail": {
@@ -1390,7 +1395,8 @@
         "confirmTitle": "Reset Arden Code?",
         "description": "Delete your settings, sessions, logs, crash reports and caches, and start again as if it were new.",
         "label": "Reset Arden Code"
-      }
+      },
+      "waitingForDialog": "Waiting for the file dialog…"
     },
     "agents": {
       "account": "Account",
