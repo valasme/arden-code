@@ -50,14 +50,19 @@ export function focusedArea(): Area | undefined {
   return areaOrder.find((area) => area === name);
 }
 
-/** Moves the focus into an area: to its first control, or to the area itself when it has none. */
+/**
+ * Moves the focus into an area: to its first control that takes it, or to the area itself when
+ * none does. A control that is hidden or inert is passed over, and one the engine still refuses,
+ * such as a button in a disabled group, is known by the focus not arriving (#327).
+ */
 export function focusArea(area: Area) {
   const region = element(area);
   if (!region) return;
-  const inside = region.querySelector<HTMLElement>(tabbable);
-  if (inside) {
-    inside.focus();
-    return;
+  for (const candidate of region.querySelectorAll<HTMLElement>(tabbable)) {
+    if (candidate.closest("[inert]") !== null) continue;
+    if (!candidate.checkVisibility({ visibilityProperty: true })) continue;
+    candidate.focus();
+    if (document.activeElement === candidate) return;
   }
   // A region with nothing to press can still hold the focus, once it is allowed to.
   if (!region.hasAttribute("tabindex")) region.tabIndex = -1;

@@ -115,6 +115,13 @@ describe("Sessions in the command palette", () => {
     );
 
     expect(await screen.findByText("This session is archived.")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
+    });
+    // Nothing to write or send in, and Unarchive is the way back (#327).
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Send/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Unarchive" })).toBeVisible();
   });
 
   it("still finds commands as before, above the sessions", async () => {

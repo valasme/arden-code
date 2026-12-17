@@ -44,17 +44,17 @@ export interface PaletteSession {
 /** How many sessions the command palette lists before anything is typed. */
 const recentInPalette = 5;
 
+/** The sessions the command palette can offer, each list sorted once, the most recently used first. */
+export interface PaletteIndex {
+  current: readonly PaletteSession[];
+  archived: readonly PaletteSession[];
+}
+
 /**
- * The sessions the command palette offers for what has been typed (#71): with nothing typed, the
- * five used last; otherwise every session whose name or project matches, the most recently used
- * first, with the archived ones apart and only then. An untitled session goes by `untitled`, the
- * name the sidebar gives it.
+ * The palette's sessions, named and sorted once for a session list, so typing only filters them
+ * (#327). An untitled session goes by `untitled`, the name the sidebar gives it.
  */
-export function paletteSessions(
-  list: SessionList,
-  query: string,
-  untitled: string,
-): { recent: PaletteSession[]; archived: PaletteSession[] } {
+export function paletteIndex(list: SessionList, untitled: string): PaletteIndex {
   const projects = new Map(list.projects.map(({ project }) => [project.id, project.name]));
   const entries = (sessions: readonly SessionSummary[]) =>
     sessions
@@ -64,11 +64,25 @@ export function paletteSessions(
         name: session.title ?? untitled,
         project: projects.get(session.projectId) ?? "",
       }));
-  const current = entries([...list.pinned, ...list.projects.flatMap(({ sessions }) => sessions)]);
-  if (query.trim() === "") return { recent: current.slice(0, recentInPalette), archived: [] };
+  return {
+    current: entries([...list.pinned, ...list.projects.flatMap(({ sessions }) => sessions)]),
+    archived: entries(list.archived),
+  };
+}
+
+/**
+ * The sessions the command palette offers for what has been typed (#71): with nothing typed, the
+ * five used last; otherwise every session whose name or project matches, the most recently used
+ * first, with the archived ones apart and only then.
+ */
+export function paletteSessions(
+  index: PaletteIndex,
+  query: string,
+): { recent: PaletteSession[]; archived: PaletteSession[] } {
+  if (query.trim() === "") return { recent: index.current.slice(0, recentInPalette), archived: [] };
   const matching = (session: PaletteSession) =>
     matchesSearch({ label: session.name, description: session.project }, query);
-  return { recent: current.filter(matching), archived: entries(list.archived).filter(matching) };
+  return { recent: index.current.filter(matching), archived: index.archived.filter(matching) };
 }
 
 /**
@@ -95,6 +109,9 @@ export function projectsByUse(list: SessionList): Project[] {
 
 /** The project of the session used last, archived ones aside, if there is one. */
 export function latestProjectId(list: SessionList): string | undefined {
-  const current = [...list.pinned, ...list.projects.flatMap(({ sessions }) => sessions)];
-  return current.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]?.projectId;
+  let latest: SessionSummary | undefined;
+  for (const session of [...list.pinned, ...list.projects.flatMap(({ sessions }) => sessions)]) {
+    if (latest === undefined || session.updatedAt > latest.updatedAt) latest = session;
+  }
+  return latest?.projectId;
 }

@@ -1587,6 +1587,8 @@
     },
     "search": {
       "empty": "No setting matches.",
+      "found_one": "{{count}} setting matches.",
+      "found_other": "{{count}} settings match.",
       "label": "Search settings",
       "placeholder": "Search settings",
       "resultsLabel": "Search results"

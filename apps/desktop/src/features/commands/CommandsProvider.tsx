@@ -45,10 +45,36 @@ export interface AvailableCommand extends CommandDefinition {
   enabled: boolean;
 }
 
+/**
+ * The session a command for a session acts on: the one whose row has the focus, as a key does in
+ * File Explorer, and otherwise the open session (ADR 0036). `fromRow` says it was the row.
+ */
+export interface SessionTarget {
+  id: string | undefined;
+  fromRow: boolean;
+}
+
+/** The session a command for a session would act on now. */
+export function sessionTargetNow(openSession: string | undefined): SessionTarget {
+  const focused = focusedSessionId();
+  return { id: focused ?? openSession, fromRow: focused !== undefined };
+}
+
 interface Commands {
+  /** The commands as they apply now. */
   commands: readonly AvailableCommand[];
-  /** Runs a command. Says whether it ran: a command that cannot run right now does nothing. */
-  run: (id: CommandId) => boolean;
+  /**
+   * The commands as they apply to a session target held from earlier, such as the one the command
+   * palette opened with: it lists and runs its commands for that one target (#327).
+   */
+  commandsFor: (target: SessionTarget) => readonly AvailableCommand[];
+  /** The session a command for a session would act on now. */
+  targetNow: () => SessionTarget;
+  /**
+   * Runs a command, for `target` when given and otherwise for the session it would act on now.
+   * Says whether it ran: a command that cannot run right now does nothing.
+   */
+  run: (id: CommandId, target?: SessionTarget) => boolean;
 }
 
 const CommandsContext = createContext<Commands | undefined>(undefined);
@@ -58,6 +84,12 @@ export function useCommands(): Commands {
   const commands = useContext(CommandsContext);
   if (!commands) throw new Error("useCommands needs a CommandsProvider above it");
   return commands;
+}
+
+/** What a command does, given the session a command for a session acts on, and when it applies. */
+interface Action {
+  run: (target: SessionTarget) => void;
+  enabled?: (target: SessionTarget) => boolean;
 }
 
 function available(
@@ -128,17 +160,13 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
   const openFolder = useOpenFolder();
 
   const value = useMemo<Commands>(() => {
-    // A command for a session acts on the one whose row has the focus, as a key does in File
-    // Explorer, and otherwise on the open session. It applies when its action is in that session's
-    // menu (ADR 0036).
-    const sessionCommand = (action: SessionAction) => ({
-      run: () => {
-        const focused = focusedSessionId();
-        const id = focused ?? openSession;
-        if (id !== undefined) runSessionAction(action, id, focused !== undefined);
+    // A command for a session acts on its target (`SessionTarget`). It applies when its action is
+    // in that session's menu (ADR 0036).
+    const sessionCommand = (action: SessionAction): Action => ({
+      run: ({ id, fromRow }) => {
+        if (id !== undefined) runSessionAction(action, id, fromRow);
       },
-      enabled: () => {
-        const id = focusedSessionId() ?? openSession;
+      enabled: ({ id }) => {
         const session = id === undefined ? undefined : findSession(sessionList, id);
         if (session === undefined || !actionsFor(session).includes(action)) return false;
         if (action !== "addFolder" && action !== "moveFolder") return true;
@@ -147,7 +175,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         return foldersBlocked(session.archivedAt !== null, replyStateOf(last)) === null;
       },
     });
-    const actions: Record<CommandId, { run: () => void; enabled?: () => boolean }> = {
+    const actions: Record<CommandId, Action> = {
       "palette.open": { run: () => setPaletteOpen(true) },
       // A new session works where the open one does, or in the Playground (ADR 0039). The welcome
       // state, and an open session with no turns yet, already are one: the command goes to its
@@ -264,19 +292,24 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         run: () => changeSetting({ appearanceZoom: defaultSettings.appearance.zoom }),
       },
     };
-    return {
-      // A person's own shortcuts replace the defaults everywhere the shortcut is shown or used.
-      commands: commandDefinitions.map((definition) =>
+    const targetNow = () => sessionTargetNow(openSession);
+    // A person's own shortcuts replace the defaults everywhere the shortcut is shown or used.
+    const commandsFor = (target: SessionTarget) =>
+      commandDefinitions.map((definition) =>
         available(
           definition,
           effectiveShortcuts(definition, changed),
-          actions[definition.id].enabled?.() ?? true,
+          actions[definition.id].enabled?.(target) ?? true,
         ),
-      ),
-      run: (id) => {
+      );
+    return {
+      commands: commandsFor(targetNow()),
+      commandsFor,
+      targetNow,
+      run: (id, target = targetNow()) => {
         const action = actions[id];
-        if (!(action.enabled?.() ?? true)) return false;
-        action.run();
+        if (!(action.enabled?.(target) ?? true)) return false;
+        action.run(target);
         return true;
       },
     };
