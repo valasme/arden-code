@@ -3,6 +3,7 @@ import { AlertDialog } from "radix-ui";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { focusBack, focusIsFree } from "@/lib/focusBack";
 import { ScrollRegion } from "@/components/ScrollRegion";
 import { Button } from "@/components/ui/button";
 
@@ -77,11 +78,7 @@ export function ConfirmDialog({
     void ended
       .catch(() => undefined)
       .then(() => {
-        const nothingFocused =
-          document.activeElement === null || document.activeElement === document.body;
-        if (nothingFocused && returnTo instanceof HTMLElement && returnTo.isConnected) {
-          returnTo.focus();
-        }
+        if (focusIsFree()) focusBack(returnTo);
       });
   };
 

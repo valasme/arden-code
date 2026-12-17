@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
+import { focusIsFree } from "@/lib/focusBack";
 import { useCommands } from "@/features/commands/CommandsProvider";
 import { changesQuery } from "@/features/changes/useChanges";
 import { commands, type RewindPreview, type RewindScope, type Session } from "@/ipc/bindings";
@@ -114,9 +115,7 @@ export function useRewind(session: Session | undefined, keepWork: BackgroundWork
             // that the message went from the transcript and its text waits in the message box.
             // A person who went to another session, or put the focus elsewhere, keeps it there.
             const stillHere = useRepliesStore.getState().sessionId === id;
-            const focusFree =
-              document.activeElement === null || document.activeElement === document.body;
-            if (stillHere && focusFree) run("messageBox.focus");
+            if (stillHere && focusIsFree()) run("messageBox.focus");
           }
           await queryClient.invalidateQueries({ queryKey: sessionQuery(id).queryKey });
           await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
