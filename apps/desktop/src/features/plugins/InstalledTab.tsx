@@ -207,7 +207,8 @@ function InstalledRow({
 
 /**
  * The Installed tab (ADR 0053): every plugin the agents have installed, the ones from their
- * terminals too, filtered by the sidebar's search, each with what can be done with it.
+ * terminals too, filtered by the sidebar's search, each with what can be done with it. A status,
+ * there while it reads and as the search filters, says what it shows (#304).
  */
 export function InstalledTab() {
   const { t } = useTranslation();
@@ -217,28 +218,35 @@ export function InstalledTab() {
     useQuery(sessionListQuery).data?.projects.map((listing) => listing.project) ?? [];
 
   if (installed.isError) return <PluginsProblem error={toAppError(installed.error)} />;
-  if (!installed.data) {
-    return <p className="text-sm text-muted-foreground">{t("plugins.installed.reading")}</p>;
-  }
-  if (installed.data.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t("plugins.installed.none")}</p>;
-  }
-  const shown = installed.data.filter((plugin) => matches(plugin, query));
-  if (shown.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t("plugins.installed.noMatch")}</p>;
-  }
+  const shown = installed.data?.filter((plugin) => matches(plugin, query)) ?? [];
+  const status =
+    installed.data === undefined
+      ? t("plugins.installed.reading")
+      : installed.data.length === 0
+        ? t("plugins.installed.none")
+        : shown.length === 0
+          ? t("plugins.installed.noMatch")
+          : t("plugins.installed.count", { count: shown.length });
   return (
-    <ul
-      aria-label={t("plugins.installed.label")}
-      className="divide-y divide-border rounded-lg border border-border"
-    >
-      {shown.map((plugin) => (
-        <InstalledRow
-          key={`${plugin.agent}:${plugin.id}:${plugin.scope}:${plugin.projectPath ?? ""}`}
-          plugin={plugin}
-          projects={projects}
-        />
-      ))}
-    </ul>
+    <div className="flex flex-col gap-3">
+      {/* Said on screen when there is no list, and only to a screen reader beside one. */}
+      <p role="status" className={shown.length > 0 ? "sr-only" : "text-sm text-muted-foreground"}>
+        {status}
+      </p>
+      {shown.length > 0 ? (
+        <ul
+          aria-label={t("plugins.installed.label")}
+          className="divide-y divide-border rounded-lg border border-border"
+        >
+          {shown.map((plugin) => (
+            <InstalledRow
+              key={`${plugin.agent}:${plugin.id}:${plugin.scope}:${plugin.projectPath ?? ""}`}
+              plugin={plugin}
+              projects={projects}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }

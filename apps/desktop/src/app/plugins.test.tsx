@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { page } from "vitest/browser";
 import { z } from "zod";
@@ -147,6 +147,21 @@ describe("The Plugins page (ADR 0053)", () => {
 
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toHaveTextContent("deploy");
+  });
+
+  it("says in a status how many plugins it shows as the search filters them, and while it reads (#304)", async () => {
+    const { rust, user } = await openApp({ holding: ["installed_plugins"] }, "/plugins/installed");
+    expect(await screen.findByRole("status")).toHaveTextContent("Reading the installed plugins…");
+    rust.release("installed_plugins");
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("4 installed plugins");
+    });
+
+    await user.type(within(sidebar()).getByRole("searchbox", { name: "Search plugins" }), "dep");
+    expect(screen.getByRole("status")).toHaveTextContent("1 installed plugin");
+
+    await user.type(within(sidebar()).getByRole("searchbox", { name: "Search plugins" }), "qqq");
+    expect(screen.getByRole("status")).toHaveTextContent("No installed plugin matches.");
   });
 
   it("says when nothing is installed", async () => {
@@ -343,6 +358,75 @@ describe("Discover (ADR 0053)", () => {
     expect(screen.getByRole("region", { name: "github" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "All plugins" }));
     expect(screen.getByRole("listbox", { name: "Plugins" })).toBeVisible();
+  });
+
+  it("keeps the list when the arrow keys move in a narrow window, opens the details with Enter, and comes back to the list (#304)", async () => {
+    await page.viewport(500, 700);
+    useLayoutStore.setState({ sidebarOpen: false });
+    const { user } = await openApp({ pluginCatalog: catalog }, "/plugins/discover");
+    const list = await screen.findByRole("listbox", { name: "Plugins" });
+    await screen.findAllByRole("option");
+    list.focus();
+
+    await user.keyboard("{ArrowDown}");
+    expect(list).toBeVisible();
+    expect(list).toHaveFocus();
+    expect(screen.getByRole("option", { name: /^github/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("listbox", { name: "Plugins" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "github" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "All plugins" }));
+    const back = screen.getByRole("listbox", { name: "Plugins" });
+    expect(back).toHaveFocus();
+    // The rows are drawn again once the list has its size back.
+    expect(await screen.findByRole("option", { name: /^github/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("chooses a row on a click, not as the button goes down (#304)", async () => {
+    const { user } = await openApp({ pluginCatalog: catalog }, "/plugins/discover");
+    const github = await screen.findByRole("option", { name: /^github/ });
+
+    fireEvent.mouseDown(github);
+    expect(github).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("listbox", { name: "Plugins" })).toHaveFocus();
+
+    await user.click(github);
+    expect(github).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "github" })).toBeVisible();
+  });
+
+  it("keeps the chosen row drawn when the list scrolls away from it, and says each row's place (#304)", async () => {
+    const thousands = Array.from({ length: 4000 }, (_, at) =>
+      offered(`plugin-${String(at).padStart(4, "0")}@market`),
+    );
+    const { user } = await openApp({ pluginCatalog: thousands }, "/plugins/discover");
+    const list = await screen.findByRole("listbox", { name: "Plugins" });
+    await screen.findAllByRole("option");
+    list.focus();
+
+    await user.keyboard("{End}");
+    list.scrollTop = 0;
+    fireEvent.scroll(list);
+
+    await waitFor(() => {
+      const active = list.getAttribute("aria-activedescendant");
+      expect(active).not.toBeNull();
+      const row = document.getElementById(active!);
+      expect(row).not.toBeNull();
+      expect(row).toHaveAttribute("aria-posinset", "4000");
+    });
+    for (const row of offeredRows()) {
+      expect(row).toHaveAttribute("aria-setsize", "4000");
+    }
+    expect(offeredRows()[0]).toHaveAttribute("aria-posinset", "1");
   });
 
   it("has no accessibility violations", async () => {
@@ -1141,6 +1225,22 @@ describe("Managing marketplaces (ADR 0053)", () => {
     expect(marketplaceRow("acme")).toHaveTextContent(
       "https://git.acme.example/platform/marketplace.git · main",
     );
+  });
+
+  it("filters the marketplaces by the sidebar's search, and says how many it shows (#304)", async () => {
+    const { user } = await marketplacesTab();
+    expect(screen.getByRole("status")).toHaveTextContent("2 marketplaces");
+
+    await user.type(within(sidebar()).getByRole("searchbox", { name: "Search plugins" }), "acm");
+
+    const names = within(screen.getByRole("list", { name: "Marketplaces" }))
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(names).toEqual(["acme"]);
+    expect(screen.getByRole("status")).toHaveTextContent("1 marketplace");
+
+    await user.type(within(sidebar()).getByRole("searchbox", { name: "Search plugins" }), "qqq");
+    expect(screen.getByRole("status")).toHaveTextContent("No marketplace matches.");
   });
 
   it("adds a marketplace from the source typed, and says Claude Code's answer", async () => {

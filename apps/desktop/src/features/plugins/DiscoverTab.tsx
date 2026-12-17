@@ -1,7 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowLeftIcon, DownloadIcon, RefreshCwIcon, ShieldAlertIcon } from "lucide-react";
-import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -57,7 +65,16 @@ export function discoverable(
  * Install, which asks who gets it first. While it installs, and once it has, the pane says so; the
  * plugins installed and offered are read again afterwards.
  */
-function Details({ plugin, onBack }: { plugin: AvailablePlugin; onBack: () => void }) {
+function Details({
+  plugin,
+  onBack,
+  headingRef,
+}: {
+  plugin: AvailablePlugin;
+  onBack: () => void;
+  /** The heading, which takes the focus when the details take the list's place. */
+  headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
   const { t } = useTranslation();
   const formatters = useFormatters();
   const queryClient = useQueryClient();
@@ -105,7 +122,13 @@ function Details({ plugin, onBack }: { plugin: AvailablePlugin; onBack: () => vo
       </Button>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold break-words">{plugin.name}</h2>
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-lg font-semibold break-words outline-none"
+          >
+            {plugin.name}
+          </h2>
           <p className="text-xs text-muted-foreground">
             {plugin.marketplace} · {installs}
           </p>
@@ -169,20 +192,27 @@ function Details({ plugin, onBack }: { plugin: AvailablePlugin; onBack: () => vo
 
 /**
  * The plugins as a list the keyboard moves through: the list holds the focus and names the chosen
- * row, and only the rows on screen are drawn.
+ * row, and only the rows on screen are drawn, with the chosen one always among them, so the name
+ * points at a row that is there (#304). The arrow keys move the choice; Enter or a click opens it.
  */
 function PluginList({
   plugins,
   chosen,
   onChoose,
+  onOpen,
+  scroller,
 }: {
   plugins: readonly AvailablePlugin[];
   chosen: string | null;
+  /** Moves the choice to a row. */
   onChoose: (id: string) => void;
+  /** Opens a row's details. */
+  onOpen: (id: string) => void;
+  scroller: RefObject<HTMLDivElement | null>;
 }) {
   const { t } = useTranslation();
   const listId = useId();
-  const scroller = useRef<HTMLDivElement>(null);
+  const at = plugins.findIndex((plugin) => plugin.id === chosen);
   // The virtualizer's functions cannot be memoized, so the compiler leaves this component alone.
   // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useVirtualizer({
@@ -191,8 +221,11 @@ function PluginList({
     estimateSize: () => ROW_HEIGHT,
     overscan: 8,
     getItemKey: (index) => plugins[index]?.id ?? index,
+    rangeExtractor: (range) => {
+      const drawn = defaultRangeExtractor(range);
+      return at < 0 || drawn.includes(at) ? drawn : [...drawn, at].toSorted((a, b) => a - b);
+    },
   });
-  const at = plugins.findIndex((plugin) => plugin.id === chosen);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const last = plugins.length - 1;
@@ -202,6 +235,12 @@ function PluginList({
       Home: 0,
       End: last,
     };
+    if (event.key === "Enter" && at >= 0) {
+      event.preventDefault();
+      const open = plugins[at];
+      if (open) onOpen(open.id);
+      return;
+    }
     const next = targets[event.key];
     const plugin = next === undefined ? undefined : plugins[next];
     if (next === undefined || !plugin) return;
@@ -227,12 +266,15 @@ function PluginList({
           const plugin = plugins[row.index];
           if (!plugin) return null;
           return (
+            // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the list takes the keys for the row it names: Enter opens it
             <div
               key={row.key}
               id={`${listId}-${String(row.index)}`}
               role="option"
               aria-selected={plugin.id === chosen}
-              // The list holds the focus and names the chosen row; a row takes it only from a click.
+              aria-posinset={row.index + 1}
+              aria-setsize={plugins.length}
+              // The list holds the focus and names the chosen row.
               tabIndex={-1}
               className={cn(
                 "absolute inset-x-0 flex cursor-pointer flex-col justify-center gap-0.5 px-3 hover:bg-muted",
@@ -240,10 +282,13 @@ function PluginList({
               )}
               style={{ top: row.start, height: ROW_HEIGHT }}
               onMouseDown={(event) => {
-                // The list keeps the focus, so the arrow keys go on from the row clicked.
+                // The list keeps the focus, so the arrow keys go on from the row clicked. The press
+                // chooses nothing: the click, once the button comes up on the row, does.
                 event.preventDefault();
                 scroller.current?.focus();
-                onChoose(plugin.id);
+              }}
+              onClick={() => {
+                onOpen(plugin.id);
               }}
             >
               <span data-plugin-name className="truncate text-sm font-medium">
@@ -278,6 +323,17 @@ export function DiscoverTab() {
   });
   const [chosen, setChosen] = useState<string | null>(null);
   const [showing, setShowing] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Where the focus goes once the details have taken the list's place, or given it back.
+  const focusNext = useRef<"heading" | "list" | null>(null);
+  useEffect(() => {
+    const to = focusNext.current;
+    focusNext.current = null;
+    // In a wide window the list stays, and keeps the focus for the arrow keys.
+    if (to === "heading" && list.current?.checkVisibility() === false) heading.current?.focus();
+    if (to === "list") list.current?.focus();
+  });
   const shown = useMemo(() => discoverable(catalog.data ?? [], query), [catalog.data, query]);
   // The first plugin is chosen until the person chooses another.
   const plugin = shown.find((candidate) => candidate.id === chosen) ?? shown[0] ?? null;
@@ -348,9 +404,12 @@ export function DiscoverTab() {
               <PluginList
                 plugins={shown}
                 chosen={plugin?.id ?? null}
-                onChoose={(id) => {
+                scroller={list}
+                onChoose={setChosen}
+                onOpen={(id) => {
                   setChosen(id);
                   setShowing(true);
+                  focusNext.current = "heading";
                 }}
               />
             </div>
@@ -365,8 +424,10 @@ export function DiscoverTab() {
                   // A plugin's install, under way or done, is its own.
                   key={plugin.id}
                   plugin={plugin}
+                  headingRef={heading}
                   onBack={() => {
                     setShowing(false);
+                    focusNext.current = "list";
                   }}
                 />
               ) : (

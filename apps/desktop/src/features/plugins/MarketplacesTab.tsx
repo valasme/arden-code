@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { commands, type Marketplace, type MarketplaceAction } from "@/ipc/bindings";
 import { installedPluginsQuery, marketplacesQuery } from "@/ipc/queries";
 import { toAppError } from "@/lib/errors";
+import { usePluginsPageStore } from "@/state/pluginsPage";
 
 import { afterChange } from "./afterChange";
 import { ChangeOutcome } from "./ChangeOutcome";
@@ -136,10 +137,11 @@ export function AddMarketplace() {
 /**
  * The Marketplaces tab (ADR 0053): the person's marketplaces, each with Update and Remove, and a
  * way to add one from a GitHub \`owner/repo\`, a git address, a folder or a \`marketplace.json\`
- * address.
+ * address. The sidebar's search filters them by name, and a status says what is shown (#304).
  */
 export function MarketplacesTab() {
   const { t } = useTranslation();
+  const query = usePluginsPageStore((state) => state.query);
   const known = useQuery(marketplacesQuery);
   const installed = useQuery(installedPluginsQuery).data;
   // The plugins installed from each marketplace, each once however many scopes it is installed at.
@@ -152,19 +154,34 @@ export function MarketplacesTab() {
     }
     return ids;
   }, [installed]);
+  const wanted = query.trim().toLowerCase();
+  const shown =
+    known.data?.filter((marketplace) => marketplace.name.toLowerCase().includes(wanted)) ?? [];
+  const status =
+    known.data === undefined
+      ? t("plugins.marketplaces.reading")
+      : known.data.length === 0
+        ? t("plugins.marketplaces.none")
+        : shown.length === 0
+          ? t("plugins.marketplaces.noMatch")
+          : t("plugins.marketplaces.count", { count: shown.length });
 
   return (
     <div className="flex flex-col gap-6">
       <AddMarketplace />
       {known.isError ? <PluginsProblem error={toAppError(known.error)} /> : null}
-      {known.data === undefined ? null : known.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("plugins.marketplaces.none")}</p>
-      ) : (
+      {/* Said on screen when there is no list, and only to a screen reader beside one. */}
+      {known.isError ? null : (
+        <p role="status" className={shown.length > 0 ? "sr-only" : "text-sm text-muted-foreground"}>
+          {status}
+        </p>
+      )}
+      {shown.length === 0 ? null : (
         <ul
           aria-label={t("plugins.marketplaces.label")}
           className="divide-y divide-border rounded-lg border border-border"
         >
-          {known.data.map((marketplace) => (
+          {shown.map((marketplace) => (
             <MarketplaceRow
               key={marketplaceKey(marketplace.agent, marketplace.name)}
               marketplace={marketplace}
