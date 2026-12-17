@@ -297,7 +297,8 @@ export function DiscoverTab() {
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground" aria-live="polite">
-          {catalog.data
+          {/* Refresh's turning icon is told in words too, as every spinner's work is (ADR 0054). */}
+          {catalog.data && !refresh.isPending
             ? t("plugins.discover.count", { count: shown.length })
             : catalog.isError
               ? ""

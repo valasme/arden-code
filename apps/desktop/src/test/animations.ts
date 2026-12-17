@@ -2,10 +2,16 @@ import { waitFor } from "@testing-library/react";
 import { onTestFinished, vi } from "vitest";
 import { cdp } from "vitest/browser";
 
-/** Waits until an element and everything inside it has finished animating, so it can be measured. */
+/**
+ * Waits until an element and everything inside it has finished animating, so it can be measured. An
+ * animation that never ends, such as a spinner's, turns until its work is done: it is not waited for.
+ */
 export async function animationsDone(element: Element): Promise<void> {
   await Promise.all(
-    element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})),
+    element
+      .getAnimations({ subtree: true })
+      .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+      .map((animation) => animation.finished.catch(() => {})),
   );
 }
 
