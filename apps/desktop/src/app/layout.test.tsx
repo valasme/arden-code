@@ -236,7 +236,7 @@ describe("the layout controls in the title bar", () => {
       });
 
       const bar = screen.getByRole("banner");
-      expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+      expect(bar.scrollWidth, spilling(bar)).toBeLessThanOrEqual(bar.clientWidth);
       const strip = screen.getByRole("button", { name: /Search or run a command/ });
       expect(strip.getBoundingClientRect().width).toBeGreaterThanOrEqual(24);
       expect(getComputedStyle(screen.getByText("Search or run a command")).position).toBe(
@@ -246,7 +246,7 @@ describe("the layout controls in the title bar", () => {
       // The sidebar stays beside the page, which keeps its own width and does not scroll sideways.
       const main = screen.getByRole("main");
       expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeVisible();
-      expect(main.scrollWidth).toBeLessThanOrEqual(main.clientWidth);
+      expect(main.scrollWidth, spilling(main)).toBeLessThanOrEqual(main.clientWidth);
     });
 
     it("still show the layout controls at 100% zoom", async () => {
@@ -349,3 +349,17 @@ describe("going back and forward", () => {
     expect(event.defaultPrevented).toBe(false);
   });
 });
+
+/** What reaches past the right edge of an element's content, to name it when a test finds a spill. */
+function spilling(element: HTMLElement): string {
+  const box = element.getBoundingClientRect();
+  const edge = box.left + element.clientLeft + element.clientWidth;
+  const past = [...element.querySelectorAll("*")]
+    .map((child) => ({ child, right: child.getBoundingClientRect().right }))
+    .filter(({ right }) => right > edge)
+    .map(({ child, right }) => {
+      const name = child.getAttribute("aria-label") ?? child.textContent?.slice(0, 40) ?? "";
+      return `<${child.tagName.toLowerCase()} class="${child.getAttribute("class") ?? ""}"> "${name}" ${(right - edge).toFixed(2)}px past`;
+    });
+  return `${element.tagName.toLowerCase()} is ${box.width.toFixed(2)}px wide; ${past.length > 0 ? past.join("; ") : "nothing reaches past its edge"}`;
+}
