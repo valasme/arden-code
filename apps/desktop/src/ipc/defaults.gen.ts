@@ -41,3 +41,6 @@ export const defaultSettings: Settings = {
     "hardwareAcceleration": true
   }
 };
+
+/** The zoom limits, in percent, that Rust keeps the setting inside. */
+export const zoomRange = { min: 80, max: 200 } as const;

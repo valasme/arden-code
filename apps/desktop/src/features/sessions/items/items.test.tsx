@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { userEvent as browserUser } from "vitest/browser";
 
@@ -78,14 +78,25 @@ const nextFrame = () =>
     });
   });
 
-/** How many characters the item shows on each of the next frames. */
-async function shownOverFrames(container: HTMLElement, frames: number) {
+/**
+ * Each length the item's text is drawn at from now on, until it is drawn whole: every change to
+ * the page, however few frames a busy machine draws in the meantime.
+ */
+async function drawnLengthsUntil(container: HTMLElement, whole: number, change: () => void) {
   const lengths: number[] = [];
-  for (let frame = 0; frame < frames; frame += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- each frame follows the one before
-    await nextFrame();
-    lengths.push(container.textContent.length);
-  }
+  const observer = new MutationObserver(() => {
+    const length = container.textContent.length;
+    if (lengths.at(-1) !== length) lengths.push(length);
+  });
+  observer.observe(container, { subtree: true, childList: true, characterData: true });
+  onTestFinished(() => {
+    observer.disconnect();
+  });
+  change();
+  await waitFor(() => {
+    expect(container.textContent).toHaveLength(whole);
+  });
+  observer.disconnect();
   return lengths;
 }
 
@@ -95,13 +106,15 @@ describe("A reply's text as it streams (#132)", () => {
     await screen.findByText("A hash map");
     // A piece of 50 characters arrives at once, as Claude Code can send.
     const full = "A hash map keeps each value under a key, so a lookup is quick.";
-    rerender(streamingText(full));
 
-    const lengths = await shownOverFrames(container, 24);
-    // Not all at once, but in steps of a few characters (about eight frames on a quiet machine; a
-    // busy one can draw a step a frame late), and then all of it.
+    const lengths = await drawnLengthsUntil(container, full.length, () => {
+      rerender(streamingText(full));
+    });
+    // Not all at once, but in steps of a few characters (eight, one a frame), each longer than the
+    // one before, and then all of it.
     expect(lengths[0]).toBeLessThan(full.length);
-    expect(new Set(lengths).size).toBeGreaterThanOrEqual(4);
+    expect(lengths.length).toBeGreaterThanOrEqual(4);
+    expect(lengths.toSorted((a, b) => a - b)).toEqual(lengths);
     expect(lengths.at(-1)).toBe(full.length);
   });
 
@@ -109,8 +122,7 @@ describe("A reply's text as it streams (#132)", () => {
     const full = "A hash map keeps each value under a key, so a lookup is quick.";
     const { container } = renderItem(textItem(full), true);
 
-    const [first] = await shownOverFrames(container, 1);
-    expect(first).toBe(full.length);
+    expect(container.textContent, "drawn whole the first time").toHaveLength(full.length);
   });
 });
 
@@ -349,12 +361,6 @@ function drawnHeight(details: Element) {
   return Number.parseFloat(getComputedStyle(details, "::details-content").height);
 }
 
-/** The height a disclosure's content settles at, once it has finished moving. */
-async function settledHeight(details: Element) {
-  await new Promise((resolve) => setTimeout(resolve, 250));
-  return drawnHeight(details);
-}
-
 function thinkingNote() {
   const note = screen.getByText("Thinking").closest("details");
   if (!note) throw new Error("the thinking is not a disclosure");
@@ -428,13 +434,17 @@ describe("A disclosure", () => {
     const { rerender } = render(view("normal"));
     const note = thinkingNote();
     expect(drawnHeight(note), "folded, it has no height").toBe(0);
+    // The page's animation clock stops: a move that started would hold the content at its start.
+    await catchDisclosureMoves();
 
     rerender(view("verbose"));
 
     expect(note).toHaveAttribute("open");
     const height = drawnHeight(note);
     expect(height, "open at its full height at once").toBeGreaterThan(0);
-    expect(await settledHeight(note)).toBe(height);
+    await nextFrame();
+    await nextFrame();
+    expect(drawnHeight(note), "and stays so: it did not move").toBe(height);
 
     rerender(view("normal"));
 

@@ -1,4 +1,6 @@
-import { nextZoom, zoomRange } from "./zoom";
+import { zoomRange } from "@/ipc/defaults.gen";
+
+import { nextZoom } from "./zoom";
 
 describe("nextZoom", () => {
   it("steps up and down through the usual browser zoom levels", () => {
@@ -15,14 +17,10 @@ describe("nextZoom", () => {
     expect(nextZoom(101, "out")).toBe(100);
   });
 
-  it("stops at the ends of the range", () => {
+  it("stops at the ends of the range Rust keeps the setting inside, 80 to 200 percent", () => {
     expect(nextZoom(zoomRange.max, "in")).toBe(200);
     expect(nextZoom(zoomRange.min, "out")).toBe(80);
     expect(nextZoom(195, "in")).toBe(200);
     expect(nextZoom(85, "out")).toBe(80);
-  });
-
-  it("has the same range as Rust: 80 to 200 percent", () => {
-    expect(zoomRange).toEqual({ min: 80, max: 200 });
   });
 });

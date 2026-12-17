@@ -116,6 +116,21 @@ function openLongSession(count: number) {
   return rust;
 }
 
+/**
+ * Waits until the transcript is drawn the same on two frames in a row: everything in it measured,
+ * and the view no longer moving.
+ */
+async function transcriptStill() {
+  let last = "";
+  await waitFor(async () => {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const now = `${transcript().scrollTop} ${transcript().scrollHeight}`;
+    const same = now === last;
+    last = now;
+    expect(same, "the transcript still moves").toBe(true);
+  });
+}
+
 describe("A long session", () => {
   it("draws only the messages that are on the screen, and opens at the end", async () => {
     openLongSession(2000);
@@ -160,9 +175,10 @@ describe("A long session", () => {
       expect(distanceFromEnd()).toBeLessThan(90);
     });
 
-    // On a busy machine a message that was just measured can bring the view back to the end before
-    // the scroll is noticed, so the scroll is repeated (to the same place) until it is.
-    const scrolledTo = transcript().scrollTop - 3000;
+    // Up from the end, with the reply still drawn below the view, so what it is sent next is drawn
+    // too. On a busy machine a message that was just measured can bring the view back to the end
+    // before the scroll is noticed, so the scroll is repeated (to the same place) until it is.
+    const scrolledTo = transcript().scrollTop - 400;
     await waitFor(
       () => {
         transcript().scrollTop = scrolledTo;
@@ -170,11 +186,12 @@ describe("A long session", () => {
       },
       { timeout: 5000 },
     );
-    // Messages that were just drawn are measured, which can move the view a little. Let that settle.
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    // Messages that were just drawn are measured, which can move the view a little.
+    await transcriptStill();
     const before = transcript().scrollTop;
     for (let number = 41; number <= 60; number += 1) rust.emit(paragraph(number));
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(await screen.findByText(/Paragraph 60 of a long reply/)).toBeInTheDocument();
+    await transcriptStill();
 
     expect(Math.abs(transcript().scrollTop - before)).toBeLessThan(4);
     expect(jump()).not.toBeNull();

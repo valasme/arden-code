@@ -5,6 +5,7 @@ import { render, waitFor } from "@testing-library/react";
 import type { Settings, SystemPreferences } from "@/ipc/bindings";
 import { defaultSettings } from "@/ipc/defaults.gen";
 import { settingsQuery, systemPreferencesQuery } from "@/ipc/queries";
+import { settled } from "@/test/settled";
 
 import { beginChange } from "./changes";
 import { SettingsSync } from "./SettingsSync";
@@ -97,7 +98,7 @@ describe("keeping the page in step with Rust", () => {
     // The person changes a setting; the UI shows it at once, before Rust has answered the read.
     beginChange(client, { appearanceTheme: "dark" });
     answer?.(defaultSettings);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settled();
 
     expect(client.getQueryData(settingsQuery.queryKey)).toEqual(darkSettings);
   });

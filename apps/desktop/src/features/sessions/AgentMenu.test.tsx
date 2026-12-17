@@ -98,16 +98,24 @@ describe("AgentMenu", () => {
     expect(chosen).toEqual(["demo"]);
   });
 
-  it("works by keyboard", async () => {
+  it("works by keyboard: opens on Enter, moves with the arrows, and picks the agent focused", async () => {
     const user = userEvent.setup();
     const { chosen } = renderMenu("demo");
 
     screen.getByRole("button", { name: "Agent: Demo agent" }).focus();
     await user.keyboard("{Enter}");
+    const claude = await screen.findByRole("menuitemradio", { name: "Claude" });
+    const demo = screen.getByRole("menuitemradio", { name: "Demo agent" });
+    expect(claude, "the first agent, focused on opening").toHaveFocus();
+    expect(demo, "the session's agent, checked").toHaveAttribute("aria-checked", "true");
+
     await user.keyboard("{ArrowDown}");
+    expect(demo).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(claude).toHaveFocus();
     await user.keyboard("{Enter}");
 
-    expect(chosen.length).toBe(1);
+    expect(chosen).toEqual(["claude"]);
   });
 
   it("has no accessibility violations, closed or open", async () => {

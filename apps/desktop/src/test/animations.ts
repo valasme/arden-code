@@ -1,4 +1,5 @@
-import { waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { onTestFinished, vi } from "vitest";
 import { cdp } from "vitest/browser";
 
@@ -13,6 +14,17 @@ export async function animationsDone(element: Element): Promise<void> {
       .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
       .map((animation) => animation.finished.catch(() => {})),
   );
+}
+
+/**
+ * Opens the menu of the button named `name` with a click, and waits until it has opened: drawn in
+ * its portal, and its opening animation over, so what is in it can be seen and measured.
+ */
+export async function openMenu(user: UserEvent, name: string): Promise<HTMLElement> {
+  await user.click(screen.getByRole("button", { name }));
+  const menu = await screen.findByRole("menu");
+  await animationsDone(menu);
+  return menu;
 }
 
 /** Waits until the browser has drawn a frame with what changed before it. */

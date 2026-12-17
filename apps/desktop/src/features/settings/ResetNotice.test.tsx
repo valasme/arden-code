@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 
 import { Toaster } from "@/components/Toaster";
 import type { AppError } from "@/ipc/bindings";
+import { settled } from "@/test/settled";
 
 import { ResetNotice } from "./ResetNotice";
 
@@ -10,9 +11,15 @@ import "@/styles/global.css";
 
 function startApp(notice: AppError | null) {
   Object.assign(globalThis, { isTauri: true });
-  mockIPC((command) => (command === "take_reset_notice" ? notice : null), {
-    shouldMockEvents: true,
-  });
+  const asked: string[] = [];
+  mockIPC(
+    (command) => {
+      asked.push(command);
+      return command === "take_reset_notice" ? notice : null;
+    },
+    { shouldMockEvents: true },
+  );
+  return asked;
 }
 
 function renderNotice() {
@@ -45,10 +52,13 @@ describe("The notice of a reset that could not finish", () => {
   });
 
   it("says nothing when the reset finished, or none was asked for", async () => {
-    startApp(null);
+    const asked = startApp(null);
     renderNotice();
 
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await waitFor(() => {
+      expect(asked).toContain("take_reset_notice");
+    });
+    await settled();
     expect(screen.queryByText(/Notice/)).toBeNull();
   });
 });

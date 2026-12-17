@@ -10,6 +10,7 @@ import type { Settings } from "@/ipc/bindings";
 import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { settingsWith } from "@/test/settings";
+import { settled } from "@/test/settled";
 
 import { AdvancedTab } from "./AdvancedTab";
 
@@ -222,7 +223,7 @@ describe("Advanced → Hardware acceleration", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Restart now" }));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settled();
     expect(asked(calls, "restart_app")).toEqual([]);
     saved();
 
@@ -294,13 +295,16 @@ describe("Advanced → files", () => {
   });
 
   it("says nothing when the person cancels the export", async () => {
-    startApp({ exportedTo: null });
+    const calls = startApp({ exportedTo: null });
     const user = userEvent.setup();
     renderTab();
 
     await user.click(await screen.findByRole("button", { name: "Export settings" }));
 
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await waitFor(() => {
+      expect(asked(calls, "export_settings")).toHaveLength(1);
+    });
+    await settled();
     expect(screen.queryByText(/^Settings exported/)).toBeNull();
   });
 
@@ -394,7 +398,7 @@ describe("Advanced → Diagnostics", () => {
     await waitFor(() => {
       expect(asked(calls, "export_diagnostics")).toHaveLength(1);
     });
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await settled();
     expect(screen.queryByText(/^Diagnostics exported/)).toBeNull();
   });
 });

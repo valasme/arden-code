@@ -164,7 +164,7 @@ describe("About", () => {
     expect(screen.getByRole("button", { name: "Copy system info" })).toBeDisabled();
   });
 
-  it("opens a bug report that already holds the system information", async () => {
+  it("asks for a bug report to be opened, on Report a bug", async () => {
     const app = startApp();
     const user = userEvent.setup();
     renderTab();

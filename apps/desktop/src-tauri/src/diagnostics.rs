@@ -94,6 +94,11 @@ pub fn bug_report_url(system_info: &str) -> String {
     )
 }
 
+/// The address of a new bug report about this build on this computer, as Report a bug opens it.
+fn new_bug_report_url() -> String {
+    bug_report_url(&system_info_text())
+}
+
 /// Opens a new bug report in the browser, with the system information filled in and nothing else:
 /// no logs, no settings and no paths.
 ///
@@ -106,7 +111,7 @@ pub fn bug_report_url(system_info: &str) -> String {
 #[specta::specta]
 pub fn open_bug_report(app: AppHandle) -> Result<(), AppError> {
     app.opener()
-        .open_url(bug_report_url(&system_info_text()), None::<&str>)
+        .open_url(new_bug_report_url(), None::<&str>)
         .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))
 }
 
@@ -283,6 +288,21 @@ mod tests {
         );
         // The address holds no character that would break it.
         assert!(!url.contains(' ') && !url.contains('\n'), "{url}");
+    }
+
+    #[test]
+    fn the_bug_report_opened_holds_this_build_and_this_platform() {
+        let app = arden_core::app_info();
+        let url = new_bug_report_url();
+
+        for field in [
+            format!("{} {}\n", app.name, app.version),
+            format!("Build: {} ({})\n", app.commit, app.build_date),
+            format!("{}: ", crate::platform::SYSTEM_NAME),
+            format!("{}: ", crate::platform::WEB_ENGINE_NAME),
+        ] {
+            assert!(url.contains(&percent_encode(&field)), "{field:?} in {url}");
+        }
     }
 
     #[test]
