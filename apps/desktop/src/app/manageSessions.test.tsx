@@ -360,6 +360,31 @@ describe("Pinning a session", () => {
     expect(screen.queryByRole("option", { name: /^Pin session/ })).toBeNull();
   });
 
+  it("offers and runs the palette's commands for the session whose row had the focus when it opened (#327)", async () => {
+    const rust = startSessionsRust({
+      sessions: [
+        sessionNamed("session-1", "Fix the build"),
+        { ...sessionNamed("session-2", "Write the docs"), pinned: true },
+      ],
+    });
+    const user = userEvent.setup();
+    renderApp("/session/session-1");
+    await within(await screen.findByRole("complementary", { name: "Sidebar" })).findByRole("link", {
+      name: "Write the docs",
+    });
+    // The open session is not pinned; the row with the focus is.
+    row("Write the docs").focus();
+
+    await openPalette(user);
+    expect(screen.getByRole("option", { name: /Unpin session/ })).toBeVisible();
+    expect(screen.queryByRole("option", { name: /^Pin session/ })).toBeNull();
+    await user.click(screen.getByRole("option", { name: /Unpin session/ }));
+
+    await waitFor(() => {
+      expect(rust.callsTo("set_session_pinned")).toEqual([{ id: "session-2", pinned: false }]);
+    });
+  });
+
   it("hides a folder project with no sessions left in its list, but never the Playground", async () => {
     startSessionsRust({
       folders: [folderProject("folder-1", "my-app")],

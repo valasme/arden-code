@@ -1,6 +1,6 @@
 import type { SessionList, SessionSummary } from "@/ipc/bindings";
 
-import { paletteSessions } from "./sessionList";
+import { latestProjectId, paletteIndex, paletteSessions } from "./sessionList";
 
 const playground = {
   id: "playground",
@@ -67,32 +67,46 @@ const list: SessionList = {
 
 const ids = (sessions: readonly { id: string }[]) => sessions.map((session) => session.id);
 
+const index = paletteIndex(list, "New session");
+
 describe("paletteSessions", () => {
   it("lists the five sessions used last when nothing is typed, pinned ones too, and no archived one", () => {
-    const found = paletteSessions(list, "", "New session");
+    const found = paletteSessions(index, "");
 
     expect(ids(found.recent)).toEqual(["a3", "p2", "a2", "pinned", "p1"]);
     expect(found.archived).toEqual([]);
   });
 
   it("finds sessions by their name or their project's name, most recently used first", () => {
-    expect(ids(paletteSessions(list, "login", "New session").recent)).toEqual(["a3"]);
-    expect(ids(paletteSessions(list, "arden", "New session").recent)).toEqual(["a3", "a2", "a1"]);
+    expect(ids(paletteSessions(index, "login").recent)).toEqual(["a3"]);
+    expect(ids(paletteSessions(index, "arden").recent)).toEqual(["a3", "a2", "a1"]);
   });
 
   it("finds an untitled session by the name the sidebar gives it", () => {
-    expect(ids(paletteSessions(list, "new sess", "New session").recent)).toEqual(["p1"]);
+    expect(ids(paletteSessions(index, "new sess").recent)).toEqual(["p1"]);
   });
 
   it("lists matching archived sessions apart, only while something is typed", () => {
-    const found = paletteSessions(list, "login", "New session");
+    const found = paletteSessions(index, "login");
 
     expect(ids(found.archived)).toEqual(["x1"]);
   });
 
   it("names each session and its project", () => {
-    const [first] = paletteSessions(list, "", "New session").recent;
+    const [first] = paletteSessions(index, "").recent;
 
     expect(first).toEqual({ id: "a3", name: "Fix login", project: "arden-code" });
+  });
+});
+
+describe("latestProjectId", () => {
+  it("is the project of the session used last, pinned ones too and archived ones aside", () => {
+    expect(latestProjectId(list)).toBe("arden");
+  });
+
+  it("is none for a list with no sessions", () => {
+    expect(
+      latestProjectId({ ...list, pinned: [], projects: [], archived: list.archived }),
+    ).toBeUndefined();
   });
 });

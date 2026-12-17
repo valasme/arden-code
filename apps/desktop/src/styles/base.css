@@ -271,7 +271,16 @@ details[data-disclosure="still"]::details-content {
   outline-offset: 1px;
 }
 
-/* The command palette's search line is the panel's whole purpose; its caret shows where the focus is. */
+/*
+ * The command palette's search line shows the focus on the line around it, as the message box
+ * does, inside the panel's edge so the panel does not cut it off (#327).
+ */
 :root[data-focus-by] [data-slot="command-input"]:focus-visible {
   outline: none;
+}
+
+:root[data-focus-by="keyboard"]
+  [data-slot="command-input-wrapper"]:has([data-slot="command-input"]:focus-visible) {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
 }

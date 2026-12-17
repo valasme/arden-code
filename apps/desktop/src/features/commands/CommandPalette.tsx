@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { defaultFilter } from "cmdk";
 import { MessageSquareIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -21,11 +21,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
-import { paletteSessions, type PaletteSession } from "@/features/sessions/sessionList";
+import {
+  paletteIndex,
+  paletteSessions,
+  type PaletteSession,
+} from "@/features/sessions/sessionList";
 import { noSessions, sessionListQuery } from "@/ipc/queries";
 import { useOverlayStore } from "@/state/overlays";
 
-import { useCommands } from "./CommandsProvider";
+import { type SessionTarget, useCommands } from "./CommandsProvider";
 import { commandGroups } from "./registry";
 import { formatShortcut } from "./shortcuts";
 
@@ -88,34 +92,42 @@ export function CommandPalette() {
   const { t } = useTranslation();
   const open = useOverlayStore((state) => state.paletteOpen);
   const setOpen = useOverlayStore((state) => state.setPaletteOpen);
-  const { commands, run } = useCommands();
-  const enabled = commands.filter((command) => command.enabled);
+  const { commandsFor, targetNow, run } = useCommands();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  // The session the palette's commands act on is held as it opens, before the focus moves into
+  // it: the commands it lists and the one it runs agree (#327).
+  const [target, setTarget] = useState<SessionTarget | null>(null);
+  if (open && target === null) setTarget(targetNow());
+  // However it closes, from Esc or a chosen row, it opens empty next time.
+  if (!open && target !== null) {
+    setTarget(null);
+    setSearch("");
+  }
+  const enabled = target === null ? [] : commandsFor(target).filter((command) => command.enabled);
   const { data: list = noSessions } = useQuery(sessionListQuery);
-  const found = paletteSessions(list, search, t("sessions.untitled"));
+  // Named and sorted once for each session list; a keystroke only filters (#327).
+  const untitled = t("sessions.untitled");
+  const index = useMemo(() => paletteIndex(list, untitled), [list, untitled]);
+  const found = paletteSessions(index, search);
   const openSession = (id: string) => {
     setOpen(false);
     void navigate({ to: "/session/$id", params: { id } });
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) setSearch("");
-        setOpen(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
-        className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 shadow-lg sm:max-w-[40rem]"
+        // Down from the top, and no lower than the window's foot: the list gives up its height
+        // first, so at a large zoom in a small window the search line and the keys stay (#327).
+        className="top-[20%] flex max-h-[calc(80dvh-1rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 shadow-lg sm:max-w-[40rem]"
         showCloseButton={false}
       >
         <DialogHeader className="sr-only">
           <DialogTitle>{t("palette.title")}</DialogTitle>
           <DialogDescription>{t("palette.description")}</DialogDescription>
         </DialogHeader>
-        <Command filter={filter}>
+        <Command filter={filter} className="min-h-0 flex-1">
           <CommandInput
             placeholder={t("palette.placeholder")}
             value={search}
@@ -138,7 +150,7 @@ export function CommandPalette() {
                         keywords={[label]}
                         onSelect={() => {
                           setOpen(false);
-                          run(command.id);
+                          if (target !== null) run(command.id, target);
                         }}
                       >
                         <Icon
@@ -187,7 +199,7 @@ export function CommandPalette() {
         </Command>
         <div
           aria-hidden
-          className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py-2 text-2xs text-muted-foreground"
+          className="flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py-2 text-2xs text-muted-foreground"
         >
           <Hint keys={["ArrowUp", "ArrowDown"]} label={t("palette.hints.move")} />
           <Hint keys={["Enter"]} label={t("palette.hints.run")} />

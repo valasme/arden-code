@@ -12,6 +12,8 @@ import { settingsWith } from "@/test/settings";
 
 import { App } from "./App";
 
+import { expectNoAccessibilityViolations } from "@/test/axe";
+
 import "@/styles/global.css";
 
 const settingsForTheme = (theme: Settings["appearance"]["theme"]) =>
@@ -404,7 +406,25 @@ describe("searching the settings", () => {
         .map((h) => h.textContent),
     ).toEqual(["Zoom"]);
     expect(within(results).getByRole("slider", { name: "Zoom" })).toBeVisible();
-    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
+  it("keeps a heading for the page, says how many settings match, and leaves the focus in the search (#327)", async () => {
+    startApp();
+
+    await search("system");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Search results" })).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("5 settings match.");
+    expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
+    await expectNoAccessibilityViolations(screen.getByRole("main"));
+  });
+
+  it("says one setting matches in the singular (#327)", async () => {
+    startApp();
+
+    await search("zoom");
+
+    expect(await screen.findByRole("status")).toHaveTextContent("1 setting matches.");
   });
 
   it("finds a setting by a word in its description", async () => {
@@ -439,7 +459,8 @@ describe("searching the settings", () => {
   it("says when nothing matches, and goes back to the tab when the search is cleared", async () => {
     startApp();
     const user = await search("qqqq");
-    expect(await screen.findByText("No setting matches.")).toBeVisible();
+    expect(await screen.findByRole("status")).toHaveTextContent("No setting matches.");
+    expect(screen.getByRole("heading", { level: 1, name: "Search results" })).toBeVisible();
 
     await user.clear(screen.getByRole("searchbox", { name: "Search settings" }));
 

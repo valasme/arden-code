@@ -8,6 +8,7 @@ import { z } from "zod";
 import { noSessions } from "@/ipc/queries";
 import { commandDefinitions } from "@/features/commands/registry";
 import { formatShortcut } from "@/features/commands/shortcuts";
+import { trackFocusSource } from "@/lib/focusSource";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone } from "@/test/animations";
@@ -171,7 +172,7 @@ describe("the command palette", () => {
     await user.keyboard("{Control>}k{/Control}");
     const palette = await screen.findByRole("dialog", { name: "Command palette" });
 
-    // "Focus the message box" needs a message box, which only a session has, so it is not offered.
+    // The welcome state has a message box, as a session does.
     for (const [label, shortcut] of [
       ["Command palette", "Ctrl+K"],
       ["New session", "Ctrl+N"],
@@ -180,10 +181,22 @@ describe("the command palette", () => {
       ["Toggle inspector", "Ctrl+J"],
       ["Full screen", "F11"],
       ["Keyboard shortcuts", "Ctrl+/"],
+      ["Focus the message box", "Ctrl+L"],
     ] as const) {
       const option = within(palette).getByRole("option", { name: new RegExp(label) });
       expect(option, label).toHaveTextContent(shortcut);
     }
+  });
+
+  it("leaves out a command that cannot run where it opened, such as focusing a message box on a page with none (#327)", async () => {
+    const user = userEvent.setup();
+    renderApp(["/settings/general"]);
+    await screen.findByRole("heading", { level: 1, name: "General" });
+
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+
+    expect(within(palette).getByRole("option", { name: /Toggle sidebar/ })).toBeInTheDocument();
     expect(within(palette).queryByRole("option", { name: /Focus the message box/ })).toBeNull();
   });
 
@@ -204,6 +217,85 @@ describe("the command palette", () => {
       expect(sidebar()).toBeNull();
       expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
     });
+  });
+
+  it("opens empty again after a command ran from it (#327)", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("main");
+
+    await user.keyboard("{Control>}k{/Control}");
+    await user.keyboard("side");
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
+    });
+    await user.keyboard("{Control>}k{/Control}");
+
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    expect(within(palette).getByRole("combobox")).toHaveValue("");
+    expect(within(palette).getByRole("option", { name: /New session/ })).toBeInTheDocument();
+  });
+
+  it("outlines its search line while the keyboard has the focus in it (#327)", async () => {
+    // main.tsx follows what moves the focus, for the whole app.
+    const stop = trackFocusSource(document);
+    onTestFinished(() => {
+      stop();
+      delete document.documentElement.dataset["focusBy"];
+    });
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("main");
+
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    await animationsDone(palette);
+
+    const search = within(palette).getByRole("combobox");
+    expect(search).toHaveFocus();
+    const line = search.closest("[data-slot=command-input-wrapper]");
+    expect(line).not.toBeNull();
+    expect(getComputedStyle(line!).outlineStyle).toBe("solid");
+  });
+
+  it("fits the smallest window at the largest zoom, and the keyboard reaches its last row (#327)", async () => {
+    startingSettings = settingsWith({ appearance: { zoom: 200 } });
+    onTestFinished(() => {
+      document.documentElement.style.removeProperty("--zoom");
+    });
+    await page.viewport(500, 560);
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("main");
+    await waitFor(() => {
+      expect(document.documentElement.style.getPropertyValue("--zoom")).not.toBe("");
+    });
+
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    await animationsDone(palette);
+
+    const box = palette.getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(500);
+    expect(box.bottom).toBeLessThanOrEqual(560);
+    expect(palette.scrollWidth).toBeLessThanOrEqual(palette.clientWidth);
+    const list = within(palette).getByRole("listbox");
+    expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+
+    await user.keyboard("{End}");
+    const options = within(palette).getAllByRole("option");
+    const last = options.at(-1)!;
+    expect(last).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => {
+      const row = last.getBoundingClientRect();
+      const shown = list.getBoundingClientRect();
+      expect(row.top).toBeGreaterThanOrEqual(shown.top - 0.5);
+      expect(row.bottom).toBeLessThanOrEqual(shown.bottom + 0.5);
+    });
+    await expectNoAccessibilityViolations(palette);
   });
 
   it("says so when nothing matches", async () => {

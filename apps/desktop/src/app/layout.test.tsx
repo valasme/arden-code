@@ -228,6 +228,27 @@ describe("the layout controls in the title bar", () => {
       }
     });
 
+    it("leave the search strip as an icon with its name, and the bar unspilled, at 200% zoom (#327)", async () => {
+      renderApp(["/"], 0, settingsWith({ appearance: { zoom: 200 } }));
+      await screen.findByRole("main");
+      await waitFor(() => {
+        expect(document.documentElement.style.getPropertyValue("--zoom")).toBe("2");
+      });
+
+      const bar = screen.getByRole("banner");
+      expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+      const strip = screen.getByRole("button", { name: /Search or run a command/ });
+      expect(strip.getBoundingClientRect().width).toBeGreaterThanOrEqual(24);
+      expect(getComputedStyle(screen.getByText("Search or run a command")).position).toBe(
+        "absolute",
+      );
+      expect(screen.queryByRole("button", { name: "Sidebar" })).toBeNull();
+      // The sidebar stays beside the page, which keeps its own width and does not scroll sideways.
+      const main = screen.getByRole("main");
+      expect(screen.getByRole("complementary", { name: "Sidebar" })).toBeVisible();
+      expect(main.scrollWidth).toBeLessThanOrEqual(main.clientWidth);
+    });
+
     it("still show the layout controls at 100% zoom", async () => {
       renderApp();
       await screen.findByRole("main");
