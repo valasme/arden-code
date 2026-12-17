@@ -567,7 +567,7 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
 
 - **Form controls** (inputs, selects, checkboxes, switches) use `--input`. Cards and dividers use `--border`.
 - **Buttons** take shadcn's rounded shapes, with two adjustments for contrast (ADR 0067): the destructive button is outlined in red at rest and filled on hover, and the link button is underlined at rest.
-- **Windows contrast themes** (`forced-colors: active`) switch the tokens to system colors. Borders and focus outlines stay visible, and a selected item is underlined, since fills are not available.
+- **Windows contrast themes** (`forced-colors: active`) switch the tokens to system colors. Borders and focus outlines stay visible, a selected item is underlined and the menu row the keyboard is on is outlined in the theme's highlight color, since fills are not available.
 
 ### 7.2 Typography
 
@@ -686,9 +686,9 @@ These are release gates: no release ships unless they all pass ([ADR 0067](adr/0
 - **Zoom:** 80% to 200% without breaking the layout.
 - **Names:** every control has a name, role and state, every icon-only button has a name, and a name holds the control's visible text. The tests find controls by them.
 - **Pointer targets:** at least 24×24 px.
-- **Contrast:** 4.5:1 for text, and 3:1 for control borders and focus outlines, verified for every token pair.
+- **Contrast:** 4.5:1 for text, and 3:1 for control borders, focus outlines, scrollbar thumbs and slider tracks. A test checks the token pairs that meet in the app (text on its surface, a border or outline on its surface), and component tests check the thumb, the track, the outline and a highlighted menu row as drawn, in both themes.
 - **Screen readers:** tested with NVDA and Narrator. A streaming reply is announced politely, in whole sentences ([ADR 0027](adr/0027-long-sessions-and-announcements.md)).
-- **Checks:** axe runs in the component tests, the jsx-a11y rules in the linter, and the contrast test over every token pair. A manual checklist ([accessibility-checklist.md](accessibility-checklist.md)) runs before each release.
+- **Checks:** axe runs in the component tests, the jsx-a11y rules in the linter, and the contrast tests over the token pairs and the drawn controls. A manual checklist ([accessibility-checklist.md](accessibility-checklist.md)) runs before each release.
 
 ## 11. Performance targets
 

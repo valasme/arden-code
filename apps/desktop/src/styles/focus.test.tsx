@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { cdp } from "vitest/browser";
 import userEvent from "@testing-library/user-event";
 
 import {
@@ -7,8 +8,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { MessageBoxList } from "@/features/sessions/MessageBoxList";
 import { trackFocusSource } from "@/lib/focusSource";
 import { animationsDone } from "@/test/animations";
+import { contrastOn, drawn, inTheme, over, surface } from "@/test/colors";
 
 import "@/styles/global.css";
 
@@ -90,5 +93,79 @@ describe("the focus outline", () => {
     expect(row).toHaveFocus();
     expect(outlineOf(row)).toBe("none");
     expect(outlineOf(menu)).toBe("none");
+  });
+
+  it.each(["light", "dark"] as const)(
+    "stands out 3:1 from the page, and a highlighted menu row's text 4.5:1 from its fill, in the %s theme (#290)",
+    async (theme) => {
+      inTheme(theme);
+      const user = userEvent.setup();
+      render(
+        <DropdownMenu>
+          <DropdownMenuTrigger>Agent</DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem>Claude</DropdownMenuItem>
+            <DropdownMenuItem>Demo agent</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>,
+      );
+
+      await user.tab();
+      const trigger = screen.getByRole("button", { name: "Agent" });
+      const ring = getComputedStyle(trigger).outlineColor;
+      expect(contrastOn(ring, surface("background")), "the outline").toBeGreaterThanOrEqual(3);
+
+      await user.keyboard("{Enter}");
+      await animationsDone(await screen.findByRole("menu"));
+      const row = screen.getByRole("menuitem", { name: "Claude" });
+      expect(row).toHaveFocus();
+      // The row's fill, drawn over the menu it is in.
+      const fill = over(drawn(getComputedStyle(row).backgroundColor), surface("popover"));
+      const onFill = contrastOn(getComputedStyle(row).color, fill);
+      expect(onFill, "the row's text on its highlight").toBeGreaterThanOrEqual(4.5);
+    },
+  );
+});
+
+/**
+ * A Windows contrast theme draws no fills, so the row the keyboard is on shows an outline in the
+ * theme's highlight color (#290). The rest are emulated in a real menu by the visual suite; this is
+ * the message box's own list, which no menu library marks.
+ */
+describe("in a contrast theme", () => {
+  beforeEach(async () => {
+    await cdp().send("Emulation.setEmulatedMedia", {
+      features: [{ name: "forced-colors", value: "active" }],
+    });
+  });
+  afterEach(async () => {
+    await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+  });
+
+  it("the message box list's active option has the highlight outline, and the others none", () => {
+    render(
+      <MessageBoxList
+        id="list"
+        label="Commands"
+        none="No commands"
+        options={[
+          { key: "a", content: "/compact" },
+          { key: "b", content: "/review" },
+        ]}
+        active={1}
+        onTake={() => {}}
+        onHover={() => {}}
+      />,
+    );
+    const sample = document.createElement("span");
+    sample.style.color = "Highlight";
+    document.body.append(sample);
+    const highlight = getComputedStyle(sample).color;
+    sample.remove();
+
+    const [first, second] = screen.getAllByRole("option");
+    expect(getComputedStyle(second!).outlineColor).toBe(highlight);
+    expect(outlineOf(second!)).toBe("solid");
+    expect(outlineOf(first!)).toBe("none");
   });
 });

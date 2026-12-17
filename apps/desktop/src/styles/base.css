@@ -22,8 +22,9 @@
    * Scrollbars are thin, with no arrow buttons: a muted thumb on a clear track, as in Windows 11's
    * own apps. They are drawn with the engine's scrollbar pseudo-elements, since the standard
    * scrollbar-width and scrollbar-color keep the arrows, and setting them would turn these off.
-   * Pixels, not rems: a scrollbar does not follow the zoom (ADR 0023). In a contrast theme the
-   * tokens are system colors, so the thumb stays visible.
+   * Pixels, not rems: a scrollbar does not follow the zoom (ADR 0023). The thumb is the muted text
+   * color, which stands out 3:1 from every surface at rest (#290), and the text color under the
+   * pointer. In a contrast theme it is the theme's text color.
    */
   ::-webkit-scrollbar {
     width: 10px;
@@ -41,14 +42,14 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+    background-color: var(--muted-foreground);
     background-clip: padding-box;
     border: 2px solid transparent;
   }
 
   ::-webkit-scrollbar-thumb:hover,
   ::-webkit-scrollbar-thumb:active {
-    background-color: var(--muted-foreground);
+    background-color: var(--foreground);
   }
 
   @media (forced-colors: active) {
@@ -135,6 +136,27 @@
  */
 :root[data-focus-by] :is([role="menu"], [role^="menuitem"], [role="option"]):focus-visible {
   outline: none;
+}
+
+/*
+ * A Windows contrast theme draws no fills, so there the row the keyboard is on shows an outline in
+ * the theme's highlight color instead (#290). It is apart from the checked row's underline: the two
+ * can be on different rows. Radix marks the row with data-highlighted, the command palette (cmdk)
+ * with data-selected. The second selector outweighs the rule above when data-focus-by is set.
+ * Every other row draws none: Tailwind's outline-hidden leaves a transparent outline, which a
+ * contrast theme would paint on every row.
+ */
+@media (forced-colors: active) {
+  :is([role^="menuitem"], [role="option"]) {
+    outline: none;
+  }
+
+  :root :is([role^="menuitem"], [role="option"]):is([data-highlighted], [data-selected="true"]),
+  :root[data-focus-by]
+    :is([role^="menuitem"], [role="option"]):is([data-highlighted], [data-selected="true"]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 /*

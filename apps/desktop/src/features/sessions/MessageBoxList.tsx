@@ -57,6 +57,8 @@ export function MessageBoxList({
             id={optionId(id, index)}
             role="option"
             aria-selected={index === active}
+            // Marked as a menu library marks its highlighted row, for a contrast theme's outline.
+            data-highlighted={index === active ? "" : undefined}
             // The text box keeps the focus and names the chosen option; a click never moves it.
             tabIndex={-1}
             className={cn(

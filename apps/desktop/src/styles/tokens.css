@@ -1,7 +1,10 @@
 /*
  * Theme tokens (plan section 7.1): the maintainer's neutral OKLCH theme (ADR 0056), with the
  * accessibility corrections of ADR 0067, plus the brand, selection and motion tokens.
- * tokens.test.ts checks every pair for WCAG AA contrast.
+ * tokens.test.ts checks a chosen set of pairs for WCAG AA contrast: text on the surface it sits on,
+ * and control borders and the focus outline on theirs. What the tokens draw together beyond those
+ * is checked as drawn: the scrollbar thumb (scrollbars.test.tsx), the slider track
+ * (slider.test.tsx), the focus outline and a highlighted menu row (focus.test.tsx).
  */
 :root {
   --background: oklch(1 0 0);
