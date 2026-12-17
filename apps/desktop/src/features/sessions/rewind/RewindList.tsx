@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { focusBack } from "@/lib/focusBack";
 import { useFormatters } from "@/features/settings/useFormatters";
 import type { Turn } from "@/ipc/bindings";
 
@@ -60,10 +61,7 @@ export function RewindList({
         showCloseButton={false}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (chosen.current) return;
-          if (returnFocusTo instanceof HTMLElement && returnFocusTo.isConnected) {
-            returnFocusTo.focus();
-          }
+          if (!chosen.current) focusBack(returnFocusTo);
         }}
       >
         <DialogHeader className="sr-only">

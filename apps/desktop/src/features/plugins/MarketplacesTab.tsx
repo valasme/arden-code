@@ -12,6 +12,7 @@ import { usePluginsPageStore } from "@/state/pluginsPage";
 
 import { afterChange } from "./afterChange";
 import { ChangeOutcome } from "./ChangeOutcome";
+import { ListStatus } from "./ListStatus";
 import { PluginsProblem } from "./PluginsProblem";
 
 /** What tells a marketplace apart: the agent it is for, and its name. */
@@ -137,7 +138,7 @@ export function AddMarketplace() {
 /**
  * The Marketplaces tab (ADR 0053): the person's marketplaces, each with Update and Remove, and a
  * way to add one from a GitHub \`owner/repo\`, a git address, a folder or a \`marketplace.json\`
- * address. The sidebar's search filters them by name, and a status says what is shown (#304).
+ * address. The sidebar's search filters them by name (#304).
  */
 export function MarketplacesTab() {
   const { t } = useTranslation();
@@ -157,24 +158,21 @@ export function MarketplacesTab() {
   const wanted = query.trim().toLowerCase();
   const shown =
     known.data?.filter((marketplace) => marketplace.name.toLowerCase().includes(wanted)) ?? [];
-  const status =
-    known.data === undefined
-      ? t("plugins.marketplaces.reading")
-      : known.data.length === 0
-        ? t("plugins.marketplaces.none")
-        : shown.length === 0
-          ? t("plugins.marketplaces.noMatch")
-          : t("plugins.marketplaces.count", { count: shown.length });
-
   return (
     <div className="flex flex-col gap-6">
       <AddMarketplace />
       {known.isError ? <PluginsProblem error={toAppError(known.error)} /> : null}
-      {/* Said on screen when there is no list, and only to a screen reader beside one. */}
       {known.isError ? null : (
-        <p role="status" className={shown.length > 0 ? "sr-only" : "text-sm text-muted-foreground"}>
-          {status}
-        </p>
+        <ListStatus
+          total={known.data?.length}
+          shown={shown.length}
+          words={{
+            reading: t("plugins.marketplaces.reading"),
+            none: t("plugins.marketplaces.none"),
+            noMatch: t("plugins.marketplaces.noMatch"),
+            count: (count) => t("plugins.marketplaces.count", { count }),
+          }}
+        />
       )}
       {shown.length === 0 ? null : (
         <ul

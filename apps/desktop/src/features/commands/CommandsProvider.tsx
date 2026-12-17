@@ -61,7 +61,12 @@ export function sessionTargetNow(openSession: string | undefined): SessionTarget
 }
 
 interface Commands {
-  /** The commands as they apply now. */
+  /**
+   * The commands as they applied when the provider last drew. Their names and shortcuts hold; their
+   * `enabled` may be stale by the time a caller acts, since the session a command acts on can move
+   * with the focus without a redraw. To act on what applies, ask `commandsFor(targetNow())` or call
+   * `run`, which checks again.
+   */
   commands: readonly AvailableCommand[];
   /**
    * The commands as they apply to a session target held from earlier, such as the one the command

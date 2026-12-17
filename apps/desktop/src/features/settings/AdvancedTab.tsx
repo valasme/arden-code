@@ -77,7 +77,11 @@ function useFileDialogs() {
     });
   };
 
-  return { run, waiting: (action: FileAction) => waiting.has(action), slow };
+  return {
+    run,
+    waiting: (action: FileAction) => waiting.has(action),
+    slow: (action: FileAction) => slow.has(action),
+  };
 }
 
 /** Advanced: the settings for people who look under the hood, and the ways to back up or reset. */
@@ -88,7 +92,7 @@ export function AdvancedTab({ onViewLogs }: { onViewLogs: () => void }) {
   const dialogs = useFileDialogs();
   const waitingFor = (action: FileAction) => ({
     shown: dialogs.waiting(action),
-    slow: dialogs.slow.has(action),
+    slow: dialogs.slow(action),
     text: t("settings.advanced.waitingForDialog"),
   });
 

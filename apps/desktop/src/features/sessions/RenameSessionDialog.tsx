@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { focusBack } from "@/lib/focusBack";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -79,9 +80,7 @@ function RenameContent({
       }}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
-        if (returnFocusTo instanceof HTMLElement && returnFocusTo.isConnected) {
-          returnFocusTo.focus();
-        }
+        focusBack(returnFocusTo);
       }}
     >
       <form className="grid gap-4" onSubmit={(event) => void save(event)}>

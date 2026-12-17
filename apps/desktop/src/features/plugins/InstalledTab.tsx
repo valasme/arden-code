@@ -21,6 +21,7 @@ import { usePluginsPageStore } from "@/state/pluginsPage";
 import { afterChange } from "./afterChange";
 import { ChangeOutcome } from "./ChangeOutcome";
 import { CommandDialog } from "./CommandDialog";
+import { ListStatus } from "./ListStatus";
 import { PluginsProblem } from "./PluginsProblem";
 
 /** Whether a plugin matches what was typed in the sidebar's search: its name or marketplace. */
@@ -207,8 +208,7 @@ function InstalledRow({
 
 /**
  * The Installed tab (ADR 0053): every plugin the agents have installed, the ones from their
- * terminals too, filtered by the sidebar's search, each with what can be done with it. A status,
- * there while it reads and as the search filters, says what it shows (#304).
+ * terminals too, filtered by the sidebar's search, each with what can be done with it.
  */
 export function InstalledTab() {
   const { t } = useTranslation();
@@ -219,20 +219,18 @@ export function InstalledTab() {
 
   if (installed.isError) return <PluginsProblem error={toAppError(installed.error)} />;
   const shown = installed.data?.filter((plugin) => matches(plugin, query)) ?? [];
-  const status =
-    installed.data === undefined
-      ? t("plugins.installed.reading")
-      : installed.data.length === 0
-        ? t("plugins.installed.none")
-        : shown.length === 0
-          ? t("plugins.installed.noMatch")
-          : t("plugins.installed.count", { count: shown.length });
   return (
     <div className="flex flex-col gap-3">
-      {/* Said on screen when there is no list, and only to a screen reader beside one. */}
-      <p role="status" className={shown.length > 0 ? "sr-only" : "text-sm text-muted-foreground"}>
-        {status}
-      </p>
+      <ListStatus
+        total={installed.data?.length}
+        shown={shown.length}
+        words={{
+          reading: t("plugins.installed.reading"),
+          none: t("plugins.installed.none"),
+          noMatch: t("plugins.installed.noMatch"),
+          count: (count) => t("plugins.installed.count", { count }),
+        }}
+      />
       {shown.length > 0 ? (
         <ul
           aria-label={t("plugins.installed.label")}
