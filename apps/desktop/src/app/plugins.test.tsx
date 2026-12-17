@@ -305,6 +305,18 @@ describe("Discover (ADR 0053)", () => {
     });
   });
 
+  it("says it is reading while Refresh reads the catalog again, as its icon turns", async () => {
+    const { rust, user } = await openApp({ pluginCatalog: catalog }, "/plugins/discover");
+    await screen.findByText("4 plugins");
+    rust.hold("plugin_catalog");
+
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    expect(await screen.findByText("Reading what your marketplaces offer…")).toBeVisible();
+    rust.release("plugin_catalog");
+    expect(await screen.findByText("4 plugins")).toBeVisible();
+  });
+
   it("draws only a screenful of a catalog of thousands", async () => {
     const thousands = Array.from({ length: 4000 }, (_, at) =>
       offered(`plugin-${String(at).padStart(4, "0")}@market`),

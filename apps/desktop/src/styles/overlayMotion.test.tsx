@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -283,6 +283,27 @@ describe("How an overlay moves", () => {
     expectOpening(content, { ...startFor(content), scale: 1 });
     await user.unhover(screen.getByRole("button", { name: "New session" }));
     expectFadingOut(content);
+  });
+
+  it("a tooltip opened again at once, with no delay, opens as the first did", async () => {
+    const user = userEvent.setup();
+    render(tooltip);
+    const trigger = screen.getByRole("button", { name: "New session" });
+    await user.hover(trigger);
+    await screen.findByRole("tooltip");
+    await user.unhover(trigger);
+    await waitFor(() => {
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    });
+    await user.hover(trigger);
+    // Radix skips the delay for a tooltip opened again soon after one closed.
+    await waitFor(() => {
+      expect(slot("tooltip-content")).toHaveAttribute("data-state", "instant-open");
+    });
+    const content = slot("tooltip-content");
+
+    expect(animationMs(content)).toBe(160);
+    expectOpening(content, { ...startFor(content), scale: 1 });
   });
 });
 
