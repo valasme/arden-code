@@ -106,6 +106,7 @@ CI runs `pnpm check`'s steps on Windows and on Linux, and these as well, which t
 | Design system screenshots and interaction tests | `pnpm test:visual` | Yes | The interaction tests: the screenshots' baselines are Windows' |
 | Performance gates on the release build | `pnpm test:perf` | Yes | No: the targets are Windows' |
 | Security advisories and licenses of the Rust crates | `pnpm deny` | Once, on Linux | |
+| Security advisories of the JavaScript packages, with dated exceptions in `js-advisories.json` | `pnpm advisories:js` | Once, on Linux | |
 | Spelling | `pnpm typos` | Once, on Linux | |
 | The pull request's `## Review` section is ticked | | Once, on Linux | |
 
