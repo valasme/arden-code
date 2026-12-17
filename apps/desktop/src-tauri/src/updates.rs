@@ -356,20 +356,48 @@ async fn look(app: &AppHandle, updates: &Updates) -> CheckResult {
 pub fn start(app: AppHandle) {
     let (first, interval) = schedule();
     std::thread::spawn(move || {
-        std::thread::sleep(first);
-        loop {
-            let automatic = app
-                .state::<SettingsService>()
-                .get()
-                .general
-                .check_for_updates;
-            if automatic {
+        run_checks(
+            first,
+            interval,
+            |pause| {
+                std::thread::sleep(pause);
+                true
+            },
+            || {
+                app.state::<SettingsService>()
+                    .get()
+                    .general
+                    .check_for_updates
+            },
+            || {
                 let updates = app.state::<Updates>();
                 tauri::async_runtime::block_on(check(&app, &updates));
-            }
-            std::thread::sleep(interval);
-        }
+            },
+        );
     });
+}
+
+/// The automatic checks, with what they need from outside handed in: `wait` pauses and says
+/// whether to go on, `automatic` reads the setting, and `ask` is the one request the app makes by
+/// itself (plan section 6.7), so a test can see when it would reach the network.
+fn run_checks(
+    first: Duration,
+    interval: Duration,
+    mut wait: impl FnMut(Duration) -> bool,
+    automatic: impl Fn() -> bool,
+    mut ask: impl FnMut(),
+) {
+    if !wait(first) {
+        return;
+    }
+    loop {
+        if automatic() {
+            ask();
+        }
+        if !wait(interval) {
+            return;
+        }
+    }
 }
 
 /// Where an update is now.
@@ -552,5 +580,98 @@ mod tests {
     fn checks_start_ten_seconds_after_launch_and_repeat_every_six_hours() {
         assert_eq!(FIRST_CHECK_DELAY, Duration::from_secs(10));
         assert_eq!(CHECK_INTERVAL, Duration::from_secs(21_600));
+    }
+
+    /// What the scheduler did, in order: waited, or asked the network for a release.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Step {
+        Wait(Duration),
+        Ask,
+    }
+
+    /// Runs the scheduler for `waits` waits, with automatic checks on or off as `automatic` says
+    /// at each one, and a transport that only writes down that it was asked.
+    fn steps(waits: usize, automatic: impl Fn(usize) -> bool) -> Vec<Step> {
+        let first = Duration::from_secs(1);
+        let interval = Duration::from_secs(2);
+        let taken = std::cell::RefCell::new(Vec::new());
+        let waited = std::cell::Cell::new(0);
+        run_checks(
+            first,
+            interval,
+            |pause| {
+                taken.borrow_mut().push(Step::Wait(pause));
+                waited.set(waited.get() + 1);
+                waited.get() <= waits
+            },
+            || automatic(waited.get()),
+            || taken.borrow_mut().push(Step::Ask),
+        );
+        taken.into_inner()
+    }
+
+    #[test]
+    fn with_automatic_checks_off_the_app_never_reaches_the_network() {
+        let taken = steps(5, |_| false);
+
+        assert!(!taken.contains(&Step::Ask), "{taken:?}");
+        assert_eq!(
+            taken.len(),
+            6,
+            "it keeps waiting, to look when they are on again"
+        );
+    }
+
+    #[test]
+    fn with_automatic_checks_on_the_app_asks_once_after_the_first_wait_and_once_each_interval() {
+        let first = Step::Wait(Duration::from_secs(1));
+        let interval = Step::Wait(Duration::from_secs(2));
+
+        assert_eq!(
+            steps(3, |_| true),
+            [
+                first,
+                Step::Ask,
+                interval,
+                Step::Ask,
+                interval,
+                Step::Ask,
+                interval
+            ]
+        );
+    }
+
+    #[test]
+    fn each_check_follows_the_setting_as_it_is_then() {
+        // Off for the first check, on for the second, off again for the third.
+        let taken = steps(3, |waited| waited == 2);
+
+        let asked: Vec<_> = taken
+            .iter()
+            .enumerate()
+            .filter(|(_, step)| **step == Step::Ask)
+            .map(|(at, _)| at)
+            .collect();
+        assert_eq!(asked, [2], "{taken:?}");
+    }
+
+    #[test]
+    fn the_one_address_the_app_asks_by_itself_is_its_releases_on_github() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("the app's config");
+        let linux: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.linux.conf.json"))
+                .expect("the Linux config");
+
+        assert_eq!(
+            config["plugins"]["updater"]["endpoints"],
+            serde_json::json!([
+                "https://github.com/valasme/arden-code/releases/latest/download/latest.json"
+            ])
+        );
+        assert!(
+            linux["plugins"]["updater"].get("endpoints").is_none(),
+            "Linux asks the same address"
+        );
     }
 }

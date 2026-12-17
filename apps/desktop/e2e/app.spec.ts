@@ -45,7 +45,11 @@ test("the page uses the same theme as Windows", async ({ appPage }) => {
   expect(theme.pageIsLight).toBe(!theme.windowsIsDark);
 });
 
-test("fonts and everything else load from the app, never the network", async ({ appPage }) => {
+// What the page loads. What the native side asks the network for is the update check alone, tested
+// in updates.rs and updates.spec.ts.
+test("the page loads its fonts and every other file from the app, none from the network", async ({
+  appPage,
+}) => {
   await expect(appPage.getByRole("heading", { level: 1 })).toBeVisible();
   const loaded = await appPage.evaluate(async () => {
     await document.fonts.ready;
