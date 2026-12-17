@@ -70,7 +70,10 @@ jobs:
         run: pnpm test
 
       - name: Design system screenshots and interaction tests
-        run: pnpm test:visual
+        shell: bash
+        run: pnpm test:visual --repeat-each "$REPEAT_EACH"
+        env:
+          REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
 
       - name: Rust tests
         run: pnpm test:rust
@@ -177,6 +180,12 @@ jobs:
 
       - name: UI tests
         run: pnpm test
+
+      # The screenshots' baselines are Windows' own, so on Linux the config leaves them out.
+      - name: Design system interaction tests
+        run: pnpm test:visual --repeat-each "$REPEAT_EACH"
+        env:
+          REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
 
       - name: Rust tests
         run: pnpm test:rust

@@ -5,9 +5,11 @@ import { isCi } from "../../scripts/ci-flag";
 const ci = isCi(process.env);
 
 // Screenshot and interaction tests of the design system page, in a plain browser. The Rust side is
-// not needed: the page makes no calls to it.
+// not needed: the page makes no calls to it. The screenshots' baselines are Windows' own (fonts and
+// antialiasing differ by platform), so elsewhere only the interaction tests run.
 export default defineConfig({
   testDir: "./visual",
+  ...(process.platform === "win32" ? {} : { grepInvert: /@screenshot/ }),
   timeout: 60_000,
   reporter: [["list"]],
   use: {
@@ -18,7 +20,9 @@ export default defineConfig({
     toHaveScreenshot: { maxDiffPixelRatio: 0.01 },
   },
   webServer: {
-    command: "pnpm dev:web",
+    // Vite itself, not through pnpm: on Linux, pnpm left Vite running when Playwright stopped it,
+    // and the run never ended.
+    command: "node node_modules/vite/bin/vite.js",
     url: "http://localhost:1420",
     reuseExistingServer: !ci,
     timeout: 120_000,

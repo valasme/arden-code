@@ -73,7 +73,7 @@ export function ChangesSample() {
   return (
     <div
       data-changes-sample
-      className="w-80 border border-border bg-sidebar py-1 text-sidebar-foreground"
+      className="w-full max-w-80 border border-border bg-sidebar py-1 text-sidebar-foreground"
     >
       <ul aria-label="Changed files">
         {files.map(({ file, open }) => (
