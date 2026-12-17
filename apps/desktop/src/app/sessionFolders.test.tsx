@@ -206,6 +206,8 @@ describe("Added folders (ADR 0074)", () => {
     });
     rust.hold("added_folders");
     await user.click(await screen.findByRole("button", { name: "+1 folder" }));
+    // The popover fades in from nothing: under load the answer can come before the fade does.
+    await animationsDone(await screen.findByRole("dialog", { name: "Added folders" }));
     const list = await screen.findByRole("list", { name: "Added folders" });
 
     rust.release("added_folders", "ARD-AGT-001");
