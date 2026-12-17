@@ -3,6 +3,7 @@ import { AlertDialog } from "radix-ui";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ScrollRegion } from "@/components/ScrollRegion";
 import { Button } from "@/components/ui/button";
 
 interface ConfirmDialogProps {
@@ -95,18 +96,20 @@ export function ConfirmDialog({
           data-slot="confirm-dialog-content"
           onCloseAutoFocus={giveFocusBack}
           className={cn(
-            "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-xs/relaxed text-popover-foreground ring-1 ring-foreground/10 outline-none data-[state=closed]:animation-duration-close data-[state=closed]:ease-close data-[state=open]:animation-duration-open data-[state=open]:ease-open data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-98 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
+            // Never taller than the window: what it says scrolls between its title and its buttons,
+            // which stay in view at any text size (#291).
+            "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-xl bg-popover p-4 text-xs/relaxed text-popover-foreground ring-1 ring-foreground/10 outline-none data-[state=closed]:animation-duration-close data-[state=closed]:ease-close data-[state=open]:animation-duration-open data-[state=open]:ease-open data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-98 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
             wide ? "sm:max-w-md" : "sm:max-w-sm",
           )}
         >
-          <div className="flex flex-col gap-1 text-left">
-            <AlertDialog.Title className="text-sm font-medium">{title}</AlertDialog.Title>
+          <AlertDialog.Title className="shrink-0 text-sm font-medium">{title}</AlertDialog.Title>
+          <ScrollRegion aria-label={title} className="flex min-h-0 flex-col gap-4">
             <AlertDialog.Description className="text-muted-foreground break-words">
               {description}
             </AlertDialog.Description>
-          </div>
-          {children}
-          <div className="flex justify-end gap-2">
+            {children}
+          </ScrollRegion>
+          <div className="flex shrink-0 flex-wrap justify-end gap-2 pt-1">
             <AlertDialog.Cancel asChild>
               <Button variant="outline">{cancelLabel ?? t("common.cancel")}</Button>
             </AlertDialog.Cancel>

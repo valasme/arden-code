@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ScrollRegion } from "@/components/ScrollRegion";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import type { FilesRefusal, RewindPreview, RewindScope, TurnsRefusal } from "@/ipc/bindings";
 
@@ -30,6 +31,49 @@ function refusalOf(
   return null;
 }
 
+/** At most this many of the turns or the files that go are drawn; the rest are counted (#291). */
+const DRAWN = 100;
+
+/**
+ * The turns or the files that go: a list that scrolls by itself, named by its heading, of the first
+ * hundred, and how many more go after them.
+ */
+function GoingList({
+  labelledBy,
+  entries,
+  mono = false,
+}: {
+  labelledBy: string;
+  entries: readonly { key: string; text: string }[];
+  mono?: boolean;
+}) {
+  const { t } = useTranslation();
+  const more = entries.length - DRAWN;
+  return (
+    <>
+      <ScrollRegion aria-labelledby={labelledBy} className="max-h-24">
+        <ul
+          aria-labelledby={labelledBy}
+          className={
+            mono
+              ? "flex flex-col font-mono text-muted-foreground"
+              : "flex flex-col text-muted-foreground"
+          }
+        >
+          {entries.slice(0, DRAWN).map((entry) => (
+            <li key={entry.key} className="truncate">
+              {entry.text}
+            </li>
+          ))}
+        </ul>
+      </ScrollRegion>
+      {more > 0 ? (
+        <p className="text-muted-foreground">{t("sessions.rewind.more", { number: more })}</p>
+      ) : null}
+    </>
+  );
+}
+
 /** The rewind dialog's question, with the dry run's answer once it is in (ADR 0071). */
 export function RewindDialog({
   message,
@@ -37,6 +81,7 @@ export function RewindDialog({
   nameOf,
   onRewind,
   onClose,
+  returnFocusTo,
 }: {
   /** The text of the message rewound to. */
   message: string;
@@ -45,7 +90,10 @@ export function RewindDialog({
   /** How a turn that goes is named, by its id: by its message's first line, or as background work
    * that finished (ADR 0077). */
   nameOf: (turnId: string) => string | undefined;
-  onRewind: (scope: RewindScope) => void;
+  /** Rewinds; the promise ends when the rewind has, done or not. */
+  onRewind: (scope: RewindScope) => Promise<void>;
+  /** What gets the focus back when the dialog closes, when not what had it as it opened. */
+  returnFocusTo?: Element | null;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -90,9 +138,8 @@ export function RewindDialog({
       confirmLabel={t("sessions.rewind.confirm")}
       destructive
       confirmDisabled={scope === undefined}
-      onConfirm={() => {
-        if (scope) onRewind(scope);
-      }}
+      onConfirm={() => (scope ? onRewind(scope) : undefined)}
+      {...(returnFocusTo ? { returnFocusTo } : {})}
     >
       <RadioGroup
         value={scope ?? ""}
@@ -126,16 +173,13 @@ export function RewindDialog({
             <h3 id={`${id}-turns`} className="font-medium">
               {t("sessions.rewind.turnsGo", { count: preview.turnIds.length })}
             </h3>
-            <ul
-              aria-labelledby={`${id}-turns`}
-              className="flex max-h-24 flex-col overflow-y-auto text-muted-foreground"
-            >
-              {preview.turnIds.map((turnId) => (
-                <li key={turnId} className="truncate">
-                  {nameOf(turnId) ?? ""}
-                </li>
-              ))}
-            </ul>
+            <GoingList
+              labelledBy={`${id}-turns`}
+              entries={preview.turnIds.map((turnId) => ({
+                key: turnId,
+                text: nameOf(turnId) ?? "",
+              }))}
+            />
           </section>
           {preview.files.kind === "rewindable" ? (
             <section className="flex flex-col gap-1">
@@ -156,16 +200,11 @@ export function RewindDialog({
                       { added: preview.files.insertions, removed: preview.files.deletions },
                     )}`}
                   </span>
-                  <ul
-                    aria-labelledby={`${id}-files`}
-                    className="flex max-h-24 flex-col overflow-y-auto font-mono text-muted-foreground"
-                  >
-                    {preview.files.files.map((file) => (
-                      <li key={file} className="truncate">
-                        {file}
-                      </li>
-                    ))}
-                  </ul>
+                  <GoingList
+                    labelledBy={`${id}-files`}
+                    entries={preview.files.files.map((file) => ({ key: file, text: file }))}
+                    mono
+                  />
                 </>
               )}
             </section>
