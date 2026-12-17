@@ -25,4 +25,27 @@ describe("ChoiceButton", () => {
 
     expect(getComputedStyle(button).borderTopColor).toBe("rgba(0, 0, 0, 0)");
   });
+
+  it("narrows to its line, cutting its value short, when the line is narrower than it (#327)", () => {
+    // The lower line of the message box, at the smallest window and largest zoom: the label is
+    // wider than the line, as a wider font such as Windows' makes it there.
+    render(
+      <div className="flex min-w-0 flex-wrap" style={{ width: 120 }}>
+        <ChoiceButton
+          icon={BrainIcon}
+          value="A model with a name far too long for the line"
+          aria-label="Model: a long one"
+        />
+      </div>,
+    );
+
+    const button = screen.getByRole("button", { name: "Model: a long one" });
+    const line = button.parentElement;
+    if (!line) throw new Error("The button has no line.");
+
+    expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(
+      line.getBoundingClientRect().right,
+    );
+    expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+  });
 });
