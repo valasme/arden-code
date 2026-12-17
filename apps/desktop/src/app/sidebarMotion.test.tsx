@@ -67,7 +67,7 @@ async function framesOf(id: string, arrived: (row: HTMLElement | null) => boolea
 async function expectFadesOut(id: string, act: () => Promise<void>) {
   const fades = catchFadeOut(() => sessionRow(id));
   await act();
-  const fade = await fades.next();
+  const fade = await fades.first();
   expect(fade.opacity, "it fades").toEqual([1, 0]);
   expect(fade.duration, "as everything leaving does").toBe(closing.duration * 1000);
   expect({ inert: fade.inert, hidden: fade.hidden }, "out of reach and unread").toEqual({

@@ -162,7 +162,7 @@ export interface FadeOut {
  * on a busy machine, where one frame can take longer than the whole fade.
  */
 export function catchFadeOut(watched: () => Element | null): {
-  next: () => Promise<FadeOut>;
+  first: () => Promise<FadeOut>;
   caught: () => readonly FadeOut[];
 } {
   const fades: FadeOut[] = [];
@@ -196,7 +196,7 @@ export function catchFadeOut(watched: () => Element | null): {
   });
   return {
     /** The first fade out caught, once there is one. */
-    async next() {
+    async first() {
       return waitFor(() => {
         const [fade] = fades;
         if (!fade) throw new Error("No fade out has started.");

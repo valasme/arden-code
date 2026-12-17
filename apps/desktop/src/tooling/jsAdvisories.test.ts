@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Advisory,
   advisoriesFrom,
+  exceptionsFrom,
   judgeAdvisories,
   useOf,
 } from "../../../../scripts/js-advisories";
@@ -152,5 +153,27 @@ describe("pnpm audit's report", () => {
         paths: ["brand>vitest>jsdom>undici", "apps__desktop>shadcn>undici"],
       },
     ]);
+  });
+});
+
+describe("js-advisories.json", () => {
+  it("gives each exception with its advisory, package, last day and reason", () => {
+    const exception = {
+      id: "GHSA-3924-r96c-gp9w",
+      package: "minimatch",
+      until: "2027-01-31",
+      reason: "No fixed glob yet.",
+    };
+
+    expect(exceptionsFrom({ exceptions: [exception] })).toEqual([exception]);
+  });
+
+  it("refuses an exception with no last day, or one that is not a day", () => {
+    const exception = { id: "GHSA-1", package: "minimatch", reason: "-" };
+
+    expect(() => exceptionsFrom({ exceptions: [exception] })).toThrow(/until/u);
+    expect(() => exceptionsFrom({ exceptions: [{ ...exception, until: "next month" }] })).toThrow(
+      /not a day/u,
+    );
   });
 });

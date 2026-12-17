@@ -191,6 +191,17 @@ for (const { width, zoom } of [
   }) => {
     await page.setViewportSize({ width, height: 900 });
     await showWholePage(page, `?zoom=${zoom}`);
+
+    const missed = await missedByTheWindow(page);
+    expect(
+      Math.max(
+        missed.scrolledSideways,
+        missed.windowScrolledSideways,
+        missed.controlPastTheRight,
+        missed.controlPastTheLeft,
+      ),
+      JSON.stringify(missed),
+    ).toBeLessThanOrEqual(0);
   });
 }
 
