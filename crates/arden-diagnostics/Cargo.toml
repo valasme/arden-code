@@ -15,7 +15,7 @@ regex = "1"
 serde.workspace = true
 serde_json.workspace = true
 specta.workspace = true
-time = { version = "0.3", features = ["formatting"] }
+time = { version = "0.3", features = ["formatting", "parsing"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "time"] }
 zip = { version = "9.0.3", default-features = false, features = ["deflate"] }

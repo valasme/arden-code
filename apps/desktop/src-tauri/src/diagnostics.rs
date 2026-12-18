@@ -115,18 +115,27 @@ pub fn open_bug_report(app: AppHandle) -> Result<(), AppError> {
         .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))
 }
 
-/// The newest entries of the log files, newest first, for the log viewer.
+/// How many of the newest log entries the log viewer reads at most.
+pub const LOG_ENTRIES: u32 = 5000;
+
+/// The newest entries of the log files, newest first, for the log viewer, read off the main
+/// thread: log files can be large, and the viewer shows the newest part (F-213). Files that could
+/// not be read are counted, apart from a log with nothing in it (F-092).
 ///
 /// # Errors
 ///
-/// Never fails: unreadable files are skipped.
-// Tauri hands commands their state by value; every command returns a `Result` (ADR 0008).
-#[allow(clippy::needless_pass_by_value, clippy::unnecessary_wraps)]
+/// `ARD-APP-001` when the reading could not be finished.
+// Tauri hands commands their state by value.
+#[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
 #[specta::specta]
-pub fn read_logs(paths: State<'_, AppPaths>) -> Result<Vec<entries::Entry>, AppError> {
-    // Log files can be large; the viewer shows the newest part.
-    Ok(entries::read_newest(&paths.logs_dir(), 5000))
+pub async fn read_logs(paths: State<'_, AppPaths>) -> Result<entries::LogRead, AppError> {
+    let folder = paths.logs_dir();
+    tauri::async_runtime::spawn_blocking(move || {
+        entries::read_newest(&folder, LOG_ENTRIES as usize)
+    })
+    .await
+    .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))
 }
 
 /// Saves a diagnostics bundle to a file the person chooses: the recent logs, the settings, system

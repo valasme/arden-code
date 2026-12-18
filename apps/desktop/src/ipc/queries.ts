@@ -96,7 +96,9 @@ export const systemInfoQuery = queryOptions({
 /** The newest log entries. They are read again when asked for. */
 export const logsQuery = queryOptions({
   queryKey: ["logs"],
-  queryFn: () => (isTauri() ? commands.readLogs() : []),
+  queryFn: () => (isTauri() ? commands.readLogs() : { entries: [], unreadable: 0, limited: false }),
+  // A read that fails says so at once, with Try again.
+  retry: false,
   staleTime: 0,
   gcTime: 0,
 });

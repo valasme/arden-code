@@ -737,16 +737,24 @@
       "trace": "Trace",
       "warn": "Warning"
     },
+    "limited_one": "Only the newest {{formatted}} entry is read.",
+    "limited_other": "Only the newest {{formatted}} entries are read.",
     "message": "Message",
-    "more": "Show more",
+    "newer": "Newer entries",
     "none": "There are no log entries yet.",
+    "older": "Older entries",
+    "readAgain": "Try again",
+    "reading": "Reading the logs…",
     "refresh": "Refresh",
     "search": "Search the messages",
-    "showing": "Showing {{shown}} of {{total}} entries.",
+    "showing": "Entries {{from}}–{{to}} of {{total}}.",
     "source": "Source",
     "sourceAll": "All sources",
+    "stale": "The logs could not be read again. These are the entries read before.",
     "time": "Time",
-    "title": "Logs"
+    "title": "Logs",
+    "unreadable_one": "{{formatted}} log file could not be read.",
+    "unreadable_other": "{{formatted}} log files could not be read."
   },
   "markdown": {
     "codeRegion": "Code ({{language}})",

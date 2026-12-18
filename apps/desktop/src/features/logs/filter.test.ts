@@ -1,6 +1,14 @@
 import type { Entry } from "@/ipc/bindings";
 
-import { filterEntries, noFilter, sourcesOf } from "./filter";
+import {
+  filterEntries as filterIndex,
+  indexEntries,
+  type LogFilter,
+  noFilter,
+  sourcesOf,
+} from "./filter";
+
+const filterEntries = (list: Entry[], filter: LogFilter) => filterIndex(indexEntries(list), filter);
 
 const entry = (
   level: string,

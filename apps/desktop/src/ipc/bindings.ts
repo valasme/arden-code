@@ -207,13 +207,15 @@ export const commands = {
 	 */
 	openBugReport: () => __TAURI_INVOKE<null>("open_bug_report"),
 	/**
-	 *  The newest entries of the log files, newest first, for the log viewer.
+	 *  The newest entries of the log files, newest first, for the log viewer, read off the main
+	 *  thread: log files can be large, and the viewer shows the newest part (F-213). Files that could
+	 *  not be read are counted, apart from a log with nothing in it (F-092).
 	 * 
 	 *  # Errors
 	 * 
-	 *  Never fails: unreadable files are skipped.
+	 *  `ARD-APP-001` when the reading could not be finished.
 	 */
-	readLogs: () => __TAURI_INVOKE<Entry[]>("read_logs"),
+	readLogs: () => __TAURI_INVOKE<LogRead>("read_logs"),
 	/**
 	 *  Saves a diagnostics bundle to a file the person chooses: the recent logs, the settings, system
 	 *  information and crash reports, with private details removed. Returns the file, or nothing when
@@ -1074,6 +1076,8 @@ export const events = {
 };
 
 /* Constants */
+export const LOG_ENTRIES = 5000 as const;
+
 export const NAME_LENGTH = 100 as const;
 
 export const TURN_PAGE = 50 as const;
@@ -1898,6 +1902,19 @@ export type LogLevel =
 "info" | 
 /**  Everything, for finding a bug. Files grow faster. */
 "debug";
+
+/**  What was read of the log files for the viewer. */
+export type LogRead = {
+	/**  The newest entries, newest first. */
+	entries: Entry[],
+	/**
+	 *  How many log files could not be read at all: their entries are missing, which is not the
+	 *  same as a log with nothing in it.
+	 */
+	unreadable: number,
+	/**  Whether there are older entries than these, left out by the number or the bytes read. */
+	limited: boolean,
+};
 
 /**  A marketplace the person has added, with only what the page shows (ADR 0053). */
 export type Marketplace = {

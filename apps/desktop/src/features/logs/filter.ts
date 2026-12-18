@@ -25,17 +25,35 @@ const rank = (level: string): number => {
   return position === -1 ? levels.length : position;
 };
 
+/** An entry with what the filters look at, worked out once when the entries are read (F-368). */
+export interface IndexedEntry {
+  entry: Entry;
+  rank: number;
+  /** Its message, source and code, in lower case, for the words typed. */
+  words: string;
+}
+
+/** The entries with what the filters look at, to filter them as often as the person types. */
+export function indexEntries(entries: readonly Entry[]): IndexedEntry[] {
+  return entries.map((entry) => ({
+    entry,
+    rank: rank(entry.level),
+    words: `${entry.message} ${entry.source} ${entry.code ?? ""}`.toLowerCase(),
+  }));
+}
+
 /** The entries that pass the filter, in their order. */
-export function filterEntries(entries: readonly Entry[], filter: LogFilter): Entry[] {
+export function filterEntries(index: readonly IndexedEntry[], filter: LogFilter): Entry[] {
   const words = filter.text.toLowerCase().split(/\s+/u).filter(Boolean);
   const limit = filter.level === "all" ? levels.length : rank(filter.level);
 
-  return entries.filter((entry) => {
-    if (rank(entry.level) > limit) return false;
-    if (filter.source !== "all" && entry.source !== filter.source) return false;
-    const haystack = `${entry.message} ${entry.source} ${entry.code ?? ""}`.toLowerCase();
-    return words.every((word) => haystack.includes(word));
-  });
+  const found: Entry[] = [];
+  for (const indexed of index) {
+    if (indexed.rank > limit) continue;
+    if (filter.source !== "all" && indexed.entry.source !== filter.source) continue;
+    if (words.every((word) => indexed.words.includes(word))) found.push(indexed.entry);
+  }
+  return found;
 }
 
 /** The sources that appear in the entries, sorted. */
