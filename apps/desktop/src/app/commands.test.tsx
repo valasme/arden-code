@@ -734,3 +734,86 @@ describe("F6 and Shift+F6", () => {
     expect(document.activeElement).toBeVisible();
   });
 });
+
+describe("matching a key press to a command (#307)", () => {
+  it("runs the command bound to exactly Ctrl, Shift and =, not the zoom in the plus also means", async () => {
+    startingSettings = settingsWith({
+      keyboard: { shortcuts: { "palette.open": ["Ctrl+Shift+="] } },
+    });
+    const calls = renderApp();
+    await screen.findByRole("main");
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "+",
+        code: "Equal",
+        ctrlKey: true,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+    expect(await screen.findByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
+    expect(zoomChanges(calls)).toEqual([]);
+  });
+
+  it("leaves out a hand-edited shortcut that is not one, logs it, and keeps the rest working", async () => {
+    startingSettings = settingsWith({
+      keyboard: { shortcuts: { "palette.open": ["Ctrl+shift", "Ctrl+Shift+O"] } },
+    });
+    const user = userEvent.setup();
+    const calls = renderApp();
+    await screen.findByRole("main");
+
+    await user.keyboard("{Control>}{Shift>}o{/Shift}{/Control}");
+
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    expect(within(palette).getByRole("option", { name: /Command palette/ })).toHaveTextContent(
+      "Ctrl+Shift+O",
+    );
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (call) =>
+            call.command === "log_from_ui" && JSON.stringify(call.payload).includes("Ctrl+shift"),
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it("runs a shortcut pressed in the palette's search, even one the search could also use", async () => {
+    // The palette's list moves with the arrow keys only, so Ctrl+J, Ctrl+K, Ctrl+N and Ctrl+P stay
+    // the app's (#307, F-126).
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("main");
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    expect(within(palette).getByRole("combobox")).toHaveFocus();
+
+    await user.keyboard("{Control>}j{/Control}");
+
+    expect(useLayoutStore.getState().inspectorOpen).toBe(true);
+  });
+
+  it("leaves a key alone when the control it was pressed in already handled it", async () => {
+    renderApp();
+    const main = await screen.findByRole("main");
+    main.addEventListener("keydown", (event) => {
+      event.preventDefault();
+    });
+
+    main.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "b",
+        code: "KeyB",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+    expect(useLayoutStore.getState().sidebarOpen).toBe(true);
+  });
+});

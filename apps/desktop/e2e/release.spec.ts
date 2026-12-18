@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { expect, launchApp, test } from "./fixtures";
-import { pressKey, virtualKeys } from "./windows";
+import { pressKey, pressKeys, virtualKeys } from "./windows";
 
 // These need the release build, where the browser features are turned off. Run them with
 // `pnpm test:e2e:release`. In a debug build the browser keeps its shortcuts and menu on purpose.
@@ -28,20 +28,91 @@ test.describe("the release build behaves like an app, not like a browser", () =>
     }
   });
 
-  test("Ctrl+P, Ctrl+F and F12 open nothing that takes the focus away", async () => {
+  test("the browser's keys reach the page, which acts on them and the browser does not (#307)", async () => {
     const app = await launchApp();
     try {
       await expect(app.page.getByRole("main")).toBeVisible();
+      await app.page.evaluate(() => {
+        const seen: string[] = [];
+        Reflect.set(window, "keysSeen", seen);
+        window.addEventListener("keydown", (event) => {
+          if (event.key !== "Control" && event.key !== "Shift") seen.push(event.key.toLowerCase());
+        });
+      });
+      const { control, shift, f, i, p, u, f12 } = virtualKeys;
 
-      for (const keys of ["Control+p", "Control+f", "F12", "Control+Shift+i", "Control+u"]) {
+      // Real key presses, through Windows: a press through the debugging port never reaches the
+      // web engine's own shortcuts.
+      for (const keys of [[control, p], [control, f], [control, u], [control, shift, i], [f12]]) {
+        expect(pressKeys(app.pid, keys), "the app's window was not in front").toBe(true);
         // oxlint-disable-next-line no-await-in-loop -- the keys are pressed one after the other
-        await app.page.keyboard.press(keys);
+        await app.page.waitForTimeout(300);
       }
       await app.page.waitForTimeout(1500);
 
-      // The page still has the focus and nothing (print preview, find bar, dev tools) replaced it.
+      // The positive control: each key got to the page, so it also got to the web engine ...
+      expect(await app.page.evaluate(() => Reflect.get(window, "keysSeen"))).toEqual([
+        "p",
+        "f",
+        "u",
+        "i",
+        "f12",
+      ]);
+      // ... which opened nothing (print preview, a find bar, the source, the developer tools)
+      // that took the focus from the page.
       expect(await app.page.evaluate(() => document.hasFocus())).toBe(true);
       await expect(app.page.getByRole("main")).toBeVisible();
+    } finally {
+      app.kill();
+    }
+  });
+
+  test("a browser key bound to a command runs the command (#307)", async () => {
+    const app = await launchApp();
+    try {
+      await expect(app.page.getByRole("main")).toBeVisible();
+      const file = path.join(app.dataDir, "config", "settings.json");
+      const settings = JSON.parse(readFileSync(file, "utf8"));
+      settings.keyboard.shortcuts = { "palette.open": ["Ctrl+P"] };
+      writeFileSync(file, JSON.stringify(settings));
+      await app.page.waitForTimeout(1500);
+
+      const { control, p } = virtualKeys;
+      expect(pressKeys(app.pid, [control, p]), "the app's window was not in front").toBe(true);
+
+      await expect(app.page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
+      expect(await app.page.evaluate(() => document.hasFocus())).toBe(true);
+    } finally {
+      app.kill();
+    }
+  });
+
+  test("F12 opens the developer tools only in developer mode", async () => {
+    const app = await launchApp();
+    try {
+      await expect(app.page.getByRole("main")).toBeVisible();
+      const file = path.join(app.dataDir, "config", "settings.json");
+      const setDeveloperMode = (on: boolean) => {
+        const settings = JSON.parse(readFileSync(file, "utf8"));
+        settings.advanced.developerMode = on;
+        writeFileSync(file, JSON.stringify(settings));
+      };
+
+      // The positive control: in developer mode, F12 opens the tools, in a window of their own
+      // that takes the focus.
+      setDeveloperMode(true);
+      await app.page.waitForTimeout(1500);
+      expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(true);
+      await expect
+        .poll(() => app.page.evaluate(() => document.hasFocus()), { timeout: 10_000 })
+        .toBe(false);
+      expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(true);
+
+      setDeveloperMode(false);
+      await app.page.waitForTimeout(1500);
+      expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(true);
+      await app.page.waitForTimeout(2000);
+      expect(await app.page.evaluate(() => document.hasFocus())).toBe(true);
     } finally {
       app.kill();
     }

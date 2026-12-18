@@ -656,7 +656,9 @@ mod tests {
         let mut settings = load_at(folder.path(), NOW).settings;
         assert_eq!(settings.keyboard.shortcuts.len(), 2);
 
-        settings.reset_shortcuts(Some("palette.open"));
+        settings
+            .reset_shortcuts(Some("palette.open"), false)
+            .unwrap();
         save(folder.path(), &settings).unwrap();
 
         let file = read_json(&folder.path().join("settings.json"));
@@ -674,7 +676,9 @@ mod tests {
         let mut settings = Settings::default();
         settings.apply(SettingChange::AppearanceTheme(Theme::Dark));
         settings.apply(SettingChange::AppearanceZoom(150));
-        settings.set_shortcuts("palette.open", &["Ctrl+Shift+O".to_owned()]);
+        settings
+            .assign_shortcut("palette.open", Some("Ctrl+K"), "Ctrl+Shift+O", false)
+            .unwrap();
         let path = folder.path().join("backup.json");
 
         export_to(&path, folder.path(), &settings).unwrap();

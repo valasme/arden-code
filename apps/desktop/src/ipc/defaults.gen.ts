@@ -44,3 +44,41 @@ export const defaultSettings: Settings = {
 
 /** The zoom limits, in percent, that Rust keeps the setting inside. */
 export const zoomRange = { min: 80, max: 200 } as const;
+
+/** Every command and its default shortcuts, from arden-settings (ADR 0102). */
+export const defaultShortcuts = {
+  "palette.open": ["Ctrl+K","Ctrl+Shift+P"],
+  "session.new": ["Ctrl+N"],
+  "folder.open": ["Ctrl+O"],
+  "session.newLinked": ["Ctrl+Shift+N"],
+  "session.copy": [],
+  "session.addFolder": [],
+  "session.moveFolder": [],
+  "reply.stop": ["Escape"],
+  "permissionMode.next": ["Ctrl+Shift+M"],
+  "session.rename": ["F2"],
+  "session.pin": [],
+  "session.unpin": [],
+  "session.archive": [],
+  "session.unarchive": [],
+  "session.delete": [],
+  "archived.open": [],
+  "plugins.open": [],
+  "claudeCode.open": [],
+  "settings.open": ["Ctrl+,"],
+  "sidebar.toggle": ["Ctrl+B"],
+  "inspector.toggle": ["Ctrl+J"],
+  "changes.show": [],
+  "statusBar.toggle": [],
+  "rowDetail.next": [],
+  "messageBox.focus": ["Ctrl+L"],
+  "window.fullScreen": ["F11"],
+  "shortcuts.show": ["Ctrl+/"],
+  "navigate.back": ["Alt+ArrowLeft"],
+  "navigate.forward": ["Alt+ArrowRight"],
+  "zoom.in": ["Ctrl+="],
+  "zoom.out": ["Ctrl+-"],
+  "zoom.reset": ["Ctrl+0"],
+  "focus.next": ["F6"],
+  "focus.previous": ["Shift+F6"],
+} as const;

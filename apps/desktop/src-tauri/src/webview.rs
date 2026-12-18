@@ -44,7 +44,9 @@ mod key {
 }
 
 /// Whether a key press is one of the shortcuts a browser has for its own features: reload, find,
-/// print, save, view source, downloads, history and the developer tools.
+/// print, save, view source, downloads, history and the developer tools. The browser is kept from
+/// acting on them, but the page still gets them, so any of them can be bound to a command in
+/// Settings → Keyboard (ADR 0102).
 ///
 /// Keys the app uses itself (Ctrl+K, Ctrl+B, Ctrl+J, Ctrl+L, zoom, F6, F11 ...) are not in this
 /// list, and neither are the keys that edit text (Ctrl+A, C, V, X, Z, Y).
@@ -257,8 +259,8 @@ fn apply(
     use webview2_com::AcceleratorKeyPressedEventHandler;
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
-        ICoreWebView2Settings3, ICoreWebView2Settings4, ICoreWebView2Settings5,
-        ICoreWebView2Settings6,
+        ICoreWebView2AcceleratorKeyPressedEventArgs2, ICoreWebView2Settings3,
+        ICoreWebView2Settings4, ICoreWebView2Settings5, ICoreWebView2Settings6,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_MENU, VK_SHIFT};
     use windows::core::Interface;
@@ -318,7 +320,14 @@ fn apply(
                 let mut key = 0;
                 arguments.VirtualKey(&raw mut key)?;
                 if is_browser_shortcut(key, held(VK_CONTROL), held(VK_SHIFT), held(VK_MENU)) {
-                    arguments.SetHandled(true)?;
+                    // The browser leaves the key alone, and the page still gets it: a person may
+                    // have bound it to a command, such as Ctrl+P to the command palette (#307).
+                    // `Handled` would keep it from the page too. A web engine too old to tell the
+                    // two apart keeps the key from both.
+                    match arguments.cast::<ICoreWebView2AcceleratorKeyPressedEventArgs2>() {
+                        Ok(arguments) => arguments.SetIsBrowserAcceleratorKeyEnabled(false)?,
+                        Err(_) => arguments.SetHandled(true)?,
+                    }
                 }
                 Ok(())
             })),

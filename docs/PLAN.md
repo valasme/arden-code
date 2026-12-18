@@ -295,7 +295,7 @@ On a settings page the sidebar shows Back, the settings search and the tabs inst
 |---|---|
 | General | On startup: restore last session [default] or start fresh · Regional format: follow Windows [default] or English (US) · Check for updates automatically [on] |
 | Appearance | Theme: system [default], light or dark · Zoom 80–200% [100%] · Follow Windows text size [on] · Code font size 11–20 px [13] · Code ligatures [off] · Reduce motion: follow Windows [default], on or off · Smooth scrolling [on], after a restart · Show status bar [on] · Default transcript view: Normal [default], Thinking or Verbose ([ADR 0051](adr/0051-transcript-views.md)) · Row detail: Title only [default], Status or Details (§6.11) |
-| Keyboard | Every command with its shortcut · click to record a new shortcut · conflict warnings · reset one or all |
+| Keyboard | Every command with its shortcut · click to record a new shortcut, with the keys pressed while it has the focus · conflict warnings, and Use it here instead, which moves the shortcut in one change · reset one or all, asking first when another command has a default now ([ADR 0102](adr/0102-one-shortcut-grammar-and-a-shortcut-changes-in-one-go.md)) |
 | Notifications | Desktop notifications [on] · Send a test notification |
 | Agents | Install status, path and version for Claude Code and Codex, with an install link · for Claude Code, the minimum version, whether it is signed in, and its usage limits with their reset times · Show usage limits [on] · Allow Bypass permissions [off] · Look again |
 | Git | Install status, path and version for Git, with an install link (the same one as Changes' Get Git) · under Code hosts, the same for `gh` and `glab`, whether each is signed in, and how to sign in from a terminal when it is not · every row shown whatever the projects' remotes are · Look again |
@@ -328,6 +328,7 @@ The command palette is a wide panel high on the screen: a large search line, the
 | New linked session | Ctrl+Shift+N |
 | Open folder | Ctrl+O |
 | Rename session | F2 |
+| Next permission mode (Claude sessions) | Ctrl+Shift+M |
 | Pin, unpin, archive, unarchive or delete the session | none (menus, command palette) |
 | Settings | Ctrl+, |
 | Plugins | none (sidebar, command palette) |
@@ -344,7 +345,8 @@ The command palette is a wide panel high on the screen: a large search line, the
 | Dev tools (developer mode only) | F12 |
 
 **Rules:**
-- **Matching:** shortcuts match the typed character first. They fall back to the physical key position only when a non-Latin keyboard layout is active.
+- **One grammar:** Rust and the UI read a shortcut by the same rules, tested against one file, and Rust holds the defaults above, checks every change against every command's shortcuts, and makes it in one go ([ADR 0102](adr/0102-one-shortcut-grammar-and-a-shortcut-changes-in-one-go.md)).
+- **Matching:** shortcuts match the typed character first. They fall back to the physical key position only when a non-Latin keyboard layout is active. A command bound to exactly the keys pressed wins over one they only stand for, such as zoom in for Ctrl and the plus sign, and a key a control already handled is left to it.
 - **No Ctrl+Alt+letter:** on Windows that combination is AltGr, which types characters on many keyboard layouts.
 - **Windows keys stay untouched:** Alt+F4, Alt+Space and Win+… keep their Windows meaning.
 - **Context menus** open with Shift+F10 and the Menu key, as well as right-click.

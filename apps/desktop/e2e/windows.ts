@@ -291,6 +291,28 @@ export function pressKey(pid: number, virtualKey: number): boolean {
   return pressed === "yes";
 }
 
+/**
+ * Presses keys together the way a keyboard does, into the app's window: each goes down in order and
+ * comes up in the reverse order, so `[control, p]` is Ctrl+P. Through Windows, it reaches the web
+ * engine's own handling of shortcuts, which a key press through the debugging port never does.
+ * Returns whether the app's window was in front to take them.
+ */
+export function pressKeys(pid: number, keys: readonly number[]): boolean {
+  const down = keys.map((key) => `[W]::keybd_event(${key}, 0, 0, [UIntPtr]::Zero)`).join("\n");
+  const up = keys
+    .toReversed()
+    .map((key) => `[W]::keybd_event(${key}, 0, 2, [UIntPtr]::Zero)`)
+    .join("\n");
+  const pressed = powershell(`
+    $top = Main-Window ${pid}
+    if (-not (Bring-Forward $top)) { "no"; exit }
+    ${down}
+    ${up}
+    "yes"
+  `);
+  return pressed === "yes";
+}
+
 /** Brings the app's window in front, as a click on it would. Returns whether it is in front. */
 export function bringForward(pid: number): boolean {
   return powershell(`Bring-Forward (Main-Window ${pid})`) === "True";
@@ -335,7 +357,16 @@ export function clickAt(pid: number, x: number, y: number): boolean {
 }
 
 /** Virtual key codes of the keys the tests press. */
-export const virtualKeys = { f5: 0x74 } as const;
+export const virtualKeys = {
+  f5: 0x74,
+  f12: 0x7b,
+  control: 0x11,
+  shift: 0x10,
+  f: 0x46,
+  i: 0x49,
+  p: 0x50,
+  u: 0x55,
+} as const;
 
 /**
  * How much of the window's height is frame and title bar that Windows draws: the window's height

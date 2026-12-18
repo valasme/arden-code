@@ -12,13 +12,18 @@ if (process.platform !== "win32") {
 }
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const result = spawnSync("pnpm", ["exec", "playwright", "test", "release.spec.ts"], {
-  stdio: "inherit",
-  shell: true,
-  env: {
-    ...process.env,
-    ARDEN_E2E_EXE: path.join(repoRoot, "target", "release", "arden-code.exe"),
-    ARDEN_E2E_RELEASE: "1",
+// Arguments after the script, such as --repeat-each 10, go to Playwright.
+const result = spawnSync(
+  "pnpm",
+  ["exec", "playwright", "test", "release.spec.ts", ...process.argv.slice(2)],
+  {
+    stdio: "inherit",
+    shell: true,
+    env: {
+      ...process.env,
+      ARDEN_E2E_EXE: path.join(repoRoot, "target", "release", "arden-code.exe"),
+      ARDEN_E2E_RELEASE: "1",
+    },
   },
-});
+);
 process.exit(result.status ?? 1);

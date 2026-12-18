@@ -66,38 +66,63 @@ pub fn reset_setting(
     settings.reset(key)
 }
 
-/// Changes the shortcuts of one command: saves them, and tells every window. An empty list leaves the
-/// command without a shortcut.
+/// Gives a command a shortcut, in place of `replacing` or after its others, saves it and tells every
+/// window. With `take`, a command that has the shortcut loses it in the same change (ADR 0102).
 ///
 /// # Errors
 ///
-/// `ARD-SET-001` when the settings file cannot be written.
+/// `ARD-SET-008` when the shortcut is refused, `ARD-SET-001` when the settings file cannot be
+/// written. Nothing changes then.
 // Tauri hands commands their arguments and state by value.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
 #[specta::specta]
-pub fn set_shortcuts(
+pub fn assign_shortcut(
     command: String,
-    shortcuts: Vec<String>,
+    replacing: Option<String>,
+    shortcut: String,
+    take: bool,
     settings: State<'_, SettingsService>,
 ) -> Result<Settings, AppError> {
-    settings.set_shortcuts(&command, &shortcuts)
+    settings.assign_shortcut(&command, replacing.as_deref(), &shortcut, take)
 }
 
-/// Gives one command, or every command when `command` is empty, its default shortcuts again.
+/// Takes one shortcut away from a command, saves it, and tells every window. A command can be left
+/// without a shortcut.
 ///
 /// # Errors
 ///
-/// `ARD-SET-001` when the settings file cannot be written.
+/// `ARD-SET-008` when the command does not have the shortcut, `ARD-SET-001` when the settings file
+/// cannot be written.
+// Tauri hands commands their arguments and state by value.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+#[specta::specta]
+pub fn remove_shortcut(
+    command: String,
+    shortcut: String,
+    settings: State<'_, SettingsService>,
+) -> Result<Settings, AppError> {
+    settings.remove_shortcut(&command, &shortcut)
+}
+
+/// Gives one command, or every command when `command` is empty, its default shortcuts again. With
+/// `take`, a command that has one of those defaults now loses it in the same change.
+///
+/// # Errors
+///
+/// `ARD-SET-008` when another command has a default and `take` is not set, `ARD-SET-001` when the
+/// settings file cannot be written. Nothing changes then.
 // Tauri hands commands their arguments and state by value.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
 #[specta::specta]
 pub fn reset_shortcuts(
     command: Option<String>,
+    take: bool,
     settings: State<'_, SettingsService>,
 ) -> Result<Settings, AppError> {
-    settings.reset_shortcuts(command.as_deref())
+    settings.reset_shortcuts(command.as_deref(), take)
 }
 
 /// Opens `settings.json` in the program Windows uses for JSON files.

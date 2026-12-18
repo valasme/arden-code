@@ -29,14 +29,17 @@ import { useLayoutStore } from "@/state/layout";
 import { useRepliesStore } from "@/state/replies";
 import { useOverlayStore } from "@/state/overlays";
 
+import { logger } from "@/lib/logger";
+
 import {
   commandDefinitions,
   definitionOf,
   effectiveShortcuts,
+  unreadableShortcuts,
   type CommandDefinition,
   type CommandId,
 } from "./registry";
-import { matchesShortcut, parseShortcut } from "./shortcuts";
+import { commandForKey, parseShortcut } from "./shortcuts";
 import { firstClaudeCodeTab } from "@/features/claudeCode/tabs";
 import { firstPluginsTab } from "@/features/plugins/tabs";
 
@@ -343,25 +346,37 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
     runSessionAction,
   ]);
 
+  // A shortcut edited by hand that is not one is left out where it is used, and said in the log.
   useEffect(() => {
-    const parsed = value.commands.flatMap((command) =>
-      command.shortcuts.map((shortcut) => ({
-        id: command.id,
-        shortcut: parseShortcut(shortcut),
-      })),
+    for (const { command, text } of unreadableShortcuts(changed)) {
+      logger.warn(
+        "shortcuts",
+        `"${text}" in the settings for ${command} is not a shortcut, so it was left out`,
+      );
+    }
+  }, [changed]);
+
+  useEffect(() => {
+    const bindings = value.commands.flatMap((command) =>
+      command.shortcuts.flatMap((text) => {
+        const shortcut = parseShortcut(text);
+        return shortcut ? [{ id: command.id, shortcut }] : [];
+      }),
     );
     const onKeyDown = (event: KeyboardEvent) => {
-      const match = parsed.find(({ shortcut }) => matchesShortcut(event, shortcut));
-      if (!match) return;
-      const { ctrl, alt, shift } = match.shortcut;
+      // A control that handled the key itself, such as a menu or a field, keeps it.
+      if (event.defaultPrevented) return;
       // A key that is part of writing a character (an input method's Esc) is not a command.
       if (event.isComposing) return;
+      const id = commandForKey(event, bindings);
+      if (id === undefined) return;
       // Esc closes a dialog or a menu first; it stops a reply only when none is open.
       if (event.key === "Escape" && overlayIsOpen()) return;
-      const ran = value.run(match.id);
-      // Handled here, so the browser engine must not also act on it (Ctrl+L, Alt+Left, F11 ...). A
-      // plain key that did nothing, such as Esc with no reply running, is left for whoever wants it.
-      if (ran || ctrl || alt || shift) event.preventDefault();
+      const ran = value.run(id);
+      // The app owns this shortcut, so the browser engine must not also act on it (Ctrl+L,
+      // Alt+Left, F11 ...). A plain key that did nothing, such as Esc with no reply running, is
+      // left for whoever wants it.
+      if (ran || event.ctrlKey || event.altKey || event.shiftKey) event.preventDefault();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {

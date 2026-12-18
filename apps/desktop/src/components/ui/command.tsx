@@ -11,6 +11,8 @@ function Command({ className, ...props }: React.ComponentProps<typeof CommandPri
   return (
     <CommandPrimitive
       data-slot="command"
+      // Ctrl+J, K, N and P are the app's shortcuts, so the list moves with the arrow keys only.
+      vimBindings={false}
       className={cn(
         "flex size-full flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground",
         className,

@@ -27,6 +27,7 @@ do), and add a row here. Never reuse or renumber a code.
 | `ARD-SET-005` | `settings.json` could not be opened | Settings → Advanced → Open settings.json |
 | `ARD-SET-006` | `settings.json` could not be read or kept aside, so it is left as it is and changes are not saved | Starting the app; changing any setting |
 | `ARD-SET-007` | `settings.json` was made by a newer Arden Code, so it is left as it is and changes are not saved | Starting the app; changing any setting |
+| `ARD-SET-008` | A shortcut was not changed: another command has it, it cannot be used, or the shortcuts changed meanwhile | Settings → Keyboard |
 | `ARD-LOG-001` | The logs folder could not be opened | Settings → Advanced → Open logs; the error screen's "Open logs" |
 | `ARD-LOG-002` | The diagnostics bundle could not be written | Settings → Advanced → Export diagnostics; after a crash |
 | `ARD-LOG-003` | That the person saw a crash could not be remembered, so it is offered again at the next start | Answering the question after a crash |

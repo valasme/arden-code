@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { PermissionMode } from "@/ipc/bindings";
@@ -98,6 +98,30 @@ describe("PermissionModeMenu", () => {
     await waitFor(() => {
       expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     });
+  });
+
+  it.each([["{Control>}2{/Control}"], ["{Alt>}2{/Alt}"], ["{Shift>}2{/Shift}"]])(
+    "leaves the mode alone when a digit comes with a modifier: %s (#307)",
+    async (keys) => {
+      const user = userEvent.setup();
+      const { chosen } = renderMenu("manual");
+      await openMenu(user, "Permission mode: Manual");
+
+      await user.keyboard(keys);
+
+      expect(chosen).toEqual([]);
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+    },
+  );
+
+  it("leaves the mode alone when a digit is part of a character being composed (#307)", async () => {
+    const user = userEvent.setup();
+    const { chosen } = renderMenu("manual");
+    const menu = await openMenu(user, "Permission mode: Manual");
+
+    fireEvent.keyDown(menu, { key: "2", code: "Digit2", isComposing: true });
+
+    expect(chosen).toEqual([]);
   });
 
   it("lists Bypass permissions as unavailable until Settings allows it", async () => {

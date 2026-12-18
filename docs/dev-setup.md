@@ -105,6 +105,7 @@ CI runs `pnpm check`'s steps on Windows and on Linux, and these as well, which t
 | End-to-end tests against the real app | `pnpm test:e2e` on Windows, `pnpm test:e2e:linux` on Linux | Yes | Yes |
 | Design system screenshots and interaction tests | `pnpm test:visual` | Yes | The interaction tests: the screenshots' baselines are Windows' |
 | Performance gates on the release build | `pnpm test:perf` | Yes | No: the targets are Windows' |
+| The release build behaves like an app, not like a browser: its keys, menus and developer tools | `pnpm test:e2e:release` | Yes | No: it drives WebView2 |
 | Security advisories and licenses of the Rust crates | `pnpm deny` | Once, on Linux | |
 | Security advisories of the JavaScript packages, with dated exceptions in `js-advisories.json` | `pnpm advisories:js` | Once, on Linux | |
 | Spelling | `pnpm typos` | Once, on Linux | |

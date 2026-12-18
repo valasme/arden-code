@@ -35,6 +35,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { canonicalShortcut } from "./shortcuts";
+
 /** The identity of every command. Later tickets add theirs here. */
 export type CommandId =
   | "palette.open"
@@ -377,13 +379,27 @@ export const MAX_SHORTCUTS_PER_COMMAND = 3;
 
 /**
  * The shortcuts a command has: the ones a person set (which may be none), or else the defaults.
- * `changed` is what the settings hold for the commands that were changed.
+ * `changed` is what the settings hold for the commands that were changed. What is not a shortcut,
+ * as a hand edit can leave, is left out; a list with nothing else in it gives the defaults, as Rust
+ * reads it (ADR 0102).
  */
 export function effectiveShortcuts(
   definition: CommandDefinition,
   changed: Partial<Record<string, readonly string[]>>,
 ): readonly string[] {
-  return changed[definition.id] ?? definition.shortcuts;
+  const own = changed[definition.id];
+  if (own === undefined) return definition.shortcuts;
+  const readable = own.flatMap((text) => canonicalShortcut(text) ?? []);
+  return readable.length === 0 && own.length > 0 ? definition.shortcuts : readable;
+}
+
+/** The shortcuts in the settings that are not shortcuts, each with its command. */
+export function unreadableShortcuts(
+  changed: Partial<Record<string, readonly string[]>>,
+): { command: string; text: string }[] {
+  return Object.entries(changed).flatMap(([command, own = []]) =>
+    own.filter((text) => canonicalShortcut(text) === undefined).map((text) => ({ command, text })),
+  );
 }
 
 export function definitionOf(id: CommandId): CommandDefinition {

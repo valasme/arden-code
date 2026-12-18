@@ -94,22 +94,35 @@ export const commands = {
 	 */
 	resetSetting: (key: SettingKey) => __TAURI_INVOKE<Settings>("reset_setting", { key }),
 	/**
-	 *  Changes the shortcuts of one command: saves them, and tells every window. An empty list leaves the
-	 *  command without a shortcut.
+	 *  Gives a command a shortcut, in place of `replacing` or after its others, saves it and tells every
+	 *  window. With `take`, a command that has the shortcut loses it in the same change (ADR 0102).
 	 * 
 	 *  # Errors
 	 * 
-	 *  `ARD-SET-001` when the settings file cannot be written.
+	 *  `ARD-SET-008` when the shortcut is refused, `ARD-SET-001` when the settings file cannot be
+	 *  written. Nothing changes then.
 	 */
-	setShortcuts: (command: string, shortcuts: string[]) => __TAURI_INVOKE<Settings>("set_shortcuts", { command, shortcuts }),
+	assignShortcut: (command: string, replacing: string | null, shortcut: string, take: boolean) => __TAURI_INVOKE<Settings>("assign_shortcut", { command, replacing, shortcut, take }),
 	/**
-	 *  Gives one command, or every command when `command` is empty, its default shortcuts again.
+	 *  Takes one shortcut away from a command, saves it, and tells every window. A command can be left
+	 *  without a shortcut.
 	 * 
 	 *  # Errors
 	 * 
-	 *  `ARD-SET-001` when the settings file cannot be written.
+	 *  `ARD-SET-008` when the command does not have the shortcut, `ARD-SET-001` when the settings file
+	 *  cannot be written.
 	 */
-	resetShortcuts: (command: string | null) => __TAURI_INVOKE<Settings>("reset_shortcuts", { command }),
+	removeShortcut: (command: string, shortcut: string) => __TAURI_INVOKE<Settings>("remove_shortcut", { command, shortcut }),
+	/**
+	 *  Gives one command, or every command when `command` is empty, its default shortcuts again. With
+	 *  `take`, a command that has one of those defaults now loses it in the same change.
+	 * 
+	 *  # Errors
+	 * 
+	 *  `ARD-SET-008` when another command has a default and `take` is not set, `ARD-SET-001` when the
+	 *  settings file cannot be written. Nothing changes then.
+	 */
+	resetShortcuts: (command: string | null, take: boolean) => __TAURI_INVOKE<Settings>("reset_shortcuts", { command, take }),
 	/**
 	 *  The problem found with the settings file when the app started, if any. It is handed over once.
 	 * 
@@ -1472,6 +1485,11 @@ export type ErrorCode =
  *  in use without being saved.
  */
 "ARD-SET-007" | 
+/**
+ *  A shortcut was not changed: another command has it, it cannot be used, or the command
+ *  changed meanwhile (ADR 0102).
+ */
+"ARD-SET-008" | 
 /**  The logs folder could not be opened. */
 "ARD-LOG-001" | 
 /**  The diagnostics bundle could not be written. */

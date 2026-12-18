@@ -6,6 +6,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use crate::shortcuts::{self, MAX_SHORTCUTS_PER_COMMAND, ShortcutProblem};
+
 /// The version of the settings file this build of Arden Code writes. Whenever the file's shape
 /// changes, raise it and add a migration in [`crate::migrate`], with a test.
 pub const CURRENT_VERSION: u32 = 1;
@@ -255,9 +257,6 @@ impl Default for Advanced {
     }
 }
 
-/// The most shortcuts one command can have.
-pub const MAX_SHORTCUTS_PER_COMMAND: usize = 3;
-
 /// The shortcuts a person changed. A command that is not here has its default shortcuts.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase")]
@@ -279,22 +278,36 @@ fn is_command_id(text: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || character == '.')
 }
 
-/// Whether text is a shortcut such as `Ctrl+K`, `Alt+ArrowLeft` or `F11`: any of Ctrl, Alt and
-/// Shift, once each, and then a key.
-#[must_use]
-pub fn is_shortcut(text: &str) -> bool {
-    let mut parts: Vec<&str> = text.split('+').collect();
-    let Some(key) = parts.pop() else { return false };
-    let key_ok = !key.is_empty()
-        && !matches!(key, "Ctrl" | "Alt" | "Shift")
-        && key.chars().count() <= 20
-        && key
-            .chars()
-            .all(|character| !character.is_whitespace() && !character.is_control());
-    let modifiers_ok = parts.iter().enumerate().all(|(index, part)| {
-        matches!(*part, "Ctrl" | "Alt" | "Shift") && !parts[..index].contains(part)
-    });
-    key_ok && modifiers_ok
+/// Why a change to the shortcuts was not made. Nothing changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShortcutRefused {
+    /// There is no such command.
+    NotACommand,
+    /// The text is not a shortcut.
+    NotAShortcut,
+    /// The shortcut cannot be used.
+    Problem(ShortcutProblem),
+    /// Another command has the shortcut.
+    Taken { command: String },
+    /// The command has as many shortcuts as it can.
+    TooMany,
+    /// The command does not have the shortcut to replace or remove.
+    NotFound,
+}
+
+impl ShortcutRefused {
+    /// What went wrong, for the logs and Copy details.
+    #[must_use]
+    pub fn describe(&self) -> String {
+        match self {
+            Self::NotACommand => "there is no such command".to_owned(),
+            Self::NotAShortcut => "that is not a shortcut".to_owned(),
+            Self::Problem(problem) => format!("the shortcut cannot be used: {problem:?}"),
+            Self::Taken { command } => format!("{command} has the shortcut"),
+            Self::TooMany => format!("a command has at most {MAX_SHORTCUTS_PER_COMMAND} shortcuts"),
+            Self::NotFound => "the command does not have that shortcut".to_owned(),
+        }
+    }
 }
 
 /// Every setting, as stored in `settings.json`. Keys this version does not know are ignored. The
@@ -454,29 +467,193 @@ impl Settings {
         self.clamp();
     }
 
-    /// Sets the shortcuts of one command. An empty list gives it no shortcut. Anything that is not a
-    /// shortcut is left out, and so is everything past the most a command can have.
-    pub fn set_shortcuts(&mut self, command: &str, shortcuts: &[String]) {
-        if !is_command_id(command) {
-            return;
+    /// The shortcuts a command has now: the ones a person set, which may be none, or its defaults.
+    #[must_use]
+    pub fn shortcuts_of(&self, command: &str) -> Vec<String> {
+        self.keyboard
+            .shortcuts
+            .get(command)
+            .cloned()
+            .unwrap_or_else(|| {
+                shortcuts::defaults_of(command)
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|&shortcut| shortcut.to_owned())
+                    .collect()
+            })
+    }
+
+    /// The command other than `except` that has a shortcut now, if any.
+    fn holder_of(&self, shortcut: &str, except: &str) -> Option<&'static str> {
+        shortcuts::DEFAULT_SHORTCUTS
+            .iter()
+            .map(|(command, _)| *command)
+            .filter(|command| *command != except)
+            .find(|command| {
+                self.shortcuts_of(command)
+                    .iter()
+                    .any(|held| shortcuts::same(held, shortcut))
+            })
+    }
+
+    /// Gives a command a shortcut, in place of `replacing` or after its others, in one change. When
+    /// another command has the shortcut, it is taken from it with `take`, and refused without.
+    ///
+    /// # Errors
+    ///
+    /// Why the shortcut was refused. Nothing changed then.
+    pub fn assign_shortcut(
+        &mut self,
+        command: &str,
+        replacing: Option<&str>,
+        shortcut: &str,
+        take: bool,
+    ) -> Result<(), ShortcutRefused> {
+        if shortcuts::defaults_of(command).is_none() {
+            return Err(ShortcutRefused::NotACommand);
         }
-        let mut kept: Vec<String> = Vec::new();
-        for shortcut in shortcuts {
-            if is_shortcut(shortcut) && !kept.contains(shortcut) {
-                kept.push(shortcut.clone());
+        let shortcut = shortcuts::canonical(shortcut).ok_or(ShortcutRefused::NotAShortcut)?;
+        if !shortcuts::allowed_for(command, &shortcut) {
+            let problem = shortcuts::problem(&shortcut).ok_or(ShortcutRefused::NotAShortcut)?;
+            return Err(ShortcutRefused::Problem(problem));
+        }
+        let mut own = self.shortcuts_of(command);
+        if own.iter().any(|held| shortcuts::same(held, &shortcut)) {
+            return Ok(());
+        }
+        match replacing {
+            Some(replacing) => {
+                let slot = own
+                    .iter()
+                    .position(|held| shortcuts::same(held, replacing))
+                    .ok_or(ShortcutRefused::NotFound)?;
+                own[slot].clone_from(&shortcut);
             }
+            None if own.len() >= MAX_SHORTCUTS_PER_COMMAND => return Err(ShortcutRefused::TooMany),
+            None => own.push(shortcut.clone()),
         }
-        kept.truncate(MAX_SHORTCUTS_PER_COMMAND);
+        let mut next = self.clone();
+        if let Some(other) = self.holder_of(&shortcut, command) {
+            if !take {
+                return Err(ShortcutRefused::Taken {
+                    command: other.to_owned(),
+                });
+            }
+            next.drop_from(other, &shortcut);
+        }
+        next.keyboard.shortcuts.insert(command.to_owned(), own);
+        *self = next;
+        Ok(())
+    }
+
+    /// Takes a shortcut away from a command. A command can be left with none.
+    ///
+    /// # Errors
+    ///
+    /// Why nothing was removed.
+    pub fn remove_shortcut(
+        &mut self,
+        command: &str,
+        shortcut: &str,
+    ) -> Result<(), ShortcutRefused> {
+        if shortcuts::defaults_of(command).is_none() {
+            return Err(ShortcutRefused::NotACommand);
+        }
+        if !self
+            .shortcuts_of(command)
+            .iter()
+            .any(|held| shortcuts::same(held, shortcut))
+        {
+            return Err(ShortcutRefused::NotFound);
+        }
+        self.drop_from(command, shortcut);
+        Ok(())
+    }
+
+    /// Takes a shortcut from a command's own list, which it then has even when that is its defaults.
+    fn drop_from(&mut self, command: &str, shortcut: &str) {
+        let kept = self
+            .shortcuts_of(command)
+            .into_iter()
+            .filter(|held| !shortcuts::same(held, shortcut))
+            .collect();
         self.keyboard.shortcuts.insert(command.to_owned(), kept);
     }
 
     /// Gives one command its default shortcuts again, or every command when `command` is `None`.
-    pub fn reset_shortcuts(&mut self, command: Option<&str>) {
-        match command {
-            Some(command) => {
-                self.keyboard.shortcuts.remove(command);
+    /// When another command has one of those defaults now, it is taken from it with `take`, and the
+    /// reset is refused without.
+    ///
+    /// # Errors
+    ///
+    /// Why the reset was refused. Nothing changed then.
+    pub fn reset_shortcuts(
+        &mut self,
+        command: Option<&str>,
+        take: bool,
+    ) -> Result<(), ShortcutRefused> {
+        let Some(command) = command else {
+            self.keyboard.shortcuts.clear();
+            return Ok(());
+        };
+        let defaults = shortcuts::defaults_of(command).ok_or(ShortcutRefused::NotACommand)?;
+        let mut next = self.clone();
+        for default in defaults {
+            if let Some(other) = self.holder_of(default, command) {
+                if !take {
+                    return Err(ShortcutRefused::Taken {
+                        command: other.to_owned(),
+                    });
+                }
+                next.drop_from(other, default);
             }
-            None => self.keyboard.shortcuts.clear(),
+        }
+        next.keyboard.shortcuts.remove(command);
+        *self = next;
+        Ok(())
+    }
+
+    /// Brings shortcuts edited by hand into shape: each written one way, without what is not a
+    /// shortcut or cannot be used, once, and at most as many as a command can have. A list whose
+    /// every entry was dropped is taken out, so a typo leaves the command its defaults rather than
+    /// none; a list that was empty stays empty, since that means no shortcut (ADR 0102).
+    fn tidy_shortcuts(&mut self) {
+        let changed = std::mem::take(&mut self.keyboard.shortcuts);
+        for (command, written) in changed {
+            // A command this version does not know is kept for the version that does.
+            if !is_command_id(&command) {
+                tracing::warn!(command, "a shortcut setting for no command was dropped");
+                continue;
+            }
+            let mut kept: Vec<String> = Vec::new();
+            for text in &written {
+                match shortcuts::canonical(text) {
+                    Some(shortcut) if !shortcuts::allowed_for(&command, &shortcut) => {
+                        tracing::warn!(
+                            command,
+                            shortcut,
+                            "a shortcut that cannot be used was dropped"
+                        );
+                    }
+                    Some(shortcut) => {
+                        if !kept.iter().any(|held| shortcuts::same(held, &shortcut)) {
+                            kept.push(shortcut);
+                        }
+                    }
+                    None => tracing::warn!(command, text, "a shortcut that is not one was dropped"),
+                }
+            }
+            if kept.len() > MAX_SHORTCUTS_PER_COMMAND {
+                tracing::warn!(
+                    command,
+                    "shortcuts past the most a command can have were dropped"
+                );
+                kept.truncate(MAX_SHORTCUTS_PER_COMMAND);
+            }
+            if kept.is_empty() && !written.is_empty() {
+                continue;
+            }
+            self.keyboard.shortcuts.insert(command, kept);
         }
     }
 
@@ -562,10 +739,7 @@ impl Settings {
             .inspector_width
             .clamp(INSPECTOR_WIDTH_RANGE.0, INSPECTOR_WIDTH_RANGE.1);
         // A hand-edited shortcut that is not one is dropped, the rest of the file is kept.
-        let changed = std::mem::take(&mut self.keyboard.shortcuts);
-        for (command, shortcuts) in changed {
-            self.set_shortcuts(&command, &shortcuts);
-        }
+        self.tidy_shortcuts();
     }
 }
 
@@ -840,54 +1014,142 @@ mod tests {
         }
     }
 
-    #[test]
-    fn shortcuts_are_written_like_people_write_them() {
-        for good in [
-            "Ctrl+K",
-            "Ctrl+Shift+P",
-            "Alt+ArrowLeft",
-            "F11",
-            "Ctrl+,",
-            "Ctrl+/",
-            "Shift+F10",
-        ] {
-            assert!(is_shortcut(good), "{good}");
-        }
-        for bad in [
-            "",
-            "+",
-            "Ctrl+",
-            "Ctrl+Ctrl+K",
-            "Meta+K",
-            "ctrl+k ",
-            "Ctrl+K L",
-            "Ctrl+\u{7}",
-            "Ctrl++",
-            "Ctrl+Shift",
-            "Ctrl+waytoolongakeynamethatisnotakey",
-        ] {
-            assert!(!is_shortcut(bad), "{bad:?}");
-        }
+    fn shortcuts_of(settings: &Settings, command: &str) -> Vec<String> {
+        settings.shortcuts_of(command)
     }
 
     #[test]
-    fn a_shortcut_can_be_set_for_one_command() {
+    fn a_recorded_shortcut_takes_the_place_of_the_one_clicked_written_one_way() {
         let mut settings = Settings::default();
 
-        settings.set_shortcuts("palette.open", &["Ctrl+Shift+O".to_owned()]);
+        settings
+            .assign_shortcut("palette.open", Some("Ctrl+K"), "shift+ctrl+o", false)
+            .unwrap();
 
         assert_eq!(
-            settings.keyboard.shortcuts["palette.open"],
-            ["Ctrl+Shift+O"]
+            shortcuts_of(&settings, "palette.open"),
+            ["Ctrl+Shift+O", "Ctrl+Shift+P"]
         );
         assert_eq!(settings.keyboard.shortcuts.len(), 1);
     }
 
     #[test]
-    fn a_command_can_be_left_without_a_shortcut() {
+    fn a_shortcut_can_be_added_up_to_the_most_a_command_can_have() {
         let mut settings = Settings::default();
 
-        settings.set_shortcuts("sidebar.toggle", &[]);
+        settings
+            .assign_shortcut("palette.open", None, "Ctrl+Shift+O", false)
+            .unwrap();
+        assert_eq!(
+            settings.assign_shortcut("palette.open", None, "Ctrl+Shift+U", false),
+            Err(ShortcutRefused::TooMany)
+        );
+
+        assert_eq!(
+            shortcuts_of(&settings, "palette.open"),
+            ["Ctrl+K", "Ctrl+Shift+P", "Ctrl+Shift+O"]
+        );
+    }
+
+    #[test]
+    fn a_shortcut_another_command_has_is_refused_and_nothing_changes() {
+        let mut settings = Settings::default();
+
+        assert_eq!(
+            settings.assign_shortcut("palette.open", Some("Ctrl+K"), "ctrl+b", false),
+            Err(ShortcutRefused::Taken {
+                command: "sidebar.toggle".to_owned()
+            })
+        );
+
+        assert_eq!(settings, Settings::default());
+    }
+
+    #[test]
+    fn a_shortcut_taken_from_another_command_moves_in_one_change() {
+        let mut settings = Settings::default();
+
+        settings
+            .assign_shortcut("palette.open", Some("Ctrl+K"), "Ctrl+B", true)
+            .unwrap();
+
+        assert_eq!(
+            shortcuts_of(&settings, "palette.open"),
+            ["Ctrl+B", "Ctrl+Shift+P"]
+        );
+        assert_eq!(
+            shortcuts_of(&settings, "sidebar.toggle"),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_shortcut_that_cannot_be_used_is_refused() {
+        let mut settings = Settings::default();
+
+        for (command, shortcut, refused) in [
+            (
+                "palette.open",
+                "Alt+F4",
+                ShortcutRefused::Problem(ShortcutProblem::Reserved),
+            ),
+            (
+                "palette.open",
+                "Ctrl+C",
+                ShortcutRefused::Problem(ShortcutProblem::Editing),
+            ),
+            (
+                "palette.open",
+                "Ctrl+Alt+K",
+                ShortcutRefused::Problem(ShortcutProblem::Altgr),
+            ),
+            (
+                "palette.open",
+                "Escape",
+                ShortcutRefused::Problem(ShortcutProblem::NeedsModifier),
+            ),
+            ("palette.open", "Ctrl+shift", ShortcutRefused::NotAShortcut),
+            ("no.such.command", "Ctrl+9", ShortcutRefused::NotACommand),
+        ] {
+            assert_eq!(
+                settings.assign_shortcut(command, None, shortcut, false),
+                Err(refused),
+                "{command}: {shortcut}"
+            );
+        }
+        assert_eq!(settings, Settings::default());
+    }
+
+    #[test]
+    fn a_command_may_have_its_own_default_even_when_others_may_not() {
+        let mut settings = Settings::default();
+        settings.remove_shortcut("reply.stop", "Escape").unwrap();
+
+        settings
+            .assign_shortcut("reply.stop", None, "escape", false)
+            .unwrap();
+
+        assert_eq!(shortcuts_of(&settings, "reply.stop"), ["Escape"]);
+    }
+
+    #[test]
+    fn recording_a_shortcut_the_command_already_has_changes_nothing() {
+        let mut settings = Settings::default();
+
+        settings
+            .assign_shortcut("palette.open", Some("Ctrl+K"), "Ctrl+Shift+P", false)
+            .unwrap();
+
+        assert_eq!(settings, Settings::default());
+    }
+
+    #[test]
+    fn a_shortcut_can_be_removed_and_a_command_left_without_one() {
+        let mut settings = Settings::default();
+
+        settings
+            .remove_shortcut("sidebar.toggle", "ctrl+b")
+            .unwrap();
 
         assert_eq!(
             settings.keyboard.shortcuts["sidebar.toggle"],
@@ -896,60 +1158,121 @@ mod tests {
     }
 
     #[test]
-    fn what_is_not_a_shortcut_is_left_out_and_a_command_keeps_at_most_three() {
+    fn a_reset_that_would_give_two_commands_one_shortcut_is_refused_until_asked_to_take_it() {
         let mut settings = Settings::default();
-
-        settings.set_shortcuts(
-            "palette.open",
-            &[
-                "Ctrl+K".to_owned(),
-                "not a shortcut".to_owned(),
-                "Ctrl+K".to_owned(),
-                "Ctrl+1".to_owned(),
-                "Ctrl+2".to_owned(),
-                "Ctrl+3".to_owned(),
-            ],
-        );
-        settings.set_shortcuts("no spaces allowed", &["Ctrl+9".to_owned()]);
-        settings.set_shortcuts("", &["Ctrl+9".to_owned()]);
+        settings
+            .assign_shortcut("sidebar.toggle", Some("Ctrl+B"), "Ctrl+Shift+B", false)
+            .unwrap();
+        settings
+            .assign_shortcut("palette.open", None, "Ctrl+B", false)
+            .unwrap();
+        let before = settings.clone();
 
         assert_eq!(
-            settings.keyboard.shortcuts["palette.open"],
-            ["Ctrl+K", "Ctrl+1", "Ctrl+2"]
+            settings.reset_shortcuts(Some("sidebar.toggle"), false),
+            Err(ShortcutRefused::Taken {
+                command: "palette.open".to_owned()
+            })
         );
-        assert_eq!(settings.keyboard.shortcuts.len(), 1);
+        assert_eq!(settings, before);
+
+        settings
+            .reset_shortcuts(Some("sidebar.toggle"), true)
+            .unwrap();
+        assert_eq!(shortcuts_of(&settings, "sidebar.toggle"), ["Ctrl+B"]);
+        assert_eq!(
+            shortcuts_of(&settings, "palette.open"),
+            ["Ctrl+K", "Ctrl+Shift+P"]
+        );
     }
 
     #[test]
     fn one_command_or_all_of_them_can_go_back_to_their_defaults() {
         let mut settings = Settings::default();
-        settings.set_shortcuts("palette.open", &["Ctrl+Shift+O".to_owned()]);
-        settings.set_shortcuts("sidebar.toggle", &[]);
+        settings
+            .assign_shortcut("palette.open", Some("Ctrl+K"), "Ctrl+Shift+O", false)
+            .unwrap();
+        settings
+            .remove_shortcut("sidebar.toggle", "Ctrl+B")
+            .unwrap();
 
-        settings.reset_shortcuts(Some("palette.open"));
+        settings
+            .reset_shortcuts(Some("palette.open"), false)
+            .unwrap();
         assert!(!settings.keyboard.shortcuts.contains_key("palette.open"));
         assert!(settings.keyboard.shortcuts.contains_key("sidebar.toggle"));
 
-        settings.reset_shortcuts(None);
+        settings.reset_shortcuts(None, false).unwrap();
         assert!(settings.keyboard.shortcuts.is_empty());
     }
 
     #[test]
-    fn a_hand_edited_shortcut_that_is_not_one_is_dropped_and_the_rest_kept() {
+    fn a_hand_edited_shortcut_is_written_one_way_and_one_that_is_not_a_shortcut_is_dropped() {
         let mut settings = Settings::default();
         settings.keyboard.shortcuts.insert(
             "palette.open".to_owned(),
-            vec!["Ctrl+K".to_owned(), "nonsense++".to_owned()],
+            vec![
+                "ctrl+k".to_owned(),
+                "nonsense++".to_owned(),
+                "Ctrl+shift".to_owned(),
+                "Ctrl+K".to_owned(),
+            ],
         );
         settings
             .keyboard
             .shortcuts
-            .insert("bad id!".to_owned(), vec!["Ctrl+B".to_owned()]);
+            .insert("bad id!".to_owned(), vec!["Ctrl+9".to_owned()]);
 
         settings.clamp();
 
         assert_eq!(settings.keyboard.shortcuts.len(), 1);
         assert_eq!(settings.keyboard.shortcuts["palette.open"], ["Ctrl+K"]);
+    }
+
+    #[test]
+    fn a_hand_edited_typo_does_not_leave_the_command_without_its_default() {
+        let mut settings = Settings::default();
+        settings
+            .keyboard
+            .shortcuts
+            .insert("sidebar.toggle".to_owned(), vec!["Ctrl+Bee+".to_owned()]);
+        settings
+            .keyboard
+            .shortcuts
+            .insert("inspector.toggle".to_owned(), vec![]);
+
+        settings.clamp();
+
+        assert!(!settings.keyboard.shortcuts.contains_key("sidebar.toggle"));
+        assert_eq!(shortcuts_of(&settings, "sidebar.toggle"), ["Ctrl+B"]);
+        assert_eq!(
+            settings.keyboard.shortcuts["inspector.toggle"],
+            Vec::<String>::new(),
+            "an empty list is meant: the command has no shortcut"
+        );
+    }
+
+    #[test]
+    fn a_hand_edited_shortcut_that_cannot_be_used_is_dropped_and_at_most_three_are_kept() {
+        let mut settings = Settings::default();
+        settings.keyboard.shortcuts.insert(
+            "palette.open".to_owned(),
+            ["Alt+F4", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4"]
+                .map(str::to_owned)
+                .to_vec(),
+        );
+        settings
+            .keyboard
+            .shortcuts
+            .insert("reply.stop".to_owned(), vec!["Escape".to_owned()]);
+
+        settings.clamp();
+
+        assert_eq!(
+            settings.keyboard.shortcuts["palette.open"],
+            ["Ctrl+1", "Ctrl+2", "Ctrl+3"]
+        );
+        assert_eq!(settings.keyboard.shortcuts["reply.stop"], ["Escape"]);
     }
 
     #[test]

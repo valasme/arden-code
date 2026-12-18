@@ -10,7 +10,7 @@ use std::time::Duration;
 use arden_core::error::{AppError, ErrorCode};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
-use crate::settings::{SettingChange, SettingKey, Settings};
+use crate::settings::{SettingChange, SettingKey, Settings, ShortcutRefused};
 use crate::store;
 
 /// How long the file must stay quiet before a hand edit is read.
@@ -40,6 +40,12 @@ fn refusal(loaded: &store::Loaded) -> Option<AppError> {
             .unwrap_or_default();
         AppError::new(ErrorCode::SettingsReadOnly).with_details(reason)
     })
+}
+
+/// The error for a refused change to the shortcuts.
+#[allow(clippy::needless_pass_by_value)] // Used as `map_err(refused)`.
+fn refused(refusal: ShortcutRefused) -> AppError {
+    AppError::new(ErrorCode::ShortcutRefused).with_details(refusal.describe())
 }
 
 struct Inner {
@@ -126,6 +132,28 @@ impl Inner {
             },
             store::save,
         )
+    }
+
+    /// Makes a change that may be refused. A refused change saves and announces nothing.
+    fn try_modify(
+        &self,
+        change: impl FnOnce(&mut Settings) -> Result<(), AppError>,
+    ) -> Result<Settings, AppError> {
+        let mut refusal = None;
+        let result = self.commit(
+            |current| {
+                let mut next = current.clone();
+                match change(&mut next) {
+                    Ok(()) => (next != *current).then_some(next),
+                    Err(error) => {
+                        refusal = Some(error);
+                        None
+                    }
+                }
+            },
+            store::save,
+        );
+        refusal.map_or(result, Err)
     }
 
     /// Takes the settings of a backup, saved with what a person added to it even when no setting
@@ -315,32 +343,60 @@ impl SettingsService {
         self.inner.modify(|settings| settings.reset(key))
     }
 
-    /// Sets the shortcuts of one command, saves them and announces them.
+    /// Gives a command a shortcut, in place of `replacing` or after its others, and with `take`
+    /// takes it from the command that has it: one change, saved once and announced once (ADR 0102).
     ///
     /// # Errors
     ///
-    /// `ARD-SET-001` when the file cannot be written. The shortcuts then stay as they were.
+    /// `ARD-SET-008` when the shortcut is refused, such as when another command has it and `take`
+    /// is not set; `ARD-SET-001` when the file cannot be written. Nothing changes then.
     ///
     /// # Panics
     ///
     /// Panics only if another thread panicked while holding the settings, which nothing does.
-    pub fn set_shortcuts(&self, command: &str, shortcuts: &[String]) -> Result<Settings, AppError> {
-        self.inner
-            .modify(|settings| settings.set_shortcuts(command, shortcuts))
+    pub fn assign_shortcut(
+        &self,
+        command: &str,
+        replacing: Option<&str>,
+        shortcut: &str,
+        take: bool,
+    ) -> Result<Settings, AppError> {
+        self.inner.try_modify(|settings| {
+            settings
+                .assign_shortcut(command, replacing, shortcut, take)
+                .map_err(refused)
+        })
     }
 
-    /// Gives one command (or, with `None`, every command) its default shortcuts again.
+    /// Takes one shortcut away from a command, saves it and announces it.
     ///
     /// # Errors
     ///
-    /// `ARD-SET-001` when the file cannot be written. The shortcuts then stay as they were.
+    /// `ARD-SET-008` when the command does not have the shortcut, `ARD-SET-001` when the file cannot
+    /// be written. Nothing changes then.
     ///
     /// # Panics
     ///
     /// Panics only if another thread panicked while holding the settings, which nothing does.
-    pub fn reset_shortcuts(&self, command: Option<&str>) -> Result<Settings, AppError> {
+    pub fn remove_shortcut(&self, command: &str, shortcut: &str) -> Result<Settings, AppError> {
         self.inner
-            .modify(|settings| settings.reset_shortcuts(command))
+            .try_modify(|settings| settings.remove_shortcut(command, shortcut).map_err(refused))
+    }
+
+    /// Gives one command (or, with `None`, every command) its default shortcuts again. A default
+    /// another command has now is taken from it with `take`; without, the reset is refused.
+    ///
+    /// # Errors
+    ///
+    /// `ARD-SET-008` when the reset is refused, `ARD-SET-001` when the file cannot be written.
+    /// Nothing changes then.
+    ///
+    /// # Panics
+    ///
+    /// Panics only if another thread panicked while holding the settings, which nothing does.
+    pub fn reset_shortcuts(&self, command: Option<&str>, take: bool) -> Result<Settings, AppError> {
+        self.inner
+            .try_modify(|settings| settings.reset_shortcuts(command, take).map_err(refused))
     }
 
     /// Replaces the settings with the ones in a file, saves them and announces them. The file is
@@ -511,41 +567,84 @@ mod tests {
     }
 
     #[test]
-    fn shortcuts_are_saved_announced_and_survive_a_restart() {
+    fn a_shortcut_is_saved_written_one_way_announced_and_survives_a_restart() {
         let folder = tempfile::tempdir().unwrap();
         let service = SettingsService::start(folder.path());
         let seen = listen(&service);
 
         let changed = service
-            .set_shortcuts("palette.open", &["Ctrl+Shift+O".to_owned()])
+            .assign_shortcut("palette.open", Some("Ctrl+K"), "shift+ctrl+o", false)
             .unwrap();
 
-        assert_eq!(changed.keyboard.shortcuts["palette.open"], ["Ctrl+Shift+O"]);
+        assert_eq!(
+            changed.keyboard.shortcuts["palette.open"],
+            ["Ctrl+Shift+O", "Ctrl+Shift+P"]
+        );
         assert_eq!(seen.lock().unwrap().len(), 1);
         drop(service);
         let restarted = SettingsService::start(folder.path());
         assert_eq!(
             restarted.get().keyboard.shortcuts["palette.open"],
-            ["Ctrl+Shift+O"]
+            ["Ctrl+Shift+O", "Ctrl+Shift+P"]
         );
     }
 
     #[test]
-    fn shortcuts_can_be_reset_one_at_a_time_or_all_at_once() {
+    fn a_shortcut_taken_from_another_command_is_one_save_and_one_announcement() {
+        let folder = tempfile::tempdir().unwrap();
+        let service = SettingsService::start(folder.path());
+        let seen = listen(&service);
+
+        let changed = service
+            .assign_shortcut("palette.open", Some("Ctrl+K"), "Ctrl+B", true)
+            .unwrap();
+
+        assert_eq!(
+            changed.shortcuts_of("palette.open"),
+            ["Ctrl+B", "Ctrl+Shift+P"]
+        );
+        assert_eq!(changed.shortcuts_of("sidebar.toggle"), Vec::<String>::new());
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert_eq!(store::load(folder.path()).settings, changed);
+    }
+
+    #[test]
+    fn a_refused_shortcut_says_why_and_saves_and_announces_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let service = SettingsService::start(folder.path());
+        let seen = listen(&service);
+
+        let error = service
+            .assign_shortcut("palette.open", Some("Ctrl+K"), "Ctrl+B", false)
+            .unwrap_err();
+
+        assert_eq!(error.code, ErrorCode::ShortcutRefused);
+        assert_eq!(
+            error.details.as_deref(),
+            Some("sidebar.toggle has the shortcut")
+        );
+        assert!(seen.lock().unwrap().is_empty());
+        assert_eq!(service.get(), Settings::default());
+    }
+
+    #[test]
+    fn shortcuts_can_be_removed_and_reset_one_at_a_time_or_all_at_once() {
         let folder = tempfile::tempdir().unwrap();
         let service = SettingsService::start(folder.path());
         service
-            .set_shortcuts("palette.open", &["Ctrl+Shift+O".to_owned()])
+            .assign_shortcut("palette.open", Some("Ctrl+K"), "Ctrl+Shift+O", false)
             .unwrap();
-        service.set_shortcuts("sidebar.toggle", &[]).unwrap();
+        service.remove_shortcut("sidebar.toggle", "Ctrl+B").unwrap();
 
-        let one = service.reset_shortcuts(Some("palette.open")).unwrap();
+        let one = service
+            .reset_shortcuts(Some("palette.open"), false)
+            .unwrap();
         assert_eq!(
             one.keyboard.shortcuts.keys().collect::<Vec<_>>(),
             ["sidebar.toggle"]
         );
 
-        let all = service.reset_shortcuts(None).unwrap();
+        let all = service.reset_shortcuts(None, false).unwrap();
         assert!(all.keyboard.shortcuts.is_empty());
         assert!(
             store::load(folder.path())
@@ -562,7 +661,7 @@ mod tests {
         let service = SettingsService::start(folder.path());
         service.update(SettingChange::AppearanceZoom(150)).unwrap();
         service
-            .set_shortcuts("palette.open", &["Ctrl+Shift+O".to_owned()])
+            .assign_shortcut("palette.open", Some("Ctrl+K"), "Ctrl+Shift+O", false)
             .unwrap();
         let seen = listen(&service);
 
