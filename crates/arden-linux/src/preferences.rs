@@ -1,7 +1,7 @@
 //! The desktop's settings the UI follows on Linux (ADR 0061): the regional format and the text size.
 //!
 //! The regional format comes from the locale the session gave the app, as every Linux program reads
-//! it. The text size comes from GTK's font resolution, which follows GNOME's text scaling on Wayland
+//! it: dates from the time category and numbers from the numeric one, which can differ. The text size comes from GTK's font resolution, which follows GNOME's text scaling on Wayland
 //! and on X11, and the font resolution other desktops set. Reduced motion reaches the page through
 //! the web engine itself, as it does on Windows; Windows' contrast themes have no Linux counterpart.
 
@@ -28,12 +28,22 @@ pub fn text_scale_from_xft_dpi(xft_dpi: i32) -> u16 {
     text_scale_percent(Some(percent as u32))
 }
 
-/// The regional format, as a language tag, from the locale variables in the order the C library
-/// reads them for dates and numbers: `LC_ALL`, `LC_TIME`, `LC_NUMERIC`, then `LANG`. A name such as
-/// `en_GB.UTF-8` becomes `en-GB`; the `C` and `POSIX` locales name no region.
+/// The regional format for dates and times, as a language tag, from the locale variables in the
+/// order the C library reads them for its time category: `LC_ALL`, `LC_TIME`, then `LANG`. A name
+/// such as `en_GB.UTF-8` becomes `en-GB`; the `C` and `POSIX` locales name no region.
 #[must_use]
-pub fn locale_from_variables(read: impl Fn(&str) -> Option<String>) -> String {
-    ["LC_ALL", "LC_TIME", "LC_NUMERIC", "LANG"]
+pub fn date_locale_from_variables(read: impl Fn(&str) -> Option<String>) -> String {
+    locale_of_category("LC_TIME", read)
+}
+
+/// The regional format for numbers, from `LC_ALL`, `LC_NUMERIC`, then `LANG`, as for dates.
+#[must_use]
+pub fn number_locale_from_variables(read: impl Fn(&str) -> Option<String>) -> String {
+    locale_of_category("LC_NUMERIC", read)
+}
+
+fn locale_of_category(category: &str, read: impl Fn(&str) -> Option<String>) -> String {
+    ["LC_ALL", category, "LANG"]
         .into_iter()
         .filter_map(read)
         .map(|value| value.trim().to_owned())
@@ -88,7 +98,8 @@ pub fn read() -> SystemPreferences {
     }
     SystemPreferences {
         text_scale_percent: text_scale(),
-        locale: locale_from_variables(|name| std::env::var(name).ok()),
+        locale: date_locale_from_variables(|name| std::env::var(name).ok()),
+        number_locale: number_locale_from_variables(|name| std::env::var(name).ok()),
     }
 }
 
@@ -178,36 +189,57 @@ mod tests {
     #[test]
     fn the_regional_format_is_read_from_the_locale_the_session_gave() {
         assert_eq!(
-            locale_from_variables(variables(&[("LANG", "el_GR.UTF-8")])),
+            date_locale_from_variables(variables(&[("LANG", "el_GR.UTF-8")])),
             "el-GR"
         );
         assert_eq!(
-            locale_from_variables(variables(&[
+            number_locale_from_variables(variables(&[("LANG", "el_GR.UTF-8")])),
+            "el-GR"
+        );
+        assert_eq!(
+            date_locale_from_variables(variables(&[
                 ("LANG", "en_US.UTF-8"),
                 ("LC_TIME", "en_GB.UTF-8")
             ])),
             "en-GB"
         );
         assert_eq!(
-            locale_from_variables(variables(&[
+            date_locale_from_variables(variables(&[
                 ("LC_TIME", "en_GB.UTF-8"),
                 ("LC_ALL", "de_DE")
             ])),
             "de-DE"
         );
-        assert_eq!(
-            locale_from_variables(variables(&[
-                ("LANG", "fr_CA.UTF-8"),
-                ("LC_NUMERIC", "fr_FR")
-            ])),
-            "fr-FR"
-        );
+    }
+
+    #[test]
+    fn dates_and_numbers_each_follow_their_own_category() {
+        let session = variables(&[
+            ("LANG", "en_US.UTF-8"),
+            ("LC_TIME", "el_GR.UTF-8"),
+            ("LC_NUMERIC", "de_DE.UTF-8"),
+        ]);
+
+        assert_eq!(date_locale_from_variables(&session), "el-GR");
+        assert_eq!(number_locale_from_variables(&session), "de-DE");
+        // A number category alone leaves dates with the session's language, and the other way round.
+        let numbers_only = variables(&[("LANG", "fr_CA.UTF-8"), ("LC_NUMERIC", "fr_FR")]);
+        assert_eq!(date_locale_from_variables(&numbers_only), "fr-CA");
+        assert_eq!(number_locale_from_variables(&numbers_only), "fr-FR");
+        // LC_ALL decides both.
+        let all = variables(&[
+            ("LC_ALL", "pt_BR.UTF-8"),
+            ("LC_TIME", "el_GR.UTF-8"),
+            ("LC_NUMERIC", "de_DE.UTF-8"),
+        ]);
+        assert_eq!(date_locale_from_variables(&all), "pt-BR");
+        assert_eq!(number_locale_from_variables(&all), "pt-BR");
     }
 
     #[test]
     fn an_empty_variable_is_skipped() {
         assert_eq!(
-            locale_from_variables(variables(&[("LC_ALL", ""), ("LANG", "pt_BR.UTF-8")])),
+            date_locale_from_variables(variables(&[("LC_ALL", ""), ("LANG", "pt_BR.UTF-8")])),
             "pt-BR"
         );
     }
@@ -215,26 +247,29 @@ mod tests {
     #[test]
     fn a_codeset_and_a_modifier_are_left_out() {
         assert_eq!(
-            locale_from_variables(variables(&[("LANG", "de_DE@euro")])),
+            date_locale_from_variables(variables(&[("LANG", "de_DE@euro")])),
             "de-DE"
         );
         assert_eq!(
-            locale_from_variables(variables(&[("LANG", "sr_RS.UTF-8@latin")])),
+            date_locale_from_variables(variables(&[("LANG", "sr_RS.UTF-8@latin")])),
             "sr-RS"
         );
-        assert_eq!(locale_from_variables(variables(&[("LANG", "ja")])), "ja");
+        assert_eq!(
+            date_locale_from_variables(variables(&[("LANG", "ja")])),
+            "ja"
+        );
     }
 
     #[test]
     fn the_c_locale_and_no_locale_mean_english_us() {
         for value in ["C", "C.UTF-8", "POSIX", "c", "not a locale"] {
             assert_eq!(
-                locale_from_variables(variables(&[("LANG", value)])),
+                date_locale_from_variables(variables(&[("LANG", value)])),
                 "en-US",
                 "{value}"
             );
         }
-        assert_eq!(locale_from_variables(variables(&[])), "en-US");
+        assert_eq!(date_locale_from_variables(variables(&[])), "en-US");
     }
 
     #[test]

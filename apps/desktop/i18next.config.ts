@@ -40,6 +40,8 @@ export default defineConfig({
       "sessions.backgroundWork.kinds.*",
       "sessions.backgroundWork.ended.*",
       "sessions.folders.blocked.*",
+      // What Rust shows outside the page: notifications and native dialogs (ADR 0103).
+      "native.*",
     ],
   },
   lint: { ignore },

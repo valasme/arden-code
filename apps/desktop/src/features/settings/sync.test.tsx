@@ -18,8 +18,8 @@ const darkSettings: Settings = {
   ...defaultSettings,
   appearance: { ...defaultSettings.appearance, theme: "dark" },
 };
-const before: SystemPreferences = { textScalePercent: 100, locale: "en-US" };
-const now: SystemPreferences = { textScalePercent: 150, locale: "el-GR" };
+const before: SystemPreferences = { textScalePercent: 100, locale: "en-US", numberLocale: "en-US" };
+const now: SystemPreferences = { textScalePercent: 150, locale: "el-GR", numberLocale: "el-GR" };
 
 /**
  * Runs the two components as Tauri does and records, in order, what they ask Rust. `settingsAnswer`

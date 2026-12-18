@@ -159,9 +159,10 @@ pub async fn export_diagnostics(
     logging::flush();
     let system = preferences::read();
     let info = format!(
-        "{}\nRegional format: {}\nText size: {}%",
+        "{}\nRegional format: {}, numbers: {}\nText size: {}%",
         system_info_text(),
         system.locale,
+        system.number_locale,
         system.text_scale_percent
     );
     let settings_text = store::export_text(&settings.get());

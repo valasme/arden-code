@@ -1,5 +1,6 @@
-//! Windows notifications, and the one rule that governs them: with notifications off, nothing is
-//! shown. Every notification goes through [`send`], so no future feature can forget the rule.
+//! Desktop notifications, Windows' and Linux's, and the one rule that governs them: with
+//! notifications off, nothing is shown. Every notification goes through [`send`], so no future
+//! feature can forget the rule.
 
 use arden_core::error::ErrorCode;
 use arden_settings::service::SettingsService;
@@ -59,10 +60,10 @@ pub fn notify_when_away(app: &AppHandle, title: &str, body: &str) {
     #[cfg(debug_assertions)]
     let shown = match std::env::var_os(FILE_VARIABLE) {
         Some(file) => send_when_away(looking, enabled, &File(file.into()), title, body),
-        None => send_when_away(looking, enabled, &Windows(app), title, body),
+        None => send_when_away(looking, enabled, &Desktop(app), title, body),
     };
     #[cfg(not(debug_assertions))]
-    let shown = send_when_away(looking, enabled, &Windows(app), title, body);
+    let shown = send_when_away(looking, enabled, &Desktop(app), title, body);
     if let Err(reason) = shown {
         tracing::warn!(
             code = ErrorCode::NotificationNotShown.as_str(),
@@ -72,10 +73,11 @@ pub fn notify_when_away(app: &AppHandle, title: &str, body: &str) {
     }
 }
 
-/// Windows notifications, with the name and icon of the installed app.
-pub struct Windows<'a>(pub &'a AppHandle);
+/// The system's notifications, with the name and icon of the installed app: Windows' toasts, or
+/// the notification server of the Linux desktop.
+pub struct Desktop<'a>(pub &'a AppHandle);
 
-impl Sink for Windows<'_> {
+impl Sink for Desktop<'_> {
     fn show(&self, title: &str, body: &str) -> Result<(), String> {
         self.0
             .notification()

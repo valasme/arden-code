@@ -79,7 +79,7 @@ interface Options {
 
 function startApp({
   settings = settingsWith(),
-  system = { textScalePercent: 100, locale: "en-US" },
+  system = { textScalePercent: 100, locale: "en-US", numberLocale: "en-US" },
   savingTakes = 0,
   failToSave = false,
 }: Options = {}) {
@@ -192,7 +192,7 @@ describe("General → Check for updates automatically", () => {
 
 describe("General → Regional format", () => {
   it("follows Windows by default, and shows an example written that way", async () => {
-    startApp({ system: { textScalePercent: 100, locale: "el-GR" } });
+    startApp({ system: { textScalePercent: 100, locale: "el-GR", numberLocale: "el-GR" } });
     renderTab("general");
 
     const group = await screen.findByRole("radiogroup", { name: "Regional format" });
@@ -205,7 +205,9 @@ describe("General → Regional format", () => {
   });
 
   it("can be set to English (US), which changes the example at once and is saved", async () => {
-    const calls = startApp({ system: { textScalePercent: 100, locale: "el-GR" } });
+    const calls = startApp({
+      system: { textScalePercent: 100, locale: "el-GR", numberLocale: "el-GR" },
+    });
     const user = userEvent.setup();
     renderTab("general");
     await screen.findByText(/^Example: 30\/9\/2026/);
@@ -220,13 +222,22 @@ describe("General → Regional format", () => {
     });
   });
 
+  it("writes numbers in the system's number format when it differs from its date format (#343, F-267)", async () => {
+    startApp({ system: { textScalePercent: 100, locale: "en-GB", numberLocale: "de-DE" } });
+    renderTab("general");
+
+    expect(
+      await screen.findByText("Example: 30/09/2026, 1.234.567,89, 5 minutes ago"),
+    ).toBeVisible();
+  });
+
   it("follows a change of the Windows regional format while the app runs", async () => {
-    startApp({ system: { textScalePercent: 100, locale: "de-DE" } });
+    startApp({ system: { textScalePercent: 100, locale: "de-DE", numberLocale: "de-DE" } });
     renderTab("general");
     await screen.findByText(/^Example: 30\.9\.2026/);
 
     await emit("system-preferences-changed", {
-      preferences: { textScalePercent: 100, locale: "en-GB" },
+      preferences: { textScalePercent: 100, locale: "en-GB", numberLocale: "en-GB" },
     });
 
     expect(await screen.findByText(/^Example: 30\/09\/2026, 1,234,567\.89/)).toBeVisible();

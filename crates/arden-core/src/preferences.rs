@@ -1,5 +1,5 @@
 //! The system settings the UI follows, whatever the platform: the regional format (which decides
-//! how dates and numbers are written) and the text size.
+//! how dates and numbers are written, each of which Linux can set on its own) and the text size.
 //!
 //! The web engine formats by its own UI language and knows nothing of the text size, so each
 //! platform's crate reads both (`arden-windows`, `arden-linux`) and hands them to the UI in this
@@ -28,8 +28,11 @@ pub const STAND_IN_VARIABLE: &str = "ARDEN_CODE_SYSTEM_PREFERENCES_FILE";
 pub struct SystemPreferences {
     /// The text size as a percentage: 100 is the normal size.
     pub text_scale_percent: u16,
-    /// The regional format as a language tag such as `el-GR` or `en-GB`.
+    /// The regional format for dates and times, as a language tag such as `el-GR` or `en-GB`.
     pub locale: String,
+    /// The regional format for numbers. Windows has one regional format for both; on Linux,
+    /// `LC_NUMERIC` can name another than `LC_TIME` does.
+    pub number_locale: String,
 }
 
 impl Default for SystemPreferences {
@@ -37,6 +40,7 @@ impl Default for SystemPreferences {
         Self {
             text_scale_percent: TEXT_SCALE_RANGE.0,
             locale: FALLBACK_LOCALE.to_owned(),
+            number_locale: FALLBACK_LOCALE.to_owned(),
         }
     }
 }
@@ -51,8 +55,11 @@ pub fn text_scale_percent(stored: Option<u32>) -> u16 {
         .clamp(TEXT_SCALE_RANGE.0, TEXT_SCALE_RANGE.1)
 }
 
-/// A language tag the UI can pass to `Intl`, from the name the system gave. Anything that is not a
-/// plausible tag (empty, or with characters a tag cannot have) becomes [`FALLBACK_LOCALE`].
+/// A first filter on the name the system gave: anything that cannot be a language tag (empty, with
+/// characters a tag cannot have, or with no language first) becomes [`FALLBACK_LOCALE`]. It is not a
+/// full parser of BCP 47, so a tag that passes can still be one `Intl` refuses, such as `en-a`: the
+/// UI checks each tag with `Intl.getCanonicalLocales` before it writes anything in it, and falls back
+/// to English (US) when `Intl` refuses it.
 #[must_use]
 pub fn normalize_locale(name: &str) -> String {
     let name = name.trim();
@@ -77,12 +84,30 @@ pub fn normalize_locale(name: &str) -> String {
 #[must_use]
 pub fn read_stand_in() -> Option<SystemPreferences> {
     let path = std::env::var_os(STAND_IN_VARIABLE)?;
-    let text = std::fs::read_to_string(path).ok()?;
-    let mut preferences: SystemPreferences = serde_json::from_str(&text).ok()?;
-    preferences.text_scale_percent =
-        text_scale_percent(Some(u32::from(preferences.text_scale_percent)));
-    preferences.locale = normalize_locale(&preferences.locale);
-    Some(preferences)
+    stand_in_from_text(&std::fs::read_to_string(path).ok()?)
+}
+
+/// The stand-in file's contents: the text size, the regional format, and the number format, which
+/// is the regional format when the file names none.
+#[cfg(debug_assertions)]
+fn stand_in_from_text(text: &str) -> Option<SystemPreferences> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct StandIn {
+        text_scale_percent: u16,
+        locale: String,
+        number_locale: Option<String>,
+    }
+
+    let stand_in: StandIn = serde_json::from_str(text).ok()?;
+    let locale = normalize_locale(&stand_in.locale);
+    Some(SystemPreferences {
+        text_scale_percent: text_scale_percent(Some(u32::from(stand_in.text_scale_percent))),
+        number_locale: stand_in
+            .number_locale
+            .map_or_else(|| locale.clone(), |name| normalize_locale(&name)),
+        locale,
+    })
 }
 
 /// Calls a function whenever a value that is read on a timer changes. The thread ends when this is
@@ -193,7 +218,8 @@ mod tests {
             SystemPreferences::default(),
             SystemPreferences {
                 text_scale_percent: 100,
-                locale: "en-US".to_owned()
+                locale: "en-US".to_owned(),
+                number_locale: "en-US".to_owned(),
             }
         );
     }
@@ -203,10 +229,45 @@ mod tests {
         let text = serde_json::to_string(&SystemPreferences {
             text_scale_percent: 125,
             locale: "el-GR".to_owned(),
+            number_locale: "de-DE".to_owned(),
         })
         .unwrap();
 
-        assert_eq!(text, r#"{"textScalePercent":125,"locale":"el-GR"}"#);
+        assert_eq!(
+            text,
+            r#"{"textScalePercent":125,"locale":"el-GR","numberLocale":"de-DE"}"#
+        );
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_stand_in_without_a_number_format_writes_numbers_as_its_regional_format_does() {
+        assert_eq!(
+            stand_in_from_text(r#"{"textScalePercent":125,"locale":"el-GR"}"#),
+            Some(SystemPreferences {
+                text_scale_percent: 125,
+                locale: "el-GR".to_owned(),
+                number_locale: "el-GR".to_owned(),
+            })
+        );
+        assert_eq!(
+            stand_in_from_text(
+                r#"{"textScalePercent":100,"locale":"el-GR","numberLocale":"de_DE"}"#
+            ),
+            Some(SystemPreferences {
+                text_scale_percent: 100,
+                locale: "el-GR".to_owned(),
+                number_locale: "en-US".to_owned(),
+            })
+        );
+        assert_eq!(
+            stand_in_from_text(
+                r#"{"textScalePercent":100,"locale":"el-GR","numberLocale":"de-DE"}"#
+            )
+            .map(|preferences| preferences.number_locale),
+            Some("de-DE".to_owned())
+        );
+        assert_eq!(stand_in_from_text("not JSON"), None);
     }
 
     #[test]

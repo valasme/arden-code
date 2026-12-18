@@ -30,7 +30,7 @@ function startApp({
   notice = null,
   settings = settingsForTheme(theme),
   savedAs = settings,
-  system = { textScalePercent: 100, locale: "en-US" },
+  system = { textScalePercent: 100, locale: "en-US", numberLocale: "en-US" },
 }: {
   theme?: "system" | "light" | "dark";
   notice?: AppError | null;
@@ -484,7 +484,7 @@ describe("the Windows text size", () => {
   it("scales the whole window, on top of the zoom", async () => {
     startApp({
       settings: settingsWith({ appearance: { zoom: 150 } }),
-      system: { textScalePercent: 125, locale: "en-US" },
+      system: { textScalePercent: 125, locale: "en-US", numberLocale: "en-US" },
     });
     renderApp();
 
@@ -498,7 +498,7 @@ describe("the Windows text size", () => {
   it("is left out when the setting says not to follow it", async () => {
     startApp({
       settings: settingsWith({ appearance: { followTextSize: false } }),
-      system: { textScalePercent: 225, locale: "en-US" },
+      system: { textScalePercent: 225, locale: "en-US", numberLocale: "en-US" },
     });
     renderApp();
 
@@ -516,7 +516,7 @@ describe("the Windows text size", () => {
     });
 
     await emit("system-preferences-changed", {
-      preferences: { textScalePercent: 150, locale: "en-US" },
+      preferences: { textScalePercent: 150, locale: "en-US", numberLocale: "en-US" },
     });
 
     await waitFor(() => {
@@ -525,7 +525,7 @@ describe("the Windows text size", () => {
   });
 
   it("follows the setting too: turning it off brings the normal size back at once", async () => {
-    startApp({ system: { textScalePercent: 150, locale: "en-US" } });
+    startApp({ system: { textScalePercent: 150, locale: "en-US", numberLocale: "en-US" } });
     renderApp();
     await waitFor(() => {
       expect(getComputedStyle(root).fontSize).toBe("24px");

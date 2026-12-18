@@ -1,19 +1,37 @@
-import type { RegionalFormat } from "@/ipc/bindings";
+import type { RegionalFormat, SystemPreferences } from "@/ipc/bindings";
 
 const fallbackLocale = "en-US";
 
-/**
- * The language tag that dates, numbers and relative times are written in. By default it is the
- * regional format chosen in Windows, which Rust reads: the web engine would otherwise use the
- * language of the interface, and English text would come with English dates for a Greek user.
- */
-export function regionalLocale(format: RegionalFormat, windowsLocale: string): string {
-  if (format === "english") return fallbackLocale;
+/** The language tags dates and numbers are written in, which a system can set apart. */
+export interface RegionalLocales {
+  /** Dates, times, relative times and durations. */
+  dates: string;
+  /** Numbers and token counts. */
+  numbers: string;
+}
+
+/** `tag` as `Intl` writes it, or English (US) when `Intl` refuses it. */
+function usableTag(tag: string): string {
   try {
-    return Intl.getCanonicalLocales(windowsLocale)[0] ?? fallbackLocale;
+    return Intl.getCanonicalLocales(tag)[0] ?? fallbackLocale;
   } catch {
     return fallbackLocale;
   }
+}
+
+/**
+ * The language tags that dates and numbers are written in. By default they are the system's regional
+ * formats, which Rust reads: the web engine would otherwise use the language of the interface, and
+ * English text would come with English dates for a Greek user. Linux can set numbers apart from
+ * dates; Windows has one regional format for both. Rust only filters what the system names, so each
+ * tag is checked here too.
+ */
+export function regionalLocales(
+  format: RegionalFormat,
+  system: Pick<SystemPreferences, "locale" | "numberLocale">,
+): RegionalLocales {
+  if (format === "english") return { dates: fallbackLocale, numbers: fallbackLocale };
+  return { dates: usableTag(system.locale), numbers: usableTag(system.numberLocale) };
 }
 
 const minute = 60_000;
@@ -32,20 +50,24 @@ function unitFor(milliseconds: number): { value: number; unit: Intl.RelativeTime
   return { value: Math.trunc(milliseconds / (365 * day)), unit: "year" };
 }
 
-/** The formatters of each locale, made once and shared by every row that writes in it (F-220). */
+/** The formatters of each pair of locales, made once and shared by every row that writes in them (F-220). */
 const madeFor = new Map<string, ReturnType<typeof makeFormatters>>();
 
-/** Writes dates, numbers and relative times the way one locale does. */
-export function createFormatters(locale: string) {
-  let formatters = madeFor.get(locale);
+/**
+ * Writes dates and times the way `dateLocale` does, and numbers the way `numberLocale` does, which
+ * is the same one unless the system sets numbers apart.
+ */
+export function createFormatters(dateLocale: string, numberLocale: string = dateLocale) {
+  const key = `${dateLocale} ${numberLocale}`;
+  let formatters = madeFor.get(key);
   if (formatters === undefined) {
-    formatters = makeFormatters(locale);
-    madeFor.set(locale, formatters);
+    formatters = makeFormatters(dateLocale, numberLocale);
+    madeFor.set(key, formatters);
   }
   return formatters;
 }
 
-function makeFormatters(locale: string) {
+function makeFormatters(locale: string, numberLocale: string) {
   const dateOptions: Intl.DateTimeFormatOptions = {
     year: "numeric",
     month: "numeric",
@@ -63,8 +85,11 @@ function makeFormatters(locale: string) {
     }
     return format;
   };
-  const number = new Intl.NumberFormat(locale);
-  const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
+  const number = new Intl.NumberFormat(numberLocale);
+  const compact = new Intl.NumberFormat(numberLocale, {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  });
   const narrow = (unit: "second" | "minute" | "hour") =>
     new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "narrow" });
   const seconds = narrow("second");

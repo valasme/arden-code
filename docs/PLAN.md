@@ -293,8 +293,8 @@ On a settings page the sidebar shows Back, the settings search and the tabs inst
 
 | Tab | Settings and actions (default in brackets) |
 |---|---|
-| General | On startup: restore last session [default] or start fresh · Regional format: follow Windows [default] or English (US) · Check for updates automatically [on] |
-| Appearance | Theme: system [default], light or dark · Zoom 80–200% [100%] · Follow Windows text size [on] · Code font size 11–20 px [13] · Code ligatures [off] · Reduce motion: follow Windows [default], on or off · Smooth scrolling [on], after a restart · Show status bar [on] · Default transcript view: Normal [default], Thinking or Verbose ([ADR 0051](adr/0051-transcript-views.md)) · Row detail: Title only [default], Status or Details (§6.11) |
+| General | On startup: restore last session [default] or start fresh · Regional format: follow the system [default] or English (US) · Check for updates automatically [on] |
+| Appearance | Theme: system [default], light or dark · Zoom 80–200% [100%] · Follow the system text size [on] · Code font size 11–20 px [13] · Code ligatures [off] · Reduce motion: follow the system [default], on or off · Smooth scrolling [on], after a restart · Show status bar [on] · Default transcript view: Normal [default], Thinking or Verbose ([ADR 0051](adr/0051-transcript-views.md)) · Row detail: Title only [default], Status or Details (§6.11) |
 | Keyboard | Every command with its shortcut · click to record a new shortcut, with the keys pressed while it has the focus · conflict warnings, and Use it here instead, which moves the shortcut in one change · reset one or all, asking first when another command has a default now ([ADR 0102](adr/0102-one-shortcut-grammar-and-a-shortcut-changes-in-one-go.md)) |
 | Notifications | Desktop notifications [on] · Send a test notification |
 | Agents | Install status, path and version for Claude Code and Codex, with an install link · for Claude Code, the minimum version, whether it is signed in, and its usage limits with their reset times · Show usage limits [on] · Allow Bypass permissions [off] · Look again |
@@ -670,11 +670,15 @@ The mark is a graphic, not text. It contrasts 2.4:1 against white and 8.2:1 agai
 
 - **Language:** English (US) only, in `apps/desktop/src/i18n/locales/en-US.json`, bundled with the app.
 - **No hard-coded UI text:** every string goes through i18next. `i18next-cli` extracts strings, generates typed keys, and fails CI on hard-coded text.
+- **Native text too:** what Rust shows outside the page (desktop notifications, file type names in file dialogs, the dialog when the web engine keeps failing) comes from the same catalog, under `native`. Only the product's name and what the system writes itself are left out ([ADR 0103](adr/0103-dates-and-numbers-apart-and-native-text-from-the-catalog.md)).
 - **Pseudo-language (development builds only):** accented text about 35% longer than English. It catches cut-off labels and missed strings.
-- **Formats:** dates, numbers and relative times use `Intl` with the Windows regional format, which the Rust side reads.
+- **Formats:** dates, numbers and relative times use `Intl` with the system's regional format, which the Rust side reads.
   - Without this, the web engine would format by UI language.
+  - On Linux, dates follow `LC_TIME` and numbers `LC_NUMERIC` (each after `LC_ALL`, before `LANG`); Windows has one format for both.
+  - Rust only filters the tags; the UI checks each with `Intl` and falls back to English (US).
   - Users can override the format in General.
-- **Layout:** only direction-neutral CSS (start/end rather than left/right), so right-to-left languages stay cheap to add later.
+- **Layout:** the shared controls (`components/ui`) use start and end rather than left and right, and one right-to-left test checks a dialog and a menu, so right-to-left languages stay cheap to add later. Left and right remain only for centering and for side-named animations.
+- **Scaling:** sizes in rem follow the zoom and the text size; sizes in pixels do not, so a virtual list multiplies its row height by the interface scale.
 - **Input:** the message box handles character composition safely. The keyboard-layout rules are in §6.4.
 
 ## 10. Accessibility

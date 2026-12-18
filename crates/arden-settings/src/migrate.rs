@@ -42,6 +42,15 @@ fn from_version_0(settings: &mut Map<String, Value>) {
     }
 }
 
+/// Version 1 called the regional format of the system `windows`, on Linux too.
+fn from_version_1(settings: &mut Map<String, Value>) {
+    if let Some(Value::Object(general)) = settings.get_mut("general")
+        && general.get("regionalFormat").and_then(Value::as_str) == Some("windows")
+    {
+        general.insert("regionalFormat".to_owned(), Value::from("system"));
+    }
+}
+
 /// Upgrades a settings file, step by step, to the current version. What the person added to the file
 /// by hand is kept.
 ///
@@ -63,6 +72,7 @@ pub fn migrate(mut file: Value) -> Result<Value, MigrateError> {
     while version < u64::from(CURRENT_VERSION) {
         match version {
             0 => from_version_0(settings),
+            1 => from_version_1(settings),
             // Every version below the current one has a step above; this cannot be reached.
             _ => return Err(MigrateError::BadVersion),
         }
@@ -85,8 +95,36 @@ mod tests {
 
         assert_eq!(
             upgraded,
-            json!({ "version": 1, "appearance": { "theme": "dark" } })
+            json!({ "version": 2, "appearance": { "theme": "dark" } })
         );
+    }
+
+    #[test]
+    fn version_1_calls_the_regional_format_of_the_system_by_its_new_name() {
+        let upgraded = migrate(json!({
+            "version": 1,
+            "general": { "regionalFormat": "windows", "onStartup": "fresh" }
+        }))
+        .unwrap();
+
+        assert_eq!(
+            upgraded,
+            json!({
+                "version": 2,
+                "general": { "regionalFormat": "system", "onStartup": "fresh" }
+            })
+        );
+    }
+
+    #[test]
+    fn version_1_keeps_a_regional_format_that_was_not_windows() {
+        let upgraded = migrate(json!({
+            "version": 1,
+            "general": { "regionalFormat": "english" }
+        }))
+        .unwrap();
+
+        assert_eq!(upgraded["general"]["regionalFormat"], "english");
     }
 
     #[test]
@@ -105,12 +143,12 @@ mod tests {
 
     #[test]
     fn an_empty_old_file_becomes_a_current_one() {
-        assert_eq!(migrate(json!({})).unwrap(), json!({ "version": 1 }));
+        assert_eq!(migrate(json!({})).unwrap(), json!({ "version": 2 }));
     }
 
     #[test]
     fn a_current_file_is_left_alone() {
-        let current = json!({ "version": 1, "appearance": { "theme": "dark" } });
+        let current = json!({ "version": 2, "appearance": { "theme": "dark" } });
 
         assert_eq!(migrate(current.clone()).unwrap(), current);
     }

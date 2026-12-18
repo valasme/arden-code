@@ -20,8 +20,10 @@ export function interfaceScale(
 }
 
 /**
- * Puts the appearance on the root element, where the styles read it: `--zoom` scales everything (all
- * sizes are in rem), and `--code-font-size` and `--code-ligatures` style code.
+ * Puts the appearance on the root element, where the styles read it: `--zoom` sets the root's font
+ * size, so every size given in rem follows it; and `--code-font-size` and `--code-ligatures` style
+ * code. A size given in pixels does not follow: scrollbars stay as they are (ADR 0023), and a list
+ * drawn in part multiplies its pixel row heights by `useInterfaceScale` (#343).
  */
 export function paintAppearance(
   root: HTMLElement,

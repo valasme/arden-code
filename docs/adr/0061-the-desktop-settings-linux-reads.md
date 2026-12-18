@@ -1,6 +1,6 @@
 # 0061. The desktop settings Linux reads
 
-- Status: Accepted
+- Status: Accepted; the regional format superseded by [0103](0103-dates-and-numbers-apart-and-native-text-from-the-catalog.md)
 - Date: 2026-10-27
 - Decides [#189](https://github.com/valasme/arden-code/issues/189).
 

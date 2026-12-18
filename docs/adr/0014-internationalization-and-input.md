@@ -1,6 +1,6 @@
 # 0014. Internationalization and input
 
-- Status: Accepted
+- Status: Accepted; the formats, native text and layout added to by [0103](0103-dates-and-numbers-apart-and-native-text-from-the-catalog.md)
 - Date: 2026-09-29
 
 ## Context

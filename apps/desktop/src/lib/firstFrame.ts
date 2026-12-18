@@ -39,7 +39,11 @@ const firstFrameShape = z.object({
     keyboard: z.object({}),
     advanced: z.object({}),
   }),
-  systemPreferences: z.object({ textScalePercent: z.number(), locale: z.string() }),
+  systemPreferences: z.object({
+    textScalePercent: z.number(),
+    locale: z.string(),
+    numberLocale: z.string(),
+  }),
 });
 
 function isFirstFrame(value: unknown): value is FirstFrame {

@@ -8,7 +8,8 @@ import { systemPreferencesQuery } from "@/ipc/queries";
  * text size, and the language the browser is set to.
  */
 export function fallbackSystemPreferences(): SystemPreferences {
-  return { textScalePercent: 100, locale: globalThis.navigator?.language ?? "en-US" };
+  const language = globalThis.navigator?.language ?? "en-US";
+  return { textScalePercent: 100, locale: language, numberLocale: language };
 }
 
 /** The system's text size and regional format now. They change while the app runs. */
