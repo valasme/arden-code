@@ -1084,9 +1084,11 @@
     "files": {
       "count_one": "{{count}} file",
       "count_other": "{{count}} files",
+      "failed": "The files could not be listed.",
       "folder": "folder",
       "label": "Files",
-      "none": "No matching files"
+      "none": "No matching files",
+      "retry": "Try again"
     },
     "folders": {
       "added": "Added {{folder}}. Claude can use it from your next message.",

@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { FileIcon, FolderIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { Button } from "@/components/ui/button";
 import type { FileMatch, SlashCommand } from "@/ipc/bindings";
 import { cn } from "@/lib/utils";
 
@@ -13,8 +14,9 @@ export const optionId = (listId: string, index: number) => `${listId}-${index}`;
 /**
  * The list above the message box, for the word under the cursor (ADR 0042, ADR 0052): the slash
  * commands or the files that match it. The text box stays focused and names the active option, so
- * a click takes an option without moving the focus. While the first answer is on its way, the list
- * is empty and says nothing.
+ * a click takes an option without moving the focus, and the active option is kept in view. While
+ * the first answer is on its way, the list is empty and says nothing; while a newer one is, it is
+ * marked busy (#308).
  */
 export function MessageBoxList({
   id,
@@ -22,6 +24,8 @@ export function MessageBoxList({
   none,
   options,
   active,
+  updating = false,
+  failed,
   onTake,
   onHover,
 }: {
@@ -34,9 +38,41 @@ export function MessageBoxList({
   options: readonly { key: string; content: ReactNode }[] | null;
   /** The position of the highlighted option. */
   active: number;
+  /** The options answer what was typed before, and the answer to what is typed now is coming. */
+  updating?: boolean;
+  /** The options could not be found: what to say, and how to ask again. */
+  failed?: { said: string; retry: () => void } | undefined;
   onTake: (index: number) => void;
   onHover: (index: number) => void;
 }) {
+  const { t } = useTranslation();
+  const activeId = optionId(id, active);
+  // The arrow keys can move past the rows on screen: the list scrolls to the one they reach.
+  useEffect(() => {
+    document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
+  }, [activeId]);
+
+  const frame =
+    "absolute inset-x-0 bottom-full z-10 max-h-64 overflow-auto rounded-lg border border-input bg-popover p-1 text-popover-foreground";
+  if (failed) {
+    return (
+      <div id={id} data-message-box-list className={cn(frame, "flex items-center gap-2 px-3 py-1")}>
+        <span className="text-xs text-muted-foreground">{failed.said}</span>
+        <Button
+          size="xs"
+          variant="outline"
+          className="ms-auto"
+          // The text box keeps the focus.
+          onMouseDown={(event) => {
+            event.preventDefault();
+          }}
+          onClick={failed.retry}
+        >
+          {t("sessions.files.retry")}
+        </Button>
+      </div>
+    );
+  }
   return (
     <div
       id={id}
@@ -44,7 +80,8 @@ export function MessageBoxList({
       // The list a text box controls, which a native select cannot be.
       role="listbox"
       aria-label={label}
-      className="absolute inset-x-0 bottom-full z-10 max-h-64 overflow-auto rounded-lg border border-input bg-popover p-1 text-popover-foreground"
+      aria-busy={updating || undefined}
+      className={cn(frame, updating && "opacity-60")}
     >
       {options === null ? null : options.length === 0 ? (
         <div role="presentation" className="px-3 py-1.5 text-xs text-muted-foreground">
@@ -52,6 +89,7 @@ export function MessageBoxList({
         </div>
       ) : (
         options.map((option, index) => (
+          // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the text box takes the keys for its options, which it names as active
           <div
             key={option.key}
             id={optionId(id, index)}
@@ -66,8 +104,11 @@ export function MessageBoxList({
               index === active && "bg-accent text-accent-foreground",
             )}
             onMouseDown={(event) => {
-              // The box keeps the focus.
+              // The box keeps the focus, whichever button goes down on a row.
               event.preventDefault();
+            }}
+            // Only the main button's click takes the row: a right or middle click does not (#308).
+            onClick={() => {
               onTake(index);
             }}
             onMouseMove={() => {

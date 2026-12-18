@@ -17,8 +17,8 @@ export interface CursorWord {
 
 /**
  * The quoted file mention the cursor is in, or ends: `@"` at the start of a word, up to its
- * closing quote, or to the end of the line while there is none yet. Its query is what is typed
- * inside the quotes, up to the cursor.
+ * closing quote, or up to the cursor while there is none yet, so that filling it in keeps the rest
+ * of the line (#308). Its query is what is typed inside the quotes, up to the cursor.
  */
 function quotedWordAt(text: string, cursor: number): CursorWord | null {
   const start = text.slice(0, cursor).lastIndexOf('@"');
@@ -27,8 +27,8 @@ function quotedWordAt(text: string, cursor: number): CursorWord | null {
   const lineStop = lineEnd < 0 ? text.length : lineEnd;
   const close = text.indexOf('"', start + 2);
   const closed = close >= 0 && close < lineStop;
-  const end = closed ? close + 1 : lineStop;
-  if (cursor > end) return null;
+  if (cursor > (closed ? close + 1 : lineStop)) return null;
+  const end = closed ? close + 1 : cursor;
   return {
     sign: "@",
     query: text.slice(start + 2, closed ? Math.min(cursor, close) : cursor),

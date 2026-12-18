@@ -3,10 +3,11 @@
 //! Arden Code lists a project's folder itself, so that the list works before the project is
 //! trusted and before an agent runs in it. Only names are read, never the files' contents. What
 //! `.gitignore` and `.ignore` leave out stays out, and so does the `.git` folder. A listing stops at
-//! [`ENTRY_LIMIT`] entries, is kept per folder and is made again when it is asked for and more than
-//! [`FRESH_FOR`] old. Nothing watches the folder.
+//! [`ENTRY_LIMIT`] entries, is kept per folder for the [`FOLDER_LIMIT`] folders asked about last,
+//! and is made again when it is asked for and more than [`FRESH_FOR`] old; several asking at once
+//! wait for one listing. Nothing watches the folder.
 
-use std::collections::HashMap;
+use std::collections::{BinaryHeap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -20,6 +21,8 @@ pub const ENTRY_LIMIT: usize = 100_000;
 pub const FRESH_FOR: Duration = Duration::from_secs(10);
 /// How many matches a query answers at most, the best first.
 pub const MATCH_LIMIT: usize = 15;
+/// How many folders' listings are kept: the ones asked about last (#308).
+pub const FOLDER_LIMIT: usize = 8;
 
 /// A file or folder of a project that matches what was typed after `@`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -34,8 +37,19 @@ pub struct FileMatch {
 /// The listings of the projects' folders, kept between queries.
 #[derive(Debug)]
 pub struct ProjectFiles {
-    listings: Mutex<HashMap<PathBuf, Arc<Listing>>>,
+    folders: Mutex<HashMap<PathBuf, Kept>>,
     entry_limit: usize,
+    /// How many times a folder was listed, for the tests.
+    #[cfg(test)]
+    listings: std::sync::atomic::AtomicUsize,
+}
+
+/// A folder's place in the cache: its listing, behind a lock that one listing at a time holds,
+/// and when it was last asked about.
+#[derive(Debug)]
+struct Kept {
+    slot: Arc<Mutex<Option<Arc<Listing>>>>,
+    asked: Instant,
 }
 
 impl Default for ProjectFiles {
@@ -54,8 +68,10 @@ impl ProjectFiles {
     #[must_use]
     pub fn with_limit(entry_limit: usize) -> Self {
         Self {
-            listings: Mutex::new(HashMap::new()),
+            folders: Mutex::new(HashMap::new()),
             entry_limit,
+            #[cfg(test)]
+            listings: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
@@ -67,50 +83,78 @@ impl ProjectFiles {
     pub fn matches(&self, folder: &Path, query: &str, now: Instant) -> Vec<FileMatch> {
         let listing = self.listing(folder, now);
         if let Some(inside) = query.strip_suffix('/') {
-            return contents(&listing.entries, inside.trim_end_matches('/'));
+            return listing.contents(inside.trim_end_matches('/'));
         }
-        let query = query.to_lowercase();
-        let mut found: Vec<(u8, &Entry)> = listing
-            .entries
-            .iter()
-            .filter_map(|entry| rank(entry, &query).map(|rank| (rank, entry)))
-            .collect();
-        found.sort_by(|(rank, entry), (other_rank, other)| {
-            rank.cmp(other_rank)
-                .then(entry.depth.cmp(&other.depth))
-                .then(entry.path.len().cmp(&other.path.len()))
-                .then(entry.path.cmp(&other.path))
-        });
-        found
+        let query = Query::new(query);
+        // The best [`MATCH_LIMIT`] are kept while the listing is read, not every match (#308).
+        let mut best: BinaryHeap<(u8, usize, usize, &str, usize)> = BinaryHeap::new();
+        for (at, entry) in listing.entries.iter().enumerate() {
+            let Some(rank) = query.rank(entry) else {
+                continue;
+            };
+            best.push((rank, entry.depth, entry.path.len(), entry.path.as_str(), at));
+            if best.len() > MATCH_LIMIT {
+                best.pop();
+            }
+        }
+        best.into_sorted_vec()
             .into_iter()
-            .take(MATCH_LIMIT)
-            .map(|(_, entry)| entry.shown())
+            .map(|(.., at)| listing.entries[at].shown())
             .collect()
     }
 
-    /// The folder's listing, made again when it is missing or no longer fresh. Listing happens
-    /// outside the lock, so that one folder never holds up another.
+    /// The folder's listing, made again when it is missing or no longer fresh. One listing of a
+    /// folder runs at a time, and whoever asks while it runs waits for it; another folder's
+    /// listing never waits for this one.
     fn listing(&self, folder: &Path, now: Instant) -> Arc<Listing> {
-        let kept = self
-            .listings
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(folder)
-            .cloned();
-        if let Some(listing) = kept
-            && now.saturating_duration_since(listing.made) <= FRESH_FOR
+        let slot = {
+            let mut folders = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
+            let kept = folders.entry(folder.to_path_buf()).or_insert_with(|| Kept {
+                slot: Arc::new(Mutex::new(None)),
+                asked: now,
+            });
+            kept.asked = kept.asked.max(now);
+            let slot = Arc::clone(&kept.slot);
+            while folders.len() > FOLDER_LIMIT {
+                let Some(oldest) = folders
+                    .iter()
+                    .filter(|(path, _)| path.as_path() != folder)
+                    .min_by_key(|(_, kept)| kept.asked)
+                    .map(|(path, _)| path.clone())
+                else {
+                    break;
+                };
+                folders.remove(&oldest);
+            }
+            slot
+        };
+        let mut listing = slot.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(kept) = listing.as_ref()
+            && now.saturating_duration_since(kept.made) <= FRESH_FOR
         {
-            return listing;
+            return Arc::clone(kept);
         }
-        let listing = Arc::new(Listing {
-            made: now,
-            entries: list(folder, self.entry_limit),
-        });
+        #[cfg(test)]
         self.listings
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let made = Arc::new(Listing::new(now, list(folder, self.entry_limit)));
+        *listing = Some(Arc::clone(&made));
+        made
+    }
+
+    /// How many folders' listings are kept.
+    #[cfg(test)]
+    fn kept(&self) -> usize {
+        self.folders
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(folder.to_path_buf(), Arc::clone(&listing));
-        listing
+            .len()
+    }
+
+    /// How many times a folder was listed.
+    #[cfg(test)]
+    fn listed(&self) -> usize {
+        self.listings.load(std::sync::atomic::Ordering::Relaxed)
     }
 }
 
@@ -119,39 +163,120 @@ impl ProjectFiles {
 struct Listing {
     made: Instant,
     entries: Vec<Entry>,
+    /// The entries directly in each folder, by the folder's path as it is spelled (empty for the
+    /// project's own folder), so a folder's contents are found without reading every entry.
+    children: HashMap<String, Vec<usize>>,
 }
 
-/// What is directly in the folder `inside` (empty for the project's own folder), its folders first,
-/// then by name. A folder spelled exactly as `inside` is the one meant, even where another differs
-/// from it only in case, as Linux allows; when none is, every folder spelled so in any case is
-/// (#320).
-fn contents(entries: &[Entry], inside: &str) -> Vec<FileMatch> {
-    let exact = inside.is_empty()
-        || entries
-            .iter()
-            .any(|entry| entry.folder && entry.path == inside);
-    let lower = inside.to_lowercase();
-    let mut found: Vec<&Entry> = entries
-        .iter()
-        .filter(|entry| {
-            if exact {
-                entry.parent() == inside
-            } else {
-                entry.parent().to_lowercase() == lower
-            }
-        })
-        .collect();
-    found.sort_by(|entry, other| {
-        other
-            .folder
-            .cmp(&entry.folder)
-            .then(entry.lower.cmp(&other.lower))
-    });
-    found
-        .into_iter()
-        .take(MATCH_LIMIT)
-        .map(Entry::shown)
-        .collect()
+impl Listing {
+    fn new(made: Instant, entries: Vec<Entry>) -> Self {
+        let mut children: HashMap<String, Vec<usize>> = HashMap::new();
+        for (at, entry) in entries.iter().enumerate() {
+            children
+                .entry(entry.parent().to_owned())
+                .or_default()
+                .push(at);
+        }
+        Self {
+            made,
+            entries,
+            children,
+        }
+    }
+
+    /// What is directly in the folder `inside` (empty for the project's own folder), its folders
+    /// first, then by name. A folder spelled exactly as `inside` is the one meant, even where
+    /// another differs from it only in case, as Linux allows; when none is, every folder spelled
+    /// so in any case is (#320).
+    fn contents(&self, inside: &str) -> Vec<FileMatch> {
+        let exact = inside.is_empty()
+            || self
+                .children
+                .get(parent_of(inside))
+                .is_some_and(|siblings| {
+                    siblings.iter().any(|&at| {
+                        let entry = &self.entries[at];
+                        entry.folder && entry.path == inside
+                    })
+                });
+        let lower = inside.to_lowercase();
+        let mut found: Vec<&Entry> = if exact {
+            self.children
+                .get(inside)
+                .into_iter()
+                .flatten()
+                .map(|&at| &self.entries[at])
+                .collect()
+        } else {
+            self.children
+                .iter()
+                .filter(|(parent, _)| parent.to_lowercase() == lower)
+                .flat_map(|(_, inside)| inside.iter().map(|&at| &self.entries[at]))
+                .collect()
+        };
+        found.sort_by(|entry, other| {
+            other
+                .folder
+                .cmp(&entry.folder)
+                .then(entry.lower.cmp(&other.lower))
+                .then(entry.path.cmp(&other.path))
+        });
+        found
+            .into_iter()
+            .take(MATCH_LIMIT)
+            .map(Entry::shown)
+            .collect()
+    }
+}
+
+/// The folder a path is in, as it is spelled: empty for the project's own folder.
+fn parent_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(parent, _)| parent)
+}
+
+/// What was typed after `@`, made ready once for matching every entry against it.
+struct Query {
+    /// In lower case.
+    lower: String,
+    /// The same after a `/`: the start of a part of a path.
+    part: String,
+}
+
+impl Query {
+    fn new(typed: &str) -> Self {
+        let lower = typed.to_lowercase();
+        let part = format!("/{lower}");
+        Self { lower, part }
+    }
+
+    /// How well a file matches: 0 is the best, nothing is no match. The start of its name comes
+    /// first, then whole parts of its path, then the letters within its name, then within its
+    /// path, then the letters in order anywhere in its path.
+    fn rank(&self, entry: &Entry) -> Option<u8> {
+        let query = self.lower.as_str();
+        if query.is_empty() {
+            return Some(0);
+        }
+        let path = entry.lower.as_str();
+        let name = &path[entry.name_at..];
+        if name.starts_with(query) {
+            return Some(0);
+        }
+        if path.starts_with(query) || path.contains(&self.part) {
+            return Some(1);
+        }
+        if name.contains(query) {
+            return Some(2);
+        }
+        if path.contains(query) {
+            return Some(3);
+        }
+        let mut letters = path.chars();
+        query
+            .chars()
+            .all(|wanted| letters.any(|letter| letter == wanted))
+            .then_some(4)
+    }
 }
 
 /// A file or folder of a listing.
@@ -171,7 +296,7 @@ struct Entry {
 impl Entry {
     /// The folder it is in, as it is spelled, relative to the project's folder.
     fn parent(&self) -> &str {
-        self.path.rsplit_once('/').map_or("", |(parent, _)| parent)
+        parent_of(&self.path)
     }
 
     fn shown(&self) -> FileMatch {
@@ -221,34 +346,6 @@ fn list(folder: &Path, limit: usize) -> Vec<Entry> {
         })
         .take(limit)
         .collect()
-}
-
-/// How well a file matches the letters typed, in lower case: 0 is the best, nothing is no match.
-/// The start of its name comes first, then whole parts of its path, then the letters within its
-/// name, then within its path, then the letters in order anywhere in its path.
-fn rank(entry: &Entry, query: &str) -> Option<u8> {
-    if query.is_empty() {
-        return Some(0);
-    }
-    let path = entry.lower.as_str();
-    let name = &path[entry.name_at..];
-    if name.starts_with(query) {
-        return Some(0);
-    }
-    if path.starts_with(query) || path.contains(&format!("/{query}")) {
-        return Some(1);
-    }
-    if name.contains(query) {
-        return Some(2);
-    }
-    if path.contains(query) {
-        return Some(3);
-    }
-    let mut letters = path.chars();
-    query
-        .chars()
-        .all(|wanted| letters.any(|letter| letter == wanted))
-        .then_some(4)
 }
 
 #[cfg(test)]
@@ -460,6 +557,65 @@ mod tests {
 
         assert!(soon.is_empty(), "the listing is still fresh");
         assert_eq!(paths(&later), ["second.md"]);
+    }
+
+    #[test]
+    fn keeps_the_listings_of_the_folders_asked_about_last_and_drops_the_rest() {
+        let folders: Vec<tempfile::TempDir> =
+            (0..=FOLDER_LIMIT).map(|_| project(&["first.md"])).collect();
+        let files = ProjectFiles::new();
+        let start = Instant::now();
+        // Each question a moment after the last, all well within a listing's freshness.
+        let mut moment = 0;
+        let mut ask = |folder: &tempfile::TempDir, query: &str| {
+            moment += 1;
+            files.matches(folder.path(), query, start + Duration::from_millis(moment))
+        };
+        let [kept, dropped, others @ ..] = folders.as_slice() else {
+            panic!("enough folders");
+        };
+        let _ = ask(kept, "");
+        let _ = ask(dropped, "");
+        for other in &others[..FOLDER_LIMIT - 2] {
+            let _ = ask(other, "");
+        }
+        // Asked about again, so the other is the one asked about longest ago.
+        let _ = ask(kept, "");
+        fs::write(kept.path().join("second.md"), "").expect("a new file");
+        fs::write(dropped.path().join("second.md"), "").expect("a new file");
+
+        let _ = ask(others.last().expect("one more folder"), "");
+
+        assert!(
+            ask(kept, "second").is_empty(),
+            "a listing still kept, and fresh, is used"
+        );
+        assert_eq!(
+            paths(&ask(dropped, "second")),
+            ["second.md"],
+            "a dropped listing is made again"
+        );
+        assert!(files.kept() <= FOLDER_LIMIT);
+    }
+
+    #[test]
+    fn lists_a_folder_once_when_several_ask_about_it_at_the_same_time() {
+        let names: Vec<String> = (0..3_000).map(|at| format!("src/file{at}.rs")).collect();
+        let folder = project(&names.iter().map(String::as_str).collect::<Vec<_>>());
+        let files = ProjectFiles::new();
+        let now = Instant::now();
+        let ready = std::sync::Barrier::new(4);
+
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    ready.wait();
+                    let _ = files.matches(folder.path(), "file1", now);
+                });
+            }
+        });
+
+        assert_eq!(files.listed(), 1);
     }
 
     #[test]
