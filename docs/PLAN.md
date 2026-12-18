@@ -688,7 +688,7 @@ These are release gates: no release ships unless they all pass ([ADR 0067](adr/0
 - **Names:** every control has a name, role and state, every icon-only button has a name, and a name holds the control's visible text. The tests find controls by them.
 - **Pointer targets:** at least 24×24 px.
 - **Contrast:** 4.5:1 for text, and 3:1 for control borders, focus outlines, scrollbar thumbs and slider tracks. A test checks the token pairs that meet in the app (text on its surface, a border or outline on its surface), and component tests check the thumb, the track, the outline and a highlighted menu row as drawn, in both themes.
-- **Screen readers:** tested with NVDA and Narrator. A streaming reply is announced politely, in whole sentences ([ADR 0027](adr/0027-long-sessions-and-announcements.md)).
+- **Screen readers:** tested with NVDA and Narrator. A streaming reply is announced politely, in whole sentences ([ADR 0027](adr/0027-long-sessions-and-announcements.md)): its Markdown is parsed to plain words, so names in code stay whole; sentences end by the rules of the app's language (a 。 or a । ends one, the dot of `main.rs` does not); the last sentence waits until something follows it, as it may go on; and the same words said twice are said twice.
 - **Checks:** axe runs in the component tests, the jsx-a11y rules in the linter, and the contrast tests over the token pairs and the drawn controls. A manual checklist ([accessibility-checklist.md](accessibility-checklist.md)) runs before each release.
 
 ## 11. Performance targets
