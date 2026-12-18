@@ -184,9 +184,12 @@ export function MarkdownText({ text, streaming }: { text: string; streaming: boo
     sizes.observe(element);
     const observer = new MutationObserver(mark);
     observer.observe(element, { childList: true, subtree: true });
+    // A font that arrives late makes the text wider or narrower without changing a box's size.
+    document.fonts.addEventListener("loadingdone", mark);
     return () => {
       observer.disconnect();
       sizes.disconnect();
+      document.fonts.removeEventListener("loadingdone", mark);
     };
   }, [t]);
 
