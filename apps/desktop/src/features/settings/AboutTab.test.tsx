@@ -10,6 +10,7 @@ import { expectNoAccessibilityViolations } from "@/test/axe";
 
 import { AboutTab } from "./AboutTab";
 import licenses from "./licenses.gen.json";
+import notices from "./notices.gen.json";
 
 import "@/styles/global.css";
 
@@ -207,67 +208,107 @@ describe("About", () => {
   });
 });
 
+/** The texts of the license and notice files, each kept once. */
+const texts: Record<string, string> = notices;
+
+/** The texts of a package's license and notice files, from the generated list. */
+function noticesOf(name: string, kind: "npm" | "crate") {
+  const item = licenses.find((entry) => entry.name === name && entry.kind === kind);
+  return (item?.notices ?? []).map(({ text }) => texts[text]);
+}
+
 describe("About → open-source licenses", () => {
-  it("are generated from the real dependencies: the interface and Rust", () => {
-    expect(licenses.some((item) => item.name === "react" && item.kind === "npm")).toBe(true);
-    expect(licenses.some((item) => item.name === "tauri" && item.kind === "crate")).toBe(true);
+  it("come with the license and notice files each package ships (F-201)", () => {
+    expect(noticesOf("react", "npm").join()).toContain("Permission is hereby granted");
+    expect(noticesOf("tauri", "crate").join()).toContain("Apache License");
     for (const item of licenses) {
       expect(item.license, `${item.name} has a license`).not.toBe("");
-      expect(item.version).toMatch(/^\d/);
+      expect(item.version).toMatch(/^\d/u);
+      for (const { text } of item.notices) expect(Object.hasOwn(texts, text)).toBe(true);
     }
   });
 
-  it("are listed under a heading that counts them, and can be searched", async () => {
+  it("are read the first time they are opened, and then counted (F-371)", async () => {
     startApp();
     const user = userEvent.setup();
     renderTab();
-    const summary = await screen.findByText(`Open-source licenses (${licenses.length} packages)`);
-    await user.click(summary);
-
-    const search = screen.getByRole("searchbox", { name: "Search packages" });
-    await user.type(search, "react-dom");
-
-    const rows = await screen.findAllByRole("row");
-    expect(rows.length).toBeGreaterThan(1);
-    const [, firstMatch] = rows;
-    if (!firstMatch) throw new Error("there is no row for the package");
-    expect(within(firstMatch).getByText(/react-dom/)).toBeVisible();
-  });
-
-  it("are all shown once opened, without searching, and drawn only then", async () => {
-    startApp();
-    const user = userEvent.setup();
-    renderTab();
-    const summary = await screen.findByText(/^Open-source licenses/);
+    const summary = await screen.findByText("Open-source licenses");
 
     expect(screen.queryAllByRole("row", { hidden: true })).toHaveLength(0);
     await user.click(summary);
 
-    expect(screen.getAllByRole("row")).toHaveLength(licenses.length + 1);
-    expect(screen.queryByText(/^Showing/)).toBeNull();
+    expect(
+      await screen.findByText(`${licenses.length} open-source packages.`, { exact: false }),
+    ).toBeVisible();
+    expect(screen.getAllByRole("row")).toHaveLength(100 + 1);
   });
 
-  it("are all shown again when the search is cleared", async () => {
+  it("are shown a hundred at a time (F-371)", async () => {
     startApp();
     const user = userEvent.setup();
     renderTab();
-    await user.click(await screen.findByText(/^Open-source licenses/));
-    const search = screen.getByRole("searchbox", { name: "Search packages" });
+    await user.click(await screen.findByText("Open-source licenses"));
+    await screen.findAllByRole("row");
+
+    await user.click(screen.getByRole("button", { name: "Show 100 more" }));
+
+    expect(screen.getAllByRole("row")).toHaveLength(200 + 1);
+  });
+
+  it("can be searched, and are shown from the start again when the search is cleared", async () => {
+    startApp();
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(await screen.findByText("Open-source licenses"));
+    const search = await screen.findByRole("searchbox", { name: "Search packages" });
 
     await user.type(search, "react-dom");
-    expect(screen.getAllByRole("row").length).toBeLessThan(licenses.length + 1);
-    await user.clear(search);
+    const [, firstMatch] = screen.getAllByRole("row");
+    if (!firstMatch) throw new Error("there is no row for the package");
+    expect(within(firstMatch).getByText(/react-dom/u)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Show \d+ more$/u })).toBeNull();
 
-    expect(screen.getAllByRole("row")).toHaveLength(licenses.length + 1);
+    await user.clear(search);
+    expect(screen.getAllByRole("row")).toHaveLength(100 + 1);
+  });
+
+  it("show the license a package ships when it is opened (F-201)", async () => {
+    startApp();
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(await screen.findByText("Open-source licenses"));
+    await user.type(await screen.findByRole("searchbox", { name: "Search packages" }), "react-dom");
+    const [, row] = screen.getAllByRole("row");
+    if (!row) throw new Error("there is no row for the package");
+
+    await user.click(within(row).getByText("MIT"));
+
+    expect(await within(row).findByText(/Permission is hereby granted/u)).toBeVisible();
+    expect(within(row).getByText("LICENSE")).toBeVisible();
+  });
+
+  it("say when a package ships no license file of its own", async () => {
+    startApp();
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(await screen.findByText("Open-source licenses"));
+    await user.type(
+      await screen.findByRole("searchbox", { name: "Search packages" }),
+      "webview2-com-sys",
+    );
+    const [, row] = screen.getAllByRole("row");
+    if (!row) throw new Error("there is no row for the package");
+
+    expect(within(row).getByText("The package has no license file.")).toBeVisible();
   });
 
   it("say so when nothing matches", async () => {
     startApp();
     const user = userEvent.setup();
     renderTab();
-    await user.click(await screen.findByText(/^Open-source licenses/));
+    await user.click(await screen.findByText("Open-source licenses"));
 
-    await user.type(screen.getByRole("searchbox", { name: "Search packages" }), "zzzzzzzz");
+    await user.type(await screen.findByRole("searchbox", { name: "Search packages" }), "zzzzzzzz");
 
     expect(await screen.findByText("No package matches.")).toBeVisible();
   });
@@ -281,7 +322,8 @@ describe("About", () => {
     await screen.findByText("130.0.2849.80");
     await expectNoAccessibilityViolations(container);
 
-    await user.click(screen.getByText(/^Open-source licenses/));
+    await user.click(screen.getByText("Open-source licenses"));
+    await screen.findAllByRole("row");
 
     await expectNoAccessibilityViolations(container);
   });

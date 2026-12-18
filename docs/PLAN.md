@@ -300,7 +300,7 @@ On a settings page the sidebar shows Back, the settings search and the tabs inst
 | Agents | Install status, path and version for Claude Code and Codex, with an install link · for Claude Code, the minimum version, whether it is signed in, and its usage limits with their reset times · Show usage limits [on] · Allow Bypass permissions [off] · Look again |
 | Git | Install status, path and version for Git, with an install link (the same one as Changes' Get Git) · under Code hosts, the same for `gh` and `glab`, whether each is signed in, and how to sign in from a terminal when it is not · every row shown whatever the projects' remotes are · Look again |
 | Advanced | Log level [info] · View logs · Open logs folder · Export diagnostics · Developer mode [off], which enables F12 dev tools · Use native title bar [off] · Hardware acceleration [on]; turning it off works around GPU glitches and needs a restart · Open `settings.json` · Export or import settings · Reset settings · Reset Arden Code |
-| About | Logo, version, build (commit and date), Windows and WebView2 versions · Copy system info · Check for updates · Release notes · Report a bug · Privacy ("Arden Code collects nothing") · MIT license · Open-source licenses · "Not affiliated with Anthropic or OpenAI" |
+| About | Logo, version, build (commit and date), Windows and WebView2 versions · Copy system info · Check for updates · Release notes · Report a bug · Privacy ("Arden Code collects nothing") · MIT license · Open-source licenses: each package with the license and notice files it ships, read the first time the section is opened and shown a hundred at a time · "Not affiliated with Anthropic or OpenAI" |
 
 There is no language picker until a second language exists.
 

@@ -3,4140 +3,9511 @@
     "name": "@babel/runtime",
     "version": "7.29.7",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "8f08c824b2bb"
+      }
+    ]
   },
   {
     "name": "@floating-ui/core",
     "version": "1.8.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "6c1117dc530c"
+      }
+    ]
   },
   {
     "name": "@floating-ui/dom",
     "version": "1.8.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "6c1117dc530c"
+      }
+    ]
   },
   {
     "name": "@floating-ui/react-dom",
     "version": "2.1.9",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "6c1117dc530c"
+      }
+    ]
   },
   {
     "name": "@floating-ui/utils",
     "version": "0.2.12",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "6c1117dc530c"
+      }
+    ]
   },
   {
     "name": "@fontsource-variable/cascadia-code",
     "version": "5.3.0",
     "license": "OFL-1.1",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "34a3c71092da"
+      }
+    ]
   },
   {
     "name": "@fontsource-variable/inter",
     "version": "5.3.0",
     "license": "OFL-1.1",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "bfe1e5d7dd50"
+      }
+    ]
   },
   {
     "name": "@radix-ui/number",
     "version": "1.1.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/primitive",
     "version": "1.1.7",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-accessible-icon",
     "version": "1.1.15",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-accordion",
     "version": "1.2.20",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-alert-dialog",
     "version": "1.1.23",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-arrow",
     "version": "1.1.15",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-aspect-ratio",
     "version": "1.1.15",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-avatar",
     "version": "1.2.6",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-checkbox",
     "version": "1.3.11",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-collapsible",
     "version": "1.1.20",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-collection",
     "version": "1.1.15",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-compose-refs",
     "version": "1.1.5",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-context",
     "version": "1.2.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-context-menu",
     "version": "2.3.7",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-dialog",
     "version": "1.1.23",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-direction",
     "version": "1.1.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-dismissable-layer",
     "version": "1.1.19",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-dropdown-menu",
     "version": "2.1.24",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-focus-guards",
     "version": "1.1.6",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-focus-scope",
     "version": "1.1.16",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-form",
     "version": "0.1.16",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-hover-card",
     "version": "1.1.23",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-id",
     "version": "1.1.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-label",
     "version": "2.1.15",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-menu",
     "version": "2.1.24",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-menubar",
     "version": "1.1.24",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-navigation-menu",
     "version": "1.2.22",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-one-time-password-field",
     "version": "0.1.16",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-password-toggle-field",
     "version": "0.1.11",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-popover",
     "version": "1.1.23",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-popper",
     "version": "1.3.7",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-portal",
     "version": "1.1.17",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-presence",
     "version": "1.1.10",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-primitive",
     "version": "2.1.10",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-progress",
     "version": "1.1.16",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-radio-group",
     "version": "1.4.7",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-roving-focus",
     "version": "1.1.19",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-scroll-area",
     "version": "1.2.18",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-select",
     "version": "2.3.7",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-separator",
     "version": "1.1.15",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-slider",
     "version": "1.4.7",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-slot",
     "version": "1.3.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-switch",
     "version": "1.3.7",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-tabs",
     "version": "1.1.21",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-toast",
     "version": "1.2.23",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-toggle",
     "version": "1.1.18",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-toggle-group",
     "version": "1.1.19",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-toolbar",
     "version": "1.1.19",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-tooltip",
     "version": "1.2.16",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-use-callback-ref",
     "version": "1.1.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-use-controllable-state",
     "version": "1.2.6",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-use-effect-event",
     "version": "0.0.5",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-use-escape-keydown",
     "version": "1.1.5",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-use-is-hydrated",
     "version": "0.1.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-use-layout-effect",
     "version": "1.1.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-use-previous",
     "version": "1.1.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-use-rect",
     "version": "1.1.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-use-size",
     "version": "1.1.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/react-visually-hidden",
     "version": "1.2.11",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@radix-ui/rect",
     "version": "1.1.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "@shikijs/core",
     "version": "3.23.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f20e2ee5da6c"
+      }
+    ]
   },
   {
     "name": "@shikijs/engine-javascript",
     "version": "3.23.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f20e2ee5da6c"
+      }
+    ]
   },
   {
     "name": "@shikijs/engine-oniguruma",
     "version": "3.23.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f20e2ee5da6c"
+      }
+    ]
   },
   {
     "name": "@shikijs/langs",
     "version": "3.23.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f20e2ee5da6c"
+      }
+    ]
   },
   {
     "name": "@shikijs/themes",
     "version": "3.23.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f20e2ee5da6c"
+      }
+    ]
   },
   {
     "name": "@shikijs/types",
     "version": "3.23.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f20e2ee5da6c"
+      }
+    ]
   },
   {
     "name": "@shikijs/vscode-textmate",
     "version": "10.0.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE.md",
+        "text": "b09ac0e46520"
+      }
+    ]
   },
   {
     "name": "@tanstack/history",
     "version": "1.162.5",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "277d2a8e4597"
+      }
+    ]
   },
   {
     "name": "@tanstack/query-core",
     "version": "5.104.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "277d2a8e4597"
+      }
+    ]
   },
   {
     "name": "@tanstack/react-query",
     "version": "5.104.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "277d2a8e4597"
+      }
+    ]
   },
   {
     "name": "@tanstack/react-router",
     "version": "1.171.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "277d2a8e4597"
+      }
+    ]
   },
   {
     "name": "@tanstack/react-store",
     "version": "0.11.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "d71ca6db0f8b"
+      }
+    ]
   },
   {
     "name": "@tanstack/react-virtual",
     "version": "3.14.13",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "277d2a8e4597"
+      }
+    ]
   },
   {
     "name": "@tanstack/router-core",
     "version": "1.172.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "277d2a8e4597"
+      }
+    ]
   },
   {
     "name": "@tanstack/store",
     "version": "0.11.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "d71ca6db0f8b"
+      }
+    ]
   },
   {
     "name": "@tanstack/virtual-core",
     "version": "3.17.11",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "277d2a8e4597"
+      }
+    ]
   },
   {
     "name": "@tauri-apps/api",
     "version": "2.12.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "89ff9689dcf9"
+      },
+      {
+        "file": "LICENSE.spdx",
+        "text": "7c667b0cf986"
+      }
+    ]
   },
   {
     "name": "@tauri-apps/plugin-clipboard-manager",
     "version": "2.4.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE.spdx",
+        "text": "eb8a6c846304"
+      }
+    ]
   },
   {
     "name": "@types/debug",
     "version": "4.1.13",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "@types/estree",
     "version": "1.0.9",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "@types/estree-jsx",
     "version": "1.0.5",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "@types/hast",
     "version": "3.0.5",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "@types/mdast",
     "version": "4.0.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "@types/ms",
     "version": "2.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "@types/unist",
     "version": "2.0.11",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "@types/unist",
     "version": "3.0.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "@ungap/structured-clone",
     "version": "1.4.0",
     "license": "ISC",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "22fc2b0e60ba"
+      }
+    ]
   },
   {
     "name": "adler2",
     "version": "2.0.1",
     "license": "0BSD OR MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-0BSD",
+        "text": "a21c914647d3"
+      },
+      {
+        "file": "LICENSE-APACHE",
+        "text": "1bc86297d032"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "aead",
     "version": "0.5.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "b38f573d5bc8"
+      }
+    ]
   },
   {
     "name": "aes",
     "version": "0.8.4",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "33e996382660"
+      }
+    ]
   },
   {
     "name": "aes-gcm",
     "version": "0.10.3",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "e90ad0f8f6fe"
+      }
+    ]
   },
   {
     "name": "aho-corasick",
     "version": "1.1.5",
     "license": "Unlicense OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYING",
+        "text": "65314a6c9668"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "154c1af2b38e"
+      }
+    ]
   },
   {
     "name": "alloc-no-stdlib",
     "version": "3.0.0",
     "license": "BSD-3-Clause",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "6c91ec82929f"
+      }
+    ]
   },
   {
     "name": "alloc-stdlib",
     "version": "0.3.0",
     "license": "BSD-3-Clause",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "anyhow",
     "version": "1.0.104",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "arboard",
     "version": "3.6.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE.txt",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT.txt",
+        "text": "b98db07f2ff2"
+      }
+    ]
   },
   {
     "name": "aria-hidden",
     "version": "1.2.6",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "07dfb46d2e36"
+      }
+    ]
   },
   {
     "name": "async-broadcast",
     "version": "0.7.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "a7c537a25fc8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "48d36a6709db"
+      }
+    ]
   },
   {
     "name": "async-channel",
     "version": "2.5.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "async-executor",
     "version": "1.14.1",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "async-io",
     "version": "2.6.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "async-lock",
     "version": "3.4.2",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "async-process",
     "version": "2.5.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "async-recursion",
     "version": "1.1.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "async-signal",
     "version": "0.2.14",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "async-task",
     "version": "4.7.1",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "async-trait",
     "version": "0.1.92",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "atk",
     "version": "0.18.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "410f62c80f1b"
+      },
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "atk-sys",
     "version": "0.18.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "atomic-waker",
     "version": "1.1.2",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      },
+      {
+        "file": "LICENSE-THIRD-PARTY",
+        "text": "20746cc8a2fd"
+      }
+    ]
   },
   {
     "name": "bail",
     "version": "2.0.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "c37a32dd1cd4"
+      }
+    ]
   },
   {
     "name": "base64",
     "version": "0.22.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "6a8da4c78c72"
+      }
+    ]
   },
   {
     "name": "base64",
     "version": "0.23.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "2ff8d9734312"
+      }
+    ]
   },
   {
     "name": "bit-set",
     "version": "0.8.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "7e1b38c60796"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4c4e6eed8b86"
+      }
+    ]
   },
   {
     "name": "bit-vec",
     "version": "0.8.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "7e1b38c60796"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4c4e6eed8b86"
+      }
+    ]
   },
   {
     "name": "bitflags",
     "version": "1.3.2",
     "license": "MIT/Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "14435fbcd271"
+      }
+    ]
   },
   {
     "name": "bitflags",
     "version": "2.13.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "14435fbcd271"
+      }
+    ]
   },
   {
     "name": "block-buffer",
     "version": "0.10.4",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "5ff5253f2cb9"
+      }
+    ]
   },
   {
     "name": "blocking",
     "version": "1.7.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "brotli",
     "version": "9.0.0",
     "license": "BSD-3-Clause AND MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE.BSD-3-Clause",
+        "text": "6c91ec82929f"
+      },
+      {
+        "file": "LICENSE.MIT",
+        "text": "2a57418d6b10"
+      }
+    ]
   },
   {
     "name": "brotli-decompressor",
     "version": "6.0.1",
     "license": "BSD-3-Clause/MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "6c91ec82929f"
+      }
+    ]
   },
   {
     "name": "bstr",
     "version": "1.13.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYING",
+        "text": "8649bf6c5eca"
+      },
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "ffea24dba8d2"
+      }
+    ]
   },
   {
     "name": "bumpalo",
     "version": "3.20.3",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "5662394bebb1"
+      }
+    ]
   },
   {
     "name": "bytemuck",
     "version": "1.25.2",
     "license": "Zlib OR Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "0e3cbff251c1"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "dfbd1c2a36dc"
+      },
+      {
+        "file": "LICENSE-ZLIB",
+        "text": "943f36fd309f"
+      }
+    ]
   },
   {
     "name": "byteorder",
     "version": "1.5.0",
     "license": "Unlicense OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYING",
+        "text": "65314a6c9668"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "154c1af2b38e"
+      }
+    ]
   },
   {
     "name": "byteorder-lite",
     "version": "0.1.0",
     "license": "Unlicense OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-MIT",
+        "text": "154c1af2b38e"
+      }
+    ]
   },
   {
     "name": "bytes",
     "version": "1.12.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "51f778ffff2c"
+      }
+    ]
   },
   {
     "name": "cairo-rs",
     "version": "0.18.5",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "410f62c80f1b"
+      },
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "cairo-sys-rs",
     "version": "0.18.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "camino",
     "version": "1.2.6",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "cargo_metadata",
     "version": "0.19.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "cargo-platform",
     "version": "0.1.9",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "1bc86297d032"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "ccount",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "c37a32dd1cd4"
+      }
+    ]
   },
   {
     "name": "cfb",
     "version": "0.14.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "3ce3e2561c6a"
+      }
+    ]
   },
   {
     "name": "cfg-if",
     "version": "1.0.5",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "84e1bbfebd74"
+      }
+    ]
   },
   {
     "name": "character-entities",
     "version": "2.0.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "c37a32dd1cd4"
+      }
+    ]
   },
   {
     "name": "character-entities-html4",
     "version": "2.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "c37a32dd1cd4"
+      }
+    ]
   },
   {
     "name": "character-entities-legacy",
     "version": "3.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "c37a32dd1cd4"
+      }
+    ]
   },
   {
     "name": "character-reference-invalid",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "c37a32dd1cd4"
+      }
+    ]
   },
   {
     "name": "cipher",
     "version": "0.4.4",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "92f01fc7ca90"
+      }
+    ]
   },
   {
     "name": "class-variance-authority",
     "version": "0.7.1",
     "license": "Apache-2.0",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "be61dfc96bbf"
+      }
+    ]
   },
   {
     "name": "clipboard-win",
     "version": "5.4.3",
     "license": "BSL-1.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "clsx",
     "version": "2.1.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "3d5b63706380"
+      }
+    ]
   },
   {
     "name": "cmdk",
     "version": "1.1.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE.md",
+        "text": "99139a74daf9"
+      }
+    ]
   },
   {
     "name": "cn",
     "version": "0.4.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "7cb6a24bd94e"
+      }
+    ]
   },
   {
     "name": "comma-separated-tokens",
     "version": "2.0.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "concurrent-queue",
     "version": "2.5.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "constant_time_eq",
     "version": "0.6.2",
     "license": "CC0-1.0 OR MIT-0 OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-CC0",
+        "text": "6d489af62926"
+      },
+      {
+        "file": "LICENSE-MIT0",
+        "text": "ee3c852dd133"
+      }
+    ]
   },
   {
     "name": "cookie",
     "version": "0.18.3",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "c859d211879e"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "47c8d25246e6"
+      }
+    ]
   },
   {
     "name": "cookie-es",
     "version": "3.1.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "05ed7b4f22dc"
+      }
+    ]
   },
   {
     "name": "cpufeatures",
     "version": "0.2.17",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "6334e52844d6"
+      }
+    ]
   },
   {
     "name": "crc32fast",
     "version": "1.5.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "9599127e421e"
+      }
+    ]
   },
   {
     "name": "crossbeam-channel",
     "version": "0.5.17",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "5a7d13c6710c"
+      },
+      {
+        "file": "LICENSE-THIRD-PARTY",
+        "text": "d10fa7c720bc"
+      }
+    ]
   },
   {
     "name": "crossbeam-deque",
     "version": "0.8.8",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "5a7d13c6710c"
+      }
+    ]
   },
   {
     "name": "crossbeam-epoch",
     "version": "0.9.21",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "5a7d13c6710c"
+      }
+    ]
   },
   {
     "name": "crossbeam-utils",
     "version": "0.8.23",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "5a7d13c6710c"
+      }
+    ]
   },
   {
     "name": "crypto-common",
     "version": "0.1.7",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "692b1604961d"
+      }
+    ]
   },
   {
     "name": "cssparser",
     "version": "0.37.0",
     "license": "MPL-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "c76f740d1521"
+      }
+    ]
   },
   {
     "name": "cssparser-macros",
     "version": "0.7.1",
     "license": "MPL-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "c76f740d1521"
+      }
+    ]
   },
   {
     "name": "ctor",
     "version": "1.0.13",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "bccaa8b6c09f"
+      }
+    ]
   },
   {
     "name": "ctr",
     "version": "0.9.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "f3bd9e2e7745"
+      }
+    ]
   },
   {
     "name": "darling",
     "version": "0.23.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cc8f3c8ab396"
+      }
+    ]
   },
   {
     "name": "darling",
     "version": "0.24.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cc8f3c8ab396"
+      }
+    ]
   },
   {
     "name": "darling_core",
     "version": "0.23.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cc8f3c8ab396"
+      }
+    ]
   },
   {
     "name": "darling_core",
     "version": "0.24.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cc8f3c8ab396"
+      }
+    ]
   },
   {
     "name": "darling_macro",
     "version": "0.23.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cc8f3c8ab396"
+      }
+    ]
   },
   {
     "name": "darling_macro",
     "version": "0.24.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cc8f3c8ab396"
+      }
+    ]
   },
   {
     "name": "dbus",
     "version": "0.9.12",
     "license": "Apache-2.0/MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "8d2ca3a111ce"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "de3911c2d98c"
+      }
+    ]
   },
   {
     "name": "debug",
     "version": "4.4.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "d9e5aa2747f3"
+      }
+    ]
   },
   {
     "name": "decode-named-character-reference",
     "version": "1.3.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "dequal",
     "version": "2.0.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d0a8e5996a99"
+      }
+    ]
   },
   {
     "name": "deranged",
     "version": "0.5.8",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-Apache",
+        "text": "b4839ecf405b"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "1b66e3be6894"
+      }
+    ]
   },
   {
     "name": "derive_more",
     "version": "2.1.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "4a4d43f3f90d"
+      }
+    ]
   },
   {
     "name": "derive_more-impl",
     "version": "2.1.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "4a4d43f3f90d"
+      }
+    ]
   },
   {
     "name": "detect-node-es",
     "version": "1.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "5dd2a43c0ed6"
+      }
+    ]
   },
   {
     "name": "devlop",
     "version": "1.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "189cbd7c4b22"
+      }
+    ]
   },
   {
     "name": "digest",
     "version": "0.10.7",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "9c5127ab88e8"
+      }
+    ]
   },
   {
     "name": "dirs",
     "version": "7.0.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "74f1c9127a52"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "f25a5b606859"
+      }
+    ]
   },
   {
     "name": "dirs-sys",
     "version": "0.5.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "74f1c9127a52"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "f25a5b606859"
+      }
+    ]
   },
   {
     "name": "displaydoc",
     "version": "0.2.7",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "dlopen2",
     "version": "0.8.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "dlopen2_derive",
     "version": "0.4.3",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "dom_query",
     "version": "0.28.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "7554701d1e74"
+      }
+    ]
   },
   {
     "name": "downcast-rs",
     "version": "1.2.1",
     "license": "MIT/Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "7e1b38c60796"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "32979a7dea17"
+      }
+    ]
   },
   {
     "name": "dpi",
     "version": "0.1.2",
     "license": "Apache-2.0 AND MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-LIBM-MIT",
+        "text": "e07664cb9e31"
+      }
+    ]
   },
   {
     "name": "dtoa",
     "version": "1.0.11",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "dtoa-short",
     "version": "0.3.5",
     "license": "MPL-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "4b89d4518bd1"
+      }
+    ]
   },
   {
     "name": "dunce",
     "version": "1.0.5",
     "license": "CC0-1.0 OR MIT-0 OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "6d489af62926"
+      }
+    ]
   },
   {
     "name": "dyn-clone",
     "version": "1.0.20",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "endi",
     "version": "1.1.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "entities",
     "version": "6.0.1",
     "license": "BSD-2-Clause",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "0e57eeaccc07"
+      }
+    ]
   },
   {
     "name": "enumflags2",
     "version": "0.7.12",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "1f6efa554fb0"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "de561d2b653a"
+      }
+    ]
   },
   {
     "name": "enumflags2_derive",
     "version": "0.7.12",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "424707581767"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "12a9724e2927"
+      }
+    ]
   },
   {
     "name": "equivalent",
     "version": "1.0.2",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4428cd87371a"
+      }
+    ]
   },
   {
     "name": "erased-serde",
     "version": "0.4.10",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "errno",
     "version": "0.3.14",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "7f91c2a4eddb"
+      }
+    ]
   },
   {
     "name": "error-code",
     "version": "3.4.0",
     "license": "BSL-1.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "8d8291caf1ce"
+      }
+    ]
   },
   {
     "name": "escape-string-regexp",
     "version": "5.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "1529f88b3675"
+      }
+    ]
   },
   {
     "name": "estree-util-is-identifier-name",
     "version": "3.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "0e99f2710dd2"
+      }
+    ]
   },
   {
     "name": "event-listener",
     "version": "5.4.2",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "event-listener-strategy",
     "version": "0.5.4",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "extend",
     "version": "3.0.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "b079b743d39a"
+      }
+    ]
   },
   {
     "name": "fallible-iterator",
     "version": "0.3.0",
     "license": "MIT/Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "2ff0b8901359"
+      }
+    ]
   },
   {
     "name": "fallible-streaming-iterator",
     "version": "0.1.9",
     "license": "MIT/Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "dfc632cd74cc"
+      }
+    ]
   },
   {
     "name": "fastrand",
     "version": "2.5.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "fdeflate",
     "version": "0.3.7",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "77949ead506e"
+      }
+    ]
   },
   {
     "name": "field-offset",
     "version": "0.3.6",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "f4bc3f3c5bfd"
+      }
+    ]
   },
   {
     "name": "fixedbitset",
     "version": "0.5.7",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "5c3e23dd0e40"
+      }
+    ]
   },
   {
     "name": "flate2",
     "version": "1.1.10",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "1b7402ea003f"
+      }
+    ]
   },
   {
     "name": "fnv",
     "version": "1.0.7",
     "license": "Apache-2.0 / MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "c48b7333c00b"
+      }
+    ]
   },
   {
     "name": "foldhash",
     "version": "0.1.5",
     "license": "Zlib",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "b1181a40b2a7"
+      }
+    ]
   },
   {
     "name": "foldhash",
     "version": "0.2.0",
     "license": "Zlib",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "b1181a40b2a7"
+      }
+    ]
   },
   {
     "name": "form_urlencoded",
     "version": "1.2.3",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "33ed9a8ecf55"
+      }
+    ]
   },
   {
     "name": "framer-motion",
     "version": "14.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE.md",
+        "text": "aac842346e33"
+      }
+    ]
   },
   {
     "name": "futures-channel",
     "version": "0.3.34",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "27480f391bd9"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "b420d8add23b"
+      }
+    ]
   },
   {
     "name": "futures-core",
     "version": "0.3.34",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "27480f391bd9"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "b420d8add23b"
+      }
+    ]
   },
   {
     "name": "futures-executor",
     "version": "0.3.34",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "27480f391bd9"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "b420d8add23b"
+      }
+    ]
   },
   {
     "name": "futures-io",
     "version": "0.3.34",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "27480f391bd9"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "b420d8add23b"
+      }
+    ]
   },
   {
     "name": "futures-lite",
     "version": "2.6.1",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      },
+      {
+        "file": "LICENSE-THIRD-PARTY",
+        "text": "20746cc8a2fd"
+      }
+    ]
   },
   {
     "name": "futures-macro",
     "version": "0.3.34",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "27480f391bd9"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "b420d8add23b"
+      }
+    ]
   },
   {
     "name": "futures-sink",
     "version": "0.3.34",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "27480f391bd9"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "b420d8add23b"
+      }
+    ]
   },
   {
     "name": "futures-task",
     "version": "0.3.34",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "27480f391bd9"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "b420d8add23b"
+      }
+    ]
   },
   {
     "name": "futures-util",
     "version": "0.3.34",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "27480f391bd9"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "b420d8add23b"
+      }
+    ]
   },
   {
     "name": "gdk",
     "version": "0.18.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "410f62c80f1b"
+      },
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "gdk-pixbuf",
     "version": "0.18.5",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "410f62c80f1b"
+      },
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "gdk-pixbuf-sys",
     "version": "0.18.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "gdk-sys",
     "version": "0.18.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "gdkwayland-sys",
     "version": "0.18.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "gdkx11",
     "version": "0.18.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "410f62c80f1b"
+      },
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "gdkx11-sys",
     "version": "0.18.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "generic-array",
     "version": "0.14.7",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ad4fcfaf8d5b"
+      }
+    ]
   },
   {
     "name": "get-nonce",
     "version": "1.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "a05c505267a8"
+      }
+    ]
   },
   {
     "name": "gethostname",
     "version": "1.1.0",
     "license": "Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "954f335b8baf"
+      }
+    ]
   },
   {
     "name": "getrandom",
     "version": "0.2.17",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e7330bf53074"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "478d530cbce7"
+      }
+    ]
   },
   {
     "name": "getrandom",
     "version": "0.3.4",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e7330bf53074"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "73af2019a565"
+      }
+    ]
   },
   {
     "name": "getrandom",
     "version": "0.4.3",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e7330bf53074"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "94b1870d380c"
+      }
+    ]
   },
   {
     "name": "ghash",
     "version": "0.5.1",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "fc15b628f1c4"
+      }
+    ]
   },
   {
     "name": "gio",
     "version": "0.18.4",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "410f62c80f1b"
+      },
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "gio-sys",
     "version": "0.18.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "glib",
     "version": "0.18.5",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "410f62c80f1b"
+      },
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "glib-macros",
     "version": "0.18.5",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "410f62c80f1b"
+      },
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "glib-sys",
     "version": "0.18.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "glob",
     "version": "0.3.4",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "14435fbcd271"
+      }
+    ]
   },
   {
     "name": "globset",
     "version": "0.4.20",
     "license": "Unlicense OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYING",
+        "text": "65314a6c9668"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "154c1af2b38e"
+      }
+    ]
   },
   {
     "name": "gobject-sys",
     "version": "0.18.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "gtk",
     "version": "0.18.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "410f62c80f1b"
+      },
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "gtk-sys",
     "version": "0.18.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "gtk3-macros",
     "version": "0.18.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "410f62c80f1b"
+      },
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "hashbrown",
     "version": "0.12.3",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "ae9791f02f2b"
+      }
+    ]
   },
   {
     "name": "hashbrown",
     "version": "0.15.5",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "ae9791f02f2b"
+      }
+    ]
   },
   {
     "name": "hashbrown",
     "version": "0.17.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "ae9791f02f2b"
+      }
+    ]
   },
   {
     "name": "hashlink",
     "version": "0.12.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "7e1b38c60796"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "e915669a595b"
+      }
+    ]
   },
   {
     "name": "hast-util-from-parse5",
     "version": "8.0.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "hast-util-parse-selector",
     "version": "4.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "hast-util-raw",
     "version": "9.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "hast-util-sanitize",
     "version": "5.0.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "hast-util-to-html",
     "version": "9.0.5",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "hast-util-to-jsx-runtime",
     "version": "2.3.6",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "hast-util-to-parse5",
     "version": "8.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "hast-util-whitespace",
     "version": "3.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "hastscript",
     "version": "9.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "heck",
     "version": "0.4.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "033a9383ff21"
+      }
+    ]
   },
   {
     "name": "heck",
     "version": "0.5.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "033a9383ff21"
+      }
+    ]
   },
   {
     "name": "hex",
     "version": "0.4.3",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "9dde4a6ad496"
+      }
+    ]
   },
   {
     "name": "html-parse-stringify",
     "version": "4.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "e11877630c33"
+      }
+    ]
   },
   {
     "name": "html-url-attributes",
     "version": "3.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "2cf2d507c76c"
+      }
+    ]
   },
   {
     "name": "html-void-elements",
     "version": "3.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "html5ever",
     "version": "0.39.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "35af0fd88338"
+      }
+    ]
   },
   {
     "name": "http",
     "version": "1.5.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "881c9fe2d29b"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "f47894ff9c86"
+      }
+    ]
   },
   {
     "name": "http-body",
     "version": "1.1.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "57f841bc9767"
+      }
+    ]
   },
   {
     "name": "http-body-util",
     "version": "0.1.5",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "57f841bc9767"
+      }
+    ]
   },
   {
     "name": "httparse",
     "version": "1.10.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "8502803cebb3"
+      }
+    ]
   },
   {
     "name": "hyper",
     "version": "1.11.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "05f344491a7d"
+      }
+    ]
   },
   {
     "name": "hyper-rustls",
     "version": "0.27.10",
     "license": "Apache-2.0 OR ISC OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-ISC",
+        "text": "af6da3f3f6b4"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "a3320aa8d192"
+      }
+    ]
   },
   {
     "name": "hyper-util",
     "version": "0.1.21",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "e7d622e4783e"
+      }
+    ]
   },
   {
     "name": "i18next",
     "version": "26.4.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "95745ba564f1"
+      }
+    ]
   },
   {
     "name": "ico",
     "version": "0.5.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "95573f040b56"
+      }
+    ]
   },
   {
     "name": "icu_collections",
     "version": "2.3.0",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "icu_locale_core",
     "version": "2.3.0",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "icu_normalizer",
     "version": "2.3.0",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "icu_normalizer_data",
     "version": "2.3.0",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "icu_properties",
     "version": "2.3.0",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "icu_properties_data",
     "version": "2.3.0",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "icu_provider",
     "version": "2.3.1",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "ident_case",
     "version": "1.0.1",
     "license": "MIT/Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "1847e0e06981"
+      }
+    ]
   },
   {
     "name": "idna",
     "version": "1.1.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "7a8093fb4a93"
+      }
+    ]
   },
   {
     "name": "idna_adapter",
     "version": "1.2.2",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "0d8a0aecbcba"
+      }
+    ]
   },
   {
     "name": "ignore",
     "version": "0.4.33",
     "license": "Unlicense OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYING",
+        "text": "65314a6c9668"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "154c1af2b38e"
+      }
+    ]
   },
   {
     "name": "image",
     "version": "0.25.10",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "77949ead506e"
+      }
+    ]
   },
   {
     "name": "indexmap",
     "version": "1.9.3",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4f2ac128e429"
+      }
+    ]
   },
   {
     "name": "indexmap",
     "version": "2.14.2",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4f2ac128e429"
+      }
+    ]
   },
   {
     "name": "infer",
     "version": "0.22.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "7804ded9273b"
+      }
+    ]
   },
   {
     "name": "Inflector",
     "version": "0.11.4",
     "license": "BSD-2-Clause",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "inline-style-parser",
     "version": "0.2.7",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "9cac2500def4"
+      }
+    ]
   },
   {
     "name": "inotify",
     "version": "0.11.5",
     "license": "ISC",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f68878c9ca61"
+      }
+    ]
   },
   {
     "name": "inotify-sys",
     "version": "0.1.8",
     "license": "ISC",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f68878c9ca61"
+      }
+    ]
   },
   {
     "name": "inout",
     "version": "0.1.4",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "71366a4092ad"
+      }
+    ]
   },
   {
     "name": "ipnet",
     "version": "2.12.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "9d8e882729a5"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "c935506fff2e"
+      }
+    ]
   },
   {
     "name": "is-alphabetical",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "is-alphanumerical",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "is-decimal",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "is-docker",
     "version": "0.2.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "d9da1a97dd07"
+      }
+    ]
   },
   {
     "name": "is-hexadecimal",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "is-plain-obj",
     "version": "4.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "1529f88b3675"
+      }
+    ]
   },
   {
     "name": "is-wsl",
     "version": "0.4.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "d9da1a97dd07"
+      }
+    ]
   },
   {
     "name": "isbot",
     "version": "5.2.2",
     "license": "Unlicense",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "a75f2a5ca3fb"
+      }
+    ]
   },
   {
     "name": "itoa",
     "version": "1.0.18",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "javascriptcore-rs",
     "version": "1.1.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "8a08757a7c38"
+      }
+    ]
   },
   {
     "name": "javascriptcore-rs-sys",
     "version": "1.1.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "4603441e4a5a"
+      }
+    ]
   },
   {
     "name": "json-patch",
     "version": "4.2.0",
     "license": "MIT/Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "19328c46c44f"
+      }
+    ]
   },
   {
     "name": "jsonptr",
     "version": "0.7.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "5f89ce4ac63b"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "055a17110636"
+      }
+    ]
   },
   {
     "name": "keyboard-types",
     "version": "0.8.3",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "31dbbab009f1"
+      }
+    ]
   },
   {
     "name": "lazy_static",
     "version": "1.5.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "9e0027807b0c"
+      }
+    ]
   },
   {
     "name": "libc",
     "version": "0.2.189",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "c96302294382"
+      }
+    ]
   },
   {
     "name": "libdbus-sys",
     "version": "0.2.7",
     "license": "Apache-2.0/MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "8d2ca3a111ce"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "de3911c2d98c"
+      }
+    ]
   },
   {
     "name": "libsqlite3-sys",
     "version": "0.39.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "6061b8ea5b16"
+      }
+    ]
   },
   {
     "name": "linux-raw-sys",
     "version": "0.12.1",
     "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "7813bacdaa2b"
+      },
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-Apache-2.0_WITH_LLVM-exception",
+        "text": "2f213ec6b135"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "litemap",
     "version": "0.8.3",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "lock_api",
     "version": "0.4.14",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "8d1f81ea4e87"
+      }
+    ]
   },
   {
     "name": "log",
     "version": "0.4.34",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "14435fbcd271"
+      }
+    ]
   },
   {
     "name": "longest-streak",
     "version": "3.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "4be46afa7981"
+      }
+    ]
   },
   {
     "name": "lucide-react",
     "version": "1.48.0",
     "license": "ISC",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ee35498e6684"
+      }
+    ]
   },
   {
     "name": "markdown-table",
     "version": "3.0.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "marked",
     "version": "17.0.6",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE.md",
+        "text": "dd923de97698"
+      }
+    ]
   },
   {
     "name": "markup5ever",
     "version": "0.39.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "35af0fd88338"
+      }
+    ]
   },
   {
     "name": "matchers",
     "version": "0.2.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "2aca90f05dbb"
+      }
+    ]
   },
   {
     "name": "mdast-util-find-and-replace",
     "version": "3.0.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "mdast-util-from-markdown",
     "version": "2.0.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "mdast-util-gfm",
     "version": "3.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "mdast-util-gfm-autolink-literal",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "0e99f2710dd2"
+      }
+    ]
   },
   {
     "name": "mdast-util-gfm-footnote",
     "version": "2.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "mdast-util-gfm-strikethrough",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "mdast-util-gfm-table",
     "version": "2.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "0e99f2710dd2"
+      }
+    ]
   },
   {
     "name": "mdast-util-gfm-task-list-item",
     "version": "2.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "0e99f2710dd2"
+      }
+    ]
   },
   {
     "name": "mdast-util-mdx-expression",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "0e99f2710dd2"
+      }
+    ]
   },
   {
     "name": "mdast-util-mdx-jsx",
     "version": "3.2.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "0e99f2710dd2"
+      }
+    ]
   },
   {
     "name": "mdast-util-mdxjs-esm",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "0e99f2710dd2"
+      }
+    ]
   },
   {
     "name": "mdast-util-phrasing",
     "version": "4.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "e11634cfe7bf"
+      }
+    ]
   },
   {
     "name": "mdast-util-to-hast",
     "version": "13.2.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "mdast-util-to-markdown",
     "version": "2.1.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "mdast-util-to-string",
     "version": "4.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "c37a32dd1cd4"
+      }
+    ]
   },
   {
     "name": "memchr",
     "version": "2.8.3",
     "license": "Unlicense OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYING",
+        "text": "65314a6c9668"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "154c1af2b38e"
+      }
+    ]
   },
   {
     "name": "memoffset",
     "version": "0.9.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "3234ac558162"
+      }
+    ]
   },
   {
     "name": "micromark",
     "version": "4.0.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-core-commonmark",
     "version": "2.0.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-extension-gfm",
     "version": "3.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "0e99f2710dd2"
+      }
+    ]
   },
   {
     "name": "micromark-extension-gfm-autolink-literal",
     "version": "2.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "0e99f2710dd2"
+      }
+    ]
   },
   {
     "name": "micromark-extension-gfm-footnote",
     "version": "2.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "59e8b888f1d3"
+      }
+    ]
   },
   {
     "name": "micromark-extension-gfm-strikethrough",
     "version": "2.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "0e99f2710dd2"
+      }
+    ]
   },
   {
     "name": "micromark-extension-gfm-table",
     "version": "2.1.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-extension-gfm-tagfilter",
     "version": "2.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "0e99f2710dd2"
+      }
+    ]
   },
   {
     "name": "micromark-extension-gfm-task-list-item",
     "version": "2.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "0e99f2710dd2"
+      }
+    ]
   },
   {
     "name": "micromark-factory-destination",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-factory-label",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-factory-space",
     "version": "2.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-factory-title",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-factory-whitespace",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-character",
     "version": "2.1.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-chunked",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-classify-character",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-combine-extensions",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-decode-numeric-character-reference",
     "version": "2.0.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-decode-string",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-edit-map",
     "version": "1.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-encode",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-html-tag-name",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-normalize-identifier",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-resolve-all",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-sanitize-uri",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-subtokenize",
     "version": "2.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-symbol",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "micromark-util-types",
     "version": "2.0.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "mime",
     "version": "0.3.17",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "a302dc760d97"
+      }
+    ]
   },
   {
     "name": "minisign-verify",
     "version": "0.2.5",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "58f66933c7bb"
+      }
+    ]
   },
   {
     "name": "miniz_oxide",
     "version": "0.8.9",
     "license": "MIT OR Zlib OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "7427abc63036"
+      },
+      {
+        "file": "LICENSE-APACHE.md",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT.md",
+        "text": "ac9859ce4e9a"
+      },
+      {
+        "file": "LICENSE-ZLIB.md",
+        "text": "eac3911cc3d4"
+      }
+    ]
   },
   {
     "name": "miniz_oxide",
     "version": "0.9.1",
     "license": "MIT OR Zlib OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "7427abc63036"
+      },
+      {
+        "file": "LICENSE-APACHE.md",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT.md",
+        "text": "ac9859ce4e9a"
+      },
+      {
+        "file": "LICENSE-ZLIB.md",
+        "text": "eac3911cc3d4"
+      }
+    ]
   },
   {
     "name": "mio",
     "version": "1.2.3",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "c804065b0956"
+      }
+    ]
   },
   {
     "name": "motion",
     "version": "14.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE.md",
+        "text": "bb59eb35f694"
+      }
+    ]
   },
   {
     "name": "motion-dom",
     "version": "14.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE.md",
+        "text": "bb59eb35f694"
+      }
+    ]
   },
   {
     "name": "motion-utils",
     "version": "14.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE.md",
+        "text": "bb59eb35f694"
+      }
+    ]
   },
   {
     "name": "moxcms",
     "version": "0.8.1",
     "license": "BSD-3-Clause OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE.md",
+        "text": "836a9c1227c6"
+      },
+      {
+        "file": "LICENSE.md",
+        "text": "2aa92cada643"
+      }
+    ]
   },
   {
     "name": "ms",
     "version": "2.1.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license.md",
+        "text": "e91069c31b4e"
+      }
+    ]
   },
   {
     "name": "muda",
     "version": "0.20.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "859a90323b68"
+      },
+      {
+        "file": "LICENSE.spdx",
+        "text": "b99f9d43803f"
+      }
+    ]
   },
   {
     "name": "new_debug_unreachable",
     "version": "1.0.6",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-MIT",
+        "text": "42d8a095dbff"
+      }
+    ]
   },
   {
     "name": "nom",
     "version": "8.0.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "e9f8a16f9ed6"
+      }
+    ]
   },
   {
     "name": "notify",
     "version": "8.2.0",
     "license": "CC0-1.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-CC0",
+        "text": "3b9a96c5f747"
+      }
+    ]
   },
   {
     "name": "notify-rust",
     "version": "4.18.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-Apache",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "cf9929833318"
+      }
+    ]
   },
   {
     "name": "notify-types",
     "version": "2.1.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6f5cc4b4fa98"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4b2af3889ac2"
+      }
+    ]
   },
   {
     "name": "nu-ansi-term",
     "version": "0.50.3",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "b03a9c03f816"
+      }
+    ]
   },
   {
     "name": "num-conv",
     "version": "0.2.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-Apache",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4d83b119f786"
+      }
+    ]
   },
   {
     "name": "num-traits",
     "version": "0.2.19",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "14435fbcd271"
+      }
+    ]
   },
   {
     "name": "once_cell",
     "version": "1.21.4",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "oniguruma-parser",
     "version": "0.12.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "a73647cf797f"
+      }
+    ]
   },
   {
     "name": "oniguruma-to-es",
     "version": "4.3.6",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "84a6a26e0f60"
+      }
+    ]
   },
   {
     "name": "opaque-debug",
     "version": "0.3.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "7873dbb4b866"
+      }
+    ]
   },
   {
     "name": "open",
     "version": "5.4.4",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE.md",
+        "text": "c3ca23514163"
+      }
+    ]
   },
   {
     "name": "openssl-probe",
     "version": "0.2.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "84e1bbfebd74"
+      }
+    ]
   },
   {
     "name": "option-ext",
     "version": "0.2.0",
     "license": "MPL-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE.txt",
+        "text": "fb72181dd024"
+      }
+    ]
   },
   {
     "name": "ordered-stream",
     "version": "0.2.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "os_pipe",
     "version": "1.2.3",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "b801c8d677ef"
+      }
+    ]
   },
   {
     "name": "pango",
     "version": "0.18.3",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "410f62c80f1b"
+      },
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "pango-sys",
     "version": "0.18.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "parking",
     "version": "2.2.1",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      },
+      {
+        "file": "LICENSE-THIRD-PARTY",
+        "text": "c43e20176655"
+      }
+    ]
   },
   {
     "name": "parking_lot",
     "version": "0.12.5",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "8d1f81ea4e87"
+      }
+    ]
   },
   {
     "name": "parking_lot_core",
     "version": "0.9.12",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "8d1f81ea4e87"
+      }
+    ]
   },
   {
     "name": "parse-entities",
     "version": "4.0.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "c74f9c5a522f"
+      }
+    ]
   },
   {
     "name": "parse5",
     "version": "7.3.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "2c01a01133de"
+      }
+    ]
   },
   {
     "name": "paste",
     "version": "1.0.15",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "percent-encoding",
     "version": "2.3.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "7a8093fb4a93"
+      }
+    ]
   },
   {
     "name": "petgraph",
     "version": "0.8.3",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "fdd1c2117bcf"
+      }
+    ]
   },
   {
     "name": "phf",
     "version": "0.13.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ec5d7c323662"
+      }
+    ]
   },
   {
     "name": "phf_generator",
     "version": "0.13.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ec5d7c323662"
+      }
+    ]
   },
   {
     "name": "phf_macros",
     "version": "0.13.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ec5d7c323662"
+      }
+    ]
   },
   {
     "name": "phf_shared",
     "version": "0.13.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "ec5d7c323662"
+      }
+    ]
   },
   {
     "name": "pin-project-lite",
     "version": "0.2.19",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "piper",
     "version": "0.2.5",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "plist",
     "version": "1.10.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENCE",
+        "text": "5b0ae40d1a35"
+      }
+    ]
   },
   {
     "name": "png",
     "version": "0.17.16",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "80cdd90699e4"
+      }
+    ]
   },
   {
     "name": "png",
     "version": "0.18.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "80cdd90699e4"
+      }
+    ]
   },
   {
     "name": "polling",
     "version": "3.11.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "polyval",
     "version": "0.6.2",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "3dad7b797447"
+      }
+    ]
   },
   {
     "name": "potential_utf",
     "version": "0.1.6",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "powerfmt",
     "version": "0.2.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-Apache",
+        "text": "4b05c4b43039"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "6e972f314e81"
+      }
+    ]
   },
   {
     "name": "ppv-lite86",
     "version": "0.2.21",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "f0a559a11420"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "b2a541f10560"
+      }
+    ]
   },
   {
     "name": "precomputed-hash",
     "version": "0.1.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "695de7436b47"
+      }
+    ]
   },
   {
     "name": "proc-macro-crate",
     "version": "1.3.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "1bc86297d032"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "proc-macro-crate",
     "version": "2.0.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "1bc86297d032"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "proc-macro-crate",
     "version": "3.5.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "1bc86297d032"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "proc-macro-error",
     "version": "1.0.4",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "2bbedf556bfd"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "c7495b7b3a52"
+      }
+    ]
   },
   {
     "name": "proc-macro-error-attr",
     "version": "1.0.4",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "2bbedf556bfd"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "c7495b7b3a52"
+      }
+    ]
   },
   {
     "name": "proc-macro2",
     "version": "1.0.107",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "property-information",
     "version": "7.2.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "c74f9c5a522f"
+      }
+    ]
   },
   {
     "name": "pxfm",
     "version": "0.1.30",
     "license": "BSD-3-Clause OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE.md",
+        "text": "836a9c1227c6"
+      },
+      {
+        "file": "LICENSE.md",
+        "text": "2aa92cada643"
+      }
+    ]
   },
   {
     "name": "quick-xml",
     "version": "0.41.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-MIT.md",
+        "text": "12bfa73c9eac"
+      }
+    ]
   },
   {
     "name": "quick-xml",
     "version": "0.42.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-MIT.md",
+        "text": "12bfa73c9eac"
+      }
+    ]
   },
   {
     "name": "quote",
     "version": "1.0.47",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "radix-ui",
     "version": "1.6.7",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "74144f6a3a6c"
+      }
+    ]
   },
   {
     "name": "rand",
     "version": "0.9.5",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "2411d70acb18"
+      },
+      {
+        "file": "LICENSE-APACHE",
+        "text": "fee4d7ce394c"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "cc367a7134c2"
+      }
+    ]
   },
   {
     "name": "rand_chacha",
     "version": "0.9.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "2411d70acb18"
+      },
+      {
+        "file": "LICENSE-APACHE",
+        "text": "fee4d7ce394c"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "cc367a7134c2"
+      }
+    ]
   },
   {
     "name": "rand_core",
     "version": "0.6.4",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "2411d70acb18"
+      },
+      {
+        "file": "LICENSE-APACHE",
+        "text": "179c83ef07a5"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "cc367a7134c2"
+      }
+    ]
   },
   {
     "name": "rand_core",
     "version": "0.9.5",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "2411d70acb18"
+      },
+      {
+        "file": "LICENSE-APACHE",
+        "text": "179c83ef07a5"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "cc367a7134c2"
+      }
+    ]
   },
   {
     "name": "raw-window-handle",
     "version": "0.6.2",
     "license": "MIT OR Apache-2.0 OR Zlib",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE.md",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT.md",
+        "text": "aa69fda6dd94"
+      },
+      {
+        "file": "LICENSE-ZLIB.md",
+        "text": "81976b4834c3"
+      }
+    ]
   },
   {
     "name": "react",
     "version": "19.3.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cf9b17822d1f"
+      }
+    ]
   },
   {
     "name": "react-dom",
     "version": "19.3.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cf9b17822d1f"
+      }
+    ]
   },
   {
     "name": "react-i18next",
     "version": "17.0.15",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "a7748879aa4d"
+      }
+    ]
   },
   {
     "name": "react-remove-scroll",
     "version": "2.7.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "07dfb46d2e36"
+      }
+    ]
   },
   {
     "name": "react-remove-scroll-bar",
     "version": "2.3.8",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": []
   },
   {
     "name": "react-resizable-panels",
     "version": "4.14.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE.md",
+        "text": "d498de99a304"
+      }
+    ]
   },
   {
     "name": "react-style-singleton",
     "version": "2.2.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "07dfb46d2e36"
+      }
+    ]
   },
   {
     "name": "ref-cast",
     "version": "1.0.27",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "ref-cast-impl",
     "version": "1.0.27",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "regex",
     "version": "1.13.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "14435fbcd271"
+      }
+    ]
   },
   {
     "name": "regex",
     "version": "6.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f526adb7b81e"
+      }
+    ]
   },
   {
     "name": "regex-automata",
     "version": "0.4.18",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "14435fbcd271"
+      }
+    ]
   },
   {
     "name": "regex-recursion",
     "version": "6.0.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f526adb7b81e"
+      }
+    ]
   },
   {
     "name": "regex-syntax",
     "version": "0.8.11",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "14435fbcd271"
+      }
+    ]
   },
   {
     "name": "regex-utilities",
     "version": "2.3.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "4b47df8ec858"
+      }
+    ]
   },
   {
     "name": "rehype-harden",
     "version": "1.1.8",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE.md",
+        "text": "efe76166c0f9"
+      }
+    ]
   },
   {
     "name": "rehype-raw",
     "version": "7.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "rehype-sanitize",
     "version": "6.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "remark-gfm",
     "version": "4.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "remark-parse",
     "version": "11.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "f78777570e32"
+      }
+    ]
   },
   {
     "name": "remark-rehype",
     "version": "11.1.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "remark-stringify",
     "version": "11.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "f78777570e32"
+      }
+    ]
   },
   {
     "name": "remend",
     "version": "1.3.1",
     "license": "Apache-2.0",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "b4f9adb7c568"
+      }
+    ]
   },
   {
     "name": "reqwest",
     "version": "0.13.5",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "5c3866f31ed2"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "bde59a7e336f"
+      }
+    ]
   },
   {
     "name": "rfd",
     "version": "0.16.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "1a6dd9555214"
+      }
+    ]
   },
   {
     "name": "ring",
     "version": "0.17.14",
     "license": "Apache-2.0 AND ISC",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "edb9c6dbff46"
+      },
+      {
+        "file": "LICENSE-BoringSSL",
+        "text": "473867fcf89f"
+      },
+      {
+        "file": "LICENSE-other-bits",
+        "text": "07414b6c33f3"
+      }
+    ]
   },
   {
     "name": "rusqlite",
     "version": "0.41.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "6061b8ea5b16"
+      }
+    ]
   },
   {
     "name": "rustc-hash",
     "version": "2.1.3",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "rustix",
     "version": "1.1.5",
     "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "fde2a68c47d2"
+      },
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-Apache-2.0_WITH_LLVM-exception",
+        "text": "2f213ec6b135"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "rustls",
     "version": "0.23.46",
     "license": "Apache-2.0 OR ISC OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-ISC",
+        "text": "af6da3f3f6b4"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "a3320aa8d192"
+      }
+    ]
   },
   {
     "name": "rustls-native-certs",
     "version": "0.8.4",
     "license": "Apache-2.0 OR ISC OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "29fbc81a3f88"
+      },
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-ISC",
+        "text": "af6da3f3f6b4"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "a3320aa8d192"
+      }
+    ]
   },
   {
     "name": "rustls-pki-types",
     "version": "1.15.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "430e912c26ce"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "c5e7f780f961"
+      }
+    ]
   },
   {
     "name": "rustls-platform-verifier",
     "version": "0.7.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "283ea6cc2997"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "6205904d5539"
+      }
+    ]
   },
   {
     "name": "rustls-webpki",
     "version": "0.103.16",
     "license": "ISC",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "3ac27594ed56"
+      }
+    ]
   },
   {
     "name": "same-file",
     "version": "1.0.6",
     "license": "Unlicense/MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYING",
+        "text": "65314a6c9668"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "739620ea44ad"
+      }
+    ]
   },
   {
     "name": "scheduler",
     "version": "0.28.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cf9b17822d1f"
+      }
+    ]
   },
   {
     "name": "schemars",
     "version": "0.8.22",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "1ddb39b2b497"
+      }
+    ]
   },
   {
     "name": "schemars",
     "version": "1.2.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "1ddb39b2b497"
+      }
+    ]
   },
   {
     "name": "schemars_derive",
     "version": "0.8.22",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "1ddb39b2b497"
+      }
+    ]
   },
   {
     "name": "schemars_derive",
     "version": "1.2.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "1ddb39b2b497"
+      }
+    ]
   },
   {
     "name": "scopeguard",
     "version": "1.2.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "1a6aa2616e74"
+      }
+    ]
   },
   {
     "name": "selectors",
     "version": "0.38.0",
     "license": "MPL-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "semver",
     "version": "1.0.28",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "serde",
     "version": "1.0.230",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "serde_core",
     "version": "1.0.230",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "serde_derive",
     "version": "1.0.230",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "serde_derive_internals",
     "version": "0.29.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "serde_derive_internals",
     "version": "0.30.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "serde_json",
     "version": "1.0.157",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "serde_repr",
     "version": "0.1.21",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "serde_spanned",
     "version": "0.6.9",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4498464c2864"
+      }
+    ]
   },
   {
     "name": "serde_spanned",
     "version": "1.1.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4498464c2864"
+      }
+    ]
   },
   {
     "name": "serde_with",
     "version": "3.24.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "fdd1c2117bcf"
+      }
+    ]
   },
   {
     "name": "serde_with_macros",
     "version": "3.24.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "fdd1c2117bcf"
+      }
+    ]
   },
   {
     "name": "serde-untagged",
     "version": "0.1.9",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "serialize-to-javascript",
     "version": "0.1.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "283ea6cc2997"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "777eb7417541"
+      }
+    ]
   },
   {
     "name": "serialize-to-javascript-impl",
     "version": "0.1.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "283ea6cc2997"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "777eb7417541"
+      }
+    ]
   },
   {
     "name": "seroval",
     "version": "1.9.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "2bd8a2c61751"
+      }
+    ]
   },
   {
     "name": "seroval-plugins",
     "version": "1.9.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "2bd8a2c61751"
+      }
+    ]
   },
   {
     "name": "servo_arc",
     "version": "0.4.3",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "sha2",
     "version": "0.10.9",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4031faf6212e"
+      }
+    ]
   },
   {
     "name": "sharded-slab",
     "version": "0.1.7",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "23c3dce12b90"
+      }
+    ]
   },
   {
     "name": "shiki",
     "version": "3.23.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f20e2ee5da6c"
+      }
+    ]
   },
   {
     "name": "signal-hook-registry",
     "version": "1.4.8",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "aaac889d0a4a"
+      }
+    ]
   },
   {
     "name": "simd-adler32",
     "version": "0.3.10",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE.md",
+        "text": "627eff66d6c4"
+      }
+    ]
   },
   {
     "name": "siphasher",
     "version": "1.0.4",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYING",
+        "text": "24e26e8fb783"
+      },
+      {
+        "file": "LICENSE-APACHE",
+        "text": "283ea6cc2997"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "21a2121221d2"
+      }
+    ]
   },
   {
     "name": "slab",
     "version": "0.4.12",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "12c7116c4425"
+      }
+    ]
   },
   {
     "name": "smallvec",
     "version": "1.16.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "7f194ae45c25"
+      }
+    ]
   },
   {
     "name": "socket2",
     "version": "0.6.5",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "84e1bbfebd74"
+      }
+    ]
   },
   {
     "name": "softbuffer",
     "version": "0.4.8",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "1fc3bc7f4a1b"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "f8babf2965a4"
+      }
+    ]
   },
   {
     "name": "sonner",
     "version": "2.0.8",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE.md",
+        "text": "834c4b77166b"
+      }
+    ]
   },
   {
     "name": "soup3",
     "version": "0.5.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "4603441e4a5a"
+      }
+    ]
   },
   {
     "name": "soup3-sys",
     "version": "0.5.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "4603441e4a5a"
+      }
+    ]
   },
   {
     "name": "space-separated-tokens",
     "version": "2.0.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "specta",
     "version": "2.0.0-rc.25",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "specta-macros",
     "version": "2.0.0-rc.25",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "specta-serde",
     "version": "0.0.12",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "specta-typescript",
     "version": "0.0.12",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "specta-util",
     "version": "0.0.12",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "stable_deref_trait",
     "version": "1.2.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "5e05b024f653"
+      }
+    ]
   },
   {
     "name": "streamdown",
     "version": "2.6.0",
     "license": "Apache-2.0",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "b4f9adb7c568"
+      }
+    ]
   },
   {
     "name": "string_cache",
     "version": "0.9.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "3bfacc197ff2"
+      }
+    ]
   },
   {
     "name": "stringify-entities",
     "version": "4.0.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "4be46afa7981"
+      }
+    ]
   },
   {
     "name": "strsim",
     "version": "0.11.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "8fd8980cab89"
+      }
+    ]
   },
   {
     "name": "strum",
     "version": "0.28.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "26da0e99dd33"
+      }
+    ]
   },
   {
     "name": "strum_macros",
     "version": "0.28.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "26da0e99dd33"
+      }
+    ]
   },
   {
     "name": "style-to-js",
     "version": "1.1.21",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "bdda7d25f6d1"
+      }
+    ]
   },
   {
     "name": "style-to-object",
     "version": "1.0.14",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "20b25fb4d9ba"
+      }
+    ]
   },
   {
     "name": "subtle",
     "version": "2.6.1",
     "license": "BSD-3-Clause",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "24fa06d8eae3"
+      }
+    ]
   },
   {
     "name": "syn",
     "version": "1.0.109",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "syn",
     "version": "2.0.119",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "syn",
     "version": "3.0.6",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "sync_wrapper",
     "version": "1.0.2",
     "license": "Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "4bf96504d6e8"
+      }
+    ]
   },
   {
     "name": "synstructure",
     "version": "0.14.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "3a036676ec8c"
+      }
+    ]
   },
   {
     "name": "tailwind-merge",
     "version": "3.7.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE.md",
+        "text": "b25c1d68b353"
+      }
+    ]
   },
   {
     "name": "tao",
     "version": "0.37.1",
     "license": "Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE.spdx",
+        "text": "28694f36acab"
+      }
+    ]
   },
   {
     "name": "tauri",
     "version": "2.12.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "89ff9689dcf9"
+      }
+    ]
   },
   {
     "name": "tauri-codegen",
     "version": "2.7.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "89ff9689dcf9"
+      }
+    ]
   },
   {
     "name": "tauri-macros",
     "version": "2.7.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "89ff9689dcf9"
+      }
+    ]
   },
   {
     "name": "tauri-plugin-clipboard-manager",
     "version": "2.4.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE_APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE_MIT",
+        "text": "89ff9689dcf9"
+      },
+      {
+        "file": "LICENSE.spdx",
+        "text": "eb8a6c846304"
+      }
+    ]
   },
   {
     "name": "tauri-plugin-dialog",
     "version": "2.8.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE_APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE_MIT",
+        "text": "89ff9689dcf9"
+      },
+      {
+        "file": "LICENSE.spdx",
+        "text": "eb8a6c846304"
+      }
+    ]
   },
   {
     "name": "tauri-plugin-fs",
     "version": "2.6.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE_APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE_MIT",
+        "text": "89ff9689dcf9"
+      },
+      {
+        "file": "LICENSE.spdx",
+        "text": "eb8a6c846304"
+      }
+    ]
   },
   {
     "name": "tauri-plugin-notification",
     "version": "2.5.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE_APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE_MIT",
+        "text": "89ff9689dcf9"
+      },
+      {
+        "file": "LICENSE.spdx",
+        "text": "eb8a6c846304"
+      }
+    ]
   },
   {
     "name": "tauri-plugin-opener",
     "version": "2.7.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE_APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE_MIT",
+        "text": "89ff9689dcf9"
+      },
+      {
+        "file": "LICENSE.spdx",
+        "text": "eb8a6c846304"
+      }
+    ]
   },
   {
     "name": "tauri-plugin-single-instance",
     "version": "2.5.1",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE_APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE_MIT",
+        "text": "b7f455413bfe"
+      },
+      {
+        "file": "LICENSE.spdx",
+        "text": "eb8a6c846304"
+      }
+    ]
   },
   {
     "name": "tauri-plugin-updater",
     "version": "2.13.1",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE_APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE_MIT",
+        "text": "89ff9689dcf9"
+      },
+      {
+        "file": "LICENSE.spdx",
+        "text": "eb8a6c846304"
+      }
+    ]
   },
   {
     "name": "tauri-runtime",
     "version": "2.12.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "89ff9689dcf9"
+      }
+    ]
   },
   {
     "name": "tauri-runtime-wry",
     "version": "2.12.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "89ff9689dcf9"
+      }
+    ]
   },
   {
     "name": "tauri-specta",
     "version": "2.0.0-rc.25",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "tauri-specta-macros",
     "version": "2.0.0-rc.25",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "tauri-utils",
     "version": "2.10.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "89ff9689dcf9"
+      }
+    ]
   },
   {
     "name": "tauri-winrt-notification",
     "version": "0.8.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE_APACHE-2.0",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE_MIT",
+        "text": "89ff9689dcf9"
+      },
+      {
+        "file": "LICENSE.spdx",
+        "text": "c801c521ff39"
+      }
+    ]
   },
   {
     "name": "tempfile",
     "version": "3.27.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "7bdd5c5e8ad0"
+      }
+    ]
   },
   {
     "name": "tendril",
     "version": "0.5.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "dfa7fbad0178"
+      }
+    ]
   },
   {
     "name": "thiserror",
     "version": "1.0.69",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "thiserror",
     "version": "2.0.21",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "thiserror-impl",
     "version": "1.0.69",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "thiserror-impl",
     "version": "2.0.21",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "thread_local",
     "version": "1.1.10",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "8d1f81ea4e87"
+      }
+    ]
   },
   {
     "name": "time",
     "version": "0.3.55",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-Apache",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "7fdbca77dec6"
+      }
+    ]
   },
   {
     "name": "time-core",
     "version": "0.1.9",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-Apache",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "7fdbca77dec6"
+      }
+    ]
   },
   {
     "name": "time-macros",
     "version": "0.2.32",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-Apache",
+        "text": "4bf96504d6e8"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "7fdbca77dec6"
+      }
+    ]
   },
   {
     "name": "tinystr",
     "version": "0.8.4",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "tokio",
     "version": "1.53.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "3e1bef82aa0d"
+      }
+    ]
   },
   {
     "name": "tokio-rustls",
     "version": "0.26.6",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "acddfb05f07a"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "1b0258c48739"
+      }
+    ]
   },
   {
     "name": "tokio-util",
     "version": "0.7.19",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "3e1bef82aa0d"
+      }
+    ]
   },
   {
     "name": "toml",
     "version": "1.1.6+spec-1.1.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4498464c2864"
+      }
+    ]
   },
   {
     "name": "toml_datetime",
     "version": "0.6.3",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "84e1bbfebd74"
+      }
+    ]
   },
   {
     "name": "toml_datetime",
     "version": "1.1.1+spec-1.1.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4498464c2864"
+      }
+    ]
   },
   {
     "name": "toml_edit",
     "version": "0.19.15",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4498464c2864"
+      }
+    ]
   },
   {
     "name": "toml_edit",
     "version": "0.20.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4498464c2864"
+      }
+    ]
   },
   {
     "name": "toml_edit",
     "version": "0.25.15+spec-1.1.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4498464c2864"
+      }
+    ]
   },
   {
     "name": "toml_parser",
     "version": "1.1.3+spec-1.1.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4498464c2864"
+      }
+    ]
   },
   {
     "name": "toml_writer",
     "version": "1.1.2+spec-1.1.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "6dc0e068dcf3"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "4498464c2864"
+      }
+    ]
   },
   {
     "name": "tower",
     "version": "0.5.3",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "da6b30502bad"
+      }
+    ]
   },
   {
     "name": "tower-http",
     "version": "0.6.11",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "edd4b164997f"
+      }
+    ]
   },
   {
     "name": "tower-layer",
     "version": "0.3.3",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "da6b30502bad"
+      }
+    ]
   },
   {
     "name": "tower-service",
     "version": "0.3.3",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "da6b30502bad"
+      }
+    ]
   },
   {
     "name": "tracing",
     "version": "0.1.44",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "c1e08ee9a728"
+      }
+    ]
   },
   {
     "name": "tracing-attributes",
     "version": "0.1.31",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "c1e08ee9a728"
+      }
+    ]
   },
   {
     "name": "tracing-core",
     "version": "0.1.36",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "c1e08ee9a728"
+      }
+    ]
   },
   {
     "name": "tracing-log",
     "version": "0.2.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "c1e08ee9a728"
+      }
+    ]
   },
   {
     "name": "tracing-serde",
     "version": "0.2.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "c1e08ee9a728"
+      }
+    ]
   },
   {
     "name": "tracing-subscriber",
     "version": "0.3.23",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "c1e08ee9a728"
+      }
+    ]
   },
   {
     "name": "tree_magic_mini",
     "version": "3.2.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "344858460afe"
+      }
+    ]
   },
   {
     "name": "trim-lines",
     "version": "3.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "4be46afa7981"
+      }
+    ]
   },
   {
     "name": "trough",
     "version": "2.2.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "e1da326aaf68"
+      }
+    ]
   },
   {
     "name": "try-lock",
     "version": "0.2.5",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "381f992f70f7"
+      }
+    ]
   },
   {
     "name": "tslib",
     "version": "2.8.1",
     "license": "0BSD",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE.txt",
+        "text": "0e8d2550baea"
+      }
+    ]
   },
   {
     "name": "tw-animate-css",
     "version": "1.4.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "0757353b6817"
+      }
+    ]
   },
   {
     "name": "typed-path",
     "version": "0.13.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "typeid",
     "version": "1.0.3",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "typenum",
     "version": "1.20.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "db11fec99467"
+      },
+      {
+        "file": "LICENSE-APACHE",
+        "text": "65dc2a869ff7"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "87ebb37988ef"
+      }
+    ]
   },
   {
     "name": "unicode-ident",
     "version": "1.0.26",
     "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "85ad950cce87"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      },
+      {
+        "file": "LICENSE-UNICODE",
+        "text": "361d79129578"
+      }
+    ]
   },
   {
     "name": "unicode-segmentation",
     "version": "1.13.3",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "20cec30ad778"
+      },
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "033a9383ff21"
+      }
+    ]
   },
   {
     "name": "unified",
     "version": "11.0.5",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "e453dafb35c9"
+      }
+    ]
   },
   {
     "name": "unist-util-is",
     "version": "6.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "a1563f431b1f"
+      }
+    ]
   },
   {
     "name": "unist-util-position",
     "version": "5.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "c37a32dd1cd4"
+      }
+    ]
   },
   {
     "name": "unist-util-stringify-position",
     "version": "4.0.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "unist-util-visit",
     "version": "5.1.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "c37a32dd1cd4"
+      }
+    ]
   },
   {
     "name": "unist-util-visit-parents",
     "version": "6.0.2",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "universal-hash",
     "version": "0.5.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "e8541ea93f02"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "7cfd98aeed13"
+      }
+    ]
   },
   {
     "name": "untrusted",
     "version": "0.9.0",
     "license": "ISC",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE.txt",
+        "text": "a1fff3442978"
+      }
+    ]
   },
   {
     "name": "url",
     "version": "2.5.9",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "7a8093fb4a93"
+      }
+    ]
   },
   {
     "name": "urlpattern",
     "version": "0.6.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f2459c4b106b"
+      }
+    ]
   },
   {
     "name": "use-callback-ref",
     "version": "1.3.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "07dfb46d2e36"
+      }
+    ]
   },
   {
     "name": "use-sidecar",
     "version": "1.1.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "07dfb46d2e36"
+      }
+    ]
   },
   {
     "name": "use-sync-external-store",
     "version": "1.7.0",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cf9b17822d1f"
+      }
+    ]
   },
   {
     "name": "utf8_iter",
     "version": "1.0.4",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYRIGHT",
+        "text": "76c0e37c107d"
+      },
+      {
+        "file": "LICENSE-APACHE",
+        "text": "283ea6cc2997"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "7dc2f6402447"
+      }
+    ]
   },
   {
     "name": "uuid",
     "version": "1.26.1",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "11cd7e6caed4"
+      }
+    ]
   },
   {
     "name": "vfile",
     "version": "6.0.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "e453dafb35c9"
+      }
+    ]
   },
   {
     "name": "vfile-location",
     "version": "5.0.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "vfile-message",
     "version": "4.0.3",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "ea559213e0e9"
+      }
+    ]
   },
   {
     "name": "walkdir",
     "version": "2.5.0",
     "license": "Unlicense/MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYING",
+        "text": "65314a6c9668"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "154c1af2b38e"
+      }
+    ]
   },
   {
     "name": "want",
     "version": "0.3.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f7dfffe03f9f"
+      }
+    ]
   },
   {
     "name": "wayland-backend",
     "version": "0.3.17",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE.txt",
+        "text": "b5c6626f6831"
+      }
+    ]
   },
   {
     "name": "wayland-client",
     "version": "0.31.15",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE.txt",
+        "text": "b5c6626f6831"
+      }
+    ]
   },
   {
     "name": "wayland-protocols",
     "version": "0.32.13",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE.txt",
+        "text": "b5c6626f6831"
+      }
+    ]
   },
   {
     "name": "wayland-protocols-wlr",
     "version": "0.3.12",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE.txt",
+        "text": "b5c6626f6831"
+      }
+    ]
   },
   {
     "name": "wayland-scanner",
     "version": "0.31.11",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE.txt",
+        "text": "b5c6626f6831"
+      }
+    ]
   },
   {
     "name": "wayland-sys",
     "version": "0.31.11",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE.txt",
+        "text": "b5c6626f6831"
+      }
+    ]
   },
   {
     "name": "web_atoms",
     "version": "0.2.6",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "35af0fd88338"
+      }
+    ]
   },
   {
     "name": "web-namespaces",
     "version": "2.0.1",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   },
   {
     "name": "web-time",
     "version": "1.1.0",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "b7bb0c98ad20"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "32ae0b6c9e4c"
+      }
+    ]
   },
   {
     "name": "webkit2gtk",
     "version": "2.0.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "2b446734be0c"
+      }
+    ]
   },
   {
     "name": "webkit2gtk-sys",
     "version": "2.0.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "2d964b247876"
+      }
+    ]
   },
   {
     "name": "webview2-com",
     "version": "0.39.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "webview2-com-macros",
     "version": "0.8.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "webview2-com-sys",
     "version": "0.39.1",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": []
   },
   {
     "name": "winapi-util",
     "version": "0.1.11",
     "license": "Unlicense OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYING",
+        "text": "65314a6c9668"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "739620ea44ad"
+      }
+    ]
   },
   {
     "name": "window-vibrancy",
     "version": "0.8.1",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "b46700117441"
+      },
+      {
+        "file": "LICENSE.spdx",
+        "text": "bb8278137f73"
+      }
+    ]
   },
   {
     "name": "windows",
     "version": "0.62.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows_x86_64_msvc",
     "version": "0.53.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-collections",
     "version": "0.3.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-core",
     "version": "0.62.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-future",
     "version": "0.3.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-implement",
     "version": "0.60.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-interface",
     "version": "0.59.3",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-link",
     "version": "0.2.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-numerics",
     "version": "0.3.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-registry",
     "version": "0.6.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-result",
     "version": "0.4.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-strings",
     "version": "0.5.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-sys",
     "version": "0.60.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-sys",
     "version": "0.61.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-targets",
     "version": "0.53.5",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-threading",
     "version": "0.2.1",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "windows-version",
     "version": "0.1.7",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "license-apache-2.0",
+        "text": "783829b43aac"
+      },
+      {
+        "file": "license-mit",
+        "text": "ff82c90f8494"
+      }
+    ]
   },
   {
     "name": "winnow",
     "version": "0.5.40",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-MIT",
+        "text": "8793aa4141de"
+      }
+    ]
   },
   {
     "name": "winnow",
     "version": "1.0.4",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-MIT",
+        "text": "8793aa4141de"
+      }
+    ]
   },
   {
     "name": "wl-clipboard-rs",
     "version": "0.9.4",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "01316da6c16a"
+      }
+    ]
   },
   {
     "name": "writeable",
     "version": "0.6.4",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "wry",
     "version": "0.57.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "954f335b8baf"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "86eb6a41ef64"
+      },
+      {
+        "file": "LICENSE.spdx",
+        "text": "26235c41e314"
+      }
+    ]
   },
   {
     "name": "x11",
     "version": "2.21.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "x11-dl",
     "version": "2.21.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "x11rb",
     "version": "0.13.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "283ea6cc2997"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "a0b5ebe9ffb2"
+      }
+    ]
   },
   {
     "name": "x11rb-protocol",
     "version": "0.13.2",
     "license": "MIT OR Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "283ea6cc2997"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "a0b5ebe9ffb2"
+      }
+    ]
   },
   {
     "name": "yoke",
     "version": "0.8.3",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "yoke-derive",
     "version": "0.8.4",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "zbus",
     "version": "5.19.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "a0e7d0739e03"
+      }
+    ]
   },
   {
     "name": "zbus_macros",
     "version": "5.19.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "a0e7d0739e03"
+      }
+    ]
   },
   {
     "name": "zbus_names",
     "version": "4.3.4",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "a0e7d0739e03"
+      }
+    ]
   },
   {
     "name": "zcheapstr",
     "version": "1.1.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "36c68b249eb6"
+      }
+    ]
   },
   {
     "name": "zerocopy",
     "version": "0.8.59",
     "license": "BSD-2-Clause OR Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "98ed0ad9db8a"
+      },
+      {
+        "file": "LICENSE-BSD",
+        "text": "47248d1ec833"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "a03d4daa4f46"
+      }
+    ]
   },
   {
     "name": "zerofrom",
     "version": "0.1.8",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "zerofrom-derive",
     "version": "0.1.8",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "zeroize",
     "version": "1.9.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "283ea6cc2997"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "836ed921bbad"
+      }
+    ]
   },
   {
     "name": "zeroize_derive",
     "version": "1.5.0",
     "license": "Apache-2.0 OR MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-APACHE",
+        "text": "283ea6cc2997"
+      },
+      {
+        "file": "LICENSE-MIT",
+        "text": "1038b7737a0a"
+      }
+    ]
   },
   {
     "name": "zerotrie",
     "version": "0.2.5",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "zerovec",
     "version": "0.11.8",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "zerovec-derive",
     "version": "0.11.6",
     "license": "Unicode-3.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "cde87abe221f"
+      }
+    ]
   },
   {
     "name": "zip",
     "version": "9.8.2",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "6ac8711fb340"
+      }
+    ]
   },
   {
     "name": "zlib-rs",
     "version": "0.6.8",
     "license": "Zlib",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "1a7d409d5142"
+      }
+    ]
   },
   {
     "name": "zmij",
     "version": "1.0.23",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE-MIT",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "zod",
     "version": "4.6.7",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "f61cacc2acb8"
+      }
+    ]
   },
   {
     "name": "zopfli",
     "version": "0.8.3",
     "license": "Apache-2.0",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "COPYING",
+        "text": "b969ab4be2f6"
+      }
+    ]
   },
   {
     "name": "zustand",
     "version": "5.0.15",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "384a8fa756d4"
+      }
+    ]
   },
   {
     "name": "zvariant",
     "version": "5.15.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "a0e7d0739e03"
+      }
+    ]
   },
   {
     "name": "zvariant_derive",
     "version": "5.15.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "a0e7d0739e03"
+      }
+    ]
   },
   {
     "name": "zvariant_utils",
     "version": "4.2.0",
     "license": "MIT",
-    "kind": "crate"
+    "kind": "crate",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "30fefc3a7d6a"
+      }
+    ]
   },
   {
     "name": "zwitch",
     "version": "2.0.4",
     "license": "MIT",
-    "kind": "npm"
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "license",
+        "text": "d9c32f07344c"
+      }
+    ]
   }
 ]

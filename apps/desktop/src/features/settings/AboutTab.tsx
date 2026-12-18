@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -16,7 +16,6 @@ import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 
 import licenseText from "../../../../../LICENSE?raw";
-import licenses from "./licenses.gen.json";
 import { matchesSearch } from "@/lib/search";
 
 function openPage(page: ProjectPage) {
@@ -38,16 +37,95 @@ function Fact({ label, value }: { label: string; value: string | undefined }) {
   );
 }
 
+/**
+ * The packages the app is built with and the license and notice files each ships (F-201). Both are
+ * generated (`pnpm licenses:build`) and are read only when the section is first opened, the
+ * notices only when a package's license is (F-371): together they are about a megabyte.
+ */
+const loadLicenses = () => import("./licenses.gen.json").then((module) => module.default);
+
+const licensesQuery = queryOptions({
+  queryKey: ["openSourceLicenses"],
+  queryFn: loadLicenses,
+  staleTime: Infinity,
+  gcTime: Infinity,
+});
+
+const noticesQuery = queryOptions({
+  queryKey: ["openSourceNotices"],
+  queryFn: (): Promise<Record<string, string>> =>
+    import("./notices.gen.json").then((module) => module.default),
+  staleTime: Infinity,
+  gcTime: Infinity,
+});
+
+type ListedPackage = Awaited<ReturnType<typeof loadLicenses>>[number];
+
+/** How many packages are drawn at once; more are drawn when the person asks for them. */
+const page = 100;
+
+/** A package's license, which opens on the license and notice files it ships, word for word. */
+function LicenseText({ item }: { item: ListedPackage }) {
+  const { t } = useTranslation();
+  const [opened, setOpened] = useState(false);
+  const disclosure = useDisclosure();
+  const { data: texts, error } = useQuery({ ...noticesQuery, enabled: opened });
+
+  if (item.notices.length === 0) {
+    return (
+      <>
+        {item.license}
+        <span className="block text-muted-foreground">{t("settings.about.openSource.noFile")}</span>
+      </>
+    );
+  }
+
+  return (
+    <details
+      {...disclosure}
+      onToggle={(event) => {
+        if (event.currentTarget.open) setOpened(true);
+      }}
+    >
+      <summary>{item.license}</summary>
+      {texts
+        ? item.notices.map((notice) => (
+            <div key={notice.file} className="mt-2">
+              <p className="font-medium">{notice.file}</p>
+              <pre className="mt-1 text-xs whitespace-pre-wrap">{texts[notice.text]}</pre>
+            </div>
+          ))
+        : null}
+      {error ? <ErrorNote error={toAppError(error)} /> : null}
+      {opened && !texts && !error ? (
+        <p role="status" className="mt-2 text-muted-foreground">
+          {t("settings.about.openSource.reading")}
+        </p>
+      ) : null}
+    </details>
+  );
+}
+
 function OpenSourceLicenses() {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
-  // Every package is listed, so the table is only drawn once the section has been opened.
+  const [shown, setShown] = useState(page);
   const [opened, setOpened] = useState(false);
   const disclosure = useDisclosure();
-
-  const matching = licenses.filter((item) =>
-    matchesSearch({ label: item.name, description: `${item.license} ${item.version}` }, query),
+  const { data: packages, error } = useQuery({ ...licensesQuery, enabled: opened });
+  // Typing stays quick in a list of some 700 packages: the list follows a moment later.
+  const searched = useDeferredValue(query);
+  const matching = useMemo(
+    () =>
+      (packages ?? []).filter((item) =>
+        matchesSearch(
+          { label: item.name, description: `${item.license} ${item.version}` },
+          searched,
+        ),
+      ),
+    [packages, searched],
   );
+  const left = matching.length - shown;
 
   return (
     <details
@@ -57,51 +135,73 @@ function OpenSourceLicenses() {
         if (event.currentTarget.open) setOpened(true);
       }}
     >
-      <summary className="text-sm font-medium">
-        {t("settings.about.openSource.title", { count: licenses.length })}
-      </summary>
-      <p className="mt-2 text-xs text-muted-foreground">
-        {t("settings.about.openSource.description")}
-      </p>
-      <Input
-        type="search"
-        className="my-2"
-        aria-label={t("settings.about.openSource.search")}
-        placeholder={t("settings.about.openSource.search")}
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-        }}
-      />
-      {opened ? (
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="text-left text-muted-foreground">
-              <th scope="col" className="py-1 font-medium">
-                {t("settings.about.openSource.package")}
-              </th>
-              <th scope="col" className="py-1 font-medium">
-                {t("settings.about.openSource.license")}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {matching.map((item) => (
-              <tr
-                key={`${item.kind}-${item.name}-${item.version}`}
-                className="border-t border-border"
-              >
-                <td className="py-1 pr-2 break-all">
-                  {item.name} <span className="text-muted-foreground">{item.version}</span>
-                </td>
-                <td className="py-1">{item.license}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <summary className="text-sm font-medium">{t("settings.about.openSource.title")}</summary>
+      {error ? <ErrorNote error={toAppError(error)} /> : null}
+      {opened && !packages && !error ? (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          {t("settings.about.openSource.reading")}
+        </p>
       ) : null}
-      {matching.length === 0 ? (
-        <p className="mt-2 text-xs text-muted-foreground">{t("settings.about.openSource.none")}</p>
+      {packages ? (
+        <>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {t("settings.about.openSource.description", { count: packages.length })}
+          </p>
+          <Input
+            type="search"
+            className="my-2"
+            aria-label={t("settings.about.openSource.search")}
+            placeholder={t("settings.about.openSource.search")}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setShown(page);
+            }}
+          />
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-start text-muted-foreground">
+                <th scope="col" className="py-1 text-start font-medium">
+                  {t("settings.about.openSource.package")}
+                </th>
+                <th scope="col" className="py-1 text-start font-medium">
+                  {t("settings.about.openSource.license")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {matching.slice(0, shown).map((item) => (
+                <tr
+                  key={`${item.kind}-${item.name}-${item.version}`}
+                  className="border-t border-border align-top"
+                >
+                  <td className="py-1 pe-2 break-all">
+                    {item.name} <span className="text-muted-foreground">{item.version}</span>
+                  </td>
+                  <td className="py-1">
+                    <LicenseText item={item} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {left > 0 ? (
+            <Button
+              variant="outline"
+              className="mt-2"
+              onClick={() => {
+                setShown((count) => count + page);
+              }}
+            >
+              {t("settings.about.openSource.more", { count: Math.min(page, left) })}
+            </Button>
+          ) : null}
+          {matching.length === 0 ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {t("settings.about.openSource.none")}
+            </p>
+          ) : null}
+        </>
       ) : null}
     </details>
   );
