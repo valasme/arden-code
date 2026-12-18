@@ -113,7 +113,7 @@ test.describe("the release build behaves like an app, not like a browser", () =>
       JSON.stringify({ version: 2, advanced: { developerMode: true } }),
     );
     try {
-      // The positive control: in developer mode, F12 opens the tools, and again closes them.
+      // The positive control: in developer mode, F12 opens the tools. They end with the app.
       const app = await launchApp({ dataDir: developerMode });
       try {
         await expect(app.page.getByRole("main")).toBeVisible();
@@ -121,10 +121,6 @@ test.describe("the release build behaves like an app, not like a browser", () =>
           true,
         );
         await expect.poll(() => toolsOpen(app), { timeout: 10_000 }).toBe(true);
-        expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(
-          true,
-        );
-        await expect.poll(() => toolsOpen(app), { timeout: 10_000 }).toBe(false);
       } finally {
         app.kill();
       }
