@@ -515,6 +515,21 @@ describe("Sending a message", () => {
     });
   });
 
+  it("stops the reply with Esc while the pointer rests on the Stop button and its tooltip shows", async () => {
+    const rust = startSessionsRust();
+    const { user } = await openSession(rust);
+    await user.keyboard("hello{Enter}");
+    await screen.findByText("The Demo agent is replying…");
+    await user.hover(await screen.findByRole("button", { name: /Stop/ }));
+    await screen.findByRole("tooltip");
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => {
+      expect(rust.stops()).toHaveLength(1);
+    });
+  });
+
   it("leaves Esc alone when no reply is running", async () => {
     const rust = startSessionsRust();
     const { user } = await openSession(rust);

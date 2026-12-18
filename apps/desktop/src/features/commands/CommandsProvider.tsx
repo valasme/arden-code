@@ -29,6 +29,7 @@ import { useLayoutStore } from "@/state/layout";
 import { useRepliesStore } from "@/state/replies";
 import { useOverlayStore } from "@/state/overlays";
 
+import { onlyClosedATooltip } from "@/components/ui/tooltip";
 import { logger } from "@/lib/logger";
 
 import {
@@ -364,8 +365,9 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       }),
     );
     const onKeyDown = (event: KeyboardEvent) => {
-      // A control that handled the key itself, such as a menu or a field, keeps it.
-      if (event.defaultPrevented) return;
+      // A control that handled the key itself, such as a menu or a field, keeps it. A tooltip that
+      // Esc closed is no control.
+      if (event.defaultPrevented && !onlyClosedATooltip(event)) return;
       // A key that is part of writing a character (an input method's Esc) is not a command.
       if (event.isComposing) return;
       const id = commandForKey(event, bindings);
