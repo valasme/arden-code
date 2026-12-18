@@ -164,7 +164,7 @@ Versions are current at the time of writing. Renovate keeps them fresh.
 | Icons and toasts | Lucide; Sonner |
 | Shortcuts | TanStack Hotkeys (alpha), wrapped by our command registry so it can be swapped |
 | Long lists | shadcn MessageScroller and TanStack Virtual |
-| Markdown | Streamdown (safe while streaming) + Shiki; raw HTML disabled |
+| Markdown | Streamdown (safe while streaming) + Shiki, with a chosen set of 36 grammars ([ADR 0104](adr/0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md)); raw HTML disabled |
 | Translation | i18next + react-i18next + i18next-cli |
 | Fonts | Fontsource, bundled locally: Inter Variable and Cascadia Code Variable |
 
@@ -700,7 +700,8 @@ These are release gates: no release ships unless they all pass ([ADR 0067](adr/0
 ## 11. Performance targets
 
 These are the product's targets, for the release build on a Windows 11 machine of the kind Arden Code is made
-for. There are deliberately no installer or bundle size limits.
+for. There is no installer size limit. The script the window starts with, the entry chunk, has a budget of 600 kB
+of minified code, and a release ships no source maps ([ADR 0104](adr/0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md)).
 
 CI cannot measure on such a machine. It measures on a shared GitHub runner, which is slower and noisier, and fails
 the check only past a target times a margin (2.5 on CI). So a target is what the app should do, and a gate is what

@@ -26,14 +26,14 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0016](0016-chat-placeholder-and-demo-agent.md) | Chat placeholder and Demo agent | Accepted; storage superseded by [0035](0035-saving-sessions.md) |
 | [0017](0017-agent-integration-direction.md) | Agent integration direction | Accepted; Claude's approval route superseded by [0038](0038-claude-through-its-own-protocol.md) |
 | [0018](0018-distribution-updates-signing.md) | Distribution, updates and code signing | Accepted |
-| [0019](0019-testing-and-quality-gates.md) | Testing and quality gates | Accepted; the warm start's gate superseded by [0055](0055-the-warm-start-gate-is-on-the-pages-share.md), axe by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md), the best of the rounds by [0082](0082-the-start-up-gates-take-the-median-round.md), coverage by [0083](0083-test-coverage-is-not-measured.md) |
+| [0019](0019-testing-and-quality-gates.md) | Testing and quality gates | Accepted; the warm start's gate superseded by [0055](0055-the-warm-start-gate-is-on-the-pages-share.md), axe by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md), the best of the rounds by [0082](0082-the-start-up-gates-take-the-median-round.md), coverage by [0083](0083-test-coverage-is-not-measured.md), size budgets by [0104](0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md) |
 | [0020](0020-security-and-supply-chain.md) | Security and supply chain | Accepted |
 | [0021](0021-terminal-command.md) | The `arden-code` terminal command | Accepted |
 | [0022](0022-high-contrast-and-component-adjustments.md) | High contrast and component adjustments | Accepted; motion superseded by [0054](0054-what-moves-and-how.md), component adjustments and high contrast by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
 | [0023](0023-zoom-and-the-root-size.md) | Zoom, and the size of one rem | Accepted; reduced motion superseded by [0054](0054-what-moves-and-how.md) |
 | [0024](0024-areas-context-menus-and-browser-features.md) | Areas, context menus and the browser's own features | Accepted; resetting superseded by [0031](0031-restarts-and-reset.md) |
 | [0025](0025-diagnostics.md) | Diagnostics: logs, bundles and crash recovery | Accepted; limits added by [0088](0088-crash-and-web-engine-recovery-say-what-happened.md) |
-| [0026](0026-markdown-links-and-images.md) | Markdown, links and images in an agent's reply | Accepted |
+| [0026](0026-markdown-links-and-images.md) | Markdown, links and images in an agent's reply | Accepted; the highlighting package superseded by [0104](0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md) |
 | [0027](0027-long-sessions-and-announcements.md) | Long sessions, stopping a reply, and what screen readers hear | Accepted |
 | [0028](0028-process-supervisor.md) | The process supervisor and agent detection | Accepted; logging an agent's protocol changed by [0038](0038-claude-through-its-own-protocol.md) |
 | [0029](0029-notifications.md) | Notifications | Accepted |
@@ -109,3 +109,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0101](0101-saves-run-in-order-off-the-main-thread-and-a-long-session-comes-by-page.md) | Saves run in order off the main thread, and a long session comes by page | Accepted |
 | [0102](0102-one-shortcut-grammar-and-a-shortcut-changes-in-one-go.md) | One shortcut grammar, and a shortcut changes in one go | Accepted |
 | [0103](0103-dates-and-numbers-apart-and-native-text-from-the-catalog.md) | Dates and numbers apart, and native text from the catalog | Accepted |
+| [0104](0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md) | The page ships what it uses, and its entry chunk has a budget | Accepted |

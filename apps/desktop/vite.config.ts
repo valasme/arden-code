@@ -5,6 +5,8 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig, type TestProjectInlineConfiguration } from "vitest/config";
 
+import { entryChunkBudget } from "./src/tooling/entryChunkBudget";
+
 // The Tauri CLI starts this dev server and expects it at the app's `build.devUrl`: port 1420, or the
 // port of its own that `pnpm check:dev-restart` gives both (scripts/check-dev-restart.mjs).
 const devPort = Number(process.env["ARDEN_DEV_PORT"] ?? 1420);
@@ -14,6 +16,8 @@ const underVitest = process.env["VITEST"] !== undefined;
 const devServerTest = "src/app/devServer.test.ts";
 // The test that times a settings change against the plan's target: the "benchmark" project runs it.
 const benchmarkTest = "src/app/settingsChange.test.tsx";
+// The test that builds the page twice, as a release and as a debug build: the "build" project runs it.
+const buildTest = "src/tooling/rendererBuild.test.ts";
 // Components run in a real Chromium, the same engine family as WebView2. A new object for each project:
 // Vitest writes the project's name into its browser instances, so two projects can't share them.
 const chromium = (): TestProjectInlineConfiguration["test"] => ({
@@ -29,7 +33,7 @@ const chromium = (): TestProjectInlineConfiguration["test"] => ({
   },
 });
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     // Pages load on demand in the app. In tests they load up front: on demand, the first test to
     // open a page also waits for Vite to compile it, which on a busy CI machine can take longer than
@@ -38,6 +42,9 @@ export default defineConfig({
     tailwindcss(),
     react(),
     babel({ presets: [reactCompilerPreset()] }),
+    // The script the window starts with, in bytes of minified code (ADR 0104). It was 548 kB when
+    // the budget was set.
+    entryChunkBudget(600_000),
   ],
   resolve: { tsconfigPaths: true },
   // Dependencies used by component tests are bundled up front. Discovering them mid-run makes Vite
@@ -62,7 +69,12 @@ export default defineConfig({
       "react-dom/client",
       "react-resizable-panels",
       "react-i18next",
-      "@streamdown/code",
+      "shiki/core",
+      "shiki/engine/javascript",
+      "@shikijs/themes/github-light",
+      "@shikijs/themes/github-dark",
+      "@shikijs/langs/rust",
+      "@shikijs/langs/typescript",
       "sonner",
       "streamdown",
       "zod",
@@ -94,7 +106,13 @@ export default defineConfig({
         : ["./src/**/*.{ts,tsx}", "!./src/**/*.test.{ts,tsx}", "!./src/test/**"],
     },
   },
-  build: { target: "chrome120", sourcemap: true },
+  build: {
+    target: "chrome120",
+    // Every file of the page is built into the app. A release ships no source maps (F-361): they
+    // are three times the size of the code. The debug build, the one for diagnosing a problem and
+    // the one the end-to-end tests run, keeps them, so its stack traces read as the source.
+    sourcemap: mode === "debug",
+  },
   test: {
     globals: true,
     // A run that finds no test has checked nothing, and fails. To run a selection that may match
@@ -106,7 +124,7 @@ export default defineConfig({
           name: "unit",
           environment: "node",
           include: ["src/**/*.test.ts", "e2e/**/*.test.ts", "e2e-linux/**/*.test.ts"],
-          exclude: [...configDefaults.exclude, devServerTest],
+          exclude: [...configDefaults.exclude, devServerTest, buildTest],
         },
       },
       {
@@ -144,6 +162,18 @@ export default defineConfig({
           ...chromium(),
         },
       },
+      {
+        // Two builds of the whole page take every core for some seconds. They run last, on their
+        // own, so the component tests and the benchmark do not share the CPU with them.
+        extends: true,
+        test: {
+          name: "build",
+          environment: "node",
+          include: [buildTest],
+          testTimeout: 180_000,
+          sequence: { groupOrder: 3 },
+        },
+      },
     ],
   },
-});
+}));
