@@ -37,3 +37,22 @@ describe("buildIco", () => {
     }
   });
 });
+
+describe("buildIco, given images an icon file cannot hold (F-348)", () => {
+  const png = new Uint8Array([1, 2, 3]);
+
+  it("refuses a size that is not a whole number of pixels from 1 to 256", () => {
+    for (const size of [0, 257, 31.5]) {
+      expect(() => buildIco([{ size, png }]), String(size)).toThrow(
+        `an icon file's image is 1 to 256 pixels square, not ${size}`,
+      );
+    }
+  });
+
+  it("refuses an image with no PNG, and a file with no image", () => {
+    expect(() => buildIco([{ size: 16, png: new Uint8Array() }])).toThrow(
+      "the 16 px image has no PNG",
+    );
+    expect(() => buildIco([])).toThrow("an icon file needs at least one image");
+  });
+});

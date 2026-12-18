@@ -95,3 +95,27 @@ describe("appIconSvg (#213)", () => {
     expect(mark).toBeLessThanOrEqual(42);
   });
 });
+
+/** Every number in an SVG, so none can be NaN or Infinity. */
+const numbersIn = (svg: string) =>
+  svg.match(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?|NaN|Infinity/gu) ?? [];
+
+describe("Icons too small for the pixel grid (F-250)", () => {
+  it("are drawn smoothly when a whole-pixel cell does not fit, with every coordinate a number", () => {
+    for (const size of [1, 2, 3, 4, 5, 6, 8, 9]) {
+      for (const svg of [markIconSvg(size), appIconSvg(size)]) {
+        expect(
+          numbersIn(svg).filter((value) => !Number.isFinite(Number(value))),
+          `${size} px`,
+        ).toEqual([]);
+      }
+    }
+  });
+
+  it("are refused at a size that is not a whole number of pixels above zero", () => {
+    for (const size of [0, -16, 15.5, Number.NaN]) {
+      expect(() => markIconSvg(size), String(size)).toThrow("an icon is a whole number of pixels");
+      expect(() => appIconSvg(size), String(size)).toThrow("an icon is a whole number of pixels");
+    }
+  });
+});

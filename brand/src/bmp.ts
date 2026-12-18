@@ -9,7 +9,18 @@ export interface Image {
 
 const headerLength = 54;
 
+/** Encodes an image as a BMP file, after checking that its size and its pixels agree (F-348). */
 export function encodeBmp({ width, height, pixels }: Image): Uint8Array {
+  if (![width, height].every((side) => Number.isInteger(side) && side > 0)) {
+    throw new RangeError(
+      `a bitmap is a whole number of pixels above zero, not ${width} × ${height}`,
+    );
+  }
+  if (pixels.length !== width * height * 4) {
+    throw new RangeError(
+      `a ${width} × ${height} bitmap needs ${width * height * 4} bytes of RGBA, not ${pixels.length}`,
+    );
+  }
   // Each row is padded to a multiple of 4 bytes.
   const rowLength = Math.ceil((width * 3) / 4) * 4;
   const bytes = new Uint8Array(headerLength + rowLength * height);

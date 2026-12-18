@@ -34,7 +34,7 @@
     "typos": "typos",
     "deny": "cargo deny check",
     "advisories:js": "node scripts/js-advisories.ts",
-    "brand:check": "node scripts/check-brand-outputs.mjs",
+    "brand:check": "node brand/src/check.ts",
     "check:dev-restart": "node scripts/check-dev-restart.mjs",
     "licenses:build": "node scripts/generate-licenses.ts",
     "licenses:check": "node scripts/generate-licenses.ts --check",

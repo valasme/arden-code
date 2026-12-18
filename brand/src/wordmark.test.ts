@@ -83,3 +83,12 @@ describe("the wordmark", () => {
     );
   });
 });
+
+describe("A wordmark with no ink (F-246)", () => {
+  it("is refused, rather than given a box that has no edges", () => {
+    expect(() => buildWordmark({ text: "   ", fontSize: 40 })).toThrow(
+      'the text "   " has no outline to draw',
+    );
+    expect(() => buildWordmark({ text: "", fontSize: 40 })).toThrow("has no outline to draw");
+  });
+});

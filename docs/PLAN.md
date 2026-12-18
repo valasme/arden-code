@@ -638,13 +638,13 @@ The mark is a graphic, not text. It contrasts 2.4:1 against white and 8.2:1 agai
 
 ### 8.3 Asset pipeline
 
-`pnpm brand:build` (package `@arden/brand`) generates every asset from code. The outputs are committed, and CI fails if they are out of date.
+`pnpm brand:build` (package `@arden/brand`) generates every asset from code. The outputs are committed. `pnpm brand:check`, which CI runs, builds them again in a temporary folder and fails when a file differs, is missing, or is no longer built; it writes nothing.
 
 1. **The mark** is generated from the parameters above and merged into a single clean vector shape. A pixel test compares it against the reference image and requires at least 0.95 overlap.
 2. **The wordmark:** "Arden Code" set in Lora Regular (OFL) and converted to outlines with opentype.js.
 3. **Lockups** are composed in every color variant and saved as SVG masters.
 4. **PNGs** are rendered with resvg. At 32 px and below, the grid snaps to whole pixels so small icons stay sharp.
-5. **App icons:** the master is the mark on its tile, snapped to whole pixels at 32 px and below. `pnpm tauri icon` builds Tauri's icon set from the 1024 px master. The script then replaces `icon.ico` with a hand-tuned multi-size version.
+5. **App icons:** the master is the mark on its tile, snapped to whole pixels at 32 px and below. `pnpm brand:build` runs Tauri's icon generator on the 1024 px master for Tauri's icon set, then replaces `icon.ico` with a hand-tuned multi-size version. To run Tauri's generator by hand from the repository's root: `pnpm --filter @arden/desktop exec tauri icon <png>`.
 6. **Everything else** comes from the same script: installer images, README headers, the social preview, and the React components.
 
 ### 8.4 Asset checklist
@@ -659,7 +659,7 @@ The mark is a graphic, not text. It contrasts 2.4:1 against white and 8.2:1 agai
 
 ### 8.5 Affinity library (a sketchbook, not the source of truth)
 
-- **What it is:** an editable Affinity 3.3 document with one artboard per asset, color swatches and a type sample.
+- **What it is:** an editable Affinity 3.3 document with one artboard per asset (the small icons drawn on their own pixel grid included), color swatches and a type sample.
 - **How it's built:** through Affinity's MCP server. That's enabled in Affinity under Settings → Model Context Protocol, and it listens on `http://[::1]:6767/sse` (IPv6 localhost).
 - **Tools used:** `execute_script`, `render_spread` (to check the result visually) and `save_script_to_library`.
 - **Saved scripts:** they go to Affinity's Scripts Library with titles starting "Arden Code:" (Window › Scripting › Scripts Library); the library has no categories. Click a script there to run it. The brand library is `brand/assets/affinity/build-brand-library.js`, written by `pnpm brand:build`.

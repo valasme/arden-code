@@ -4,7 +4,7 @@ import { appIconTile, variants } from "./colors.ts";
 import { buildMark, defaultMarkParams } from "./mark.ts";
 
 /** Icons at or below this size get a grid that is snapped to whole pixels. */
-const snapLimit = 32;
+export const snapLimit = 32;
 
 /** How much of the icon's height a smoothly drawn mark fills, on its own. */
 const fill = 0.86;
@@ -57,6 +57,22 @@ function markPath(size: number, share: number, snappedCell: number | null): stri
   ).path;
 }
 
+/** Refuses a size no icon has, before it reaches the layout as NaN. */
+function checkSize(size: number) {
+  if (!Number.isInteger(size) || size < 1) {
+    throw new RangeError(`an icon is a whole number of pixels above zero, not ${size}`);
+  }
+}
+
+/**
+ * A snapped cell height, when the mark's five cells of it, and its three columns, fit in `size`
+ * pixels. Below that (an icon of a few pixels) the mark is drawn smoothly instead (F-250).
+ */
+function fitting(size: number, cell: number): number | null {
+  const width = Math.round(defaultMarkParams.cellRatio * cell);
+  return cell >= 1 && 5 * cell <= size && 3 * width <= size ? cell : null;
+}
+
 /** The app icon's snapped cell height: about the smooth one, and never under 2 px, so it still reads. */
 const appIconCell = (size: number) => Math.max(2, Math.round((size * tileFill) / 5));
 
@@ -68,9 +84,10 @@ const svgOf = (size: number, body: string) =>
  * Snapped, the mark is as large as whole cells allow, as it always was.
  */
 export function markIconSvg(size: number, options: IconOptions = {}): string {
+  checkSize(size);
   const snap = options.snap ?? size <= snapLimit;
   const color = options.color ?? variants["color-on-light"].mark;
-  const path = markPath(size, fill, snap ? Math.floor(size / 5) : null);
+  const path = markPath(size, fill, snap ? fitting(size, Math.floor(size / 5)) : null);
   return svgOf(size, `<path fill="${color}" d="${path}"/>`);
 }
 
@@ -79,12 +96,14 @@ export function markIconSvg(size: number, options: IconOptions = {}): string {
  * dark (#213). The tile fills the icon; at small sizes its corners and the mark keep to whole pixels.
  */
 export function appIconSvg(size: number, options: IconOptions = {}): string {
+  checkSize(size);
   const snap = options.snap ?? size <= snapLimit;
   const color = options.color ?? variants["color-on-light"].mark;
   const radius = snap ? Math.round(size * tileRadius) : size * tileRadius;
+  const cell = snap ? fitting(size, appIconCell(size)) : null;
   return svgOf(
     size,
     `<rect width="${size}" height="${size}" rx="${radius}" fill="${appIconTile}"/>` +
-      `<path fill="${color}" d="${markPath(size, tileFill, snap ? appIconCell(size) : null)}"/>`,
+      `<path fill="${color}" d="${markPath(size, tileFill, cell)}"/>`,
   );
 }

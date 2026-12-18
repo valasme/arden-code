@@ -10,7 +10,18 @@ export interface IconImage {
 const headerLength = 6;
 const entryLength = 16;
 
+/**
+ * An icon file of PNG images. Its directory holds a size in one byte (256 as 0) and a PNG's
+ * length, so what does not fit is refused rather than written wrong (F-348).
+ */
 export function buildIco(images: readonly IconImage[]): Uint8Array {
+  if (images.length === 0) throw new RangeError("an icon file needs at least one image");
+  for (const { size, png } of images) {
+    if (!Number.isInteger(size) || size < 1 || size > 256) {
+      throw new RangeError(`an icon file's image is 1 to 256 pixels square, not ${size}`);
+    }
+    if (png.length === 0) throw new RangeError(`the ${size} px image has no PNG`);
+  }
   const dataStart = headerLength + entryLength * images.length;
   const total = images.reduce((sum, image) => sum + image.png.length, dataStart);
   const bytes = new Uint8Array(total);
