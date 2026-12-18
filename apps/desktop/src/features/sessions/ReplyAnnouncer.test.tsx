@@ -58,7 +58,10 @@ describe("Announcing a reply to screen readers", () => {
 
     // Words that arrive in between are held until the next time.
     rerender(
-      <ReplyAnnouncer agent="claude" turn={turnWith("First sentence. Second one. Third one.")} />,
+      <ReplyAnnouncer
+        agent="claude"
+        turn={turnWith("First sentence. Second one. Third one. Fou")}
+      />,
     );
     await wait(ANNOUNCE_INTERVAL_MS / 2);
     expect(region()).toHaveTextContent("First sentence.");
@@ -69,7 +72,9 @@ describe("Announcing a reply to screen readers", () => {
   });
 
   it("never reads the thinking, and does not repeat what it has already said", async () => {
-    const { rerender } = render(<ReplyAnnouncer agent="claude" turn={turnWith("One thing.")} />);
+    const { rerender } = render(
+      <ReplyAnnouncer agent="claude" turn={turnWith("One thing. And")} />,
+    );
     await wait(ANNOUNCE_INTERVAL_MS + 100);
     expect(region()).toHaveTextContent("One thing.");
     expect(region()).not.toHaveTextContent("Secret reasoning");
@@ -78,6 +83,43 @@ describe("Announcing a reply to screen readers", () => {
     await wait(ANNOUNCE_INTERVAL_MS * 2);
 
     expect(region()).toHaveTextContent("One thing.");
+  });
+
+  it("says the same words again when they come again (F-489)", async () => {
+    const { rerender } = render(<ReplyAnnouncer agent="claude" turn={turnWith("Yes. ")} />);
+    rerender(<ReplyAnnouncer agent="claude" turn={turnWith("Yes. Yes. ")} />);
+    await wait(ANNOUNCE_INTERVAL_MS + 100);
+    expect(region().textContent).toBe("Yes.");
+    const first = region().firstElementChild;
+
+    rerender(<ReplyAnnouncer agent="claude" turn={turnWith("Yes. Yes. More")} />);
+    await wait(ANNOUNCE_INTERVAL_MS);
+
+    // A live region says what is added to it: the same words, added anew, are said again.
+    expect(region().textContent).toBe("Yes.");
+    expect(region().firstElementChild).not.toBeNull();
+    expect(region().firstElementChild).not.toBe(first);
+  });
+
+  it("says a sentence once the reply moved on to a tool, without waiting for more words", async () => {
+    const reading: Turn = {
+      ...turnWith("Let me read the file."),
+      items: [
+        { type: "text", id: "text", text: "Let me read the file." },
+        {
+          type: "toolCall",
+          id: "call",
+          name: "read_file",
+          input: "README.md",
+          status: "running",
+          output: null,
+        },
+      ],
+    };
+    render(<ReplyAnnouncer agent="claude" turn={reading} />);
+    await wait(ANNOUNCE_INTERVAL_MS + 100);
+
+    expect(region()).toHaveTextContent("Let me read the file.");
   });
 
   it("says the rest when the reply is over, and that it is over", async () => {

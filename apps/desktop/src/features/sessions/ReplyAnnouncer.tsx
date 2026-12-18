@@ -11,6 +11,9 @@ function spokenText(turn: Turn): string {
   return turn.items.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n\n");
 }
 
+/** Whether the turn went on from its words to something else, such as a tool: they are finished. */
+const settled = (turn: Turn) => turn.items.at(-1)?.type !== "text";
+
 /**
  * Tells screen readers about a reply as it streams. The text on the screen is not a live region:
  * it changes with every word, and a screen reader would talk over itself. Instead this says the
@@ -20,8 +23,18 @@ function spokenText(turn: Turn): string {
  * itself (ADR 0077).
  */
 export function ReplyAnnouncer({ turn, agent }: { turn: Turn | undefined; agent: AgentKind }) {
-  const { t } = useTranslation();
-  const [message, setMessage] = useState("");
+  const { t, i18n } = useTranslation();
+  const [message, setWords] = useState({ words: "", said: 0 });
+  // Each message is added to the live region anew, so the same words said twice are said twice
+  // (F-489): a screen reader says what is added, and would not hear a text that did not change.
+  const setMessage = (words: string) => {
+    setWords((last) => ({ words, said: last.said + 1 }));
+  };
+  const locale = i18n.resolvedLanguage ?? i18n.language;
+  const localeNow = useRef(locale);
+  useEffect(() => {
+    localeNow.current = locale;
+  });
   const turnId = turn?.id;
   const status = turn?.status;
 
@@ -39,7 +52,10 @@ export function ReplyAnnouncer({ turn, agent }: { turn: Turn | undefined; agent:
     const timer = setInterval(() => {
       const current = latest.current;
       if (current?.id !== turnId) return;
-      const next = nextAnnouncement(spokenText(current), spoken.current.length);
+      const next = nextAnnouncement(spokenText(current), spoken.current.length, {
+        locale: localeNow.current,
+        settled: settled(current),
+      });
       if (next.say === "") return;
       spoken.current = { turnId, length: next.spoken };
       setMessage(next.say);
@@ -92,7 +108,7 @@ export function ReplyAnnouncer({ turn, agent }: { turn: Turn | undefined; agent:
 
   return (
     <output aria-live="polite" aria-atomic="true" className="sr-only">
-      {message}
+      {message.words === "" ? null : <span key={message.said}>{message.words}</span>}
     </output>
   );
 }
