@@ -98,20 +98,32 @@ test.describe("the release build behaves like an app, not like a browser", () =>
         writeFileSync(file, JSON.stringify(settings));
       };
 
-      // The positive control: in developer mode, F12 opens the tools, in a window of their own
-      // that takes the focus.
+      // The web engine lists the developer tools among its pages while they are open. Whether
+      // their window takes the focus is up to Windows, which can keep it from coming in front.
+      const toolsOpen = async () => {
+        const response = await fetch(`http://127.0.0.1:${app.debugPort}/json/list`);
+        const targets: unknown = await response.json();
+        if (!Array.isArray(targets)) return false;
+        return targets.some((target: unknown) => {
+          const url: unknown =
+            typeof target === "object" && target !== null ? Reflect.get(target, "url") : undefined;
+          return typeof url === "string" && url.startsWith("devtools://");
+        });
+      };
+
+      // The positive control: in developer mode, F12 opens the tools, and again closes them.
       setDeveloperMode(true);
       await app.page.waitForTimeout(1500);
       expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(true);
-      await expect
-        .poll(() => app.page.evaluate(() => document.hasFocus()), { timeout: 10_000 })
-        .toBe(false);
+      await expect.poll(toolsOpen, { timeout: 10_000 }).toBe(true);
       expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(true);
+      await expect.poll(toolsOpen, { timeout: 10_000 }).toBe(false);
 
       setDeveloperMode(false);
       await app.page.waitForTimeout(1500);
       expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(true);
       await app.page.waitForTimeout(2000);
+      expect(await toolsOpen()).toBe(false);
       expect(await app.page.evaluate(() => document.hasFocus())).toBe(true);
     } finally {
       app.kill();
