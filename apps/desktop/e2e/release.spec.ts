@@ -1,8 +1,24 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { expect, launchApp, test } from "./fixtures";
+import { type RunningApp, expect, launchApp, test } from "./fixtures";
 import { pressKey, pressKeys, virtualKeys } from "./windows";
+
+/**
+ * Whether the developer tools are open. The web engine lists them among its pages while they are;
+ * whether their window takes the focus is up to Windows, which can keep it from coming in front.
+ */
+async function toolsOpen(app: RunningApp): Promise<boolean> {
+  const response = await fetch(`http://127.0.0.1:${app.debugPort}/json/list`);
+  const targets: unknown = await response.json();
+  if (!Array.isArray(targets)) return false;
+  return targets.some((target: unknown) => {
+    const url: unknown =
+      typeof target === "object" && target !== null ? Reflect.get(target, "url") : undefined;
+    return typeof url === "string" && url.startsWith("devtools://");
+  });
+}
 
 // These need the release build, where the browser features are turned off. Run them with
 // `pnpm test:e2e:release`. In a debug build the browser keeps its shortcuts and menu on purpose.
@@ -88,42 +104,40 @@ test.describe("the release build behaves like an app, not like a browser", () =>
   });
 
   test("F12 opens the developer tools only in developer mode", async () => {
+    // The web engine takes a change of developer mode at its next navigation (#376), so each half
+    // starts the app with the setting already in its file.
+    const developerMode = mkdtempSync(path.join(tmpdir(), "arden-e2e-developer-"));
+    mkdirSync(path.join(developerMode, "config"));
+    writeFileSync(
+      path.join(developerMode, "config", "settings.json"),
+      JSON.stringify({ version: 2, advanced: { developerMode: true } }),
+    );
+    try {
+      // The positive control: in developer mode, F12 opens the tools, and again closes them.
+      const app = await launchApp({ dataDir: developerMode });
+      try {
+        await expect(app.page.getByRole("main")).toBeVisible();
+        expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(
+          true,
+        );
+        await expect.poll(() => toolsOpen(app), { timeout: 10_000 }).toBe(true);
+        expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(
+          true,
+        );
+        await expect.poll(() => toolsOpen(app), { timeout: 10_000 }).toBe(false);
+      } finally {
+        app.kill();
+      }
+    } finally {
+      rmSync(developerMode, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
+
     const app = await launchApp();
     try {
       await expect(app.page.getByRole("main")).toBeVisible();
-      const file = path.join(app.dataDir, "config", "settings.json");
-      const setDeveloperMode = (on: boolean) => {
-        const settings = JSON.parse(readFileSync(file, "utf8"));
-        settings.advanced.developerMode = on;
-        writeFileSync(file, JSON.stringify(settings));
-      };
-
-      // The web engine lists the developer tools among its pages while they are open. Whether
-      // their window takes the focus is up to Windows, which can keep it from coming in front.
-      const toolsOpen = async () => {
-        const response = await fetch(`http://127.0.0.1:${app.debugPort}/json/list`);
-        const targets: unknown = await response.json();
-        if (!Array.isArray(targets)) return false;
-        return targets.some((target: unknown) => {
-          const url: unknown =
-            typeof target === "object" && target !== null ? Reflect.get(target, "url") : undefined;
-          return typeof url === "string" && url.startsWith("devtools://");
-        });
-      };
-
-      // The positive control: in developer mode, F12 opens the tools, and again closes them.
-      setDeveloperMode(true);
-      await app.page.waitForTimeout(1500);
-      expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(true);
-      await expect.poll(toolsOpen, { timeout: 10_000 }).toBe(true);
-      expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(true);
-      await expect.poll(toolsOpen, { timeout: 10_000 }).toBe(false);
-
-      setDeveloperMode(false);
-      await app.page.waitForTimeout(1500);
       expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(true);
       await app.page.waitForTimeout(2000);
-      expect(await toolsOpen()).toBe(false);
+      expect(await toolsOpen(app)).toBe(false);
       expect(await app.page.evaluate(() => document.hasFocus())).toBe(true);
     } finally {
       app.kill();
