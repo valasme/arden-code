@@ -444,12 +444,6 @@
     "kind": "npm"
   },
   {
-    "name": "@streamdown/code",
-    "version": "1.1.1",
-    "license": "Apache-2.0",
-    "kind": "npm"
-  },
-  {
     "name": "@tanstack/history",
     "version": "1.162.5",
     "license": "MIT",
