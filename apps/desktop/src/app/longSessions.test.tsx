@@ -8,7 +8,7 @@ import { page } from "vitest/browser";
 import { z } from "zod";
 
 import { noSessions } from "@/ipc/queries";
-import type { Session, TurnEvent } from "@/ipc/bindings";
+import { type Session, TURN_PAGE, type TurnEvent } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { catchDisclosureMoves } from "@/test/animations";
@@ -329,4 +329,76 @@ describe("Benchmark: a session of 10,000 messages", () => {
     expect(slow).toBeLessThan(frames.length * 0.1);
     expect(rows().length).toBeLessThan(60);
   }, 60_000);
+});
+
+/**
+ * Rust with a session of `count` turns that it sends by page, as `get_session` and
+ * `earlier_turns` do (ADR 0101). Records what the page asked for.
+ */
+function startPagedRust(count: number) {
+  const session = longSession(count);
+  const asked: string[] = [];
+  Object.assign(globalThis, { isTauri: true });
+  mockWindows("main");
+  mockIPC(
+    (command, payload) => {
+      if (command === "app_info") return { name: "Arden Code", version: "0.1.0" };
+      if (command === "get_settings") return settingsWith();
+      if (command === "list_sessions") return noSessions;
+      if (command === "get_session") {
+        const { turns } = z.object({ turns: z.number() }).parse(payload);
+        asked.push(`get_session ${turns}`);
+        const latest = Math.max(turns, TURN_PAGE);
+        const from = Math.max(0, session.turns.length - latest);
+        return {
+          ...structuredClone(session),
+          turns: session.turns.slice(from),
+          earlierTurns: from,
+        };
+      }
+      if (command === "earlier_turns") {
+        const { before } = z.object({ before: z.string() }).parse(payload);
+        asked.push(`earlier_turns ${before}`);
+        const end = session.turns.findIndex((turn) => turn.id === before);
+        const from = Math.max(0, end - TURN_PAGE);
+        return { turns: structuredClone(session.turns.slice(from, end)), earlier: from };
+      }
+      return null;
+    },
+    { shouldMockEvents: true },
+  );
+  render(<App history={createMemoryHistory({ initialEntries: ["/session/session-1"] })} />);
+  return asked;
+}
+
+/** Where the turn with a message is in the transcript, from the transcript's top. */
+const placeOf = (text: string) =>
+  (screen.getByText(text).closest("article")?.getBoundingClientRect().top ?? Number.NaN) -
+  transcript().getBoundingClientRect().top;
+
+describe("A long session comes by page (ADR 0101)", () => {
+  it("opens with its latest turns, and reads earlier ones at the top while keeping your place", async () => {
+    const asked = startPagedRust(130);
+    expect(await screen.findByText("Message number 130")).toBeVisible();
+    await transcriptStill();
+    expect(asked).toEqual([`get_session ${TURN_PAGE}`]);
+
+    transcript().scrollTop = 0;
+    await screen.findByText("Message number 80");
+    await transcriptStill();
+    expect(asked).toContain("earlier_turns turn-81");
+    // The turn that was at the top stays where it was, with the earlier ones above it.
+    expect(Math.abs(placeOf("Message number 81"))).toBeLessThan(40);
+    expect(transcript().scrollTop).toBeGreaterThan(1000);
+
+    transcript().scrollTop = 0;
+    await screen.findByText("Message number 30");
+    transcript().scrollTop = 0;
+    expect(await screen.findByText("Message number 1")).toBeVisible();
+    await transcriptStill();
+    expect(asked.filter((call) => call.startsWith("earlier_turns"))).toEqual([
+      "earlier_turns turn-81",
+      "earlier_turns turn-31",
+    ]);
+  });
 });

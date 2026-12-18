@@ -493,7 +493,7 @@
       "why": "This version cannot read them, so it left the sessions file as it is."
     },
     "ARD-AGT-040": {
-      "action": "The rest of the session can still be read. Copy the details if you report it.",
+      "action": "The rest of the session can still be read. Save the turn as it is in the file to keep it or to report it.",
       "what": "This turn could not be read.",
       "why": "Its saved form was damaged, or was written by a newer version of Arden Code. It was left as it is in the sessions file."
     },
@@ -516,6 +516,11 @@
       "action": "Look at Changes to see which files are back before you rewind again.",
       "what": "Claude Code did not say in time whether it put the files back.",
       "why": "It was ended so that nothing changes later, and may have put back some of the files, all of them or none. The turns stayed."
+    },
+    "ARD-AGT-045": {
+      "action": "Choose another folder, and check that it is writable.",
+      "what": "The turn could not be saved.",
+      "why": "The file could not be written. The folder may be read-only, or the disk full."
     },
     "ARD-APP-001": {
       "action": "Try again. If it keeps happening, copy the details and report it.",
@@ -663,7 +668,9 @@
       "rule": "Always allow also allows {{rule}} from now on, without asking."
     },
     "error": {
-      "label": "Error:"
+      "label": "Error:",
+      "saveTurn": "Save the turn as it is…",
+      "turnSaved": "The turn was saved to {{path}}."
     },
     "file": {
       "created": "Created",

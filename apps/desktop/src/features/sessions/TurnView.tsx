@@ -64,6 +64,7 @@ export const TurnView = memo(function TurnView({
   onAnswerPlan,
   rewindBlocked = null,
   onRewind,
+  onSaveUnreadable,
 }: {
   turn: Turn;
   agent: AgentKind;
@@ -74,6 +75,8 @@ export const TurnView = memo(function TurnView({
   rewindBlocked?: SessionBlock | null;
   /** Opens the rewind dialog for a message; none where the agent cannot rewind. */
   onRewind?: (turnId: string) => void;
+  /** Saves a turn that could not be read, as it is in the sessions file (ADR 0101). */
+  onSaveUnreadable?: (turnId: string) => void;
 }) {
   const { t } = useTranslation();
   const formatters = useFormatters();
@@ -89,7 +92,8 @@ export const TurnView = memo(function TurnView({
         }
       : undefined,
   );
-  const startTime = (
+  // A turn that could not be read has no time (ADR 0085): it is left out, not shown as an error.
+  const startTime = Number.isNaN(time.getTime()) ? null : (
     <time dateTime={turn.startedAt} className="text-2xs text-muted-foreground">
       {formatters.dateTime(time)}
     </time>
@@ -134,6 +138,13 @@ export const TurnView = memo(function TurnView({
             onAnswer={onAnswer}
             onAnswerQuestions={onAnswerQuestions}
             onAnswerPlan={onAnswerPlan}
+            {...(onSaveUnreadable
+              ? {
+                  onSaveTurn: () => {
+                    onSaveUnreadable(turn.id);
+                  },
+                }
+              : {})}
           />
         ))}
         {turn.status === "running" ? (

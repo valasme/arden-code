@@ -13,6 +13,7 @@ mod platform;
 mod plugins;
 mod restart;
 mod restarter;
+mod saves;
 mod sessions;
 mod settings;
 mod snap_layouts;
@@ -97,6 +98,8 @@ macro_rules! release_commands {
             sessions::create_linked_session,
             sessions::copy_session,
             sessions::get_session,
+            sessions::earlier_turns,
+            sessions::save_unreadable_turn,
             sessions::send_message,
             sessions::stop_reply,
             sessions::ask_side_question,
@@ -195,7 +198,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
         // versions for types whose fields have defaults.
         .disable_serde_phases()
         // The most characters a session's name can have, which the UI counts as the store does.
-        .constant("NAME_LENGTH", arden_agents::store::NAME_LENGTH);
+        .constant("NAME_LENGTH", arden_agents::store::NAME_LENGTH)
+        // How many turns of a session the page is sent at a time (ADR 0101).
+        .constant("TURN_PAGE", sessions::TURN_PAGE);
 
     builder.commands(ui_commands()).events(collect_events![
         settings::SettingsChanged,
@@ -683,6 +688,27 @@ fn prepare_before_start() -> BeforeStart {
     }
 }
 
+/// Hands each command that reads or changes the sessions or the settings over to the saving worker
+/// as it arrives, so it runs off the main thread in the order the page sent it (ADR 0101). Every
+/// other command goes where Tauri runs it.
+fn on_the_saving_worker(
+    saves: &saves::Saves,
+    handler: impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    let saves = saves.clone();
+    let handler = Arc::new(handler);
+    move |invoke| {
+        if !saves::ON_THE_WORKER.contains(&invoke.message.command()) {
+            return handler(invoke);
+        }
+        let handler = Arc::clone(&handler);
+        saves.hand_over(move || {
+            handler(invoke);
+        });
+        true
+    }
+}
+
 /// Starts the app. In a development build, this process becomes the restarter that runs it.
 ///
 /// # Panics
@@ -699,6 +725,7 @@ pub fn run() {
     }
     let before_start = prepare_before_start();
     let builder = specta_builder();
+    let saves = saves::Saves::start();
 
     let app = tauri::Builder::default()
         // This plugin must come first. A second launch ends here and brings the first window forward.
@@ -723,9 +750,10 @@ pub fn run() {
         .on_page_load(|_webview, payload| {
             tracing::info!(url = %payload.url(), event = ?payload.event(), "page load");
         })
-        .invoke_handler(builder.invoke_handler())
+        .invoke_handler(on_the_saving_worker(&saves, builder.invoke_handler()))
         .setup(move |app| {
             builder.mount_events(app);
+            app.manage(saves);
             let paths = resolve_paths(app)?;
             // Logging starts before the settings service, so the level is read from the file.
             let log_level = arden_settings::store::peek(&paths.config)

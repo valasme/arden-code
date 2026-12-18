@@ -36,7 +36,7 @@ import type {
   TurnEvent,
   UsageLimits,
 } from "@/ipc/bindings";
-import { NAME_LENGTH } from "@/ipc/bindings";
+import { NAME_LENGTH, TURN_PAGE } from "@/ipc/bindings";
 
 import { applyTurnEvent } from "@/features/sessions/turnEvents";
 
@@ -560,14 +560,31 @@ export function startSessionsRust({
           return summaryOf(session);
         }
         case "get_session": {
-          // A copy, as the one that crosses the IPC boundary is.
-          const read = structuredClone(find(withId.parse(payload).id));
+          // A copy, as the one that crosses the IPC boundary is, with its latest turns and how
+          // many came before them, as Rust sends a long session by page (ADR 0101).
+          const { id, turns } = z.object({ id: z.string(), turns: z.number() }).parse(payload);
+          const whole = structuredClone(find(id));
+          const from = Math.max(0, whole.turns.length - Math.max(turns, TURN_PAGE));
+          const read = { ...whole, turns: whole.turns.slice(from), earlierTurns: from };
           if (!holdSessionReads) return read;
           return new Promise<Session>((resolve) => {
             heldReads.push(() => {
               resolve(read);
             });
           });
+        }
+        case "save_unreadable_turn": {
+          return String.raw`C:\Reports\arden-code-turn.json`;
+        }
+        case "earlier_turns": {
+          const { sessionId, before } = z
+            .object({ sessionId: z.string(), before: z.string() })
+            .parse(payload);
+          const { turns } = find(sessionId);
+          const end = turns.findIndex((turn) => turn.id === before);
+          if (end < 0) return { turns: [], earlier: 0 };
+          const from = Math.max(0, end - TURN_PAGE);
+          return { turns: structuredClone(turns.slice(from, end)), earlier: from };
         }
         case "remember_open_session": {
           find(withId.parse(payload).id);

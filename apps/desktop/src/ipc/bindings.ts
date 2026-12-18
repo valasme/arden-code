@@ -437,13 +437,33 @@ export const commands = {
 	 */
 	copySession: (fromId: string, name: string | null) => __TAURI_INVOKE<SessionSummary>("copy_session", { fromId, name }),
 	/**
-	 *  A session with all of its turns.
+	 *  A session with its latest `turns` turns, and how many came before them (ADR 0101). The page
+	 *  asks for at least [`TURN_PAGE`], and for as many as it has when it reads a session again.
 	 * 
 	 *  # Errors
 	 * 
 	 *  Returns an error when there is no such session, or its turns cannot be read.
 	 */
-	getSession: (id: string) => __TAURI_INVOKE<Session>("get_session", { id }),
+	getSession: (id: string, turns: number) => __TAURI_INVOKE<Session>("get_session", { id, turns }),
+	/**
+	 *  The [`TURN_PAGE`] turns of a session that came before the turn `before`, and how many came
+	 *  before them (ADR 0101).
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such session, or its turns cannot be read.
+	 */
+	earlierTurns: (sessionId: string, before: string) => __TAURI_INVOKE<TurnPage>("earlier_turns", { sessionId, before }),
+	/**
+	 *  Saves a turn that cannot be read, as it is in the sessions file, to a file the person chooses,
+	 *  to keep or report (ADR 0085, ADR 0101). Returns where, or nothing when the person cancelled.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Returns an error when there is no such session or turn, it cannot be read from the sessions
+	 *  file, the file chosen cannot be written, or the system's dialog failed.
+	 */
+	saveUnreadableTurn: (sessionId: string, turnId: string) => __TAURI_INVOKE<string | null>("save_unreadable_turn", { sessionId, turnId }),
 	/**
 	 *  Sends a message. The session, with the new turn still running, is returned at once; the reply
 	 *  streams through `on_event` from another thread. With an `instruction`, the agent is told that
@@ -1056,6 +1076,8 @@ export const events = {
 /* Constants */
 export const NAME_LENGTH = 100 as const;
 
+export const TURN_PAGE = 50 as const;
+
 /* Types */
 /**  An added folder of a session, and whether it is there now (ADR 0074). */
 export type AddedFolder = {
@@ -1566,6 +1588,8 @@ export type ErrorCode =
  *  may be back (ADR 0071).
  */
 "ARD-AGT-044" | 
+/**  A turn that could not be read was not saved to the file chosen (ADR 0101). */
+"ARD-AGT-045" | 
 /**  Programs cannot be started and supervised on this computer. */
 "ARD-PROC-001" | 
 /**  The update could not be installed. */
@@ -2306,6 +2330,11 @@ export type Session = {
 	 */
 	addedFolders?: string[],
 	turns: Turn[],
+	/**
+	 *  How many turns came before `turns` that the page has not been sent yet: a long session
+	 *  comes by page (ADR 0101). None in the store, which keeps them all.
+	 */
+	earlierTurns?: number,
 };
 
 /**
@@ -2659,6 +2688,15 @@ export type TurnOrigin =
  *  of it that finished, in the order they did.
  */
 { kind: "backgroundWork"; summaries: string[] };
+
+/**
+ *  Turns of a session that came before the ones the page has, and how many came before them
+ *  (ADR 0101).
+ */
+export type TurnPage = {
+	turns: Turn[],
+	earlier: number,
+};
 
 /**
  *  Tells the page that a session's agent started a turn by itself, when background work finished

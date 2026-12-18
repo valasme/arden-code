@@ -11,7 +11,9 @@ import {
   type AgentKind,
   commands,
   type NewSession,
+  type Session,
   type SessionList,
+  TURN_PAGE,
   type UpdateStatus,
   type UsageLimits,
 } from "./bindings";
@@ -173,13 +175,18 @@ export const claudeCatalogQuery = (projectId: string) =>
   });
 
 /**
- * One session with its turns. While a reply streams the cache is updated from the channel, so it
- * is never fetched again on its own.
+ * One session with its latest turns, and how many came before them: a long session comes by page
+ * (ADR 0101). Read again, it keeps as many turns as the page had. While a reply streams the cache
+ * is updated from the channel, so it is never fetched again on its own.
  */
 export const sessionQuery = (id: string) =>
   queryOptions({
     queryKey: ["session", id],
-    queryFn: () => commands.getSession(id),
+    queryFn: ({ client }) =>
+      commands.getSession(
+        id,
+        client.getQueryData<Session>(["session", id])?.turns.length ?? TURN_PAGE,
+      ),
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });

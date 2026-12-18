@@ -692,6 +692,19 @@ pub struct Session {
     #[serde(skip)]
     pub folder_changes: Vec<FolderChange>,
     pub turns: Vec<Turn>,
+    /// How many turns came before `turns` that the page has not been sent yet: a long session
+    /// comes by page (ADR 0101). None in the store, which keeps them all.
+    #[serde(default)]
+    pub earlier_turns: u32,
+}
+
+/// Turns of a session that came before the ones the page has, and how many came before them
+/// (ADR 0101).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnPage {
+    pub turns: Vec<Turn>,
+    pub earlier: u32,
 }
 
 /// A session as the sidebar lists it.

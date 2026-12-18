@@ -10,7 +10,7 @@ use arden_settings::settings::{SettingChange, SettingKey, Settings};
 use arden_settings::store;
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 /// Sent to the UI whenever the settings change: through the UI, or by editing the file by hand.
@@ -151,12 +151,15 @@ pub async fn export_settings(
 #[specta::specta]
 pub async fn import_settings(
     app: AppHandle,
-    settings: State<'_, SettingsService>,
+    saves: State<'_, crate::saves::Saves>,
 ) -> Result<Option<Settings>, AppError> {
     let Some(path) = choose_file(&app, FileKind::SettingsToOpen).await? else {
         return Ok(None);
     };
-    settings.import_from(&path).map(Some)
+    // The change takes its turn after the ones sent before it (ADR 0101).
+    saves
+        .run(move || app.state::<SettingsService>().import_from(&path).map(Some))
+        .await?
 }
 
 /// Puts every setting back to its default.

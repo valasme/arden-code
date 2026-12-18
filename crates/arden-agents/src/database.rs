@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use arden_core::error::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -352,6 +352,60 @@ fn put_turn(
 }
 
 /// A turn as the file keeps it, or what keeps it from being read.
+/// A turn's row, each column as the text it holds, as [`Database::saved_turn`] says.
+fn read_saved_turn(
+    connection: &Connection,
+    session_id: &str,
+    turn_id: &str,
+) -> Result<Option<String>, DatabaseError> {
+    let mut statement =
+        connection.prepare("SELECT * FROM turns WHERE session_id = ?1 AND id = ?2")?;
+    let names: Vec<String> = statement.column_names().map(str::to_owned).collect();
+    let row = statement
+        .query_row([session_id, turn_id], |row| {
+            let mut columns = serde_json::Map::new();
+            for (at, name) in names.iter().enumerate() {
+                let value = match row.get_ref(at)? {
+                    rusqlite::types::ValueRef::Null => serde_json::Value::Null,
+                    rusqlite::types::ValueRef::Integer(number) => number.into(),
+                    rusqlite::types::ValueRef::Real(number) => number.into(),
+                    rusqlite::types::ValueRef::Text(text)
+                    | rusqlite::types::ValueRef::Blob(text) => {
+                        String::from_utf8_lossy(text).into_owned().into()
+                    }
+                };
+                columns.insert(name.clone(), value);
+            }
+            Ok(serde_json::Value::Object(columns))
+        })
+        .optional()?;
+    Ok(row.map(|row| serde_json::to_string_pretty(&row).unwrap_or_default()))
+}
+
+/// The turns of a session, in order, as [`Database::turns`] says.
+fn read_turns(connection: &Connection, session_id: &str) -> Result<Vec<Turn>, DatabaseError> {
+    let mut statement = connection.prepare(
+        "SELECT id, prompt, started_at, status, items, message_id, last_entry_id, origin
+         FROM turns WHERE session_id = ?1 ORDER BY position",
+    )?;
+    let rows = statement
+        .query_map([session_id], |row| {
+            let id = row.get::<_, String>(0)?;
+            let prompt = row.get::<_, String>(1).unwrap_or_default();
+            Ok((id, prompt, read_turn(row)))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, prompt, turn)| {
+            turn.unwrap_or_else(|error| {
+                tracing::warn!(session = %session_id, turn = %id, %error, "a saved turn could not be read");
+                unreadable_turn(id, prompt, &error)
+            })
+        })
+        .collect())
+}
+
 fn read_turn(row: &rusqlite::Row<'_>) -> Result<Turn, DatabaseError> {
     let items: String = row.get(4)?;
     let origin: Option<String> = row.get(7)?;
@@ -400,6 +454,46 @@ fn unreadable_turn(id: String, prompt: String, error: &DatabaseError) -> Turn {
 /// The sessions file, open.
 pub struct Database {
     connection: Connection,
+    /// The file, when there is one, for a reader of its own (ADR 0101).
+    file: Option<PathBuf>,
+}
+
+/// Reads a session's turns from the file through a connection of its own that only reads, so the
+/// store need not hold its lock meanwhile (ADR 0101).
+pub struct TurnReader {
+    file: PathBuf,
+}
+
+impl TurnReader {
+    /// As [`Database::turns`].
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be opened or the turns cannot be read.
+    pub fn turns(&self, session_id: &str) -> Result<Vec<Turn>, DatabaseError> {
+        let connection = Connection::open_with_flags(
+            &self.file,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        read_turns(&connection, session_id)
+    }
+
+    /// As [`Database::saved_turn`].
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be opened or the turn cannot be read.
+    pub fn saved_turn(
+        &self,
+        session_id: &str,
+        turn_id: &str,
+    ) -> Result<Option<String>, DatabaseError> {
+        let connection = Connection::open_with_flags(
+            &self.file,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        read_saved_turn(&connection, session_id, turn_id)
+    }
 }
 
 impl Database {
@@ -412,7 +506,10 @@ impl Database {
     pub fn in_memory() -> Self {
         let connection =
             Connection::open_in_memory().expect("SQLite can make a database in memory");
-        let mut database = Self { connection };
+        let mut database = Self {
+            connection,
+            file: None,
+        };
         database
             .prepare()
             .expect("a database in memory can be prepared");
@@ -434,7 +531,10 @@ impl Database {
         // can lose the last change, never the file.
         connection
             .pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get::<_, String>(0))?;
-        let mut database = Self { connection };
+        let mut database = Self {
+            connection,
+            file: Some(file.to_path_buf()),
+        };
         database.prepare()?;
         Ok(database)
     }
@@ -579,6 +679,7 @@ impl Database {
                             .and_then(|text| serde_json::from_str(&text).ok())
                             .unwrap_or_default(),
                         turns: Vec::new(),
+                        earlier_turns: 0,
                     },
                     order,
                     conversation: row.get(11)?,
@@ -647,26 +748,27 @@ impl Database {
     ///
     /// When they cannot be read.
     pub fn turns(&self, session_id: &str) -> Result<Vec<Turn>, DatabaseError> {
-        let mut statement = self.connection.prepare(
-            "SELECT id, prompt, started_at, status, items, message_id, last_entry_id, origin
-             FROM turns WHERE session_id = ?1 ORDER BY position",
-        )?;
-        let rows = statement
-            .query_map([session_id], |row| {
-                let id = row.get::<_, String>(0)?;
-                let prompt = row.get::<_, String>(1).unwrap_or_default();
-                Ok((id, prompt, read_turn(row)))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows
-            .into_iter()
-            .map(|(id, prompt, turn)| {
-                turn.unwrap_or_else(|error| {
-                    tracing::warn!(session = %session_id, turn = %id, %error, "a saved turn could not be read");
-                    unreadable_turn(id, prompt, &error)
-                })
-            })
-            .collect())
+        read_turns(&self.connection, session_id)
+    }
+
+    /// A turn as the file has it, each column as text, as JSON, or none when there is no such turn.
+    ///
+    /// # Errors
+    ///
+    /// When it cannot be read.
+    pub fn saved_turn(
+        &self,
+        session_id: &str,
+        turn_id: &str,
+    ) -> Result<Option<String>, DatabaseError> {
+        read_saved_turn(&self.connection, session_id, turn_id)
+    }
+
+    /// A reader of the turns that needs no lock on this database, or none for a database in
+    /// memory, which only this connection reaches.
+    #[must_use]
+    pub fn reader(&self) -> Option<TurnReader> {
+        self.file.clone().map(|file| TurnReader { file })
     }
 
     /// Makes one change in one transaction, and keeps the last number given to an id with it.

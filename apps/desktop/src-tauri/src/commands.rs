@@ -235,6 +235,7 @@ pub(crate) enum FileKind {
     SettingsToSave,
     SettingsToOpen,
     DiagnosticsToSave,
+    TurnToSave,
 }
 
 /// What a dialog answered: the path chosen, or nothing when the person cancelled. A dialog that
@@ -303,6 +304,10 @@ pub(crate) async fn choose_file(
                 FileKind::DiagnosticsToSave => dialog
                     .add_filter("Diagnostics", &["zip"])
                     .set_file_name("arden-code-diagnostics.zip")
+                    .blocking_save_file(),
+                FileKind::TurnToSave => dialog
+                    .add_filter("Turn", &["json"])
+                    .set_file_name("arden-code-turn.json")
                     .blocking_save_file(),
             }
         })
