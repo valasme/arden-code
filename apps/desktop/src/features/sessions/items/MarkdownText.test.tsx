@@ -122,14 +122,16 @@ describe("Markdown in a reply", () => {
       `\`\`\`ts\n${long}\n\`\`\`\n\n\`\`\`rs\nlet a = 1;\n\`\`\`\n\n${wide}\n|${" - |".repeat(30)}\n\n| A | B |\n| - | - |\n| 1 | 2 |`,
     );
 
-    const code = await screen.findByRole("region", { name: "Code (ts)" });
-    const table = await screen.findByRole("region", { name: "Table" });
-    expect(code).toHaveAttribute("tabindex", "0");
-    expect(table).toHaveAttribute("tabindex", "0");
-    // The short code and the narrow table fit: there is nothing to scroll, and no stop.
-    expect(screen.getAllByRole("region", { name: /^(Code|Table)/ })).toHaveLength(2);
-    const short = screen.getByText("let").closest('[data-streamdown="code-block-body"]');
-    expect(short).not.toHaveAttribute("tabindex");
+    // The blocks are measured again each time their size changes, as the page settles: what is
+    // asserted is where they settle.
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Code (ts)" })).toHaveAttribute("tabindex", "0");
+      expect(screen.getByRole("region", { name: "Table" })).toHaveAttribute("tabindex", "0");
+      // The short code and the narrow table fit: there is nothing to scroll, and no stop.
+      expect(screen.getAllByRole("region", { name: /^(Code|Table)/ })).toHaveLength(2);
+      const short = screen.getByText("let").closest('[data-streamdown="code-block-body"]');
+      expect(short).not.toHaveAttribute("tabindex");
+    });
   });
 
   it("names a region in the language the app speaks now (F-290)", async () => {
