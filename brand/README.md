@@ -73,7 +73,16 @@ eye: an artboard for every file in `assets/svg/` and every image made from the l
 colors as swatches, and Lora as outlines (so it needs no font installed). `preview.jpg` shows it.
 
 It is made by a script, which `pnpm brand:build` writes from the same files as everything else:
-`assets/affinity/build-brand-library.js`. The script is also in Affinity's Scripts Library as
+`assets/affinity/build-brand-library.js`. The script and the document are two different things:
+
+- **The script is generated and checked.** CI fails when it is out of date with the generator, as it does for
+  every other brand file. Its artboards are each generated SVG master and each image made from the logo: the
+  1,024 px app icon, the app icon at 16, 20, 24 and 32 px and the tray icons at the same sizes (each drawn on a
+  pixel grid of its own, not scaled down), the installer images, the README headers and the social preview. The
+  app icon's other sizes (40 to 256 px) are the 1,024 px drawing made smaller, and have no artboard.
+- **The document and its preview are made by hand** from the script, in Affinity, and nothing checks them. So
+  that a saved copy can be compared with the script, the script draws its revision on the Type artboard ("Drawn
+  by build-brand-library.js, revision …"), the same revision as its fourth line. The script is also in Affinity's Scripts Library as
 **Arden Code: Brand library** (Window › Scripting › Scripts Library); click it there to get a fresh document.
 After the script changes, put the new one in the library again.
 
@@ -84,7 +93,8 @@ script is out of date with the generator, as it does for every other brand file.
 
 To remake the saved document: run the script in Affinity, save it with File › Save As to the Desktop
 (Affinity's scripts can only reach the Desktop, and only when file access is allowed in its settings), then
-copy it into `brand/affinity/`. Through Affinity's MCP server (Settings › Model Context Protocol, at
+copy it into `brand/affinity/` with a new `preview.jpg`. Check that the revision on the Type artboard is the one
+on the script's fourth line, and name it in the commit. Through Affinity's MCP server (Settings › Model Context Protocol, at
 `http://[::1]:6767/sse`) an agent can run the script, render it to check it, and save it to the library.
 
 ## Licenses

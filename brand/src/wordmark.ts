@@ -101,6 +101,11 @@ export function buildWordmark({
     if (next) pen += font.getKerningValue(glyph, next) * scale;
   });
 
+  // Spaces alone have no outline, and no box: a box of Infinity would reach the layout as NaN.
+  if (outlines.length === 0) {
+    throw new Error(`the text ${JSON.stringify(text)} has no outline to draw`);
+  }
+
   return {
     path: outlines.join(""),
     bounds,

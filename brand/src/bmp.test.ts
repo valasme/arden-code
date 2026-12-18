@@ -31,3 +31,24 @@ describe("encodeBmp", () => {
     expect(Array.from(bmp.slice(top, top + 9))).toEqual([0, 0, 255, 0, 255, 0, 255, 0, 0]);
   });
 });
+
+describe("encodeBmp, given an image that does not hold together (F-348)", () => {
+  it("refuses a size that is not a whole number of pixels above zero", () => {
+    for (const [width, height] of [
+      [0, 2],
+      [2, -1],
+      [1.5, 2],
+      [Number.NaN, 2],
+    ]) {
+      expect(() =>
+        encodeBmp({ width: width ?? 0, height: height ?? 0, pixels: new Uint8Array(16) }),
+      ).toThrow("a bitmap is a whole number of pixels above zero");
+    }
+  });
+
+  it("refuses pixels that are not four bytes for each pixel of its size", () => {
+    expect(() => encodeBmp({ width: 2, height: 2, pixels: new Uint8Array(15) })).toThrow(
+      "a 2 × 2 bitmap needs 16 bytes of RGBA, not 15",
+    );
+  });
+});
