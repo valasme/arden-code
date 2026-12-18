@@ -49,7 +49,11 @@ impl std::error::Error for Unfinished {}
 /// `ARD-APP-003` when one of the folders is not the app's, as when `ARDEN_CODE_DATA_DIR` points at
 /// folders that held someone else's files, or when the marker cannot be written.
 pub fn request(paths: &AppPaths) -> Result<(), AppError> {
-    let failed = |details: String| AppError::new(ErrorCode::ResetApp).with_details(details);
+    let failed = |details: String| {
+        AppError::new(ErrorCode::ResetApp)
+            .with_details(details)
+            .with_paths([paths.config.as_path(), paths.local.as_path()])
+    };
     if let Some(folder) = [&paths.config, &paths.local]
         .into_iter()
         .find(|folder| !is_owned(folder))
@@ -273,6 +277,26 @@ mod tests {
 
         assert!(lock.paths().config.join("settings.json").exists());
         assert!(lock.paths().logs_dir().join("arden.jsonl").exists());
+    }
+
+    #[test]
+    fn a_refused_reset_names_the_folders_as_they_are_on_this_computer() {
+        let home = tempfile::tempdir().unwrap();
+        fs::create_dir_all(home.path().join("config")).unwrap();
+        fs::write(home.path().join("config").join("init.vim"), "precious").unwrap();
+        let paths = AppPaths::resolve(Some(home.path()), Path::new("."), Path::new("."));
+
+        let refused = request(&paths).unwrap_err();
+
+        assert_eq!(refused.code, ErrorCode::ResetApp);
+        assert_eq!(
+            refused.paths,
+            [
+                paths.config.display().to_string(),
+                paths.local.display().to_string()
+            ],
+            "the action names the folders to clear by hand, not Windows' (F-192)"
+        );
     }
 
     #[test]

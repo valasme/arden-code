@@ -164,7 +164,7 @@ impl ProjectPage {
 ///
 /// # Errors
 ///
-/// `ARD-APP-001` when Windows cannot open the browser.
+/// `ARD-APP-001` when the system cannot open the browser.
 // Tauri hands commands their app handle by value.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
@@ -202,7 +202,7 @@ pub fn send_test_notification(
     shown.map_err(|error| AppError::new(ErrorCode::NotificationNotShown).with_details(error))
 }
 
-/// Opens a link from an agent's reply in the program Windows uses for it. A web address opens
+/// Opens a link from an agent's reply in the program the system uses for it. A web address opens
 /// straight away; other kinds only when `confirmed` says the person agreed; some never (see
 /// `arden_core::links`). The decision is made here, whatever the page asked for.
 ///

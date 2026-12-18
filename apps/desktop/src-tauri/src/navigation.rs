@@ -1,8 +1,9 @@
 //! Keeps the window on the app's own pages.
 //!
 //! A link in an agent's reply must never turn the app's window into a browser: the page would be
-//! the internet's, with the power of the app's own commands. Links are opened by Windows in the
-//! default browser instead (`open_link`). This is the second lock behind the page's own handling.
+//! the internet's, with the power of the app's own commands. Links are opened by the system, in
+//! the default browser, instead (`open_link`), on Windows and on Linux. This is the second lock
+//! behind the page's own handling.
 
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{Manager, Url};

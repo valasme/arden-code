@@ -1,4 +1,4 @@
-import { exists, t } from "i18next";
+import i18next, { exists, t } from "i18next";
 
 import type { AppError } from "@/ipc/bindings";
 
@@ -8,9 +8,16 @@ const fallbackCode = "ARD-APP-001";
 /**
  * The words for one part of an error: what happened, why, or what to do. A code this version of the
  * UI has no words for, such as one a newer Rust sends, gets the generic ones, never its raw key.
+ * `paths`, the files or folders the error names as they are on this computer, take the place of
+ * `{{paths}}`, as a list in the person's language.
  */
-export function errorWords(code: AppError["code"], part: "what" | "why" | "action"): string {
+export function errorWords(
+  code: AppError["code"],
+  part: "what" | "why" | "action",
+  paths: readonly string[] = [],
+): string {
   const known: string = `errors.${code}.${part}`;
   if (!exists(known)) return t(`errors.${fallbackCode}.${part}`);
-  return t(`errors.${code}.${part}` as const);
+  const list = new Intl.ListFormat(i18next.language, { style: "long", type: "conjunction" });
+  return t(`errors.${code}.${part}` as const, { paths: list.format(paths) });
 }

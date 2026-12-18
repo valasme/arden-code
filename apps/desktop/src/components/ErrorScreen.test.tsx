@@ -167,6 +167,7 @@ describe("ErrorScreen", () => {
           code: "ARD-LOG-001",
           messageKey: "errors.ARD-LOG-001",
           details: "no file manager",
+          paths: ["/home/ada/.local/share/io.github.valasme.arden/logs"],
         });
       },
     });
@@ -176,7 +177,7 @@ describe("ErrorScreen", () => {
     await user.click(screen.getByRole("button", { name: "Open logs" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "The logs folder could not be opened (ARD-LOG-001). Reload, then export diagnostics from Settings → Advanced.",
+      "The logs folder could not be opened (ARD-LOG-001). Reload, then export diagnostics from Settings → Advanced. Open the folder yourself, at /home/ada/.local/share/io.github.valasme.arden/logs.",
     );
   });
 

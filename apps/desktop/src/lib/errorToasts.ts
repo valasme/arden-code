@@ -7,9 +7,15 @@ import { copyErrorDetails } from "./copyDetails";
 import { errorWords } from "./errorWords";
 import { reportError } from "./globalErrors";
 
-/** The text for a code, or the generic text when this version of the UI has none for it. */
+/**
+ * The text for a code, or the generic text when this version of the UI has none for it. An error that
+ * names a file or folder also says what to do, which is where to find it (F-192).
+ */
 function what(error: AppError): string {
-  return errorWords(error.code, "what");
+  const happened = errorWords(error.code, "what");
+  const paths = error.paths ?? [];
+  if (paths.length === 0) return happened;
+  return `${happened} ${errorWords(error.code, "action", paths)}`;
 }
 
 function copyAction(error: AppError, description: string) {

@@ -208,7 +208,7 @@ Project   a folder on disk, where agents work
       └─ Item   text · thinking · tool call · file change · approval request · question · error · status marker
 ```
 
-The sidebar lists the pinned sessions, then each project's other sessions, the most recently used first (§6.11). The foundation ships one built-in project, the **Playground**: a real folder the app creates for itself on first launch, in `%LOCALAPPDATA%io.github.valasme.ardenplayground`. It holds the sessions that need no folder of the person's, such as Demo agent sessions, so every project, including this one, is a folder on disk.
+The sidebar lists the pinned sessions, then each project's other sessions, the most recently used first (§6.11). The foundation ships one built-in project, the **Playground**: a real folder the app creates for itself on first launch, `playground` in the local data folder (§4): `%LOCALAPPDATA%\io.github.valasme.arden\playground` on Windows, `~/.local/share/io.github.valasme.arden/playground` on Linux. It holds the sessions that need no folder of the person's, with any agent, so every project, including this one, is a folder on disk.
 
 ### 5.8 Agent integration
 
@@ -282,7 +282,7 @@ The sidebar lists the pinned sessions, then each project's other sessions, the m
 - **Snap Layouts:** Windows 11 shows its layout picker when the pointer rests on Maximize, but only if the window reports that spot as a maximize button (`WM_NCHITTEST` returning `HTMAXBUTTON`).
   - Tauri doesn't support this yet ([tauri#4531](https://github.com/tauri-apps/tauri/issues/4531)).
   - So `arden-windows` places a small native overlay over our Maximize button. We write it ourselves rather than depend on a lightly used plugin.
-- **Fallback:** Settings → Advanced → "Use native title bar".
+- **Fallback:** Settings → Advanced → "Use the system title bar".
 - **No Mica or Acrylic:** the flat, opaque theme is intentional.
 
 ### 6.3 Settings
@@ -299,7 +299,7 @@ On a settings page the sidebar shows Back, the settings search and the tabs inst
 | Notifications | Desktop notifications [on] · Send a test notification |
 | Agents | Install status, path and version for Claude Code and Codex, with an install link · for Claude Code, the minimum version, whether it is signed in, and its usage limits with their reset times · Show usage limits [on] · Allow Bypass permissions [off] · Look again |
 | Git | Install status, path and version for Git, with an install link (the same one as Changes' Get Git) · under Code hosts, the same for `gh` and `glab`, whether each is signed in, and how to sign in from a terminal when it is not · every row shown whatever the projects' remotes are · Look again |
-| Advanced | Log level [info] · View logs · Open logs folder · Export diagnostics · Developer mode [off], which enables F12 dev tools · Use native title bar [off] · Hardware acceleration [on]; turning it off works around GPU glitches and needs a restart · Open `settings.json` · Export or import settings · Reset settings · Reset Arden Code |
+| Advanced | Log level [info] · View logs · Open logs folder · Export diagnostics · Developer mode [off], which enables F12 dev tools · Use the system title bar [off] · Hardware acceleration [on]; turning it off works around GPU glitches and needs a restart · Open `settings.json` · Export or import settings · Reset settings · Reset Arden Code |
 | About | Logo, version, build (commit and date), Windows and WebView2 versions · Copy system info · Check for updates · Release notes · Report a bug · Privacy ("Arden Code collects nothing") · MIT license · Open-source licenses: each package with the license and notice files it ships, read the first time the section is opened and shown a hundred at a time · "Not affiliated with Anthropic or OpenAI" |
 
 There is no language picker until a second language exists.
@@ -829,7 +829,7 @@ The foundation is built in this order. Each milestone ends with green CI and a c
 | tauri-specta 2 is still a release candidate | Pin the version; check for binding drift; keep the Rust–UI layer small |
 | TanStack Hotkeys (alpha), oxfmt (beta) and Oxlint JS plugins (alpha) aren't at 1.0 | Wrap them behind our own registry; Prettier is the fallback formatter |
 | Tauri 3 will bring breaking changes | Stay on 2.x until 3.0 is stable; keep runtime-specific code isolated |
-| The Snap Layouts overlay is custom Win32 code | Isolated in `arden-windows`, with a manual test checklist; the native title bar setting is the fallback |
+| The Snap Layouts overlay is custom Win32 code | Isolated in `arden-windows`, with a manual test checklist; the system title bar setting is the fallback |
 | Anthropic's rules for programmatic use keep changing | Only ever launch the user's own CLI; keep [vendors.md](vendors.md) current; never handle credentials |
 | Claude Code's control protocol changes | A minimum version, parsing that ignores what it does not know, recorded frames in the tests |
 | Claude Code makes `--bare` the default for `-p` | Opt out in the driver; otherwise the person's sign-in stops working |

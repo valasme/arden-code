@@ -8,7 +8,7 @@ and, for Linux, ADR 0062 (Linux packages and updates).
 
 | Piece | Where | State |
 |---|---|---|
-| The installer | `apps/desktop/src-tauri/installer/` and `tauri.conf.json` | Per-user (no administrator), Windows 11 only, "Also delete my settings and logs" on uninstall |
+| The installer | `apps/desktop/src-tauri/installer/` and `tauri.conf.json` | Per-user (no administrator), Windows 11 only, "Also delete my settings, sessions and logs" on uninstall |
 | The Linux packages | `tauri.linux.conf.json`, built on Ubuntu 22.04 | A `.deb`, an `.rpm` and an AppImage; the app is `arden-code` on `PATH` |
 | The update signature | `tauri build` with the update key in the environment | Made for every installer and package |
 | `latest.json` | `scripts/latest-json.ts`, and `scripts/linux-release.sh` for Linux's part | One manifest: `windows-x86_64` and each Linux package, the AppImage also as `linux-x86_64` |

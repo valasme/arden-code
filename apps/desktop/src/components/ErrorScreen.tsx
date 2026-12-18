@@ -62,7 +62,10 @@ export function ErrorScreen({ error, onReload = reloadWindow }: ErrorScreenProps
     commands.openLogsFolder().catch((failure: unknown) => {
       const failed = toAppError(failure);
       logger.error("ui", `Could not open the logs folder: ${failed.details ?? ""}`, failed.code);
-      setOutcome(t("errorScreen.logsFailed", { code: failed.code }));
+      const where = failed.paths?.length
+        ? ` ${errorWords(failed.code, "action", failed.paths)}`
+        : "";
+      setOutcome(`${t("errorScreen.logsFailed", { code: failed.code })}${where}`);
     });
   };
 
