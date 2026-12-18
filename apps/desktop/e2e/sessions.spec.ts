@@ -404,7 +404,7 @@ test.describe("stopping a reply and long sessions in the real app", () => {
     }
   });
 
-  test("a session of 10,000 messages draws only a screenful and scrolls smoothly", async () => {
+  test("a session of 10,000 messages comes by page, draws only a screenful and scrolls smoothly", async () => {
     const app = await launchApp();
     try {
       await openDevPage(app, "/dev/errors");
@@ -414,15 +414,27 @@ test.describe("stopping a reply and long sessions in the real app", () => {
       await expect(session.getByText("Message number 10000")).toBeVisible({ timeout: 30_000 });
       expect(await session.locator("article").count()).toBeLessThan(60);
 
+      // Only the last page of turns is read (ADR 0101). At the top, the page before it is read,
+      // and the turn that was at the top stays where it was on the screen.
+      const height = await session.evaluate((element) => element.scrollHeight);
       await session.evaluate((element) => {
         element.scrollTop = 0;
       });
-      await expect(session.getByText("Message number 1", { exact: true })).toBeVisible();
+      await expect
+        .poll(() => session.evaluate((element) => element.scrollHeight), { timeout: 10_000 })
+        .toBeGreaterThan(height);
+      await expect(session.getByText("Message number 9951", { exact: true })).toBeInViewport();
       await expect(app.page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
-      // Scroll through the session a frame at a time, and look at how long the frames took.
+      await session.evaluate((element) => {
+        element.scrollTop -= element.clientHeight / 2;
+      });
+      await expect(session.getByText("Message number 9950", { exact: true })).toBeInViewport();
+      expect(await session.locator("article").count()).toBeLessThan(60);
+
+      // Scroll down through the session a frame at a time, and look at how long the frames took.
       const frames = await session.evaluate(async (element) => {
         const durations: number[] = [];
-        const step = (element.scrollHeight - element.clientHeight) / 300;
+        const step = (element.scrollHeight - element.clientHeight - element.scrollTop) / 300;
         let last = performance.now();
         for (let index = 0; index < 300; index += 1) {
           // oxlint-disable-next-line no-await-in-loop -- each frame follows the one before
@@ -441,7 +453,7 @@ test.describe("stopping a reply and long sessions in the real app", () => {
       const sorted = frames.toSorted((a, b) => a - b);
       const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
       // Sixty frames a second is 16.7 ms a frame. A shared machine gets more room; a version that
-      // drew all 10,000 messages would take far longer than this for every frame.
+      // drew every turn it had read would take far longer than this for every frame.
       expect(p95, `95% of frames took at most ${p95.toFixed(1)} ms`).toBeLessThan(50);
 
       await app.page.getByRole("button", { name: "Jump to latest" }).click();
