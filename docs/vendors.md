@@ -39,13 +39,25 @@ page and the [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/over
   spend a plan through them; Arden Code offers no plan of its own, asks only its own Claude Code, and never sees a
   token. Check this line again before a release.
 - It ships nothing of Anthropic's: no SDK and no copy of Claude Code.
-- The agent is called **Claude**. **Claude Code** names the program, in plain sentences. There is no Anthropic logo or
-  brand color in the app (ADR 0003), and About says Arden Code is not affiliated with Anthropic or OpenAI.
-- Claude's icon in the agent menu is Lucide's bot, not Anthropic's mark (ADR 0044). Checked on 2026-10-10 against the
-  [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) page ("Any other use of Anthropic's
-  names or logos … requires our written permission") and the
-  [Trademark Guidelines](https://www.anthropic.com/legal/trademark-guidelines) (only in materials Anthropic approved
-  beforehand, unchanged). The mark comes in only with Anthropic's written permission.
+- The agent is called **Claude**. **Claude Code** names the program, in plain sentences. There is no Anthropic brand
+  color in the interface, and About says Arden Code is not affiliated with Anthropic or OpenAI.
+- Claude's symbol identifies the agent in the agent menu and the session (ADR 0064), beside its name. Its source and
+  permission are recorded apart, under Artwork below.
+
+### Artwork
+
+The terms above say any other use of Anthropic's names or logos "requires our written permission", and the
+[Trademark Guidelines](https://www.anthropic.com/legal/trademark-guidelines) allow them only in materials Anthropic
+approved beforehand (both checked on 2026-10-10). ADR 0064 is the project's own decision to use the artwork anyway,
+for agent identification only; it is not a permission and does not change what the terms say.
+
+| File | Used in the app | Source | Permission |
+|---|---|---|---|
+| `brand/reference/agents/claude-symbol.svg` (and its `.png`) | Yes: the agent menu and the session's identity (`ClaudeLogo.tsx`) | Supplied by the maintainer; the download URL was not recorded | None obtained or verified |
+| `brand/reference/agents/chatgpt-logo.svg` (and its `.png`) | No: it waits for the Codex driver | Supplied by the maintainer; the download URL was not recorded | None obtained or verified |
+
+A release's checklist ([releasing.md](releasing.md)) has a step for this table: before anything is distributed, the
+permission column is settled, or the artwork comes out of the app.
 
 ## OpenAI: Codex
 

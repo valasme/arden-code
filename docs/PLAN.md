@@ -56,7 +56,7 @@ All of it is production-grade, so real features plug into it later.
 | | |
 |---|---|
 | Product name | Arden Code |
-| Tagline | A desktop cockpit for Claude Code and Codex ([ADR 0057](adr/0057-linux-x64-as-a-second-platform.md)) |
+| Tagline | A desktop cockpit for Claude Code, on Windows and Linux ([ADR 0105](adr/0105-the-tagline-names-what-ships.md)): it names only what ships |
 | Repository | [github.com/valasme/arden-code](https://github.com/valasme/arden-code), public |
 | App identifier | `io.github.valasme.arden`. **Permanent, never change it:** it keys the data folders, notifications and updates |
 | Executable | `arden-code.exe` on Windows, `arden-code` on Linux. The window title and Task Manager show "Arden Code" |
@@ -69,7 +69,7 @@ All of it is production-grade, so real features plug into it later.
 
 ## 3. Principles
 
-1. **Private by default.** No telemetry. The only automatic network request is the update check to GitHub.
+1. **Private by default.** No telemetry. Arden Code's own only automatic network request is the update check to GitHub. The agent programs it runs reach their vendors with their own sign-in, and the automatic ones, the usage limits and the sign-in checks, are named in §13 and in `PRIVACY.md`.
 2. **Hands off credentials.** Vendor CLIs handle sign-in. Arden Code never reads, stores or forwards tokens.
 3. **Native to its platform.** On Windows 11, Snap Layouts, Windows keyboard conventions, regional formats, contrast themes and text scaling; on Linux, the desktop's frame, locale and text size ([ADR 0057](adr/0057-linux-x64-as-a-second-platform.md)).
 4. **Keyboard-first and accessible.** WCAG 2.2 AA ([ADR 0067](adr/0067-accessibility-comes-back.md)). Everything works by keyboard. Keyboard focus is visible, never loud.
@@ -82,7 +82,7 @@ All of it is production-grade, so real features plug into it later.
 
 - **Platforms** ([ADR 0057](adr/0057-linux-x64-as-a-second-platform.md)):
   - Windows 11 (build 22000 or later), x64. The installer politely refuses Windows 10. We test on 24H2 and 25H2.
-  - Linux x64: any current desktop session, Wayland or X11, with no named distribution or desktop. CI is GitHub's Ubuntu runner. Omarchy is a check before a release.
+  - Linux x64. Checked on Hyprland, GNOME and KDE Plasma on Wayland, and on an X11 session ([linux-desktops.md](linux-desktops.md)). Meant for any current desktop session, Wayland or X11, with no named distribution or desktop: that is the aim, not what has been checked. CI is GitHub's Ubuntu runner, with no desktop. A Wayland smoke test, which records the compositor and WebKitGTK versions, is a check before a release.
 - **Runtime:** Tauri 2.12 on WebView2 (evergreen, preinstalled on Windows 11), and on WebKitGTK 4.1 on Linux. Tauri 3 is in alpha; revisit when it's stable.
 - **Linux packages** ([ADR 0062](adr/0062-linux-packages-and-updates.md)): a `.deb`, an `.rpm` and an AppImage, built on Ubuntu 22.04, each updating through the same signed updater as Windows. The package puts the app on `PATH` as `arden-code`, the terminal command. Settings live in `~/.config/io.github.valasme.arden` and the rest in `~/.local/share/io.github.valasme.arden`, following the XDG base directories ([ADR 0059](adr/0059-where-files-live-on-linux.md)).
 - **Installer:** NSIS, per user, so no admin prompt.
@@ -351,7 +351,7 @@ The command palette is a wide panel high on the screen: a large search line, the
 - **Windows keys stay untouched:** Alt+F4, Alt+Space and Win+… keep their Windows meaning.
 - **Context menus** open with Shift+F10 and the Menu key, as well as right-click. Cut and Paste edit the field the menu was opened on, at the selection it had then, even when the clipboard answers after the focus has moved; if that text changed meanwhile, nothing is edited and a notice says so. A clipboard that cannot be read or written is said in a notice too. A field that does not say what is selected in it (an email address, a number) has Paste and Select all only.
 
-### 6.5 Session view placeholder and the Demo agent
+### 6.5 The session view and the Demo agent
 
 - **Layout:** the turns sit in a centered reading column, at most 45rem wide. The person's message is a filled block at the end of the line; the reply follows under the agent's name with no box. Tool calls, file changes and thinking are quiet lines along a rule, and turns are separated by space. How much of them shows is the session's transcript view: Normal folds the thinking and each tool's output, Thinking opens the thinking, Verbose opens everything; a session's menu changes its own ([ADR 0051](adr/0051-transcript-views.md)).
 - **Message box:**
@@ -360,7 +360,7 @@ The command palette is a wide panel high on the screen: a large search line, the
   - Enter sends; Shift+Enter adds a line.
   - Enter never sends while a character is still being composed (accent keys, input methods for other scripts).
   - Spellcheck is on.
-- **Demo agent:** clearly labeled as a demo.
+- **Demo agent:** a local preview beside Claude, clearly labeled as one. It runs no program and changes no file.
   - It streams markdown, code blocks, thinking, tool-call cards, file-change cards and errors.
   - Everything goes through the real pipeline: Rust driver → channel → store → virtualized list → Streamdown.
 - **Streaming:** a reply's text is shown at a steady pace, a few characters on every frame, and the view keeps its end in view in the frame it grows ([ADR 0049](adr/0049-a-reply-streams-at-a-steady-pace.md)).
@@ -739,9 +739,11 @@ Nothing measures the release build on Linux.
 ## 13. Privacy
 
 - **Nothing is collected:** no telemetry, no analytics, no crash uploads.
-- **Automatic network access:** only the update check to GitHub Releases, which exposes your IP address to GitHub. It can be turned off.
-- **Everything else is user-initiated**, such as opening a link.
-- **Sessions stay on this computer,** in the local data folder. They are never part of a diagnostics bundle.
+- **`PRIVACY.md` says it for the person,** in three parts: the files Arden Code keeps, the requests it makes itself, and what the agent programs it runs send to their vendors. It changes with this section.
+- **Arden Code's own automatic network access:** only the update check to GitHub Releases, which exposes your IP address to GitHub. It can be turned off.
+- **Automatic requests through installed programs:** finding the programs runs `claude auth status`, `gh auth status` and `glab auth status` after start and on Look again, which can reach the vendor or host; one Claude Code starts in the Playground at start to report its slash commands (§6.11), and reaches Anthropic as it does in a terminal; and the usage limits ask Claude Code, which asks Anthropic (below). Show usage limits turns the second off.
+- **Everything else is user-initiated**, such as opening a link, or sending a message, which the agent program sends to its vendor.
+- **Sessions stay on this computer,** in `sessions.db` in the local data folder, and hold the conversation: messages, replies, tool calls and their output. They are kept until the person deletes them, and a deleted session is overwritten in the file. They are never part of a diagnostics bundle. Reset Arden Code, and on Windows the uninstaller's "Also delete my settings, sessions and logs", delete them; removing a Linux package does not.
 - **Logs never leave the machine.** "Export diagnostics" creates a local zip, and you decide whether to share it.
 - **Redaction:** logs strip the user folder path, tokens and email addresses.
 - **Usage limits:** when Arden Code asks Claude Code for the person's usage limits, Claude Code asks Anthropic with its own sign-in. Arden Code reads only the percentages and reset times, keeps them in memory, and never sees a token. Show usage limits turns this off.

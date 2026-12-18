@@ -9,7 +9,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
-| [0002](0002-product-identity.md) | Product identity: Arden Code | Accepted |
+| [0002](0002-product-identity.md) | Product identity: Arden Code | Accepted; the tagline superseded by [0105](0105-the-tagline-names-what-ships.md) |
 | [0003](0003-license-privacy-and-vendor-posture.md) | MIT license, zero telemetry, hands off credentials | Accepted |
 | [0004](0004-platform-windows-11-x64-tauri-2.md) | Windows 11 x64 on Tauri 2 | Superseded by [0057](0057-linux-x64-as-a-second-platform.md) |
 | [0005](0005-repository-layout.md) | Light monorepo | Accepted |
@@ -64,7 +64,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0054](0054-what-moves-and-how.md) | What moves, and how | Accepted |
 | [0055](0055-the-warm-start-gate-is-on-the-pages-share.md) | The warm start's gate is on the page's share | Accepted; the best of the rounds superseded by [0082](0082-the-start-up-gates-take-the-median-round.md) |
 | [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) | The stock theme and a lighter accessibility bar | Accepted, accessibility superseded by 0067 |
-| [0057](0057-linux-x64-as-a-second-platform.md) | Linux x64 as a second platform | Accepted |
+| [0057](0057-linux-x64-as-a-second-platform.md) | Linux x64 as a second platform | Accepted; the tagline superseded by [0105](0105-the-tagline-names-what-ships.md) |
 | [0058](0058-what-replaces-the-job-object-on-linux.md) | What replaces the Job Object on Linux | Accepted |
 | [0059](0059-where-files-live-on-linux.md) | Where files live on Linux | Accepted |
 | [0060](0060-the-linux-window-frame.md) | The Linux window frame | Accepted |
@@ -110,3 +110,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0102](0102-one-shortcut-grammar-and-a-shortcut-changes-in-one-go.md) | One shortcut grammar, and a shortcut changes in one go | Accepted |
 | [0103](0103-dates-and-numbers-apart-and-native-text-from-the-catalog.md) | Dates and numbers apart, and native text from the catalog | Accepted |
 | [0104](0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md) | The page ships what it uses, and its entry chunk has a budget | Accepted |
+| [0105](0105-the-tagline-names-what-ships.md) | The tagline names what ships | Accepted |

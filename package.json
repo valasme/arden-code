@@ -2,7 +2,7 @@
   "name": "arden-code",
   "version": "0.1.0",
   "private": true,
-  "description": "A desktop cockpit for Claude Code and Codex, on Windows and Linux",
+  "description": "A desktop cockpit for Claude Code, on Windows and Linux",
   "license": "MIT",
   "repository": "github:valasme/arden-code",
   "type": "module",

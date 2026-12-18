@@ -223,7 +223,7 @@ pub fn take_web_engine_notice() -> Result<Option<AppError>, AppError> {
     Ok(crate::webview::take_failure().then(|| AppError::new(ErrorCode::WebEngineFailed)))
 }
 
-/// Opens the folder that holds the log files in Explorer.
+/// Opens the folder that holds the log files, in the system's file manager.
 ///
 /// # Errors
 ///
