@@ -1076,8 +1076,6 @@ export const events = {
 };
 
 /* Constants */
-export const LOG_ENTRIES = 5000 as const;
-
 export const NAME_LENGTH = 100 as const;
 
 export const TURN_PAGE = 50 as const;

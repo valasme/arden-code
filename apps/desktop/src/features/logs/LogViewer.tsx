@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useFormatters } from "@/features/settings/useFormatters";
-import { commands, type Entry, LOG_ENTRIES } from "@/ipc/bindings";
+import { commands, type Entry } from "@/ipc/bindings";
 import { logsQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
@@ -82,24 +82,24 @@ export function LogViewer() {
     return Number.isNaN(date.getTime()) ? timestamp : formatters.dateTime(date);
   };
 
-  const said = isPending
-    ? isFetching
-      ? t("logs.reading")
-      : ""
-    : entries.length === 0
-      ? data && data.unreadable === 0
-        ? t("logs.none")
-        : ""
-      : matching.length === 0
+  // What the page says it shows, with what was left out of the read when it says anything.
+  const shows = () => {
+    if (isPending) return isFetching ? t("logs.reading") : "";
+    if (entries.length === 0) return data?.unreadable === 0 ? t("logs.none") : "";
+    const said =
+      matching.length === 0
         ? t("logs.empty")
         : t("logs.showing", {
             from: formatters.number(at * PAGE + 1),
             to: formatters.number(at * PAGE + visible.length),
             total: formatters.number(matching.length),
           });
-  const limit = data?.limited
-    ? ` ${t("logs.limited", { count: LOG_ENTRIES, formatted: formatters.number(LOG_ENTRIES) })}`
-    : "";
+    // The number read, which the bytes read can make fewer than the most it reads.
+    const limit = data?.limited
+      ? ` ${t("logs.limited", { count: entries.length, formatted: formatters.number(entries.length) })}`
+      : "";
+    return said + limit;
+  };
 
   return (
     <main className="h-full overflow-y-auto">
@@ -206,8 +206,7 @@ export function LogViewer() {
           tabIndex={-1}
           className="mb-3 text-xs text-muted-foreground focus-visible:outline-none"
         >
-          {said}
-          {said === "" || isPending ? "" : limit}
+          {shows()}
         </p>
 
         {visible.length === 0 ? null : (

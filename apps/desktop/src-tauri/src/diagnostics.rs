@@ -116,7 +116,7 @@ pub fn open_bug_report(app: AppHandle) -> Result<(), AppError> {
 }
 
 /// How many of the newest log entries the log viewer reads at most.
-pub const LOG_ENTRIES: u32 = 5000;
+const LOG_ENTRIES: usize = 5000;
 
 /// The newest entries of the log files, newest first, for the log viewer, read off the main
 /// thread: log files can be large, and the viewer shows the newest part (F-213). Files that could
@@ -131,11 +131,9 @@ pub const LOG_ENTRIES: u32 = 5000;
 #[specta::specta]
 pub async fn read_logs(paths: State<'_, AppPaths>) -> Result<entries::LogRead, AppError> {
     let folder = paths.logs_dir();
-    tauri::async_runtime::spawn_blocking(move || {
-        entries::read_newest(&folder, LOG_ENTRIES as usize)
-    })
-    .await
-    .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))
+    tauri::async_runtime::spawn_blocking(move || entries::read_newest(&folder, LOG_ENTRIES))
+        .await
+        .map_err(|error| AppError::new(ErrorCode::Unexpected).with_details(error.to_string()))
 }
 
 /// Saves a diagnostics bundle to a file the person chooses: the recent logs, the settings, system
