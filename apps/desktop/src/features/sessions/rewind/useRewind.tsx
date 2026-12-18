@@ -13,6 +13,7 @@ import { toAppError } from "@/lib/errors";
 import { useDraftsStore } from "@/state/drafts";
 import { useRepliesStore } from "@/state/replies";
 
+import { readEveryTurn } from "../turnPages";
 import type { BackgroundWorkGate } from "../useBackgroundWorkGate";
 import { RewindDialog, withFiles, withTurns } from "./RewindDialog";
 import { RewindList } from "./RewindList";
@@ -93,7 +94,14 @@ export function useRewind(session: Session | undefined, keepWork: BackgroundWork
       return;
     }
     setOrigin(document.activeElement);
-    setListOpen(true);
+    // The list offers every message, not only those the page holds (ADR 0101).
+    readEveryTurn(queryClient, sessionId)
+      .catch((error: unknown) => {
+        showErrorToast(toAppError(error));
+      })
+      .finally(() => {
+        setListOpen(true);
+      });
   };
 
   const rewind = async (turnId: string, scope: RewindScope): Promise<void> => {

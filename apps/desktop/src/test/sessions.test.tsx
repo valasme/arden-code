@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { z } from "zod";
 
-import { commands, type Session, type TurnEvent } from "@/ipc/bindings";
+import { commands, type Session, TURN_PAGE, type TurnEvent } from "@/ipc/bindings";
 
 import {
   archivedAt,
@@ -40,7 +40,7 @@ describe("The stand-in for Rust's sessions", () => {
 
     const linked = await commands.createLinkedSession("s1");
 
-    expect(await commands.getSession(linked.id)).toMatchObject({
+    expect(await commands.getSession(linked.id, TURN_PAGE)).toMatchObject({
       projectId: "p1",
       agent: "claude",
       model: "opus",
@@ -64,7 +64,7 @@ describe("The stand-in for Rust's sessions", () => {
 
     const linked = await commands.createLinkedSession("s1");
 
-    expect((await commands.getSession(linked.id)).permissionMode).toBe("manual");
+    expect((await commands.getSession(linked.id, TURN_PAGE)).permissionMode).toBe("manual");
   });
 
   it("refuses to pin an archived session", async () => {
@@ -85,7 +85,7 @@ describe("The stand-in for Rust's sessions", () => {
 
     await commands.removeProject("p1");
 
-    expect((await commands.getSession("s2")).linkedFrom).toBeNull();
+    expect((await commands.getSession("s2", TURN_PAGE)).linkedFrom).toBeNull();
   });
 
   it("streams each reply into its own session's channel", async () => {

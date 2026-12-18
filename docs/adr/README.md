@@ -106,3 +106,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0098](0098-changes-reads-one-diff-and-says-what-else-changed.md) | Changes reads one diff, and says what else changed | Accepted |
 | [0099](0099-a-rewind-is-settled-before-it-is-reported.md) | A rewind is settled before it is reported | Accepted |
 | [0100](0100-a-side-question-is-numbered-and-ends-with-its-session.md) | A side question is numbered, and ends with its session | Accepted |
+| [0101](0101-saves-run-in-order-off-the-main-thread-and-a-long-session-comes-by-page.md) | Saves run in order off the main thread, and a long session comes by page | Accepted |

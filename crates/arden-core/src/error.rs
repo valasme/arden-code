@@ -204,6 +204,9 @@ pub enum ErrorCode {
     /// may be back (ADR 0071).
     #[serde(rename = "ARD-AGT-044")]
     FilesRewindUnsettled,
+    /// A turn that could not be read was not saved to the file chosen (ADR 0101).
+    #[serde(rename = "ARD-AGT-045")]
+    TurnNotSaved,
     /// Programs cannot be started and supervised on this computer.
     #[serde(rename = "ARD-PROC-001")]
     ProcessSupervisor,
@@ -284,6 +287,7 @@ impl ErrorCode {
             Self::FoldersWhileReplying => "ARD-AGT-042",
             Self::TaskNotStopped => "ARD-AGT-043",
             Self::FilesRewindUnsettled => "ARD-AGT-044",
+            Self::TurnNotSaved => "ARD-AGT-045",
             Self::ProcessSupervisor => "ARD-PROC-001",
             Self::UpdateInstall => "ARD-UPD-001",
             Self::WindowsSystemMenu => "ARD-WIN-001",

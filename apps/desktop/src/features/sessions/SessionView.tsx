@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDownIcon, EllipsisIcon, FolderIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useCommands } from "@/features/commands/CommandsProvider";
@@ -56,6 +57,7 @@ import { useRewind } from "./rewind/useRewind";
 import { SideQuestionOverlay } from "./SideQuestionOverlay";
 import { isSideQuestion } from "./slashCommands";
 import { useSideQuestion } from "./useSideQuestion";
+import { readEarlierTurns, readEveryTurn } from "./turnPages";
 import { TurnView } from "./TurnView";
 import type { AnswerOutcome } from "./items/useAnswering";
 import { useOpenFolder } from "./useOpenFolder";
@@ -69,6 +71,37 @@ const STICK_DISTANCE = 80;
 const ESTIMATED_HEIGHT = 180;
 /** How many messages beyond the visible ones are drawn, so a scroll never shows a gap. */
 const OVERSCAN = 6;
+/** How close to the top the person must scroll for the earlier turns to be read (ADR 0101). */
+const EARLIER_DISTANCE = 400;
+
+/** The most frames the view follows a turn whose place it keeps. */
+const HOLD_FRAMES = 60;
+
+/**
+ * Keeps the drawn turn `held.id` at `held.top` from the transcript's top, frame by frame, until it
+ * has stayed there for two frames: the turns above it are measured as they are drawn, which moves
+ * it, and the view moves with it.
+ */
+function holdPlace(element: HTMLElement, held: { id: string; top: number }) {
+  let frames = 0;
+  let still = 0;
+  const step = () => {
+    const turn = element.querySelector(`[data-turn="${CSS.escape(held.id)}"]`);
+    if (turn) {
+      const drift =
+        turn.getBoundingClientRect().top - element.getBoundingClientRect().top - held.top;
+      if (Math.abs(drift) >= 1) {
+        element.scrollTop += drift;
+        still = 0;
+      } else {
+        still += 1;
+      }
+    }
+    frames += 1;
+    if (still < 2 && frames < HOLD_FRAMES) requestAnimationFrame(step);
+  };
+  step();
+}
 
 /**
  * The session view: the session's turns so far, and the message box. Only the messages
@@ -178,6 +211,55 @@ export function SessionView({ id }: { id: string }) {
         (failure: unknown) => toAppError(failure),
       ),
     [id],
+  );
+
+  // A long session comes by page (ADR 0101): near the top, the turns before are read, and the
+  // turn that was at the top keeps its place on the screen once they are above it.
+  const earlier = session?.earlierTurns ?? 0;
+  const keepPlace = useRef<{ id: string; top: number } | null>(null);
+  const readEarlier = () => {
+    const element = transcript.current;
+    if (!element || earlier === 0) return;
+    // The turn at the top when the earlier ones arrive, wherever the view has gone meanwhile.
+    const atTop = () => {
+      const row = virtualizer.getVirtualItemForOffset(element.scrollTop);
+      const turn = row === undefined ? undefined : turns[row.index];
+      if (row && turn) keepPlace.current = { id: turn.id, top: row.start - element.scrollTop };
+    };
+    readEarlierTurns(queryClient, id, atTop).catch((failure: unknown) => {
+      showErrorToast(toAppError(failure));
+    });
+  };
+  const firstTurn = turns[0]?.id;
+  useLayoutEffect(() => {
+    const held = keepPlace.current;
+    const element = transcript.current;
+    if (!held || !element) return;
+    const at = turns.findIndex((turn) => turn.id === held.id);
+    if (at <= 0) return;
+    keepPlace.current = null;
+    // First to where the turn is guessed to be, so it is drawn; then, as the turns around it are
+    // measured and the guesses give way, the view follows it until it stays still.
+    const [start] = virtualizer.getOffsetForIndex(at, "start") ?? [0];
+    element.scrollTop = start - held.top;
+    holdPlace(element, held);
+    // Only when turns arrive before the first one.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstTurn]);
+
+  // A turn that could not be read can be kept, as it is in the file, to report (ADR 0101).
+  const saveUnreadable = useCallback(
+    (turnId: string) => {
+      commands
+        .saveUnreadableTurn(id, turnId)
+        .then((path) => {
+          if (path !== null) toast.success(t("items.error.turnSaved", { path }));
+        })
+        .catch((failure: unknown) => {
+          showErrorToast(toAppError(failure));
+        });
+    },
+    [id, t],
   );
 
   const scrollToEnd = () => {
@@ -427,6 +509,7 @@ export function SessionView({ id }: { id: string }) {
             stuck.current = distance < STICK_DISTANCE || (stuck.current && !movedUp);
             if (stuck.current) heldAt.current = Math.max(heldAt.current, element.scrollTop);
             setAtEnd(stuck.current);
+            if (element.scrollTop < EARLIER_DISTANCE) readEarlier();
           }}
         >
           {count === 0 ? (
@@ -449,8 +532,9 @@ export function SessionView({ id }: { id: string }) {
                       key={row.key}
                       ref={watchTurn}
                       data-index={row.index}
-                      aria-posinset={row.index + 1}
-                      aria-setsize={count}
+                      data-turn={turn.id}
+                      aria-posinset={earlier + row.index + 1}
+                      aria-setsize={earlier + count}
                       className="absolute top-0 left-0 w-full"
                       style={{ transform: `translateY(${row.start}px)` }}
                     >
@@ -463,6 +547,7 @@ export function SessionView({ id }: { id: string }) {
                         {...(agent === "claude"
                           ? { rewindBlocked, onRewind: rewind.rewindTo }
                           : {})}
+                        onSaveUnreadable={saveUnreadable}
                       />
                     </article>
                   );
@@ -548,7 +633,7 @@ export function SessionView({ id }: { id: string }) {
                   setBackgroundOpen(true);
                   return true;
                 },
-                turns,
+                turns: () => readEveryTurn(queryClient, id).then((held) => held?.turns ?? turns),
                 agent,
                 projectId: session.projectId,
               });

@@ -143,6 +143,7 @@ A shared `packages/ui` gets split out only once a second consumer, such as a web
 
 - **The Rust side owns** settings, logging, diagnostics, child processes, OS integration and updates, and later the agents.
 - **The web UI owns** presentation. It talks to Rust only through generated, typed commands, events and channels.
+- **Saves run on one worker of their own.** The session and settings commands run off the main thread, one at a time, in the order the page sent them ([ADR 0101](adr/0101-saves-run-in-order-off-the-main-thread-and-a-long-session-comes-by-page.md)).
 - **There is one main window.** A second launch, or running `arden-code <folder>`, forwards its arguments to the running instance and focuses it.
 
 ### 5.3 Frontend stack
@@ -191,10 +192,10 @@ Versions are current at the time of writing. Renovate keeps them fresh.
 
 - **Settings** live in `settings.json`, in the roaming data folder.
 - **Sessions**, with their projects and turns, live in `sessions.db`, a SQLite file in the local data folder ([ADR 0035](adr/0035-saving-sessions.md)).
-  - The list of sessions is read at start; a session's turns when it is first opened.
+  - The list of sessions is read at start; a session's turns when it is first opened, outside the store's lock. The page takes them by page: the latest 50, then 50 more each time the transcript reaches its top ([ADR 0101](adr/0101-saves-run-in-order-off-the-main-thread-and-a-long-session-comes-by-page.md)).
   - A session is written when it is made or changed, and a turn when its message is sent, when a request in it starts waiting for the person (an approval or a question, [ADR 0039](adr/0039-working-with-claude.md)), and when its reply ends. Nothing else is written while a reply streams.
   - A reply cut off by closing the app comes back as failed. Ids are never reused.
-  - A damaged file is set aside with the files beside it, and the app starts with no sessions (`ARD-AGT-004`); a file made by a newer version is left as it is and sessions are kept in memory (`ARD-AGT-039`); a turn that cannot be read stands as a note in its place (`ARD-AGT-040`) ([ADR 0085](adr/0085-only-a-damaged-sessions-file-is-set-aside.md)).
+  - A damaged file is set aside with the files beside it, and the app starts with no sessions (`ARD-AGT-004`); a file made by a newer version is left as it is and sessions are kept in memory (`ARD-AGT-039`); a turn that cannot be read stands as a note in its place (`ARD-AGT-040`), which can save the turn as it is to a file ([ADR 0085](adr/0085-only-a-damaged-sessions-file-is-set-aside.md), [ADR 0101](adr/0101-saves-run-in-order-off-the-main-thread-and-a-long-session-comes-by-page.md)).
 - Each project records whether the person trusts it, and each Claude session the id of its conversation in Claude Code ([ADR 0039](adr/0039-working-with-claude.md)).
 - Timestamps are stored in UTC and shown in local time.
 

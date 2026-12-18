@@ -16,7 +16,7 @@ use arden_agents::folders::FolderProblem;
 use arden_agents::model::{
     AgentKind, ApprovalAction, ApprovalState, Effort, Item, Model, NewSession, PermissionMode,
     PlanState, Project, QuestionAnswer, QuestionState, Session, SessionList, SessionSummary, Turn,
-    TurnEvent,
+    TurnEvent, TurnPage,
 };
 use arden_agents::playground::PLAYGROUND_ID;
 use arden_agents::rewind::{FilesRefusal, RewindPreview, RewindScope, Rewound};
@@ -33,7 +33,7 @@ pub type Sessions = Arc<SessionStore>;
 /// What the person is told when the store cannot do what was asked.
 fn app_error(error: StoreError) -> AppError {
     match error {
-        StoreError::UnknownProject | StoreError::UnknownSession => {
+        StoreError::UnknownProject | StoreError::UnknownSession | StoreError::UnknownTurn => {
             AppError::new(ErrorCode::SessionNotFound)
         }
         StoreError::TurnRunning => AppError::new(ErrorCode::TurnRunning),
@@ -544,11 +544,17 @@ pub fn set_session_project(
 pub async fn pick_folder(
     app: tauri::AppHandle,
     sessions: State<'_, Sessions>,
+    saves: State<'_, crate::saves::Saves>,
 ) -> Result<Option<Project>, AppError> {
     let Some(folder) = crate::commands::choose_folder(&app).await? else {
         return Ok(None);
     };
-    let project = sessions.open_folder(&folder).map_err(app_error)?;
+    // Saving the project takes its turn after the changes sent before it (ADR 0101).
+    let sessions = Arc::clone(&sessions);
+    let project = saves
+        .run(move || sessions.open_folder(&folder))
+        .await?
+        .map_err(app_error)?;
     tracing::info!(project = %project.id, "a folder was opened as a project");
     Ok(Some(project))
 }
@@ -596,15 +602,77 @@ pub fn copy_session(
     Ok(session)
 }
 
-/// A session with all of its turns.
+/// How many turns the page is sent at a time: a long session comes by page (ADR 0101).
+pub const TURN_PAGE: u32 = 50;
+
+/// A session with its latest `turns` turns, and how many came before them (ADR 0101). The page
+/// asks for at least [`TURN_PAGE`], and for as many as it has when it reads a session again.
 ///
 /// # Errors
 ///
 /// Returns an error when there is no such session, or its turns cannot be read.
 #[tauri::command]
 #[specta::specta]
-pub fn get_session(id: String, sessions: State<'_, Sessions>) -> Result<Session, AppError> {
-    sessions.session(&id).map_err(app_error)
+pub fn get_session(
+    id: String,
+    turns: u32,
+    sessions: State<'_, Sessions>,
+) -> Result<Session, AppError> {
+    let count = usize::try_from(turns.max(TURN_PAGE)).unwrap_or(usize::MAX);
+    sessions.latest_turns(&id, count).map_err(app_error)
+}
+
+/// The [`TURN_PAGE`] turns of a session that came before the turn `before`, and how many came
+/// before them (ADR 0101).
+///
+/// # Errors
+///
+/// Returns an error when there is no such session, or its turns cannot be read.
+#[tauri::command]
+#[specta::specta]
+pub fn earlier_turns(
+    session_id: String,
+    before: String,
+    sessions: State<'_, Sessions>,
+) -> Result<TurnPage, AppError> {
+    let count = usize::try_from(TURN_PAGE).unwrap_or(usize::MAX);
+    sessions
+        .earlier_turns(&session_id, &before, count)
+        .map_err(app_error)
+}
+
+/// Saves a turn that cannot be read, as it is in the sessions file, to a file the person chooses,
+/// to keep or report (ADR 0085, ADR 0101). Returns where, or nothing when the person cancelled.
+///
+/// # Errors
+///
+/// Returns an error when there is no such session or turn, it cannot be read from the sessions
+/// file, the file chosen cannot be written, or the system's dialog failed.
+#[tauri::command]
+#[specta::specta]
+pub async fn save_unreadable_turn(
+    app: tauri::AppHandle,
+    session_id: String,
+    turn_id: String,
+    sessions: State<'_, Sessions>,
+) -> Result<Option<String>, AppError> {
+    let Some(path) =
+        crate::commands::choose_file(&app, crate::commands::FileKind::TurnToSave).await?
+    else {
+        return Ok(None);
+    };
+    let sessions = Arc::clone(&sessions);
+    off_the_main_thread(move || {
+        let saved = sessions
+            .saved_turn(&session_id, &turn_id)
+            .map_err(app_error)?;
+        std::fs::write(&path, saved).map_err(|error| {
+            AppError::new(ErrorCode::TurnNotSaved).with_details(error.to_string())
+        })?;
+        tracing::info!(session = %session_id, turn = %turn_id, "an unreadable turn was saved to a file");
+        Ok(Some(path.to_string_lossy().into_owned()))
+    })
+    .await?
 }
 
 /// Remembers that the page opened a session, to open it again at the next start (ADR 0036).

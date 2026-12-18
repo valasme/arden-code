@@ -24,6 +24,8 @@ interface ItemViewProps {
   onAnswerQuestions: QuestionsHandler;
   /** Hands the person's answer to the agent's plan back to it. */
   onAnswerPlan: PlanHandler;
+  /** Saves the turn as it is in the sessions file, when it could not be read (ADR 0101). */
+  onSaveTurn?: () => void;
 }
 
 /** An agent's text, shown at a steady pace while it streams in (#132). */
@@ -41,6 +43,7 @@ export function ItemView({
   onAnswer,
   onAnswerQuestions,
   onAnswerPlan,
+  onSaveTurn,
 }: ItemViewProps) {
   switch (item.type) {
     case "text":
@@ -67,7 +70,13 @@ export function ItemView({
         />
       );
     case "error":
-      return <ErrorItem message={item.message} code={item.code ?? null} />;
+      return (
+        <ErrorItem
+          message={item.message}
+          code={item.code ?? null}
+          {...(item.code === "ARD-AGT-040" && onSaveTurn ? { onSave: onSaveTurn } : {})}
+        />
+      );
     case "approval":
       return (
         <ApprovalItem

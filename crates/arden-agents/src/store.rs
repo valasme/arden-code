@@ -19,7 +19,8 @@ use crate::driver::{
 use crate::model::{
     AgentKind, ApprovalState, Choices, Effort, FolderChange, Item, Model, NewSession,
     PermissionMode, PlanState, Project, ProjectKind, ProjectListing, QuestionAnswer, QuestionState,
-    RewindIds, Session, SessionList, SessionSummary, Turn, TurnEvent, TurnOrigin, TurnStatus,
+    RewindIds, Session, SessionList, SessionSummary, Turn, TurnEvent, TurnOrigin, TurnPage,
+    TurnStatus,
 };
 use crate::rewind::{
     self, FilesRefusal, FilesRewind, Landing, RewindPreview, RewindScope, Rewound, TurnsRefusal,
@@ -40,6 +41,8 @@ const ANSWER_PATIENCE: std::time::Duration = std::time::Duration::from_secs(10);
 pub enum StoreError {
     UnknownProject,
     UnknownSession,
+    /// The session has no such turn.
+    UnknownTurn,
     /// The session's agent is still replying to the last message.
     TurnRunning,
     /// A name for a session is empty, or longer than [`NAME_LENGTH`].
@@ -233,6 +236,7 @@ impl Entry {
             added_folders: session.added_folders.clone(),
             folder_changes: session.folder_changes.clone(),
             turns: Vec::new(),
+            earlier_turns: 0,
         }
     }
 
@@ -739,6 +743,7 @@ impl Inner {
                 added_folders,
                 folder_changes: Vec::new(),
                 turns: Vec::new(),
+                earlier_turns: 0,
             },
             loaded: true,
             saved_turns: 0,
@@ -989,6 +994,9 @@ struct Shared {
     listener: Mutex<Option<SessionEventListener>>,
     /// The driver of each agent, which the store hands each session's work to.
     agents: Agents,
+    /// Called while a session's turns are read from the file, for a test to use the store then.
+    #[cfg(test)]
+    while_reading: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
 impl Shared {
@@ -1145,6 +1153,8 @@ impl SessionStore {
             }),
             listener: Mutex::new(None),
             agents,
+            #[cfg(test)]
+            while_reading: Mutex::new(None),
         });
         // An agent outliving the store tells nobody.
         for agent in shared.agents.all() {
@@ -2185,6 +2195,7 @@ impl SessionStore {
     /// Returns [`StoreError::UnknownSession`] when there is no such session, and
     /// [`StoreError::NotRead`] when its turns cannot be read from the file.
     pub fn session(&self, id: &str) -> Result<Session, StoreError> {
+        self.read_turns(id)?;
         let mut inner = self.lock();
         let Inner {
             sessions, database, ..
@@ -2192,6 +2203,113 @@ impl SessionStore {
         let entry = find(sessions, id)?;
         entry.load(database)?;
         Ok(entry.session.clone())
+    }
+
+    /// A session with only its latest `count` turns, and how many came before them, for the page
+    /// (ADR 0101).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::session`].
+    pub fn latest_turns(&self, id: &str, count: usize) -> Result<Session, StoreError> {
+        self.read_turns(id)?;
+        let mut inner = self.lock();
+        let Inner {
+            sessions, database, ..
+        } = &mut *inner;
+        let entry = find(sessions, id)?;
+        entry.load(database)?;
+        let all = &entry.session.turns;
+        let from = all.len().saturating_sub(count);
+        let mut session = entry.header();
+        session.turns = all[from..].to_vec();
+        session.earlier_turns = u32::try_from(from).unwrap_or(u32::MAX);
+        Ok(session)
+    }
+
+    /// The `count` turns of a session that came before the turn `before`, and how many came
+    /// before them (ADR 0101). A turn the session no longer has has none before it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::session`].
+    pub fn earlier_turns(
+        &self,
+        id: &str,
+        before: &str,
+        count: usize,
+    ) -> Result<TurnPage, StoreError> {
+        self.read_turns(id)?;
+        let mut inner = self.lock();
+        let Inner {
+            sessions, database, ..
+        } = &mut *inner;
+        let entry = find(sessions, id)?;
+        entry.load(database)?;
+        let all = &entry.session.turns;
+        let Some(end) = all.iter().position(|turn| turn.id == before) else {
+            return Ok(TurnPage {
+                turns: Vec::new(),
+                earlier: 0,
+            });
+        };
+        let from = end.saturating_sub(count);
+        Ok(TurnPage {
+            turns: all[from..end].to_vec(),
+            earlier: u32::try_from(from).unwrap_or(u32::MAX),
+        })
+    }
+
+    /// A turn of a session as it is in the file, every column as it was written, as JSON: for a
+    /// turn that cannot be read, to keep or report (ADR 0085, ADR 0101).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::UnknownSession`] when there is no such session,
+    /// [`StoreError::UnknownTurn`] when the file has no such turn of it, and
+    /// [`StoreError::NotRead`] when it cannot be read.
+    pub fn saved_turn(&self, session_id: &str, turn_id: &str) -> Result<String, StoreError> {
+        let reader = {
+            let mut inner = self.lock();
+            find(&mut inner.sessions, session_id)?;
+            inner.database.reader()
+        };
+        let read = match reader {
+            Some(reader) => reader.saved_turn(session_id, turn_id),
+            None => self.lock().database.saved_turn(session_id, turn_id),
+        };
+        read.map_err(|error| StoreError::NotRead(error.message))?
+            .ok_or(StoreError::UnknownTurn)
+    }
+
+    /// Reads a session's turns from the file the first time it is opened, without holding the
+    /// store's lock meanwhile (ADR 0101). A change that read them first, under the lock, keeps
+    /// what it read. A database in memory is read under the lock, by the caller.
+    fn read_turns(&self, id: &str) -> Result<(), StoreError> {
+        let reader = {
+            let mut inner = self.lock();
+            let loaded = find(&mut inner.sessions, id)?.loaded;
+            if loaded {
+                return Ok(());
+            }
+            inner.database.reader()
+        };
+        let Some(reader) = reader else {
+            return Ok(());
+        };
+        let turns = reader.turns(id);
+        #[cfg(test)]
+        if let Some(hook) = &*self.shared.while_reading.lock().expect("the hook") {
+            hook();
+        }
+        let turns = turns.map_err(|error| StoreError::NotRead(error.message))?;
+        let mut inner = self.lock();
+        let entry = find(&mut inner.sessions, id)?;
+        if !entry.loaded {
+            entry.session.turns = turns;
+            entry.loaded = true;
+        }
+        Ok(())
     }
 
     /// A session's added folders, in the order they were added (ADR 0074), without reading its
@@ -3210,6 +3328,7 @@ mod tests {
     use crate::model::{FileChangeKind, Item, StatusKind};
     use crate::playground;
     use arden_core::error::ErrorCode;
+    use std::time::Duration;
 
     fn store() -> SessionStore {
         store_with(
@@ -7800,5 +7919,156 @@ mod tests {
             vec![Heard::StopTask(id.clone(), "t1".to_owned())]
         );
         assert_eq!(demo.heard(), Vec::new());
+    }
+
+    /// `count` finished turns, numbered from 1 in their messages.
+    fn numbered(count: usize) -> Vec<(String, Vec<Item>)> {
+        (1..=count)
+            .map(|number| (format!("message {number}"), Vec::new()))
+            .collect()
+    }
+
+    fn prompts(turns: &[Turn]) -> Vec<String> {
+        turns.iter().map(|turn| turn.prompt.clone()).collect()
+    }
+
+    #[test]
+    fn a_session_opens_with_its_latest_turns_and_says_how_many_came_before() {
+        let store = store();
+        let id = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+            .expect("a session")
+            .id;
+        store.add_finished_turns(&id, numbered(120)).expect("added");
+
+        let opened = store.latest_turns(&id, 50).expect("the session");
+
+        assert_eq!(opened.turns.len(), 50);
+        assert_eq!(opened.turns[0].prompt, "message 71");
+        assert_eq!(opened.turns[49].prompt, "message 120");
+        assert_eq!(opened.earlier_turns, 70);
+        let short = store.latest_turns(&id, 500).expect("the session");
+        assert_eq!((short.turns.len(), short.earlier_turns), (120, 0));
+    }
+
+    #[test]
+    fn earlier_turns_come_a_page_at_a_time_back_to_the_first() {
+        let store = store();
+        let id = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+            .expect("a session")
+            .id;
+        store.add_finished_turns(&id, numbered(120)).expect("added");
+        let opened = store.latest_turns(&id, 50).expect("the session");
+
+        let page = store
+            .earlier_turns(&id, &opened.turns[0].id, 50)
+            .expect("a page");
+        assert_eq!(page.earlier, 20);
+        assert_eq!(
+            prompts(&page.turns),
+            (21..=70)
+                .map(|n| format!("message {n}"))
+                .collect::<Vec<_>>()
+        );
+        let first = store
+            .earlier_turns(&id, &page.turns[0].id, 50)
+            .expect("a page");
+        assert_eq!(first.earlier, 0);
+        assert_eq!(
+            prompts(&first.turns),
+            (1..=20).map(|n| format!("message {n}")).collect::<Vec<_>>()
+        );
+        let gone = store.earlier_turns(&id, "turn-gone", 50).expect("a page");
+        assert_eq!(
+            (gone.turns.len(), gone.earlier),
+            (0, 0),
+            "a turn no longer there has none before it"
+        );
+    }
+
+    #[test]
+    fn a_session_s_turns_are_read_from_the_file_while_the_store_serves_others() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let (long, other) = {
+            let store = store_in(&file);
+            let long = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+                .expect("a session")
+                .id;
+            store
+                .add_finished_turns(&long, numbered(300))
+                .expect("added");
+            let other = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+                .expect("a session")
+                .id;
+            (long, other)
+        };
+        let store = Arc::new(store_in(&file));
+        let (renamed, heard) = std::sync::mpsc::channel();
+        {
+            let inside = Arc::clone(&store);
+            let other = other.clone();
+            *store.shared.while_reading.lock().expect("the hook") = Some(Box::new(move || {
+                // The store's lock is free while the file is read: another session changes.
+                let _ = renamed.send(inside.rename(&other, "elsewhere"));
+            }));
+        }
+
+        let opened = std::thread::spawn({
+            let store = Arc::clone(&store);
+            move || store.latest_turns(&long, 50)
+        });
+
+        assert_eq!(
+            heard
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the rename ran while the file was read"),
+            Ok(())
+        );
+        let opened = opened.join().expect("the read").expect("the session");
+        assert_eq!((opened.turns.len(), opened.earlier_turns), (50, 250));
+        assert_eq!(
+            store.session(&other).expect("it").title.as_deref(),
+            Some("elsewhere")
+        );
+    }
+
+    #[test]
+    fn a_turn_that_cannot_be_read_can_be_had_as_it_is_in_the_file() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("sessions.db");
+        let id = {
+            let store = store_in(&file);
+            let session = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+                .expect("a session");
+            store
+                .add_finished_turns(&session.id, numbered(2))
+                .expect("the turns");
+            session.id
+        };
+        tamper(
+            &file,
+            "UPDATE turns SET items = 'not a list' WHERE position = 1;",
+        );
+        let store = store_in(&file);
+        let turn = store.session(&id).expect("the session").turns[1].id.clone();
+
+        let saved = store.saved_turn(&id, &turn).expect("its row");
+
+        let row: serde_json::Value = serde_json::from_str(&saved).expect("JSON");
+        assert_eq!(row["id"], turn.as_str());
+        assert_eq!(row["prompt"], "message 2");
+        assert_eq!(
+            row["items"], "not a list",
+            "what could not be read, as it is"
+        );
+        assert_eq!(
+            store.saved_turn(&id, "turn-gone"),
+            Err(StoreError::UnknownTurn)
+        );
     }
 }

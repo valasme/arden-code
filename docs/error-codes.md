@@ -58,6 +58,7 @@ do), and add a row here. Never reuse or renumber a code.
 | `ARD-AGT-026` | A session was to be rewound while its agent was answering or waited for an answer | Rewinding a Claude session |
 | `ARD-AGT-027` | A session could not be rewound to a message in the way chosen | Rewinding a Claude session |
 | `ARD-AGT-028` | Claude Code did not rewind the files, so nothing was rewound | Rewinding a Claude session with its files |
+| `ARD-AGT-045` | A turn that could not be read was not saved to the file chosen | Saving a turn that could not be read |
 | `ARD-AGT-029` | Claude Code rewound the files, but the turns could not be saved as cut back | Rewinding a Claude session with its turns and files |
 | `ARD-AGT-030` | A session that is not a Claude session was to get an added folder or move | `/add-dir`, `/cd`, Add folder…, Move to folder… |
 | `ARD-AGT-031` | A typed folder was not found, or is a file | `/add-dir`, `/cd` |

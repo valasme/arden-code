@@ -1,13 +1,23 @@
 import { CircleAlertIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { Button } from "@/components/ui/button";
 import type { ErrorCode } from "@/ipc/bindings";
 
 /**
  * Something that went wrong. An error the agent reports shows its words; one Arden Code knows has a
- * code, and says what happened and what to do, with the agent's own reason when it gave one.
+ * code, and says what happened and what to do, with the agent's own reason when it gave one. A
+ * turn that could not be read can be saved as it is in the file, with `onSave` (ADR 0101).
  */
-export function ErrorItem({ message, code }: { message: string; code: ErrorCode | null }) {
+export function ErrorItem({
+  message,
+  code,
+  onSave,
+}: {
+  message: string;
+  code: ErrorCode | null;
+  onSave?: () => void;
+}) {
   const { t } = useTranslation();
 
   if (code !== null) {
@@ -25,6 +35,11 @@ export function ErrorItem({ message, code }: { message: string; code: ErrorCode 
             <p className="font-mono text-muted-foreground">{message}</p>
           ) : null}
           <p className="text-2xs text-muted-foreground">{code}</p>
+          {onSave ? (
+            <Button variant="outline" size="sm" className="self-start" onClick={onSave}>
+              {t("items.error.saveTurn")}
+            </Button>
+          ) : null}
         </div>
       </div>
     );

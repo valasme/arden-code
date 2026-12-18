@@ -81,8 +81,11 @@ export interface HandledActions {
    * where there is no session yet.
    */
   showBackgroundWork?: () => boolean;
-  /** The session's turns, for /copy and /export. None where there is no session yet. */
-  turns?: readonly Turn[];
+  /**
+   * Reads every turn of the session, for /copy and /export: the page may hold only the latest
+   * (ADR 0101). None where there is no session yet.
+   */
+  turns?: () => Promise<readonly Turn[]>;
   /** The agent the session works with, named in /export. */
   agent: AgentKind;
   /**
@@ -100,6 +103,14 @@ export interface HandledActions {
  * in the box when it did not, such as `/add-dir` for a folder the person did not trust (ADR 0074).
  */
 export type Handled = boolean | { send: string; instruction?: string } | Promise<boolean>;
+
+/** Every turn of the session, or none where there is no session; a failure is said in a notice. */
+function everyTurn(actions: HandledActions): Promise<readonly Turn[]> {
+  return (actions.turns?.() ?? Promise.resolve([])).catch((error: unknown) => {
+    showErrorToast(toAppError(error));
+    return [];
+  });
+}
 
 /** Opens a page in the browser; a failure is said in a notice. */
 function openLink(url: string) {
@@ -303,21 +314,25 @@ export function useHandledSlashCommands() {
           return true;
         }
         const back = command.argument === "" ? 1 : Number(command.argument);
-        const reply = replyBack(actions.turns ?? [], back);
-        if (reply !== undefined) copy(reply, t("sessions.slash.copied"));
-        else if (back === 1) toast.info(t("sessions.slash.nothingToCopy"));
-        else toast.info(t("sessions.slash.notThatMany"));
-        return true;
+        return everyTurn(actions).then((turns) => {
+          const reply = replyBack(turns, back);
+          if (reply !== undefined) copy(reply, t("sessions.slash.copied"));
+          else if (back === 1) toast.info(t("sessions.slash.nothingToCopy"));
+          else toast.info(t("sessions.slash.notThatMany"));
+          return true;
+        });
       }
       case "export": {
-        const transcript = transcriptOf(actions.turns ?? [], {
-          you: t("sessions.slash.you"),
-          agent: t(`agents.${actions.agent}.name`),
-          backgroundWork: t("sessions.backgroundWork.finished"),
+        return everyTurn(actions).then((turns) => {
+          const transcript = transcriptOf(turns, {
+            you: t("sessions.slash.you"),
+            agent: t(`agents.${actions.agent}.name`),
+            backgroundWork: t("sessions.backgroundWork.finished"),
+          });
+          if (transcript === "") toast.info(t("sessions.slash.nothingToCopy"));
+          else copy(transcript, t("sessions.slash.exported"));
+          return true;
         });
-        if (transcript === "") toast.info(t("sessions.slash.nothingToCopy"));
-        else copy(transcript, t("sessions.slash.exported"));
-        return true;
       }
       case "release-notes":
       case "upgrade":
