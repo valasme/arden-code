@@ -1,7 +1,7 @@
 # Development setup (Windows 11 and Linux)
 
-Build and run instructions arrive with milestone M0. This page covers the machine setup,
-which only needs doing once.
+This page sets up a machine, which needs doing once, then has the commands to [build and run](#build-and-run) the
+app and its [checks](#checks-and-tools). On Linux, read [Linux](#linux) for what differs.
 
 ## Prerequisites
 
@@ -10,7 +10,7 @@ which only needs doing once.
 | Windows | 11, x64 | Or Linux: see [Linux](#linux) |
 | Visual Studio Build Tools | 2026 | Workload: "Desktop development with C++" |
 | Rust | pinned in `rust-toolchain.toml` | Install via rustup, MSVC toolchain |
-| Node.js | 24 LTS | |
+| Node.js | 24, at least the version in `.node-version` | `package.json`'s `engines` accepts `>=24.21.0 <25`; a version manager that reads `.node-version` picks the right one |
 | pnpm | 12 | Pinned in `package.json` (`packageManager`) |
 | Git for Windows | recent | |
 | GitHub CLI | recent | Optional, used for releases and repo tasks |
@@ -163,7 +163,7 @@ English (US) (`vite.config.ts`), and the end-to-end tests give the app a stand-i
 
 Linux x64 is the second platform (ADR 0057). It is meant for any current desktop, Wayland or X11; the desktops it
 has been checked on, and the smoke test before a release, are in [linux-desktops.md](linux-desktops.md). On Ubuntu or Debian,
-install the system libraries Tauri builds against, then Rust (rustup), Node.js 24 and pnpm as above:
+install the system libraries Tauri builds against, then Rust (rustup), Node.js (the version in `.node-version`) and pnpm as above:
 
 ```sh
 sudo apt-get install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev libssl-dev build-essential
@@ -191,25 +191,52 @@ The root scripts work the same. A few things differ:
 
 ## Keeping test data separate
 
-Set `ARDEN_CODE_DATA_DIR` to a folder and Arden Code keeps all its files (settings, window position, logs, the web
-engine's cache) inside it, in `config` and `local`, instead of in `%APPDATA%` and `%LOCALAPPDATA%`. The end-to-end tests
-use this so they never touch your real data. A relative folder is inside the folder the program is in, whatever folder
-it was started from; an empty value is ignored. Point it at a new or empty folder: a reset removes only folders the app
-made or found empty (ADR 0084). Only one Arden Code can run at a time, so close your own copy before running `pnpm test:e2e`.
+Set `ARDEN_CODE_DATA_DIR` to a folder and Arden Code keeps all its own files (settings, window position, sessions,
+logs, crash reports and the web engine's cache) inside it, in `config` and `local`, instead of in the folders a real
+install uses (`%APPDATA%` and `%LOCALAPPDATA%` on Windows, `~/.config` and `~/.local/share` on Linux).
+
+- **It is read once, by the process it is set for.** Set it in the terminal that starts the app, not for your whole
+  account, or your everyday copy uses it too:
+
+  ```powershell
+  $env:ARDEN_CODE_DATA_DIR = "$env:TEMP\arden-try"; pnpm dev
+  ```
+
+  ```sh
+  ARDEN_CODE_DATA_DIR=/tmp/arden-try pnpm dev
+  ```
+
+- **A relative folder** is inside the folder the program is in, whatever folder it was started from; an empty value
+  is ignored. Point it at a new or empty folder: a reset removes only folders the app made or found empty (ADR 0084).
+- **It covers Arden Code's files only.** The programs Arden Code starts keep theirs: Claude Code still uses its own
+  configuration folder (`~/.claude`, or `%USERPROFILE%\.claude`), its sign-in and its transcripts, and the Claude
+  Code page reads and changes that folder.
+- **The end-to-end tests** set it for each launch, so they never touch your Arden Code data. They never start your
+  Claude Code either: they take the folders that hold `claude` and `codex` off the app's `PATH`, and a test that needs
+  Claude puts a stand-in first, `claude-stand-in`, built with the app into `target/debug` (ADR
+  0038). It answers as Claude Code does, with made-up replies, and never talks to Anthropic.
+- **To try the real Claude Code without touching your own profile,** give it a profile of its own too: set
+  `CLAUDE_CONFIG_DIR` to a new folder in the same terminal, start Arden Code from there, and sign in to that profile
+  with `claude` and `/login` in that terminal. Arden Code passes the variable on to Claude Code, and its Claude Code
+  page reads that folder.
+
+Only one Arden Code can run at a time, so close your own copy before running `pnpm test:e2e`.
 
 ## Logs and crash reports
 
-Arden Code writes JSON-lines logs, one file per day (UTC), to `%LOCALAPPDATA%\io.github.valasme.arden\logs`.
+Arden Code writes JSON-lines logs, one file per day (UTC), to `%LOCALAPPDATA%\io.github.valasme.arden\logs`
+(`~/.local/share/io.github.valasme.arden/logs` on Linux).
 It keeps 14 days and at most 100 MB. Every line is redacted before it is written: your user folder, email
 addresses and secrets such as API keys and tokens are replaced. Messages from the UI land in the same files.
 
 - **More detail:** set `ARDEN_LOG=debug` (or `trace`, or any `tracing` filter) before starting the app. It stands over the Log level setting for the whole run, even when the setting changes.
-- **Crash reports:** a Rust panic writes `crash-<date>-<time>-<pid>.json` to `%LOCALAPPDATA%\io.github.valasme.arden\crashes`.
+- **Crash reports:** a Rust panic writes `crash-<date>-<time>-<pid>.json` to the `crashes` folder beside `logs`.
 - **Try it:** in a debug build (`pnpm build:debug`) or `pnpm dev`, open `/dev/errors` to make each kind of failure happen on purpose.
 
 ## Settings
 
-Settings live in `%APPDATA%\io.github.valasme.arden\settings.json`, next to a generated `settings.schema.json` (add
+Settings live in `%APPDATA%\io.github.valasme.arden\settings.json` (`~/.config/io.github.valasme.arden/settings.json`
+on Linux), next to a generated `settings.schema.json` (add
 `"$schema": "./settings.schema.json"`, which the app writes for you, and editors autocomplete the file). You can edit the
 file by hand while the app runs: changes apply at once. If the file cannot be read, Arden Code keeps it as
 `settings.invalid-<date>.json`, uses the defaults, and shows a notice with the code `ARD-SET-002`. The file being

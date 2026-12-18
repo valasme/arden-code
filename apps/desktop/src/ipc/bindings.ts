@@ -136,6 +136,11 @@ export const commands = {
 	messageKey: string,
 	/**  Technical detail that helps find the cause. Never shown as the message itself. */
 	details: string | null,
+	/**
+	 *  The files or folders the message's action names, as they are on this computer, for the
+	 *  action to show in place of `{{paths}}`. Most errors name none.
+	 */
+	paths?: string[],
 } | null>("take_settings_notice"),
 	/**
 	 *  The text size and the regional format in the system now.
@@ -166,11 +171,11 @@ export const commands = {
 	 * 
 	 *  # Errors
 	 * 
-	 *  `ARD-APP-001` when Windows cannot open the browser.
+	 *  `ARD-APP-001` when the system cannot open the browser.
 	 */
 	openProjectPage: (page: ProjectPage) => __TAURI_INVOKE<null>("open_project_page", { page }),
 	/**
-	 *  Opens a link from an agent's reply in the program Windows uses for it. A web address opens
+	 *  Opens a link from an agent's reply in the program the system uses for it. A web address opens
 	 *  straight away; other kinds only when `confirmed` says the person agreed; some never (see
 	 *  `arden_core::links`). The decision is made here, whatever the page asked for.
 	 * 
@@ -269,6 +274,11 @@ export const commands = {
 	messageKey: string,
 	/**  Technical detail that helps find the cause. Never shown as the message itself. */
 	details: string | null,
+	/**
+	 *  The files or folders the message's action names, as they are on this computer, for the
+	 *  action to show in place of `{{paths}}`. Most errors name none.
+	 */
+	paths?: string[],
 } | null>("take_web_engine_notice"),
 	/**
 	 *  Saves the settings to a file the person chooses. Returns the file, or nothing when the person
@@ -331,6 +341,11 @@ export const commands = {
 	messageKey: string,
 	/**  Technical detail that helps find the cause. Never shown as the message itself. */
 	details: string | null,
+	/**
+	 *  The files or folders the message's action names, as they are on this computer, for the
+	 *  action to show in place of `{{paths}}`. Most errors name none.
+	 */
+	paths?: string[],
 } | null>("take_reset_notice"),
 	/**
 	 *  Starts the app again, for a setting that needs it.
@@ -363,6 +378,11 @@ export const commands = {
 	messageKey: string,
 	/**  Technical detail that helps find the cause. Never shown as the message itself. */
 	details: string | null,
+	/**
+	 *  The files or folders the message's action names, as they are on this computer, for the
+	 *  action to show in place of `{{paths}}`. Most errors name none.
+	 */
+	paths?: string[],
 } | null>("take_sessions_notice"),
 	/**
 	 *  Remembers that the page opened a session, to open it again at the next start (ADR 0036).
@@ -1179,6 +1199,11 @@ export type AppError = {
 	messageKey: string,
 	/**  Technical detail that helps find the cause. Never shown as the message itself. */
 	details: string | null,
+	/**
+	 *  The files or folders the message's action names, as they are on this computer, for the
+	 *  action to show in place of `{{paths}}`. Most errors name none.
+	 */
+	paths?: string[],
 };
 
 /**  What the app knows about itself. */

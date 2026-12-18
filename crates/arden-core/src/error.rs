@@ -311,6 +311,11 @@ pub struct AppError {
     pub message_key: String,
     /// Technical detail that helps find the cause. Never shown as the message itself.
     pub details: Option<String>,
+    /// The files or folders the message's action names, as they are on this computer, for the
+    /// action to show in place of `{{paths}}`. Most errors name none.
+    #[serde(default)]
+    #[specta(optional)]
+    pub paths: Vec<String>,
 }
 
 impl AppError {
@@ -320,7 +325,20 @@ impl AppError {
             code,
             message_key: format!("errors.{}", code.as_str()),
             details: None,
+            paths: Vec::new(),
         }
+    }
+
+    /// Names the files or folders the message's action points the person to, once each.
+    #[must_use]
+    pub fn with_paths<'a>(mut self, paths: impl IntoIterator<Item = &'a std::path::Path>) -> Self {
+        for path in paths {
+            let shown = path.display().to_string();
+            if !self.paths.contains(&shown) {
+                self.paths.push(shown);
+            }
+        }
+        self
     }
 
     #[must_use]
@@ -387,12 +405,21 @@ mod tests {
     }
 
     #[test]
+    fn an_error_names_each_path_once_as_this_computer_writes_it() {
+        let folder = std::path::Path::new("data");
+
+        let error = AppError::new(ErrorCode::ResetApp).with_paths([folder, folder]);
+
+        assert_eq!(error.paths, [folder.display().to_string()]);
+    }
+
+    #[test]
     fn an_error_reaches_the_ui_in_the_shape_its_types_describe() {
         let error = AppError::new(ErrorCode::Unexpected);
 
         assert_eq!(
             serde_json::to_value(&error).unwrap(),
-            serde_json::json!({ "code": "ARD-APP-001", "messageKey": "errors.ARD-APP-001", "details": null })
+            serde_json::json!({ "code": "ARD-APP-001", "messageKey": "errors.ARD-APP-001", "details": null, "paths": [] })
         );
     }
 

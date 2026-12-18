@@ -9,9 +9,13 @@ const appErrorShape = z.object({
   code: z.string().regex(/^ARD-[A-Z]+-\d{3}$/),
   messageKey: z.string(),
   details: z.string().nullable(),
+  paths: z.array(z.string()).optional(),
 });
 
-/** Whether a thrown value is a typed error from Rust: a code, a message key and optional details. */
+/**
+ * Whether a thrown value is a typed error from Rust: a code, a message key, optional details, and the
+ * paths its action names.
+ */
 export function isAppError(value: unknown): value is AppError {
   return appErrorShape.safeParse(value).success;
 }

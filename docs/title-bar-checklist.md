@@ -31,5 +31,5 @@ System → Display → Scale.
 
 ## The title bar of Windows
 
-- [ ] Turn on Settings → Advanced → "Use native title bar": Windows' own Maximize shows the picker, and nothing
+- [ ] Turn on Settings → Advanced → "Use the system title bar": Windows' own Maximize shows the picker, and nothing
       of the app's overlay is left where its button was.
