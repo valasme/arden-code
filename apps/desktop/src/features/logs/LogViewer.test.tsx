@@ -180,13 +180,14 @@ describe("The log viewer", () => {
     expect(screen.getByText("line 200")).toBeVisible();
   });
 
-  it("says when only the newest entries were read (F-368)", async () => {
+  it("says when only the newest entries were read, and how many they are (F-368)", async () => {
+    // Fewer than the most it reads: the bytes it reads ran out first.
     startApp(() => ({ entries, unreadable: 0, limited: true }));
     renderViewer();
 
     await screen.findByRole("table");
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Entries 1–4 of 4. Only the newest 5,000 entries are read.",
+      "Entries 1–4 of 4. Only the newest 4 entries are read.",
     );
   });
 

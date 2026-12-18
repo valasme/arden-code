@@ -200,8 +200,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         // The most characters a session's name can have, which the UI counts as the store does.
         .constant("NAME_LENGTH", arden_agents::store::NAME_LENGTH)
         // How many turns of a session the page is sent at a time (ADR 0101).
-        .constant("TURN_PAGE", sessions::TURN_PAGE)
-        .constant("LOG_ENTRIES", diagnostics::LOG_ENTRIES);
+        .constant("TURN_PAGE", sessions::TURN_PAGE);
 
     builder.commands(ui_commands()).events(collect_events![
         settings::SettingsChanged,

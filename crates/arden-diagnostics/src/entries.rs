@@ -134,9 +134,10 @@ fn newest_lines(
         // back, unless the file starts here.
         let first = lines.next().unwrap_or_default();
         let complete: Vec<&[u8]> = lines.collect();
-        for (place, line) in complete.iter().enumerate().rev() {
+        for line in complete.iter().rev() {
             if found.len() >= max {
-                return Ok(start == 0 && place == 0 && first.is_empty());
+                // The lines before this one are left.
+                return Ok(false);
             }
             found.extend(entry_of(line));
         }
