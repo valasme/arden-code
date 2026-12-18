@@ -23,10 +23,14 @@ function subscribe(listener: () => void) {
   };
 }
 
+/** For a component that shows no time now: it is not drawn again as the minutes pass. */
+const stopped = () => () => undefined;
+
 /**
  * The time now, to the minute, for text such as "5 min. ago". Every component that reads it shares
- * one clock, so a long list of rows does not keep a timer each.
+ * one clock, so a long list of rows does not keep a timer each. A component that shows no time
+ * just now passes `showing: false`, and is not drawn again each minute (F-220).
  */
-export function useMinuteClock(): Date {
-  return new Date(useSyncExternalStore(subscribe, () => now));
+export function useMinuteClock(showing = true): Date {
+  return new Date(useSyncExternalStore(showing ? subscribe : stopped, () => now));
 }

@@ -21,6 +21,12 @@ export function replyStateOf(last: Turn | undefined): ReplyState {
  * running. Never fetched here.
  */
 export function useReplyState(sessionId: string): ReplyState {
-  const { data } = useQuery({ ...sessionQuery(sessionId), enabled: false });
-  return replyStateOf(data?.turns.at(-1));
+  // Only the state is read, so a row is drawn again when it changes, not for each piece of a reply
+  // that streams (F-220).
+  const { data = null } = useQuery({
+    ...sessionQuery(sessionId),
+    enabled: false,
+    select: (session) => replyStateOf(session.turns.at(-1)),
+  });
+  return data;
 }

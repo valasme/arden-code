@@ -138,32 +138,55 @@ export function MarkdownText({ text, streaming }: { text: string; streaming: boo
   const box = useRef<HTMLDivElement>(null);
 
   // Code and tables scroll when they are wider than the text. A person who uses the keyboard must
-  // be able to reach them to scroll, so they become a stop on the Tab key, with a name.
+  // be able to reach them to scroll, so one that scrolls becomes a stop on the Tab key, with a name
+  // in the language the app speaks now (F-290). One that fits is no stop. Only what this adds is
+  // changed and taken away again: what Streamdown or anything else put there is left as it is.
   useEffect(() => {
     const element = box.current;
     if (!element) return undefined;
-    const mark = () => {
+    const sizes = new ResizeObserver(() => {
+      mark();
+    });
+    function mark() {
+      if (!element) return;
       const regions = element.querySelectorAll<HTMLElement>(
-        '[data-streamdown="code-block-body"], [data-streamdown="table-wrapper"]',
+        // A table scrolls in the box around it, inside the wrapper with its buttons.
+        '[data-streamdown="code-block-body"], [data-streamdown="table-wrapper"] > :has(> table)',
       );
       for (const region of regions) {
-        if (region.hasAttribute("tabindex")) continue;
+        sizes.observe(region);
+        const added = new Set(region.dataset["scrollStop"]?.split(" ").filter(Boolean) ?? []);
+        const scrolls =
+          region.scrollWidth > region.clientWidth + 1 ||
+          region.scrollHeight > region.clientHeight + 1;
+        if (!scrolls) {
+          for (const name of added) region.removeAttribute(name);
+          delete region.dataset["scrollStop"];
+          continue;
+        }
         const isCode = region.dataset["streamdown"] === "code-block-body";
-        region.tabIndex = 0;
-        region.setAttribute("role", "region");
-        region.setAttribute(
-          "aria-label",
-          isCode
+        const wanted = {
+          tabindex: "0",
+          role: "region",
+          "aria-label": isCode
             ? t("markdown.codeRegion", { language: region.dataset["language"] ?? "" })
             : t("markdown.tableRegion"),
-        );
+        };
+        for (const [name, value] of Object.entries(wanted)) {
+          if (region.hasAttribute(name) && !added.has(name)) continue;
+          if (region.getAttribute(name) !== value) region.setAttribute(name, value);
+          added.add(name);
+        }
+        region.dataset["scrollStop"] = [...added].join(" ");
       }
-    };
+    }
     mark();
+    sizes.observe(element);
     const observer = new MutationObserver(mark);
     observer.observe(element, { childList: true, subtree: true });
     return () => {
       observer.disconnect();
+      sizes.disconnect();
     };
   }, [t]);
 

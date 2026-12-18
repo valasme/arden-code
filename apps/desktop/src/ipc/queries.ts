@@ -119,6 +119,8 @@ export const sessionListQuery = queryOptions({
   queryKey: ["sessions"],
   queryFn: () => (isTauri() ? commands.listSessions() : noSessions),
   staleTime: Number.POSITIVE_INFINITY,
+  // Rust holds the list: reading it again at once fails the same way. The pages offer Try again.
+  retry: false,
 });
 
 /**

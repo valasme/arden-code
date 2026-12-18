@@ -13,7 +13,10 @@ import { App } from "./App";
 
 import "@/styles/global.css";
 
-const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+/** The time the tests run at: the clock is held there, so "5 min. ago" is exact (F-412). */
+const testTime = new Date("2026-09-30T14:05:00Z");
+const minutesAgo = (minutes: number) =>
+  new Date(testTime.getTime() - minutes * 60_000).toISOString();
 
 /** A Claude session on Opus, last used five minutes ago, with one finished turn. */
 function usedSession(id: string, title: string): Session {
@@ -45,12 +48,15 @@ const sidebar = () => screen.getByRole("complementary", { name: "Sidebar" });
 const findSidebar = () => screen.findByRole("complementary", { name: "Sidebar" });
 
 beforeEach(async () => {
+  // Only the date is held: timers run, so the app works as it does.
+  vi.useFakeTimers({ toFake: ["Date"], now: testTime });
   await page.viewport(1280, 800);
   useLayoutStore.setState(useLayoutStore.getInitialState());
   useOverlayStore.setState(useOverlayStore.getInitialState());
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   Reflect.deleteProperty(globalThis, "isTauri");
 });
 

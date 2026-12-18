@@ -52,9 +52,14 @@ export function actionsFor(session: SessionSummary): SessionAction[] {
   ];
 }
 
-/** The session whose row in the sidebar comes after this one's, or else before it. */
+/**
+ * The session whose row in the sidebar comes after this one's, or else before it. A row fading out
+ * of a list, such as the old place of a session that was pinned, is passed over (F-293).
+ */
 function neighborOf(sessionId: string): string | undefined {
-  const rows = [...document.querySelectorAll<HTMLElement>("[data-area=sidebar] [data-session-id]")];
+  const rows = [
+    ...document.querySelectorAll<HTMLElement>("[data-area=sidebar] [data-session-id]"),
+  ].filter((row) => row.closest("[inert]") === null);
   const at = rows.findIndex((row) => row.dataset["sessionId"] === sessionId);
   if (at === -1) return undefined;
   return (rows[at + 1] ?? rows[at - 1])?.dataset["sessionId"];

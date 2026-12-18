@@ -41,13 +41,11 @@ export function Sidebar({ hidden }: { hidden: boolean }) {
           {inSettings ? <SettingsNav /> : inPlugins ? <PluginsNav /> : <ClaudeCodeNav />}
         </div>
       ) : (
-        <>
-          <nav
-            aria-label={t("sidebar.navigation")}
-            className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto p-2"
-          >
+        // Every place the sidebar leads to is in its navigation, the ones at its foot too (F-305).
+        <nav aria-label={t("sidebar.navigation")} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto p-2">
             <SessionsNav />
-          </nav>
+          </div>
           <div className="flex flex-col gap-px border-t border-sidebar-border p-2">
             <ArchivedLink />
             <Link to="/plugins/$tab" params={{ tab: firstPluginsTab }} className={sidebarRow}>
@@ -74,7 +72,7 @@ export function Sidebar({ hidden }: { hidden: boolean }) {
               <ShortcutHint command="settings.open" />
             </Link>
           </div>
-        </>
+        </nav>
       )}
     </aside>
   );
