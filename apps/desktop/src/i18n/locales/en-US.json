@@ -287,6 +287,12 @@
   "contextMenu": {
     "copy": "Copy",
     "cut": "Cut",
+    "failed": {
+      "notCut": "Copied, not cut: the text changed while it was put on the clipboard.",
+      "notPasted": "Not pasted: the text changed while the clipboard was read.",
+      "read": "The clipboard could not be read.",
+      "write": "The text could not be put on the clipboard."
+    },
     "paste": "Paste",
     "selectAll": "Select all"
   },
