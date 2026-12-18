@@ -8,6 +8,7 @@ import { useDisclosure } from "@/lib/disclosure";
 import { cn } from "@/lib/utils";
 
 import { TranscriptViewContext } from "../transcriptView";
+import { DisclosureChevron } from "./DisclosureChevron";
 import { itemLine } from "./itemLine";
 
 const icons = { created: FilePlusIcon, modified: FilePenIcon, deleted: FileMinusIcon } as const;
@@ -54,8 +55,9 @@ export function FileChangeItem({ path, change, added, removed, body }: FileChang
     );
   }
   return (
-    <details {...disclosure} data-item="fileChange" className={itemLine}>
+    <details {...disclosure} data-item="fileChange" className={cn(itemLine, "group")}>
       <summary className="flex min-h-8 list-none items-center gap-2 select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <DisclosureChevron />
         {line}
       </summary>
       <div className="mt-1 mb-0.5 rounded-sm border border-border">

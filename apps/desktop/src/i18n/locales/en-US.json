@@ -1281,6 +1281,10 @@
       "description": "Claude Code runs a project's own hooks, MCP servers and environment settings without asking. Trust {{path}} only if you know what is in it. You are asked once for each folder.",
       "title": "Trust “{{name}}”?"
     },
+    "turnHeading": {
+      "backgroundWork": "Background work finished",
+      "timed": "{{subject}}, {{time}}"
+    },
     "turnMenu": {
       "label": "Actions for “{{message}}”"
     },

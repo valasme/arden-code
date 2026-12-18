@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import type { AgentKind, Answer, ApprovalAction, ApprovalState } from "@/ipc/bindings";
 
 import { itemLine } from "./itemLine";
+import { useFocusAfterFold } from "./useFocusAfterFold";
 import { type AnswerOutcome, useAnswering } from "./useAnswering";
 
 /** Hands the person's answer to an approval request back to the agent, and says what became of it. */
@@ -58,10 +59,12 @@ export function ApprovalItem({
   const folderId = useId();
   const { answerButton, failure, hand } = useAnswering();
 
+  const fold = useFocusAfterFold(state !== "waiting");
+
   if (state !== "waiting") {
     const Icon = answeredIcons[state];
     return (
-      <div data-item="approval" className={itemLine}>
+      <div data-item="approval" className={itemLine} {...fold.line}>
         <div className="flex min-h-6 items-center gap-2">
           <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} />
           <span className="shrink-0 text-muted-foreground">
@@ -79,6 +82,7 @@ export function ApprovalItem({
     <fieldset
       aria-labelledby={headingId}
       data-item="approval"
+      {...fold.card}
       className="my-2 flex flex-col gap-2 rounded-lg border border-foreground/30 px-3 py-2.5 text-sm"
     >
       <p id={headingId} className="flex items-center gap-2 font-medium">

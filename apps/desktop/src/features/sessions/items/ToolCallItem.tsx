@@ -7,6 +7,7 @@ import { useDisclosure } from "@/lib/disclosure";
 import { cn } from "@/lib/utils";
 
 import { TranscriptViewContext } from "../transcriptView";
+import { DisclosureChevron } from "./DisclosureChevron";
 import { itemLine } from "./itemLine";
 
 interface ToolCallItemProps {
@@ -61,8 +62,9 @@ export function ToolCallItem({ name, input, status, output }: ToolCallItemProps)
     );
   }
   return (
-    <details {...disclosure} data-item="toolCall" className={itemLine}>
+    <details {...disclosure} data-item="toolCall" className={cn(itemLine, "group")}>
       <summary className="flex min-h-6 list-none items-center gap-2 select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <DisclosureChevron />
         {line}
       </summary>
       <p className="ps-5.5 pb-0.5 font-mono break-words whitespace-pre-wrap text-muted-foreground">

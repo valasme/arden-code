@@ -9,7 +9,7 @@ import type { AnswerHandler } from "./items/ApprovalItem";
 import { ItemView } from "./items/ItemView";
 import type { PlanHandler } from "./items/PlanItem";
 import type { QuestionsHandler } from "./items/QuestionsItem";
-import { rewindBlock, type SessionBlock } from "./rewind/rewindBlock";
+import { firstLine, rewindBlock, type SessionBlock } from "./rewind/rewindBlock";
 import { TurnMenu } from "./rewind/TurnMenu";
 
 /**
@@ -49,6 +49,12 @@ function BackgroundWorkFinished({
     </div>
   );
 }
+
+/** The id of a turn's heading, which names its article in the transcript (F-309). */
+export const turnHeadingId = (turnId: string) => `turn-heading-${turnId}`;
+
+/** The most characters of a message its turn's heading repeats. */
+const HEADING_LENGTH = 80;
 
 /**
  * One message and the reply to it (ADR 0032): the person's message is a filled block at the end of
@@ -99,8 +105,22 @@ export const TurnView = memo(function TurnView({
     </time>
   );
 
+  // Each turn is a section of the page under its h1, the session's name, and its article is named
+  // by its message and its time (F-309); "You" and the agent's name are headings under it.
+  const said = firstLine(turn.prompt);
+  const shortened = said.length > HEADING_LENGTH ? `${said.slice(0, HEADING_LENGTH)}…` : said;
+  const when = Number.isNaN(time.getTime()) ? null : formatters.dateTime(time);
+  const subject =
+    turn.origin.kind === "backgroundWork" ? t("sessions.turnHeading.backgroundWork") : shortened;
+  const heading = (
+    <h2 id={turnHeadingId(turn.id)} className="sr-only">
+      {when === null ? subject : t("sessions.turnHeading.timed", { subject, time: when })}
+    </h2>
+  );
+
   return (
     <div className="flex flex-col gap-3 py-5">
+      {heading}
       {turn.origin.kind === "backgroundWork" ? (
         <BackgroundWorkFinished summaries={turn.origin.summaries} time={startTime} />
       ) : (
