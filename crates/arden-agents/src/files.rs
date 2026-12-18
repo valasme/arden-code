@@ -211,7 +211,7 @@ impl Listing {
             self.children
                 .iter()
                 .filter(|(parent, _)| parent.to_lowercase() == lower)
-                .flat_map(|(_, inside)| inside.iter().map(|&at| &self.entries[at]))
+                .flat_map(|(_, contents)| contents.iter().map(|&at| &self.entries[at]))
                 .collect()
         };
         found.sort_by(|entry, other| {

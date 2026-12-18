@@ -201,7 +201,7 @@ pub fn same(one: &str, other: &str) -> bool {
 }
 
 /// Shortcuts the system keeps for itself, on Windows or on a Linux desktop: an app that takes them
-/// breaks the system. A settings file can move between the two, so each is kept from both.
+/// breaks the system. Settings can move between the two, so each is kept from both.
 const RESERVED: &[&str] = &[
     "Alt+F4",
     "Alt+Space",

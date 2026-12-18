@@ -23,7 +23,7 @@ export function paintTheme(mode: ThemeMode) {
 }
 
 /**
- * Puts the theme on the page, now and (in system mode) whenever the Windows setting changes.
+ * Puts the theme on the page, now and (in system mode) whenever the system's setting changes.
  * Returns a function that stops following the system. The app has one owner of it, which follows
  * the setting (`AppearanceFromSettings`), so a theme chosen later is never undone by a listener
  * left behind.

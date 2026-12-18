@@ -354,6 +354,10 @@ impl SettingsService {
     /// # Panics
     ///
     /// Panics only if another thread panicked while holding the settings, which nothing does.
+    ///
+    /// # Panics
+    ///
+    /// Panics only if another thread panicked while holding the settings, which nothing does.
     pub fn assign_shortcut(
         &self,
         command: &str,
@@ -374,6 +378,10 @@ impl SettingsService {
     ///
     /// `ARD-SET-008` when the command does not have the shortcut, `ARD-SET-001` when the file cannot
     /// be written. Nothing changes then.
+    ///
+    /// # Panics
+    ///
+    /// Panics only if another thread panicked while holding the settings, which nothing does.
     ///
     /// # Panics
     ///

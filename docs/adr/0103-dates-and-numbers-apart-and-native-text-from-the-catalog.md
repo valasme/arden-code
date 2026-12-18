@@ -25,8 +25,8 @@ only, while the shared controls placed their close buttons, shortcuts and check 
   format.
 - **A tag is checked where it is used.** Rust's `normalize_locale` is a first filter, not a full parser of BCP 47. The
   UI writes nothing in a tag before `Intl.getCanonicalLocales` accepts it, and uses English (US) when it does not.
-- **The setting says "system".** General → Regional format is saved as `system`, not `windows`. Settings files move
-  to version 2, whose migration renames it, and `windows` is still read wherever a regional format is. Code and
+- **The setting says "system".** General → Regional format is saved as `system`, not `windows`. `settings.json`
+  moves to version 2, whose migration renames it, and `windows` is still read wherever a regional format is. Code and
   comments shared by both platforms say "the system"; they name Windows or Linux only for what one of them does.
 - **Native text comes from the translation catalog.** What Rust shows outside the page (desktop notifications, the
   names of file types in file dialogs, and the dialog shown when the web engine keeps failing) is read from the
@@ -42,7 +42,7 @@ only, while the shared controls placed their close buttons, shortcuts and check 
 
 ## Consequences
 
-- A settings file saved by this version is refused, not damaged, by an older Arden Code, which reads version 1 at
+- A `settings.json` saved by this version is refused, not damaged, by an older Arden Code, which reads version 1 at
   most.
 - Adding a language means adding its JSON file and a picker, and letting Rust choose the catalog of the interface
   language, which today is always English (US).

@@ -97,7 +97,7 @@ export function canonicalShortcut(text: string): string | undefined {
 }
 
 /**
- * The parts of a shortcut, or nothing when the text is not one. A shortcut from a settings file
+ * The parts of a shortcut, or nothing when the text is not one. A shortcut from `settings.json`
  * that a person edited may not be one: it is left out, never a reason to fail.
  */
 export function parseShortcut(text: string): ParsedShortcut | undefined {
@@ -289,7 +289,7 @@ export type ShortcutProblem = "reserved" | "editing" | "altgr" | "needsModifier"
 
 /**
  * Shortcuts the system keeps for itself, on Windows or on a Linux desktop: an app that takes them
- * breaks the system. A settings file can move between the two, so each is kept from both.
+ * breaks the system. Settings can move between the two, so each is kept from both.
  */
 const reserved = [
   "Alt+F4",
