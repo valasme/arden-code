@@ -1,6 +1,6 @@
 [package]
 name = "arden-agents"
-description = "Arden Code's projects, sessions and agent drivers, with the built-in Demo agent"
+description = "Arden Code's projects, sessions and agent drivers: Claude, through Claude Code, and the built-in Demo agent"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

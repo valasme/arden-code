@@ -3,7 +3,13 @@
 //! A [`store::SessionStore`] holds the projects and their sessions in memory, and keeps them in a
 //! file between starts (ADR 0035). An
 //! [`driver::AgentDriver`] answers a message by producing [`model::TurnEvent`]s, which the store
-//! applies and the UI receives. The only driver so far is the [`demo::DemoDriver`].
+//! applies and the UI receives. There is one driver for each [`model::AgentKind`]: Claude's, in
+//! [`claude`], which runs the person's own Claude Code (ADR 0038), and the [`demo::DemoDriver`], a
+//! local preview that runs no program.
+//!
+//! Finding the installed programs is apart from that: [`detect`] looks for each [`detect::AgentCli`],
+//! Codex's included, and [`git_clis`] for Git and the host CLIs, to show what is installed. A program
+//! found there has a session driver only when it is an agent above; Codex has none yet.
 
 pub mod background;
 pub mod changes;

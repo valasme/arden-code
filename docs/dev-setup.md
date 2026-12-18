@@ -161,7 +161,8 @@ English (US) (`vite.config.ts`), and the end-to-end tests give the app a stand-i
 
 ## Linux
 
-Linux x64 is the second platform (ADR 0057). Any current desktop works, Wayland or X11. On Ubuntu or Debian,
+Linux x64 is the second platform (ADR 0057). It is meant for any current desktop, Wayland or X11; the desktops it
+has been checked on, and the smoke test before a release, are in [linux-desktops.md](linux-desktops.md). On Ubuntu or Debian,
 install the system libraries Tauri builds against, then Rust (rustup), Node.js 24 and pnpm as above:
 
 ```sh

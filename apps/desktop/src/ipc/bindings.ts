@@ -53,7 +53,7 @@ export const commands = {
 	 */
 	logFromUi: (level: UiLogLevel, source: string, message: string, code: string | null) => __TAURI_INVOKE<null>("log_from_ui", { level, source, message, code }),
 	/**
-	 *  Opens the folder that holds the log files in Explorer.
+	 *  Opens the folder that holds the log files, in the system's file manager.
 	 * 
 	 *  # Errors
 	 * 
@@ -2192,9 +2192,12 @@ export type Project = {
 	trusted: boolean,
 };
 
-/**  What a project is. Only the Playground exists in the foundation. */
+/**  What a project is: the Playground, which the app makes for itself, or a folder the person opened. */
 export type ProjectKind = 
-/**  The folder the app makes for itself, for Demo agent sessions. */
+/**
+ *  The folder the app makes for itself, for sessions that need no folder of the person's, with
+ *  any agent.
+ */
 "playground" | 
 /**  A folder the person opened, for example with the `arden-code` command. */
 "folder";

@@ -9,7 +9,7 @@ import { buildShapes, type ShapeName } from "./lockups.ts";
 import { renderImage, renderPng } from "./render.ts";
 import { buildWordmark } from "./wordmark.ts";
 
-const tagline = "A Windows cockpit for Claude Code and Codex";
+const tagline = "A desktop cockpit for Claude Code, on Windows and Linux";
 const shapes = buildShapes();
 
 interface Box {

@@ -172,11 +172,12 @@ impl From<AgentKind> for NewSession {
     }
 }
 
-/// What a project is. Only the Playground exists in the foundation.
+/// What a project is: the Playground, which the app makes for itself, or a folder the person opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ProjectKind {
-    /// The folder the app makes for itself, for Demo agent sessions.
+    /// The folder the app makes for itself, for sessions that need no folder of the person's, with
+    /// any agent.
     Playground,
     /// A folder the person opened, for example with the `arden-code` command.
     Folder,
