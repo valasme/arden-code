@@ -305,7 +305,9 @@ test.describe("rich replies in the real app", () => {
         session.getByRole("heading", { level: 5, name: "What a reply can show" }),
       ).toBeVisible();
       await expect(session.getByRole("cell", { name: "A card with counts" })).toBeVisible();
-      const code = session.getByRole("region", { name: "Code (ts)" });
+      // A short block fits, so it is no scroll region and no stop on the Tab key (F-290).
+      const code = session.locator('[data-streamdown="code-block-body"][data-language="ts"]');
+      await expect(code).not.toHaveAttribute("role", "region");
       // The colors arrive when the grammar has loaded.
       await expect(code.locator("code span[style]").first()).toBeVisible();
 
@@ -459,8 +461,12 @@ test.describe("stopping a reply and long sessions in the real app", () => {
       // drew every turn it had read would take far longer than this for every frame.
       expect(p95, `95% of frames took at most ${p95.toFixed(1)} ms`).toBeLessThan(50);
 
+      // Away from the end, wherever the scroll stopped, the button brings the view back to it.
+      await session.evaluate((element) => {
+        element.scrollTop = element.scrollHeight / 2;
+      });
       await app.page.getByRole("button", { name: "Jump to latest" }).click();
-      await expect(session.getByText("Message number 10000", { exact: true })).toBeVisible();
+      await expect(session.getByText("Message number 10000", { exact: true })).toBeInViewport();
       await expect(app.page.getByRole("button", { name: "Jump to latest" })).toBeHidden();
     } finally {
       app.kill();
