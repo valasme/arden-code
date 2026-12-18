@@ -1,20 +1,29 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ErrorNote } from "@/components/ErrorNote";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useFormatters } from "@/features/settings/useFormatters";
-import { commands } from "@/ipc/bindings";
+import { commands, type Entry, LOG_ENTRIES } from "@/ipc/bindings";
 import { logsQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
-import { filterEntries, levelNameOf, levels, noFilter, sourcesOf, type LogFilter } from "./filter";
+import {
+  filterEntries,
+  indexEntries,
+  levelNameOf,
+  levels,
+  noFilter,
+  sourcesOf,
+  type LogFilter,
+} from "./filter";
 
-/** How many entries the table shows at first, and how many more each "Show more" adds. */
+/** How many entries the table shows at once: a page, older and newer ones a page away (F-368). */
 const PAGE = 200;
 
 const selectClass =
@@ -27,21 +36,70 @@ const levelClass: Record<string, string> = {
   trace: "text-muted-foreground",
 };
 
-/** The log files, newest entry first, with filters for level, source and text. */
+const noEntries: readonly Entry[] = [];
+
+/**
+ * The log files, newest entry first, with filters for level, source and text, a page of entries at
+ * a time. While it reads, it says so; a read that fails says so with Try again, and one that fails
+ * again keeps the entries read before (F-092).
+ */
 export function LogViewer() {
   const { t } = useTranslation();
   const formatters = useFormatters();
-  const { data, refetch, isFetching } = useQuery(logsQuery);
+  const { data, error, isPending, isFetching, refetch } = useQuery(logsQuery);
   const [filter, setFilter] = useState<LogFilter>(noFilter);
-  const [shown, setShown] = useState(PAGE);
+  const [page, setPage] = useState(0);
+  const status = useRef<HTMLParagraphElement>(null);
 
-  const entries = data ?? [];
-  const matching = filterEntries(entries, filter);
-  const visible = matching.slice(0, shown);
+  const entries = data?.entries ?? noEntries;
+  const index = useMemo(() => indexEntries(entries), [entries]);
+  const matching = useMemo(() => filterEntries(index, filter), [index, filter]);
+  const sources = useMemo(() => {
+    const found = sourcesOf(entries);
+    // A source chosen before the entries were read again stays, with nothing to show (F-268).
+    return filter.source === "all" || found.includes(filter.source)
+      ? found
+      : [...found, filter.source].toSorted((a, b) => a.localeCompare(b));
+  }, [entries, filter.source]);
+  const pages = Math.max(1, Math.ceil(matching.length / PAGE));
+  const at = Math.min(page, pages - 1);
+  const visible = matching.slice(at * PAGE, (at + 1) * PAGE);
+
   const change = (next: Partial<LogFilter>) => {
     setFilter({ ...filter, ...next });
-    setShown(PAGE);
+    setPage(0);
   };
+  // The page moves, and the buttons with it: the focus goes to what the page says it shows, which
+  // stays (F-297).
+  const turnTo = (next: number) => {
+    setPage(next);
+    status.current?.focus();
+  };
+
+  const time = (timestamp: string) => {
+    const date = new Date(timestamp);
+    // A time that cannot be read is shown as it is written (F-040).
+    return Number.isNaN(date.getTime()) ? timestamp : formatters.dateTime(date);
+  };
+
+  const said = isPending
+    ? isFetching
+      ? t("logs.reading")
+      : ""
+    : entries.length === 0
+      ? data && data.unreadable === 0
+        ? t("logs.none")
+        : ""
+      : matching.length === 0
+        ? t("logs.empty")
+        : t("logs.showing", {
+            from: formatters.number(at * PAGE + 1),
+            to: formatters.number(at * PAGE + visible.length),
+            total: formatters.number(matching.length),
+          });
+  const limit = data?.limited
+    ? ` ${t("logs.limited", { count: LOG_ENTRIES, formatted: formatters.number(LOG_ENTRIES) })}`
+    : "";
 
   return (
     <main className="h-full overflow-y-auto">
@@ -77,7 +135,7 @@ export function LogViewer() {
               }}
             >
               <option value="all">{t("logs.sourceAll")}</option>
-              {sourcesOf(entries).map((source) => (
+              {sources.map((source) => (
                 <option key={source} value={source}>
                   {source}
                 </option>
@@ -106,8 +164,8 @@ export function LogViewer() {
           <Button
             variant="outline"
             onClick={() => {
-              commands.openLogsFolder().catch((error: unknown) => {
-                showErrorToast(toAppError(error));
+              commands.openLogsFolder().catch((failure: unknown) => {
+                showErrorToast(toAppError(failure));
               });
             }}
           >
@@ -115,11 +173,44 @@ export function LogViewer() {
           </Button>
         </search>
 
-        {entries.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("logs.none")}</p>
-        ) : matching.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("logs.empty")}</p>
-        ) : (
+        {error && !isFetching ? (
+          <div className="mb-4 flex flex-col items-start gap-2 text-sm">
+            {data === undefined ? null : <p>{t("logs.stale")}</p>}
+            <ErrorNote error={toAppError(error)} />
+            {data === undefined ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  refetch().catch(() => {});
+                }}
+              >
+                {t("logs.readAgain")}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {data && data.unreadable > 0 ? (
+          <p className="mb-4 text-sm">
+            {t("logs.unreadable", {
+              count: data.unreadable,
+              formatted: formatters.number(data.unreadable),
+            })}
+          </p>
+        ) : null}
+
+        {/* What the page shows, said as it changes, and where the focus goes when the page moves
+            (F-297). It stays in place for every state, so a screen reader hears each change. */}
+        <p
+          ref={status}
+          role="status"
+          tabIndex={-1}
+          className="mb-3 text-xs text-muted-foreground focus-visible:outline-none"
+        >
+          {said}
+          {said === "" || isPending ? "" : limit}
+        </p>
+
+        {visible.length === 0 ? null : (
           <>
             <table className="w-full text-xs">
               <thead>
@@ -139,15 +230,15 @@ export function LogViewer() {
                 </tr>
               </thead>
               <tbody>
-                {visible.map((entry, index) => (
+                {visible.map((entry, place) => (
                   <tr
-                    // Entries have no identity of their own, and the list only ever grows at its end.
+                    // Entries have no identity of their own: a row is its place on the page.
                     // oxlint-disable-next-line react/no-array-index-key
-                    key={`${entry.timestamp}-${index}`}
+                    key={`${at}-${place}`}
                     className="border-t border-border align-top"
                   >
                     <td className="py-1 pr-3 whitespace-nowrap tabular-nums">
-                      {formatters.dateTime(new Date(entry.timestamp))}
+                      {time(entry.timestamp)}
                     </td>
                     <td className={cn("py-1 pr-3", levelClass[entry.level])}>
                       {levelNameOf(entry.level)
@@ -165,20 +256,30 @@ export function LogViewer() {
                 ))}
               </tbody>
             </table>
-            <p className="mt-3 flex items-center gap-3 text-xs text-muted-foreground">
-              {t("logs.showing", { shown: visible.length, total: matching.length })}
-              {matching.length > visible.length ? (
+            <div className="mt-3 flex items-center gap-3">
+              {at > 0 ? (
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    setShown(shown + PAGE);
+                    turnTo(at - 1);
                   }}
                 >
-                  {t("logs.more")}
+                  {t("logs.newer")}
                 </Button>
               ) : null}
-            </p>
+              {at < pages - 1 ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    turnTo(at + 1);
+                  }}
+                >
+                  {t("logs.older")}
+                </Button>
+              ) : null}
+            </div>
           </>
         )}
       </div>

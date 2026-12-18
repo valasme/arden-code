@@ -90,26 +90,53 @@ pub(crate) fn log_files(folder: &Path) -> Vec<((Date, u32), PathBuf, u64)> {
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let at = parse_file_name(&entry.file_name().to_string_lossy())?;
-            let size = entry.metadata().ok()?.len();
-            Some((at, entry.path(), size))
+            // A folder or a link with a log file's name is not one (F-213).
+            let metadata = entry.metadata().ok().filter(fs::Metadata::is_file)?;
+            Some((at, entry.path(), metadata.len()))
         })
         .collect();
     logs.sort_by_key(|(at, _, _)| *at);
     logs
 }
 
+/// What a pass over the log files left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pruned {
+    /// Log files that should have gone but could not be deleted, such as one another program has
+    /// open.
+    pub not_deleted: usize,
+    /// The size of the log files that are left, in bytes, the ones not deleted included.
+    pub bytes_left: u64,
+}
+
 /// Deletes log files that are too old, then the oldest ones until the total size fits. The file
 /// being written, today's last part, is never deleted. Files that are not logs are left alone.
-pub fn prune(folder: &Path, today: Date, retention: Retention) {
+// What a pass left is for the writer to say; a pass for its own sake can leave it unread.
+#[allow(clippy::must_use_candidate)]
+pub fn prune(folder: &Path, today: Date, retention: Retention) -> Pruned {
+    prune_with(folder, today, retention, |path| fs::remove_file(path))
+}
+
+/// As [`prune`], deleting with `remove`. A file that could not be deleted is still there: it counts
+/// in the size until it is gone, so newer files go in its place to fit the cap (F-478).
+fn prune_with(
+    folder: &Path,
+    today: Date,
+    retention: Retention,
+    remove: impl Fn(&Path) -> io::Result<()>,
+) -> Pruned {
     let mut logs = log_files(folder);
+    let mut stuck: Vec<PathBuf> = Vec::new();
     let expired = |date: Date| (today - date).whole_days() >= i64::from(retention.days);
     logs.retain(|((date, _), path, _)| {
-        if expired(*date) && *date != today {
-            let _ = fs::remove_file(path);
-            false
-        } else {
-            true
+        if !expired(*date) || *date == today {
+            return true;
         }
+        if remove(path).is_ok() {
+            return false;
+        }
+        stuck.push(path.clone());
+        true
     });
 
     let current = logs
@@ -122,10 +149,42 @@ pub fn prune(folder: &Path, today: Date, retention: Retention) {
         if total <= retention.max_bytes || Some(*at) == current {
             break;
         }
-        if fs::remove_file(path).is_ok() {
+        if stuck.contains(path) {
+            continue;
+        }
+        if remove(path).is_ok() {
             total -= size;
+        } else {
+            stuck.push(path.clone());
         }
     }
+    Pruned {
+        not_deleted: stuck.len(),
+        bytes_left: total,
+    }
+}
+
+/// A line for the log that says old log files could not be deleted, or `None` when all were. It
+/// is written straight into the log file, not through the app's logging, which writes through the
+/// writer that is pruning.
+fn not_deleted_line(count: usize) -> Option<String> {
+    if count == 0 {
+        return None;
+    }
+    let timestamp = time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .ok()?;
+    let line = serde_json::json!({
+        "timestamp": timestamp,
+        "level": "WARN",
+        "fields": {
+            "message": format!(
+                "{count} old log files could not be deleted. They are deleted once nothing has them open."
+            ),
+        },
+        "target": "arden_diagnostics::logfiles",
+    });
+    Some(format!("{line}\n"))
 }
 
 /// A line no longer than [`MAX_LINE`] with its end. A longer one keeps what it can of its message,
@@ -237,18 +296,22 @@ impl DailyLogWriter {
         };
         if let Some(part) = part {
             fs::create_dir_all(&self.folder)?;
-            let file = OpenOptions::new()
+            let mut file = OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open(self.folder.join(part_name(today, part)))?;
-            let size = file.metadata()?.len();
+            let mut size = file.metadata()?.len();
+            let pruned = prune(&self.folder, today, self.retention);
+            if let Some(line) = not_deleted_line(pruned.not_deleted) {
+                file.write_all(line.as_bytes())?;
+                size += line.len() as u64;
+            }
             self.file = Some(Open {
                 date: today,
                 part,
                 size,
                 file,
             });
-            prune(&self.folder, today, self.retention);
         }
         match &mut self.file {
             Some(open) => {
@@ -484,6 +547,66 @@ mod tests {
         );
 
         assert_eq!(names(folder.path()), ["arden-2026-09-29.jsonl"]);
+    }
+
+    #[test]
+    fn counts_a_file_it_could_not_delete_until_it_is_gone() {
+        // F-478: a file too old that stays still takes its room, so newer ones go to fit the cap.
+        let folder = tempfile::tempdir().unwrap();
+        for (date, bytes) in [
+            (day(Month::September, 1), 600),
+            (day(Month::September, 28), 400),
+            (day(Month::September, 29), 400),
+        ] {
+            write_file(folder.path(), date, bytes);
+        }
+        let stuck = folder.path().join(file_name(day(Month::September, 1)));
+        let retention = Retention {
+            days: 14,
+            max_bytes: 1000,
+            ..Retention::default()
+        };
+
+        let report = prune_with(
+            folder.path(),
+            day(Month::September, 29),
+            retention,
+            |path| {
+                if path == stuck {
+                    Err(io::Error::new(io::ErrorKind::PermissionDenied, "in use"))
+                } else {
+                    fs::remove_file(path)
+                }
+            },
+        );
+
+        assert_eq!(
+            names(folder.path()),
+            ["arden-2026-09-01.jsonl", "arden-2026-09-29.jsonl"]
+        );
+        assert_eq!(
+            report,
+            Pruned {
+                not_deleted: 1,
+                bytes_left: 1000
+            }
+        );
+    }
+
+    #[test]
+    fn says_in_the_log_that_files_could_not_be_deleted() {
+        let line = not_deleted_line(2).unwrap();
+
+        let entry = crate::entries::parse_line(&line).unwrap();
+        assert_eq!(entry.level, "warn");
+        assert!(
+            entry
+                .message
+                .contains("2 old log files could not be deleted"),
+            "{line}"
+        );
+        assert!(line.ends_with('\n'));
+        assert_eq!(not_deleted_line(0), None);
     }
 
     #[test]
