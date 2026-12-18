@@ -108,6 +108,14 @@ jobs:
       - name: Performance against the plan's targets, on the release build
         run: pnpm --filter @arden/desktop test:perf
 
+      # The browser's keys and menu are turned off in the release build only (webview.rs), so these
+      # run against the build above, pressing real keys through Windows.
+      - name: The release build behaves like an app, not like a browser
+        shell: bash
+        run: pnpm --filter @arden/desktop test:e2e:release --repeat-each "$REPEAT_EACH"
+        env:
+          REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
+
       - name: What was running when a test failed
         if: failure()
         shell: pwsh

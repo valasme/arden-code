@@ -612,6 +612,11 @@
       "what": "Your settings were saved by a newer version of Arden Code.",
       "why": "This version cannot read them, so it left settings.json as it is and is using the default settings."
     },
+    "ARD-SET-008": {
+      "action": "Look at the Keyboard settings as they are now, and choose the shortcut again.",
+      "what": "The shortcut was not changed.",
+      "why": "Another command has it, it cannot be used, or the shortcuts changed while it was being saved."
+    },
     "ARD-UPD-001": {
       "action": "Try again. If it keeps happening, download the newest version from the releases page.",
       "what": "The update could not be installed.",
@@ -1568,6 +1573,7 @@
       "add": "Add a shortcut for {{command}}",
       "cancel": "Cancel",
       "change": "Change shortcut {{shortcut}} for {{command}}",
+      "choices": "Choices for {{shortcut}}",
       "command": "Command",
       "conflict": "{{shortcut}} is already used by {{command}}.",
       "empty": "No command matches.",
@@ -1581,10 +1587,14 @@
         "reserved": "The system keeps {{shortcut}} for itself. Press another shortcut."
       },
       "recording": "Press the new shortcut, or Esc to cancel.",
+      "recordingChoices": "Recording a shortcut for {{command}}",
       "remove": "Remove shortcut {{shortcut}} from {{command}}",
       "replace": "Use it here instead",
       "resetAll": "Reset all shortcuts",
+      "resetAnyway": "Reset anyway",
+      "resetConflict": "{{shortcut}} is now used by {{command}}.",
       "resetRow": "Reset the shortcuts of {{command}}",
+      "saving": "Saving…",
       "search": {
         "label": "Search shortcuts",
         "placeholder": "Search commands and shortcuts"

@@ -55,6 +55,10 @@ pub enum ErrorCode {
     /// in use without being saved.
     #[serde(rename = "ARD-SET-007")]
     SettingsNewer,
+    /// A shortcut was not changed: another command has it, it cannot be used, or the command
+    /// changed meanwhile (ADR 0102).
+    #[serde(rename = "ARD-SET-008")]
+    ShortcutRefused,
     /// The logs folder could not be opened.
     #[serde(rename = "ARD-LOG-001")]
     LogsFolder,
@@ -240,6 +244,7 @@ impl ErrorCode {
             Self::SettingsOpen => "ARD-SET-005",
             Self::SettingsReadOnly => "ARD-SET-006",
             Self::SettingsNewer => "ARD-SET-007",
+            Self::ShortcutRefused => "ARD-SET-008",
             Self::LogsFolder => "ARD-LOG-001",
             Self::DiagnosticsExport => "ARD-LOG-002",
             Self::CrashesNotAcknowledged => "ARD-LOG-003",

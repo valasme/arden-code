@@ -106,6 +106,10 @@ export function PermissionModeMenu({
           align="start"
           className="w-auto max-w-[28rem] min-w-48"
           onKeyDown={(event) => {
+            // Only a digit on its own picks: with a modifier it is someone else's shortcut, and
+            // while composing it is part of a character.
+            const modified = event.ctrlKey || event.altKey || event.shiftKey || event.metaKey;
+            if (modified || event.nativeEvent.isComposing || !/^[1-9]$/.test(event.key)) return;
             const picked = permissionModes[Number(event.key) - 1];
             if (picked === undefined || !available(picked)) return;
             event.preventDefault();

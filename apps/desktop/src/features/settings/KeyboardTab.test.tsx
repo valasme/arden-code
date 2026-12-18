@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { z } from "zod";
 
@@ -14,38 +14,89 @@ import { KeyboardTab } from "./KeyboardTab";
 
 import "@/styles/global.css";
 
-const setCall = z.object({ command: z.string(), shortcuts: z.array(z.string()) });
-const resetCall = z.object({ command: z.string().nullable() });
+const assignCall = z.object({
+  command: z.string(),
+  replacing: z.string().nullable(),
+  shortcut: z.string(),
+  take: z.boolean(),
+});
+const removeCall = z.object({ command: z.string(), shortcut: z.string() });
+const resetCall = z.object({ command: z.string().nullable(), take: z.boolean() });
 
 interface Call {
   command: string;
   payload: unknown;
 }
 
-/** Rust as a test double: it keeps the shortcuts a person set, like the real settings service. */
-function startApp(shortcuts: Record<string, string[]> = {}) {
+/** What the test double does with a change: answer it, refuse it, or hold the answer back. */
+type Answer = "save" | "refuse" | Promise<void>;
+
+/**
+ * Rust as a test double: it keeps the shortcuts a person set, like the real settings service, and
+ * moves a shortcut taken from another command in the same change.
+ */
+function startApp(shortcuts: Record<string, string[]> = {}, answer: () => Answer = () => "save") {
   Object.assign(globalThis, { isTauri: true });
   let settings: Settings = settingsWith({ keyboard: { shortcuts } });
   const calls: Call[] = [];
+  const own = (id: string): readonly string[] =>
+    settings.keyboard.shortcuts[id] ??
+    commandDefinitions.find((command) => command.id === id)?.shortcuts ??
+    [];
+  const write = (next: Record<string, string[]>) => {
+    settings = settingsWith({
+      keyboard: { shortcuts: { ...settings.keyboard.shortcuts, ...next } },
+    });
+    return settings;
+  };
+  const answered = async (change: () => Settings) => {
+    const how = answer();
+    if (how === "refuse") {
+      throw { code: "ARD-SET-008", messageKey: "errors.ARD-SET-008", details: "refused" };
+    }
+    if (how !== "save") await how;
+    return change();
+  };
   mockIPC(
     (command, payload) => {
       calls.push({ command, payload });
       if (command === "get_settings") return settings;
-      if (command === "set_shortcuts") {
-        const { command: id, shortcuts: next } = setCall.parse(payload);
-        settings = settingsWith({
-          keyboard: { shortcuts: { ...settings.keyboard.shortcuts, [id]: next } },
+      if (command === "assign_shortcut") {
+        const { command: id, replacing, shortcut, take } = assignCall.parse(payload);
+        return answered(() => {
+          const moved: Record<string, string[]> = {};
+          if (take) {
+            for (const other of commandDefinitions) {
+              if (other.id !== id && own(other.id).includes(shortcut)) {
+                moved[other.id] = own(other.id).filter((existing) => existing !== shortcut);
+              }
+            }
+          }
+          const mine = own(id);
+          moved[id] =
+            replacing === null
+              ? [...mine, shortcut]
+              : mine.map((existing) => (existing === replacing ? shortcut : existing));
+          return write(moved);
         });
-        return settings;
+      }
+      if (command === "remove_shortcut") {
+        const { command: id, shortcut } = removeCall.parse(payload);
+        return answered(() => write({ [id]: own(id).filter((existing) => existing !== shortcut) }));
       }
       if (command === "reset_shortcuts") {
         const { command: id } = resetCall.parse(payload);
-        const rest = Object.fromEntries(
-          Object.entries(settings.keyboard.shortcuts).filter(([key]) => id !== null && key !== id),
-        );
-        settings = settingsWith({ keyboard: { shortcuts: id === null ? {} : rest } });
-        return settings;
+        return answered(() => {
+          const rest = Object.fromEntries(
+            Object.entries(settings.keyboard.shortcuts).filter(
+              ([key]) => id !== null && key !== id,
+            ),
+          );
+          settings = settingsWith({ keyboard: { shortcuts: id === null ? {} : rest } });
+          return settings;
+        });
       }
+      if (command === "log_from_ui") return null;
       return null;
     },
     { shouldMockEvents: true },
@@ -68,6 +119,22 @@ const changesOf = (calls: Call[], command: string) =>
   calls.filter((call) => call.command === command).map((call) => call.payload);
 
 const rowOf = (name: string) => screen.getByRole("row", { name: new RegExp(`^${name}`) });
+
+const recordingNote = "Press the new shortcut, or Esc to cancel.";
+
+/** A promise the test settles when it chooses. */
+function held() {
+  const release: { settle?: () => void } = {};
+  const promise = new Promise<void>((resolve) => {
+    release.settle = resolve;
+  });
+  return {
+    promise,
+    release: () => {
+      release.settle?.();
+    },
+  };
+}
 
 afterEach(() => {
   Reflect.deleteProperty(globalThis, "isTauri");
@@ -125,18 +192,21 @@ describe("Settings → Keyboard", () => {
       await screen.findByRole("button", { name: "Change shortcut Ctrl+K for Command palette" }),
     );
 
-    expect(screen.getByText("Press the new shortcut, or Esc to cancel.")).toBeVisible();
+    expect(screen.getByText(recordingNote)).toBeVisible();
     await user.keyboard("{Control>}{Shift>}o{/Shift}{/Control}");
 
     await waitFor(() => {
-      expect(changesOf(calls, "set_shortcuts")).toEqual([
-        { command: "palette.open", shortcuts: ["Ctrl+Shift+O", "Ctrl+Shift+P"] },
+      expect(changesOf(calls, "assign_shortcut")).toEqual([
+        { command: "palette.open", replacing: "Ctrl+K", shortcut: "Ctrl+Shift+O", take: false },
       ]);
     });
-    expect(
-      await screen.findByRole("button", { name: /^Change shortcut Ctrl\+Shift\+O for/ }),
-    ).toBeVisible();
-    expect(screen.queryByText("Press the new shortcut, or Esc to cancel.")).toBeNull();
+    // The focus goes to the new shortcut, which took the place of the one recorded over (F-178).
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Change shortcut Ctrl+Shift+O for Command palette" }),
+      ).toHaveFocus();
+    });
+    expect(screen.queryByText(recordingNote)).toBeNull();
   });
 
   it("adds a shortcut to a command", async () => {
@@ -151,8 +221,8 @@ describe("Settings → Keyboard", () => {
     await user.keyboard("{Alt>}s{/Alt}");
 
     await waitFor(() => {
-      expect(changesOf(calls, "set_shortcuts")).toEqual([
-        { command: "sidebar.toggle", shortcuts: ["Ctrl+B", "Alt+S"] },
+      expect(changesOf(calls, "assign_shortcut")).toEqual([
+        { command: "sidebar.toggle", replacing: null, shortcut: "Alt+S", take: false },
       ]);
     });
   });
@@ -169,9 +239,15 @@ describe("Settings → Keyboard", () => {
     );
 
     await waitFor(() => {
-      expect(changesOf(calls, "set_shortcuts")).toEqual([
-        { command: "palette.open", shortcuts: ["Ctrl+K"] },
+      expect(changesOf(calls, "remove_shortcut")).toEqual([
+        { command: "palette.open", shortcut: "Ctrl+Shift+P" },
       ]);
+    });
+    // The removed shortcut's button is gone; the row's Add button, which stays, has the focus.
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Add a shortcut for Command palette" }),
+      ).toHaveFocus();
     });
   });
 
@@ -185,8 +261,8 @@ describe("Settings → Keyboard", () => {
 
     await user.keyboard("{Escape}");
 
-    expect(screen.queryByText("Press the new shortcut, or Esc to cancel.")).toBeNull();
-    expect(changesOf(calls, "set_shortcuts")).toEqual([]);
+    expect(screen.queryByText(recordingNote)).toBeNull();
+    expect(changesOf(calls, "assign_shortcut")).toEqual([]);
     expect(
       screen.getByRole("button", { name: "Change shortcut Ctrl+B for Toggle sidebar" }),
     ).toHaveFocus();
@@ -206,7 +282,7 @@ describe("Settings → Keyboard", () => {
 
     window.removeEventListener("keydown", pressed);
     expect(pressed).not.toHaveBeenCalled();
-    expect(changesOf(calls, "set_shortcuts")).toEqual([]);
+    expect(changesOf(calls, "assign_shortcut")).toEqual([]);
   });
 
   it.each([
@@ -228,11 +304,11 @@ describe("Settings → Keyboard", () => {
     await user.keyboard(keys);
 
     expect(await screen.findByText((text) => text.includes(message))).toBeVisible();
-    expect(changesOf(calls, "set_shortcuts")).toEqual([]);
+    expect(changesOf(calls, "assign_shortcut")).toEqual([]);
     await user.keyboard("{Control>}m{/Control}");
     await waitFor(() => {
-      expect(changesOf(calls, "set_shortcuts")).toEqual([
-        { command: "sidebar.toggle", shortcuts: ["Ctrl+M"] },
+      expect(changesOf(calls, "assign_shortcut")).toEqual([
+        { command: "sidebar.toggle", replacing: "Ctrl+B", shortcut: "Ctrl+M", take: false },
       ]);
     });
   });
@@ -248,10 +324,10 @@ describe("Settings → Keyboard", () => {
     await user.keyboard("{Control>}j{/Control}");
 
     expect(await screen.findByText("Ctrl+J is already used by Toggle inspector.")).toBeVisible();
-    expect(changesOf(calls, "set_shortcuts")).toEqual([]);
+    expect(changesOf(calls, "assign_shortcut")).toEqual([]);
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(changesOf(calls, "set_shortcuts")).toEqual([]);
+    expect(changesOf(calls, "assign_shortcut")).toEqual([]);
     expect(screen.queryByText("Ctrl+J is already used by Toggle inspector.")).toBeNull();
     expect(rowOf("Toggle inspector")).toHaveTextContent("Ctrl+J");
   });
@@ -267,10 +343,10 @@ describe("Settings → Keyboard", () => {
 
     await user.click(await screen.findByRole("button", { name: "Use it here instead" }));
 
+    // One change: the shortcut moves, or neither command changes (F-115).
     await waitFor(() => {
-      expect(changesOf(calls, "set_shortcuts")).toEqual([
-        { command: "inspector.toggle", shortcuts: [] },
-        { command: "palette.open", shortcuts: ["Ctrl+J", "Ctrl+Shift+P"] },
+      expect(changesOf(calls, "assign_shortcut")).toEqual([
+        { command: "palette.open", replacing: "Ctrl+K", shortcut: "Ctrl+J", take: true },
       ]);
     });
     await waitFor(() => {
@@ -291,7 +367,9 @@ describe("Settings → Keyboard", () => {
     await user.click(reset);
 
     await waitFor(() => {
-      expect(changesOf(calls, "reset_shortcuts")).toEqual([{ command: "palette.open" }]);
+      expect(changesOf(calls, "reset_shortcuts")).toEqual([
+        { command: "palette.open", take: false },
+      ]);
     });
     await waitFor(() => {
       expect(rowOf("Command palette")).toHaveTextContent("Ctrl+K");
@@ -314,12 +392,136 @@ describe("Settings → Keyboard", () => {
     await user.click(resetAll);
 
     await waitFor(() => {
-      expect(changesOf(calls, "reset_shortcuts")).toEqual([{ command: null }]);
+      expect(changesOf(calls, "reset_shortcuts")).toEqual([{ command: null, take: false }]);
     });
     await waitFor(() => {
       expect(rowOf("Toggle sidebar")).toHaveTextContent("Ctrl+B");
     });
     expect(screen.getByRole("button", { name: "Reset all shortcuts" })).toBeDisabled();
+  });
+
+  it("keeps the old shortcut, and keeps recording, when the change is refused (F-053)", async () => {
+    startApp({}, () => "refuse");
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(
+      await screen.findByRole("button", { name: "Change shortcut Ctrl+K for Command palette" }),
+    );
+
+    await user.keyboard("{Control>}{Shift>}o{/Shift}{/Control}");
+
+    // The notice fades in.
+    const notice = await screen.findByText("ARD-SET-008", { exact: false });
+    await waitFor(() => {
+      expect(notice).toBeVisible();
+    });
+    await waitFor(() => {
+      expect(screen.getByText(recordingNote)).toBeVisible();
+    });
+    expect(rowOf("Command palette")).not.toHaveTextContent("Ctrl+Shift+O");
+    expect(screen.getByRole("button", { name: "Press keys… for Command palette" })).toHaveFocus();
+  });
+
+  it("records only while its own control has the focus (F-179)", async () => {
+    const calls = startApp();
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(
+      await screen.findByRole("button", { name: "Change shortcut Ctrl+B for Toggle sidebar" }),
+    );
+
+    await user.click(screen.getByRole("searchbox", { name: "Search shortcuts" }));
+    await user.keyboard("{Control>}m{/Control}");
+
+    expect(screen.queryByText(recordingNote)).toBeNull();
+    expect(changesOf(calls, "assign_shortcut")).toEqual([]);
+  });
+
+  it("lets Tab leave the recording, and offers a Cancel button (F-179)", async () => {
+    const calls = startApp();
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(
+      await screen.findByRole("button", { name: "Change shortcut Ctrl+B for Toggle sidebar" }),
+    );
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
+
+    await user.tab();
+
+    expect(screen.queryByText(recordingNote)).toBeNull();
+    expect(changesOf(calls, "assign_shortcut")).toEqual([]);
+  });
+
+  it("takes one shortcut per recording: a held key and keys pressed while it saves do nothing (F-125)", async () => {
+    const saving = held();
+    const calls = startApp({}, () => saving.promise);
+    const user = userEvent.setup();
+    renderTab();
+    const chip = await screen.findByRole("button", {
+      name: "Change shortcut Ctrl+B for Toggle sidebar",
+    });
+    await user.click(chip);
+
+    fireEvent.keyDown(chip, { key: "m", code: "KeyM", ctrlKey: true, repeat: true });
+    expect(changesOf(calls, "assign_shortcut")).toEqual([]);
+    fireEvent.keyDown(chip, { key: "m", code: "KeyM", ctrlKey: true });
+    fireEvent.keyDown(chip, { key: "n", code: "KeyN", ctrlKey: true });
+
+    await waitFor(() => {
+      expect(changesOf(calls, "assign_shortcut")).toHaveLength(1);
+    });
+    expect(screen.getByRole("button", { name: "Reset all shortcuts" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Remove shortcut Ctrl+K from Command palette" }),
+    ).toBeDisabled();
+    saving.release();
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Change shortcut Ctrl+M for Toggle sidebar" }),
+      ).toHaveFocus();
+    });
+    expect(changesOf(calls, "assign_shortcut")).toEqual([
+      { command: "sidebar.toggle", replacing: "Ctrl+B", shortcut: "Ctrl+M", take: false },
+    ]);
+  });
+
+  it("asks before a reset takes back a default another command has now (F-121)", async () => {
+    const calls = startApp({
+      "sidebar.toggle": ["Ctrl+Shift+B"],
+      "palette.open": ["Ctrl+K", "Ctrl+B"],
+    });
+    const user = userEvent.setup();
+    renderTab();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Reset the shortcuts of Toggle sidebar" }),
+    );
+
+    expect(await screen.findByText("Ctrl+B is now used by Command palette.")).toBeVisible();
+    expect(changesOf(calls, "reset_shortcuts")).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Reset anyway" }));
+    await waitFor(() => {
+      expect(changesOf(calls, "reset_shortcuts")).toEqual([
+        { command: "sidebar.toggle", take: true },
+      ]);
+    });
+  });
+
+  it("keeps its buttons out of the status it announces (F-304)", async () => {
+    startApp();
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(
+      await screen.findByRole("button", { name: "Change shortcut Ctrl+K for Command palette" }),
+    );
+    await user.keyboard("{Control>}j{/Control}");
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Ctrl+J is already used by Toggle inspector.");
+    expect(within(status).queryAllByRole("button")).toEqual([]);
+    const choices = screen.getByRole("group", { name: "Choices for Ctrl+J" });
+    expect(within(choices).getByRole("button", { name: "Use it here instead" })).toBeVisible();
+    expect(within(choices).getByRole("button", { name: "Cancel" })).toBeVisible();
   });
 
   it("has no accessibility violations, also while a shortcut is being recorded", async () => {

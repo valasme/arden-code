@@ -1,9 +1,12 @@
 /**
- * Keyboard shortcuts: how they are written, shown and matched (plan section 6.4).
+ * Keyboard shortcuts: how they are written, shown and matched (plan section 6.4, ADR 0102).
  *
  * A shortcut is written like `Ctrl+Shift+P`, `Alt+ArrowLeft` or `F11`. It matches the character the
  * key types. Only when the key types something that is not ASCII, as on a Russian or Greek layout,
  * does it fall back to the key's position on the keyboard, so Ctrl+K stays where a person expects it.
+ *
+ * Rust reads shortcuts by the same rules (crates/arden-settings/src/shortcuts.rs), and both test
+ * against crates/arden-settings/shortcut-grammar.json.
  */
 
 export interface ParsedShortcut {
@@ -14,28 +17,109 @@ export interface ParsedShortcut {
   key: string;
 }
 
-const modifierNames = ["ctrl", "alt", "shift"] as const;
+/** Names a key may not have: they are modifiers, or what a browser calls a key it cannot name. */
+const notKeys = new Set([
+  "ctrl",
+  "control",
+  "alt",
+  "altgraph",
+  "shift",
+  "meta",
+  "os",
+  "win",
+  "super",
+  "cmd",
+  "dead",
+  "unidentified",
+  "process",
+]);
 
-export function parseShortcut(text: string): ParsedShortcut {
-  const parts = text.split("+");
+/** Keys with names, as a browser writes them. A name not here is kept as it was written. */
+const namedKeys = [
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "Backspace",
+  "CapsLock",
+  "ContextMenu",
+  "Delete",
+  "End",
+  "Enter",
+  "Escape",
+  "Home",
+  "Insert",
+  "NumLock",
+  "PageDown",
+  "PageUp",
+  "Pause",
+  "PrintScreen",
+  "ScrollLock",
+  "Space",
+  "Tab",
+];
+
+/** The key of a shortcut as it is written, or nothing when it is not a key. */
+function keyOf(text: string): string | undefined {
+  const characters = Array.from(text);
+  if (characters.length === 1) {
+    // One character: any that can be seen, but the + that joins the parts.
+    const [character = ""] = characters;
+    if (character === "+" || /[\s\p{Cc}]/u.test(character)) return undefined;
+    return /^[a-z]$/.test(character) ? character.toUpperCase() : character;
+  }
+  if (text.length > 20 || !/^[A-Za-z][A-Za-z0-9]+$/.test(text)) return undefined;
+  if (notKeys.has(text.toLowerCase())) return undefined;
+  const functionKey = /^f([0-9]+)$/i.exec(text)?.[1];
+  if (functionKey !== undefined) return `F${functionKey}`;
+  return namedKeys.find((known) => known.toLowerCase() === text.toLowerCase()) ?? text;
+}
+
+/**
+ * A shortcut as it is written, or nothing when `text` is not one: any of Ctrl, Alt and Shift, once
+ * each and in any case or order, then a key. The modifiers come in the order Ctrl, Alt, Shift, a
+ * letter in upper case and a named key in its own case, so `shift+ctrl+p` is `Ctrl+Shift+P`.
+ */
+export function canonicalShortcut(text: string): string | undefined {
+  const joint = text.lastIndexOf("+");
+  const key = keyOf(joint === -1 ? text : text.slice(joint + 1));
+  if (key === undefined) return undefined;
+  const held = { ctrl: false, alt: false, shift: false };
+  for (const modifier of joint === -1 ? [] : text.slice(0, joint).split("+")) {
+    const name = modifier.toLowerCase();
+    if (name !== "ctrl" && name !== "alt" && name !== "shift") return undefined;
+    if (held[name]) return undefined;
+    held[name] = true;
+  }
+  return [held.ctrl ? "Ctrl" : "", held.alt ? "Alt" : "", held.shift ? "Shift" : "", key]
+    .filter((part) => part !== "")
+    .join("+");
+}
+
+/**
+ * The parts of a shortcut, or nothing when the text is not one. A shortcut from a settings file
+ * that a person edited may not be one: it is left out, never a reason to fail.
+ */
+export function parseShortcut(text: string): ParsedShortcut | undefined {
+  const written = canonicalShortcut(text);
+  if (written === undefined) return undefined;
+  const parts = written.split("+");
   const key = parts.pop()?.toLowerCase() ?? "";
-  if (key === "" || (modifierNames as readonly string[]).includes(key)) {
-    throw new Error(`"${text}" is not a shortcut: it has no key`);
-  }
-  const modifiers = new Set<string>();
-  for (const part of parts) {
-    const modifier = part.toLowerCase();
-    if (!(modifierNames as readonly string[]).includes(modifier)) {
-      throw new Error(`"${text}" is not a shortcut: "${part}" is not a modifier`);
-    }
-    modifiers.add(modifier);
-  }
   return {
-    ctrl: modifiers.has("ctrl"),
-    alt: modifiers.has("alt"),
-    shift: modifiers.has("shift"),
+    ctrl: parts.includes("Ctrl"),
+    alt: parts.includes("Alt"),
+    shift: parts.includes("Shift"),
     key,
   };
+}
+
+/** Whether two shortcuts are the same keys, however each is written. */
+export function sameShortcut(one: string, other: string): boolean {
+  const first = canonicalShortcut(one);
+  const second = canonicalShortcut(other);
+  return (
+    first !== undefined && second !== undefined && first.toLowerCase() === second.toLowerCase()
+  );
 }
 
 /** The keyboard event properties that matching looks at, so tests need not build whole events. */
@@ -89,31 +173,55 @@ const isAscii = (text: string) =>
 const isPlusForEquals = (event: KeyPress, shortcut: ParsedShortcut) =>
   shortcut.key === "=" && event.key === "+";
 
-export function matchesShortcut(event: KeyPress, shortcut: ParsedShortcut): boolean {
+/**
+ * How the keys match a shortcut: `exact` when they are the keys it names, `alias` when they only
+ * stand for them (Ctrl and the plus sign for zooming in), or nothing.
+ */
+function matchOf(event: KeyPress, shortcut: ParsedShortcut): "exact" | "alias" | undefined {
   // A character being composed (an accent, an input method) is not a shortcut.
-  if (event.isComposing || event.metaKey) return false;
+  if (event.isComposing || event.metaKey) return undefined;
   // The modifiers must be exactly the ones named. Windows reports AltGr as Ctrl and Alt together, so
   // AltGr typing a character never matches a shortcut that names only Ctrl or only Alt.
-  const plusForEquals = isPlusForEquals(event, shortcut);
-  if (
-    event.ctrlKey !== shortcut.ctrl ||
-    event.altKey !== shortcut.alt ||
-    (event.shiftKey !== shortcut.shift && !plusForEquals)
-  ) {
-    return false;
+  if (event.ctrlKey !== shortcut.ctrl || event.altKey !== shortcut.alt) return undefined;
+  if (event.shiftKey !== shortcut.shift) {
+    return isPlusForEquals(event, shortcut) ? "alias" : undefined;
   }
 
   const typed = event.key === " " ? "space" : event.key.toLowerCase();
-  if (typed === shortcut.key || plusForEquals) return true;
+  if (typed === shortcut.key) return "exact";
+  // The number pad's plus, which needs no Shift.
+  if (!shortcut.shift && isPlusForEquals(event, shortcut)) return "alias";
   // Keys with names (arrows, function keys, the space bar) are the same on every layout.
-  if (shortcut.key.length > 1) return false;
+  if (shortcut.key.length > 1) return undefined;
   // Shift changes the symbol a number or punctuation key types ("1" becomes "!"), so a shortcut
   // that names Shift and such a key is found by the key's position.
   if (shortcut.shift && !/^[a-z]$/.test(shortcut.key)) {
-    return event.code === positionOf(shortcut.key);
+    return event.code === positionOf(shortcut.key) ? "exact" : undefined;
   }
   // The character typed is not ASCII, so this is a non-Latin layout: use the key's position.
-  return !isAscii(event.key) && event.code === positionOf(shortcut.key);
+  return !isAscii(event.key) && event.code === positionOf(shortcut.key) ? "exact" : undefined;
+}
+
+export function matchesShortcut(event: KeyPress, shortcut: ParsedShortcut): boolean {
+  return matchOf(event, shortcut) !== undefined;
+}
+
+/**
+ * The command whose shortcut the keys are. A shortcut the keys are exactly wins over one they only
+ * stand for, wherever each is in the list: Ctrl, Shift and = bound to a command runs it, though the
+ * plus those keys type also zooms in (#307).
+ */
+export function commandForKey<Id>(
+  event: KeyPress,
+  bindings: readonly { id: Id; shortcut: ParsedShortcut }[],
+): Id | undefined {
+  let alias: Id | undefined;
+  for (const { id, shortcut } of bindings) {
+    const match = matchOf(event, shortcut);
+    if (match === "exact") return id;
+    if (match === "alias" && alias === undefined) alias = id;
+  }
+  return alias;
 }
 
 const keyLabels: Record<string, string> = {
@@ -125,12 +233,11 @@ const keyLabels: Record<string, string> = {
 
 /** A shortcut as it is shown to people: modifiers in the order Windows lists them. */
 export function formatShortcut(text: string): string {
-  const { ctrl, alt, shift } = parseShortcut(text);
-  const key = text.split("+").pop() ?? "";
-  const label = keyLabels[key] ?? (key.length === 1 ? key.toUpperCase() : key);
-  return [ctrl ? "Ctrl" : undefined, alt ? "Alt" : undefined, shift ? "Shift" : undefined, label]
-    .filter((part) => part !== undefined)
-    .join("+");
+  const written = canonicalShortcut(text);
+  if (written === undefined) return text;
+  const parts = written.split("+");
+  const key = parts.pop() ?? "";
+  return [...parts, keyLabels[key] ?? key].join("+");
 }
 
 const modifierKeys = new Set([
@@ -159,53 +266,62 @@ export function shortcutFromEvent(event: KeyPress): string | undefined {
   } else if (event.key.length === 1) {
     // Shift turns 1 into ! and a non-Latin layout types other letters: name the key by its place.
     const place = characterAt(event.code);
-    key = place && (event.shiftKey || !isAscii(event.key)) ? place : event.key.toUpperCase();
+    key = place && (event.shiftKey || !isAscii(event.key)) ? place : event.key;
   } else {
     key = event.key;
   }
   if (key === "+") return undefined;
 
-  return [
-    event.ctrlKey ? "Ctrl" : undefined,
-    event.altKey ? "Alt" : undefined,
-    event.shiftKey ? "Shift" : undefined,
-    key,
-  ]
-    .filter((part) => part !== undefined)
-    .join("+");
+  return canonicalShortcut(
+    [
+      event.ctrlKey ? "Ctrl" : undefined,
+      event.altKey ? "Alt" : undefined,
+      event.shiftKey ? "Shift" : undefined,
+      key,
+    ]
+      .filter((part) => part !== undefined)
+      .join("+"),
+  );
 }
 
 /** Why a shortcut cannot be used. */
 export type ShortcutProblem = "reserved" | "editing" | "altgr" | "needsModifier";
 
-/** Shortcuts Windows keeps for itself. An app that takes them breaks the system. */
-const reservedByWindows = new Set([
-  "alt+f4",
-  "alt+space",
-  "alt+tab",
-  "alt+escape",
-  "ctrl+escape",
-  "ctrl+shift+escape",
-  "alt+shift+tab",
-  "shift+f10",
-]);
+/**
+ * Shortcuts the system keeps for itself, on Windows or on a Linux desktop: an app that takes them
+ * breaks the system. A settings file can move between the two, so each is kept from both.
+ */
+const reserved = [
+  "Alt+F4",
+  "Alt+Space",
+  "Alt+Tab",
+  "Alt+Shift+Tab",
+  "Alt+Escape",
+  "Ctrl+Escape",
+  "Ctrl+Shift+Escape",
+  // The context menu's key (plan section 6.4).
+  "Shift+F10",
+];
 
-/** Shortcuts every text field needs for editing. */
+/** Keys that edit text in every text field, with Ctrl. */
 const editing = new Set(["c", "x", "v", "a", "z", "y"]);
 
-/** Keys that are typed, so a shortcut needs Ctrl or Alt with them. */
+/** Function keys are not typed, so they need no Ctrl or Alt. */
 const isFunctionKey = (key: string) => /^f([1-9]|1[0-9]|2[0-4])$/.test(key);
 
 /**
  * Whether a shortcut may be used, and if not, why. It applies the same rules as the defaults (see
- * plan section 6.4): no Ctrl+Alt (AltGr), nothing Windows keeps, nothing that edits text, and a
- * modifier so that typing is left alone.
+ * plan section 6.4): no Ctrl+Alt (AltGr), nothing the system keeps, nothing that edits text, and a
+ * modifier so that typing is left alone. Text that is not a shortcut has no problem: Rust refuses
+ * it, as `canonicalShortcut` does.
  */
 export function checkShortcut(text: string): ShortcutProblem | undefined {
-  const { ctrl, alt, key } = parseShortcut(text);
+  const shortcut = parseShortcut(text);
+  if (!shortcut) return undefined;
+  const { ctrl, alt, key } = shortcut;
   if (ctrl && alt) return "altgr";
-  if (reservedByWindows.has(text.toLowerCase())) return "reserved";
-  if (ctrl && !alt && editing.has(key)) return "editing";
+  if (reserved.some((kept) => sameShortcut(kept, text))) return "reserved";
+  if (ctrl && editing.has(key)) return "editing";
   if (!ctrl && !alt && !isFunctionKey(key)) return "needsModifier";
   return undefined;
 }

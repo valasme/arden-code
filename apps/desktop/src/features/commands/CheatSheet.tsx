@@ -14,7 +14,10 @@ import { useCommands } from "./CommandsProvider";
 import { commandGroups } from "./registry";
 import { formatShortcut } from "./shortcuts";
 
-/** Every shortcut and the command it runs (Ctrl+/), in the command palette's groups. */
+/**
+ * Every shortcut and the command it runs, in the command palette's groups. It opens with the Show
+ * keyboard shortcuts command: Ctrl+/ by default, or whatever a person bound it to.
+ */
 export function CheatSheet() {
   const { t } = useTranslation();
   const open = useOverlayStore((state) => state.cheatSheetOpen);

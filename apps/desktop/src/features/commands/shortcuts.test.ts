@@ -1,10 +1,22 @@
+import grammar from "../../../../../crates/arden-settings/shortcut-grammar.json";
+
 import {
+  canonicalShortcut,
   checkShortcut,
+  commandForKey,
   formatShortcut,
   matchesShortcut,
   parseShortcut,
+  sameShortcut,
   shortcutFromEvent,
 } from "./shortcuts";
+
+/** A shortcut that is known to parse, for tests that are about something else. */
+function parsed(text: string) {
+  const shortcut = parseShortcut(text);
+  if (!shortcut) throw new Error(`${text} is not a shortcut`);
+  return shortcut;
+}
 
 /** The parts of a keyboard event that shortcuts look at. */
 function press(
@@ -34,26 +46,84 @@ describe("parseShortcut", () => {
       shift: true,
       key: "p",
     });
-    expect(parseShortcut("Alt+ArrowLeft")).toEqual({
+    expect(parsed("Alt+ArrowLeft")).toEqual({
       ctrl: false,
       alt: true,
       shift: false,
       key: "arrowleft",
     });
-    expect(parseShortcut("F11")).toEqual({ ctrl: false, alt: false, shift: false, key: "f11" });
-    expect(parseShortcut("Ctrl+,")).toEqual({ ctrl: true, alt: false, shift: false, key: "," });
-    expect(parseShortcut("Ctrl+/")).toEqual({ ctrl: true, alt: false, shift: false, key: "/" });
+    expect(parsed("F11")).toEqual({ ctrl: false, alt: false, shift: false, key: "f11" });
+    expect(parsed("Ctrl+,")).toEqual({ ctrl: true, alt: false, shift: false, key: "," });
+    expect(parsed("Ctrl+/")).toEqual({ ctrl: true, alt: false, shift: false, key: "/" });
   });
 
-  it("rejects text that is not a shortcut", () => {
-    expect(() => parseShortcut("")).toThrow(/no key/);
-    expect(() => parseShortcut("Ctrl+")).toThrow(/no key/);
-    expect(() => parseShortcut("Ctrl+Shift")).toThrow(/no key/);
+  it("gives nothing for text that is not a shortcut, rather than failing", () => {
+    expect(parseShortcut("")).toBeUndefined();
+    expect(parseShortcut("Ctrl+")).toBeUndefined();
+    expect(parseShortcut("Ctrl+Shift")).toBeUndefined();
+    expect(parseShortcut("Ctrl+shift")).toBeUndefined();
+  });
+});
+
+// The same file holds Rust to these rules (crates/arden-settings/src/shortcuts.rs, ADR 0102).
+describe("the shortcut grammar Rust and the UI share", () => {
+  it("writes a shortcut one way however it was typed", () => {
+    for (const [text, written] of grammar.canonical) {
+      expect(canonicalShortcut(text ?? ""), text).toBe(written);
+    }
+  });
+
+  it("refuses text that is not a shortcut", () => {
+    for (const text of grammar.invalid) {
+      expect(canonicalShortcut(text), JSON.stringify(text)).toBeUndefined();
+      expect(parseShortcut(text), JSON.stringify(text)).toBeUndefined();
+    }
+  });
+
+  it("says why a shortcut cannot be used", () => {
+    for (const [shortcut, problem] of grammar.problems) {
+      expect(checkShortcut(shortcut ?? ""), String(shortcut)).toBe(problem ?? undefined);
+    }
+  });
+
+  it("finds two shortcuts the same when they are the same keys", () => {
+    for (const [one, other, same] of grammar.same) {
+      expect(sameShortcut(String(one), String(other)), `${one} and ${other}`).toBe(same);
+    }
+  });
+});
+
+const bindings = (table: Record<string, string>) =>
+  Object.entries(table).map(([id, shortcut]) => ({ id, shortcut: parsed(shortcut) }));
+
+describe("commandForKey", () => {
+  it("prefers a shortcut the keys are exactly over the zoom shortcut they also stand for", () => {
+    // Ctrl, Shift and = type a plus, which also zooms in; a command bound to exactly those keys
+    // wins, wherever it is in the list (#307, F-041).
+    const table = bindings({ "zoom.in": "Ctrl+=", "palette.open": "Ctrl+Shift+=" });
+    expect(commandForKey(press("+", "Equal", { ctrlKey: true, shiftKey: true }), table)).toBe(
+      "palette.open",
+    );
+    expect(commandForKey(press("=", "Equal", { ctrlKey: true }), table)).toBe("zoom.in");
+    expect(commandForKey(press("+", "NumpadAdd", { ctrlKey: true }), table)).toBe("zoom.in");
+  });
+
+  it("falls back to the zoom shortcut when no command has the keys exactly", () => {
+    const table = bindings({ "zoom.in": "Ctrl+=" });
+    expect(commandForKey(press("+", "Equal", { ctrlKey: true, shiftKey: true }), table)).toBe(
+      "zoom.in",
+    );
+  });
+
+  it("finds nothing for keys no command has", () => {
+    expect(
+      commandForKey(press("q", "KeyQ", { ctrlKey: true }), bindings({ "zoom.in": "Ctrl+=" })),
+    ).toBeUndefined();
   });
 });
 
 describe("matchesShortcut", () => {
-  const ctrlK = parseShortcut("Ctrl+K");
+  const ctrlK = parsed("Ctrl+K");
 
   it("matches the character the key types, in any case", () => {
     expect(matchesShortcut(press("k", "KeyK", { ctrlKey: true }), ctrlK)).toBe(true);
@@ -71,12 +141,12 @@ describe("matchesShortcut", () => {
     expect(
       matchesShortcut(
         press("p", "KeyP", { ctrlKey: true, shiftKey: true }),
-        parseShortcut("Ctrl+Shift+P"),
+        parsed("Ctrl+Shift+P"),
       ),
     ).toBe(true);
-    expect(
-      matchesShortcut(press("p", "KeyP", { ctrlKey: true }), parseShortcut("Ctrl+Shift+P")),
-    ).toBe(false);
+    expect(matchesShortcut(press("p", "KeyP", { ctrlKey: true }), parsed("Ctrl+Shift+P"))).toBe(
+      false,
+    );
   });
 
   it("goes by the typed character first, so other Latin layouts keep their letters", () => {
@@ -95,8 +165,8 @@ describe("matchesShortcut", () => {
   });
 
   it("falls back to the position for punctuation keys too", () => {
-    const comma = parseShortcut("Ctrl+,");
-    const slash = parseShortcut("Ctrl+/");
+    const comma = parsed("Ctrl+,");
+    const slash = parsed("Ctrl+/");
     expect(matchesShortcut(press(",", "Comma", { ctrlKey: true }), comma)).toBe(true);
     expect(matchesShortcut(press("б", "Comma", { ctrlKey: true }), comma)).toBe(true); // Russian
     expect(matchesShortcut(press("/", "Slash", { ctrlKey: true }), slash)).toBe(true);
@@ -104,19 +174,14 @@ describe("matchesShortcut", () => {
 
   it("matches keys that have names, such as arrows and function keys", () => {
     expect(
-      matchesShortcut(
-        press("ArrowLeft", "ArrowLeft", { altKey: true }),
-        parseShortcut("Alt+ArrowLeft"),
-      ),
+      matchesShortcut(press("ArrowLeft", "ArrowLeft", { altKey: true }), parsed("Alt+ArrowLeft")),
     ).toBe(true);
-    expect(matchesShortcut(press("F11", "F11"), parseShortcut("F11"))).toBe(true);
-    expect(matchesShortcut(press("F11", "F11", { shiftKey: true }), parseShortcut("F11"))).toBe(
-      false,
-    );
+    expect(matchesShortcut(press("F11", "F11"), parsed("F11"))).toBe(true);
+    expect(matchesShortcut(press("F11", "F11", { shiftKey: true }), parsed("F11"))).toBe(false);
   });
 
   it("treats Ctrl and + as the zoom in shortcut too, as browsers do", () => {
-    const zoomIn = parseShortcut("Ctrl+=");
+    const zoomIn = parsed("Ctrl+=");
     expect(matchesShortcut(press("=", "Equal", { ctrlKey: true }), zoomIn)).toBe(true);
     // The plus sign on the main keys needs Shift; on the number pad it does not.
     expect(matchesShortcut(press("+", "Equal", { ctrlKey: true, shiftKey: true }), zoomIn)).toBe(
@@ -139,10 +204,10 @@ describe("matchesShortcut", () => {
   it("does not mistake AltGr for a shortcut", () => {
     // Windows reports AltGr as Ctrl and Alt together. It types characters, such as "@" or "{".
     expect(
-      matchesShortcut(press("q", "KeyQ", { ctrlKey: true, altKey: true }), parseShortcut("Ctrl+Q")),
+      matchesShortcut(press("q", "KeyQ", { ctrlKey: true, altKey: true }), parsed("Ctrl+Q")),
     ).toBe(false);
     expect(
-      matchesShortcut(press("@", "KeyQ", { ctrlKey: true, altKey: true }), parseShortcut("Ctrl+@")),
+      matchesShortcut(press("@", "KeyQ", { ctrlKey: true, altKey: true }), parsed("Ctrl+@")),
     ).toBe(false);
   });
 });
@@ -217,14 +282,14 @@ describe("shortcutFromEvent", () => {
       "Ctrl+,",
       "Ctrl+Space",
     ]) {
-      expect(() => parseShortcut(written)).not.toThrow();
+      expect(() => parsed(written)).not.toThrow();
     }
   });
 });
 
 describe("shifted symbols in shortcuts", () => {
   it("match by the key they are on, whichever symbol Shift types", () => {
-    const shiftedOne = parseShortcut("Ctrl+Shift+1");
+    const shiftedOne = parsed("Ctrl+Shift+1");
     expect(
       matchesShortcut(press("!", "Digit1", { ctrlKey: true, shiftKey: true }), shiftedOne),
     ).toBe(true);
@@ -232,16 +297,16 @@ describe("shifted symbols in shortcuts", () => {
     expect(
       matchesShortcut(press("@", "Digit2", { ctrlKey: true, shiftKey: true }), shiftedOne),
     ).toBe(false);
-    const shiftedEquals = parseShortcut("Ctrl+Shift+=");
+    const shiftedEquals = parsed("Ctrl+Shift+=");
     expect(
       matchesShortcut(press("+", "Equal", { ctrlKey: true, shiftKey: true }), shiftedEquals),
     ).toBe(true);
   });
 
   it("match the space bar", () => {
-    expect(
-      matchesShortcut(press(" ", "Space", { ctrlKey: true }), parseShortcut("Ctrl+Space")),
-    ).toBe(true);
+    expect(matchesShortcut(press(" ", "Space", { ctrlKey: true }), parsed("Ctrl+Space"))).toBe(
+      true,
+    );
   });
 });
 
