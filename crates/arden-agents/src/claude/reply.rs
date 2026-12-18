@@ -46,23 +46,71 @@ pub(super) fn shortened(text: &str, lines: usize, length: usize) -> String {
     cut(&kept, length)
 }
 
-/// A path as the person thinks of it: relative to the project when it is inside it.
+/// A path as the person thinks of it: relative to the project when it is inside it, in the
+/// path's own spelling; anything else in full (#320).
+///
+/// The project's folder says how paths are compared. A Windows folder (one with a drive letter,
+/// or a network share's `\\`) takes `\` and `/` between parts and their case does not matter;
+/// any other compares parts exactly, with `/` only, as Linux does.
 pub(super) fn relative(path: &str, folder: &Path) -> String {
     let base = folder.display().to_string();
-    let base = base.trim_end_matches(['\\', '/']);
-    match path.get(..base.len()) {
-        Some(start) if !base.is_empty() && start.eq_ignore_ascii_case(base) => {
-            let rest = &path[base.len()..];
-            if rest.is_empty() {
-                ".".to_owned()
-            } else if rest.starts_with(['\\', '/']) {
-                rest.trim_start_matches(['\\', '/']).to_owned()
-            } else {
-                path.to_owned()
-            }
+    let windows = is_windows_folder(&base);
+    let separator = |letter: char| letter == '/' || (windows && letter == '\\');
+    let same = |one: &str, other: &str| {
+        if windows {
+            one.to_lowercase() == other.to_lowercase()
+        } else {
+            one == other
         }
-        _ => path.to_owned(),
+    };
+    let rooted = |text: &str| text.starts_with(separator);
+    let base_parts = parts(&base, separator);
+    let path_parts = parts(path, separator);
+    let inside = !base_parts.is_empty()
+        && rooted(&base) == rooted(path)
+        && path_parts.len() >= base_parts.len()
+        && base_parts
+            .iter()
+            .zip(&path_parts)
+            .all(|((one, _), (other, _))| same(one, other));
+    if !inside {
+        return path.to_owned();
     }
+    let end = path_parts[base_parts.len() - 1].1;
+    let rest = path[end..].trim_start_matches(separator);
+    if rest.is_empty() {
+        ".".to_owned()
+    } else {
+        rest.to_owned()
+    }
+}
+
+/// Whether a folder is written as Windows writes one: `C:\…` or `\\server\share\…`.
+fn is_windows_folder(folder: &str) -> bool {
+    let mut letters = folder.chars();
+    let drive = matches!(
+        (letters.next(), letters.next()),
+        (Some(letter), Some(':')) if letter.is_ascii_alphabetic()
+    );
+    drive || folder.starts_with(r"\\")
+}
+
+/// The parts of a path, each with where it ends in the path.
+fn parts(path: &str, separator: impl Fn(char) -> bool) -> Vec<(&str, usize)> {
+    let mut found = Vec::new();
+    let mut start = 0;
+    for (at, letter) in path.char_indices() {
+        if separator(letter) {
+            if at > start {
+                found.push((&path[start..at], at));
+            }
+            start = at + letter.len_utf8();
+        }
+    }
+    if path.len() > start {
+        found.push((&path[start..], path.len()));
+    }
+    found
 }
 
 /// What a tool was asked to do, in a line: the command, the file, the pattern, the address.
@@ -527,5 +575,61 @@ impl Reply {
             }
             _ => Vec::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::relative;
+
+    #[test]
+    fn a_linux_path_is_inside_the_project_only_when_every_part_is_spelled_the_same() {
+        let folder = Path::new("/home/me/Project");
+
+        assert_eq!(
+            relative("/home/me/Project/src/Main.rs", folder),
+            "src/Main.rs"
+        );
+        assert_eq!(relative("/home/me/Project", folder), ".");
+        assert_eq!(relative("/home/me/Project/", folder), ".");
+        // Linux tells these apart: they are other folders, shown in full (#320, F-276).
+        assert_eq!(
+            relative("/home/me/project/src/main.rs", folder),
+            "/home/me/project/src/main.rs"
+        );
+        assert_eq!(
+            relative("/home/me/Project2/notes.md", folder),
+            "/home/me/Project2/notes.md"
+        );
+        assert_eq!(
+            relative(r"/home/me/Project\evil/notes.md", folder),
+            r"/home/me/Project\evil/notes.md"
+        );
+        assert_eq!(relative("src/main.rs", folder), "src/main.rs");
+    }
+
+    #[test]
+    fn a_windows_path_is_inside_the_project_whatever_its_case_and_slashes_on_its_own_drive() {
+        let folder = Path::new(r"C:\Projects\Demo");
+
+        assert_eq!(
+            relative(r"c:/projects/demo/src/Main.rs", folder),
+            "src/Main.rs"
+        );
+        assert_eq!(
+            relative(r"C:\Projects\Demo\src\main.rs", folder),
+            r"src\main.rs"
+        );
+        assert_eq!(relative(r"C:\Projects\Demo", folder), ".");
+        assert_eq!(
+            relative(r"D:\Projects\Demo\src\main.rs", folder),
+            r"D:\Projects\Demo\src\main.rs"
+        );
+        assert_eq!(
+            relative(r"C:\Projects\Demo2\notes.md", folder),
+            r"C:\Projects\Demo2\notes.md"
+        );
     }
 }

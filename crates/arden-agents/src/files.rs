@@ -66,10 +66,10 @@ impl ProjectFiles {
     #[must_use]
     pub fn matches(&self, folder: &Path, query: &str, now: Instant) -> Vec<FileMatch> {
         let listing = self.listing(folder, now);
-        let query = query.to_lowercase();
         if let Some(inside) = query.strip_suffix('/') {
             return contents(&listing.entries, inside.trim_end_matches('/'));
         }
+        let query = query.to_lowercase();
         let mut found: Vec<(u8, &Entry)> = listing
             .entries
             .iter()
@@ -121,12 +121,25 @@ struct Listing {
     entries: Vec<Entry>,
 }
 
-/// What is directly in the folder `inside` (a path in lower case, empty for the project's own
-/// folder), its folders first, then by name.
+/// What is directly in the folder `inside` (empty for the project's own folder), its folders first,
+/// then by name. A folder spelled exactly as `inside` is the one meant, even where another differs
+/// from it only in case, as Linux allows; when none is, every folder spelled so in any case is
+/// (#320).
 fn contents(entries: &[Entry], inside: &str) -> Vec<FileMatch> {
+    let exact = inside.is_empty()
+        || entries
+            .iter()
+            .any(|entry| entry.folder && entry.path == inside);
+    let lower = inside.to_lowercase();
     let mut found: Vec<&Entry> = entries
         .iter()
-        .filter(|entry| entry.lower[..entry.name_at].trim_end_matches('/') == inside)
+        .filter(|entry| {
+            if exact {
+                entry.parent() == inside
+            } else {
+                entry.parent().to_lowercase() == lower
+            }
+        })
         .collect();
     found.sort_by(|entry, other| {
         other
@@ -156,6 +169,11 @@ struct Entry {
 }
 
 impl Entry {
+    /// The folder it is in, as it is spelled, relative to the project's folder.
+    fn parent(&self) -> &str {
+        self.path.rsplit_once('/').map_or("", |(parent, _)| parent)
+    }
+
     fn shown(&self) -> FileMatch {
         FileMatch {
             path: if self.folder {
@@ -340,6 +358,28 @@ mod tests {
         assert_eq!(
             paths(&found),
             ["docs/adr/", "docs/research/", "docs/GLOSSARY.md"]
+        );
+    }
+
+    // Linux tells Docs and docs apart; Windows cannot hold both (#320, F-085).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_folder_spelled_exactly_lists_only_itself_when_another_differs_only_in_case() {
+        let folder = project(&["Docs/Guide.md", "docs/notes.md"]);
+        let files = ProjectFiles::new();
+
+        assert_eq!(
+            paths(&files.matches(folder.path(), "Docs/", Instant::now())),
+            ["Docs/Guide.md"]
+        );
+        assert_eq!(
+            paths(&files.matches(folder.path(), "docs/", Instant::now())),
+            ["docs/notes.md"]
+        );
+        // No folder is spelled DOCS, so both are what was meant.
+        assert_eq!(
+            paths(&files.matches(folder.path(), "DOCS/", Instant::now())),
+            ["Docs/Guide.md", "docs/notes.md"]
         );
     }
 

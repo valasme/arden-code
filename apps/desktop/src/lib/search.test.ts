@@ -29,6 +29,20 @@ describe("matchesSearch", () => {
     expect(matchesSearch({ label: "Cafe", description: "" }, "café")).toBe(true);
   });
 
+  it("keeps punctuation that is typed on its own, such as a caret (#320, F-248)", () => {
+    expect(matchesSearch({ label: "Versions", description: "^1.2.0" }, "^1.2")).toBe(true);
+    expect(matchesSearch({ label: "Versions", description: "1.2.0" }, "^1.2")).toBe(false);
+    expect(matchesSearch({ label: "Run `make`", description: "" }, "`make`")).toBe(true);
+  });
+
+  it("matches letters that only differ in case however they are spelled in that case (#320, F-248)", () => {
+    // ß is SS in capitals, and a Greek sigma is ς at the end of a word and σ elsewhere.
+    expect(matchesSearch({ label: "Straße", description: "" }, "STRASSE")).toBe(true);
+    expect(matchesSearch({ label: "STRASSE", description: "" }, "straße")).toBe(true);
+    expect(matchesSearch({ label: "ΟΔΟΣ", description: "" }, "οδος")).toBe(true);
+    expect(matchesSearch({ label: "οδος", description: "" }, "ΟΔΟΣ")).toBe(true);
+  });
+
   it("matches everything when nothing has been typed", () => {
     expect(matchesSearch(theme, "")).toBe(true);
     expect(matchesSearch(theme, "   ")).toBe(true);
