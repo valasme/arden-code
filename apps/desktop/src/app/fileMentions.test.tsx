@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { page } from "vitest/browser";
 
@@ -162,6 +162,102 @@ describe("File mentions in the message box (ADR 0052)", () => {
     fireEvent.change(box, { target: { value: "@" } });
 
     expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("keeps the rest of the line when a quoted mention that is not closed yet is filled in (#308, F-044)", async () => {
+    const { user, box } = await inSession({ files: withFolders });
+
+    await user.type(box, " and then this");
+    await user.keyboard('{Home}@"my');
+    // The answer for "my" holds my notes/a b.md.
+    await user.click(await screen.findByRole("option", { name: "my notes/a b.md" }));
+
+    expect(box).toHaveValue('@"my notes/a b.md" and then this');
+  });
+
+  it("does not take an answer to what was typed before: the list says it is updating until the new one comes (#308, F-067)", async () => {
+    const pending: { answer?: (matches: FileMatch[]) => void } = {};
+    const { rust, user, box } = await inSession({
+      files: (projectId, query) =>
+        query === "glossary"
+          ? new Promise<FileMatch[]>((resolve) => {
+              pending.answer = resolve;
+            })
+          : matching(projectId, query),
+    });
+
+    await user.type(box, "Read @glos");
+    await screen.findByRole("option", { name: "GLOSSARY.md" });
+    await user.type(box, "sary");
+    const list = screen.getByRole("listbox", { name: "Files" });
+    await waitFor(() => {
+      expect(list).toHaveAttribute("aria-busy", "true");
+    });
+    await user.keyboard("{Enter}");
+    expect(box).toHaveValue("Read @glossary");
+    expect(rust.sent()).toHaveLength(0);
+
+    act(() => {
+      pending.answer?.([{ path: "docs/glossary-old.md", folder: false }]);
+    });
+    await screen.findByRole("option", { name: "docs/glossary-old.md" });
+    expect(list).not.toHaveAttribute("aria-busy", "true");
+    await user.keyboard("{Enter}");
+    expect(box).toHaveValue("Read @docs/glossary-old.md ");
+  });
+
+  it("says when the files cannot be listed, and lists them again when asked (#308, F-067)", async () => {
+    let failing = true;
+    const { user, box } = await inSession({
+      files: (projectId, query) => {
+        if (failing) return Promise.reject(new Error("The folder cannot be read"));
+        return matching(projectId, query);
+      },
+    });
+
+    await user.type(box, "@glos");
+
+    expect((await screen.findAllByText("The files could not be listed.")).length).toBeGreaterThan(
+      0,
+    );
+    failing = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("option", { name: "GLOSSARY.md" })).toBeVisible();
+    expect(box).toHaveFocus();
+  });
+
+  it("keeps the highlighted file in view as the arrow keys move past the end of the list (#308, F-162)", async () => {
+    const many = Array.from({ length: 15 }, (_, at) => ({
+      path: `src/part${String(at).padStart(2, "0")}.rs`,
+      folder: false,
+    }));
+    const { user, box } = await inSession({ files: () => many });
+
+    await user.type(box, "@");
+    const list = await screen.findByRole("listbox", { name: "Files" });
+    await screen.findByRole("option", { name: "src/part14.rs" });
+    await user.keyboard("{ArrowUp}");
+
+    const last = screen.getByRole("option", { name: "src/part14.rs" });
+    expect(last).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => {
+      const shown = list.getBoundingClientRect();
+      const row = last.getBoundingClientRect();
+      expect(row.top).toBeGreaterThanOrEqual(shown.top);
+      expect(row.bottom).toBeLessThanOrEqual(shown.bottom);
+    });
+  });
+
+  it("takes a file only with the main button: a right or middle click does nothing (#308, F-294)", async () => {
+    const { user, box } = await inSession();
+
+    await user.type(box, "@main");
+    const option = await screen.findByRole("option", { name: "src/main.rs" });
+    await user.pointer({ keys: "[MouseRight]", target: option });
+    await user.pointer({ keys: "[MouseMiddle]", target: option });
+
+    expect(box).toHaveValue("@main");
+    expect(box).toHaveFocus();
   });
 
   it("has no accessibility violations while it is open", async () => {

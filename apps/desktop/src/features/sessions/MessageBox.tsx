@@ -208,13 +208,16 @@ export function MessageBox({
       ? underCursor
       : null;
   const foundFiles = useFileMatches(files?.projectId, word?.sign === "@" ? word.query : null);
+  // The files shown answer what was typed before: none can be taken until the new answer (#308).
+  const updating = word?.sign === "@" && foundFiles.updating;
+  const failed = word?.sign === "@" && foundFiles.failed;
   const [dismissedAt, setDismissedAt] = useState<string | null>(null);
   const [chosen, setChosen] = useState({ query: "", index: 0 });
   const query = word ? `${word.sign}${word.query}` : null;
   // The options, or null while the files are on their way.
   const options: Choice[] | null =
     word?.sign === "@"
-      ? (foundFiles?.map((file) => ({ kind: "file" as const, file })) ?? null)
+      ? (foundFiles.files?.map((file) => ({ kind: "file" as const, file })) ?? null)
       : slash && word
         ? filterSlashCommands(
             word.first ? slash.commands : skillsOf(slash.commands),
@@ -230,11 +233,13 @@ export function MessageBox({
           label: t("sessions.files.label"),
           none: t("sessions.files.none"),
           count: (count: number) => t("sessions.files.count", { count }),
+          failed: t("sessions.files.failed"),
         }
       : {
           label: t("sessions.slash.label"),
           none: t("sessions.slash.none"),
           count: (count: number) => t("sessions.slash.count", { count }),
+          failed: "",
         };
   const wordKey = word ? `${String(word.start)}:${text}` : null;
   const listing = word !== null && dismissedAt !== wordKey;
@@ -281,7 +286,7 @@ export function MessageBox({
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === COMPOSING_KEY_CODE) return;
     if (listing) {
-      const choice = matches[active];
+      const choice = updating || failed ? undefined : matches[active];
       if (event.key === "Escape") {
         // The list closes, and the text stays; Esc does not also stop a reply.
         event.preventDefault();
@@ -342,9 +347,11 @@ export function MessageBox({
               ) ?? null
             }
             active={active}
+            updating={updating}
+            failed={failed ? { said: strings.failed, retry: foundFiles.retry } : undefined}
             onTake={(index) => {
               const choice = matches[index];
-              if (choice) take(choice);
+              if (choice && !updating) take(choice);
             }}
             onHover={(index) => {
               setChosen({ query: query ?? "", index });
@@ -380,17 +387,21 @@ export function MessageBox({
                 "aria-autocomplete": "list" as const,
                 "aria-controls": listing ? listId : undefined,
                 "aria-activedescendant":
-                  listing && matches.length > 0 ? optionId(listId, active) : undefined,
+                  listing && !failed && matches.length > 0 ? optionId(listId, active) : undefined,
               }
             : {})}
         />
         {slash || files ? (
           <output className="sr-only">
-            {!listing || options === null
+            {!listing
               ? ""
-              : matches.length === 0
-                ? strings.none
-                : strings.count(matches.length)}
+              : failed
+                ? strings.failed
+                : options === null
+                  ? ""
+                  : matches.length === 0
+                    ? strings.none
+                    : strings.count(matches.length)}
           </output>
         ) : null}
         {/*

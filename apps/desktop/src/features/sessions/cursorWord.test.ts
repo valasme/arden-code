@@ -86,6 +86,16 @@ describe("wordAt, for a quoted file mention (ADR 0052)", () => {
     expect(at('@"my notes\nand |')).toBeNull();
   });
 
+  it("ends at the cursor while the quote is not closed, so filling it in keeps the rest of the line (#308, F-044)", () => {
+    expect(at('Read @"my no| and then this')).toEqual({
+      sign: "@",
+      query: "my no",
+      start: 5,
+      end: 12,
+      first: false,
+    });
+  });
+
   it("is nothing for a quote inside a word", () => {
     expect(at('say@"hi |')).toBeNull();
   });
