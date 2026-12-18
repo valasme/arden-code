@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { userEvent as browserUser } from "vitest/browser";
@@ -8,6 +9,7 @@ import { expectNoAccessibilityViolations } from "@/test/axe";
 
 import type { AnswerHandler } from "./ApprovalItem";
 import { TranscriptViewContext } from "../transcriptView";
+import { turnHeadingId, TurnView } from "../TurnView";
 import { ItemView } from "./ItemView";
 import type { PlanHandler } from "./PlanItem";
 import type { QuestionsHandler } from "./QuestionsItem";
@@ -611,70 +613,266 @@ describe("A plan (#324)", () => {
   });
 });
 
-describe("Every kind of item", () => {
-  it("has no accessibility violations", async () => {
-    const items: Item[] = [
-      { type: "status", id: "1", kind: "started" },
-      { type: "thinking", id: "2", text: "Thinking it over." },
-      {
-        type: "toolCall",
-        id: "3",
-        name: "run_command",
-        input: "cargo test",
-        status: "failed",
-        output: "no",
-      },
-      {
-        type: "toolCall",
-        id: "4",
-        name: "read_file",
-        input: "a.txt",
-        status: "running",
-        output: null,
-      },
-      { type: "fileChange", id: "5", path: "a.txt", change: "deleted", added: 0, removed: 4 },
-      { type: "error", id: "6", message: "It broke." },
-      { type: "status", id: "7", kind: "stopped" },
-      approval({
-        id: "8",
-        action: "editFile",
-        subject: "src/a.ts",
-        detail: "- a\n+ b",
-        rule: "Edit",
-      }),
-      approval({ id: "9", state: "allowed" }),
-      {
-        type: "questions",
-        id: "10",
-        toolCallId: null,
-        questions: [
+/**
+ * Every kind of item, keyed by its type, so a new kind does not compile until it is here (F-379),
+ * each in the states that change what it is called, what takes the focus or what is said.
+ */
+const everyKind: { [Type in Item["type"]]: Extract<Item, { type: Type }>[] } = {
+  text: [
+    {
+      type: "text",
+      id: "text",
+      text: "# A title\n\nWith `code` and a [link](https://example.com).",
+    },
+  ],
+  thinking: [{ type: "thinking", id: "thinking", text: "Thinking it over." }],
+  toolCall: [
+    {
+      type: "toolCall",
+      id: "tool-failed",
+      name: "run_command",
+      input: "cargo test",
+      status: "failed",
+      output: "no",
+    },
+    {
+      type: "toolCall",
+      id: "tool-running",
+      name: "read_file",
+      input: "a.txt",
+      status: "running",
+      output: null,
+    },
+    {
+      type: "toolCall",
+      id: "tool-done",
+      name: "read_file",
+      input: "b.txt",
+      status: "done",
+      output: "b",
+    },
+  ],
+  fileChange: [
+    {
+      type: "fileChange",
+      id: "file-deleted",
+      path: "a.txt",
+      change: "deleted",
+      added: 0,
+      removed: 4,
+    },
+    {
+      type: "fileChange",
+      id: "file-lines",
+      path: "b.txt",
+      change: "modified",
+      added: 1,
+      removed: 1,
+      body: {
+        body: "lines",
+        hunks: [
           {
-            header: "Library",
-            question: "Which library?",
-            options: [{ label: "React", description: "The one in use" }],
-            multiSelect: false,
+            header: "@@ -1 +1 @@",
+            lines: [
+              { kind: "removed", text: "a" },
+              { kind: "added", text: "b" },
+            ],
           },
         ],
-        answers: [],
-        state: "waiting",
       },
-    ];
-    const { container } = render(
-      <div>
-        {items.map((item) => (
-          <ItemView
-            key={item.id}
-            item={item}
-            streaming={false}
-            agent="claude"
-            onAnswer={vi.fn<AnswerHandler>(taken)}
-            onAnswerQuestions={vi.fn<QuestionsHandler>(taken)}
-            onAnswerPlan={vi.fn<PlanHandler>(taken)}
-          />
-        ))}
-      </div>,
+    },
+  ],
+  error: [
+    { type: "error", id: "error-agent", message: "It broke." },
+    { type: "error", id: "error-known", message: "", code: "ARD-AGT-013" },
+    { type: "error", id: "error-unreadable", message: "not a list", code: "ARD-AGT-040" },
+  ],
+  status: [
+    { type: "status", id: "status-started", kind: "started" },
+    { type: "status", id: "status-stopped", kind: "stopped" },
+    { type: "status", id: "status-new", kind: "newConversation" },
+  ],
+  approval: (
+    ["waiting", "allowed", "alwaysAllowed", "allowedAndAddedFolder", "denied", "cancelled"] as const
+  ).map((state) => ({
+    type: "approval" as const,
+    id: `approval-${state}`,
+    toolCallId: null,
+    action: "editFile" as const,
+    subject: "src/a.ts",
+    detail: "- a\n+ b",
+    rule: "Edit",
+    folder: state === "allowedAndAddedFolder" ? String.raw`C:\Work\shared` : null,
+    state,
+  })),
+  questions: (["waiting", "answered", "cancelled"] as const).map((state) => ({
+    type: "questions" as const,
+    id: `questions-${state}`,
+    toolCallId: null,
+    questions: [
+      {
+        header: "Library",
+        question: "Which library?",
+        options: [{ label: "React", description: "The one in use" }],
+        multiSelect: false,
+      },
+    ],
+    answers: state === "answered" ? [{ question: "Which library?", answer: "React" }] : [],
+    state,
+  })),
+  plan: (
+    ["waiting", "startedAcceptingEdits", "startedAskingFirst", "keptPlanning", "cancelled"] as const
+  ).map((state) => ({
+    type: "plan" as const,
+    id: `plan-${state}`,
+    toolCallId: null,
+    plan: "1. Read\n2. Write",
+    feedback: state === "keptPlanning" ? "Smaller steps" : null,
+    state,
+  })),
+  folders: [
+    { type: "folders", id: "folders-added", change: { kind: "added", folder: "/work/shared" } },
+    { type: "folders", id: "folders-removed", change: { kind: "removed", folder: "/work/docs" } },
+    { type: "folders", id: "folders-moved", change: { kind: "moved", project: "app" } },
+    { type: "folders", id: "folders-missing", change: { kind: "notFound", folder: "/work/gone" } },
+  ],
+};
+
+describe("Every kind of item", () => {
+  it.each(["normal", "verbose"] as const)(
+    "has no accessibility violations in a turn, in the %s view",
+    async (view) => {
+      const items = Object.values(everyKind).flat();
+      const { container } = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <TranscriptViewContext value={view}>
+            <main>
+              <h1>A session</h1>
+              <article aria-labelledby={turnHeadingId("turn-1")}>
+                <TurnView
+                  turn={{
+                    id: "turn-1",
+                    prompt: "Fix the build",
+                    origin: { kind: "message" },
+                    startedAt: "2026-10-02T09:30:00Z",
+                    status: "done",
+                    canRewind: false,
+                    items,
+                  }}
+                  agent="claude"
+                  onAnswer={vi.fn<AnswerHandler>(taken)}
+                  onAnswerQuestions={vi.fn<QuestionsHandler>(taken)}
+                  onAnswerPlan={vi.fn<PlanHandler>(taken)}
+                  onSaveUnreadable={vi.fn<(turnId: string) => void>()}
+                />
+              </article>
+            </main>
+          </TranscriptViewContext>
+        </QueryClientProvider>,
+      );
+
+      expect(screen.getByRole("article", { name: /^Fix the build, / })).toBeInTheDocument();
+      await expectNoAccessibilityViolations(container);
+    },
+  );
+});
+
+describe("Headings in a turn (F-173, F-309)", () => {
+  it("are the turn's h2, then You and the agent, then the reply's own from h4 down", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TurnView
+          turn={{
+            id: "turn-1",
+            prompt: "Fix the build\nand the tests",
+            origin: { kind: "message" },
+            startedAt: "2026-10-02T09:30:00Z",
+            status: "done",
+            canRewind: false,
+            items: [{ type: "text", id: "t", text: "# Plan\n\n## Steps\n\n### First" }],
+          }}
+          agent="claude"
+          onAnswer={vi.fn<AnswerHandler>(taken)}
+          onAnswerQuestions={vi.fn<QuestionsHandler>(taken)}
+          onAnswerPlan={vi.fn<PlanHandler>(taken)}
+        />
+      </QueryClientProvider>,
     );
 
-    await expectNoAccessibilityViolations(container);
+    expect(
+      screen.getAllByRole("heading").map((heading) => [heading.tagName, heading.textContent]),
+    ).toEqual([
+      ["H2", expect.stringMatching(/^Fix the build, .+/)],
+      ["H3", "You"],
+      ["H3", "Claude"],
+      ["H4", "Plan"],
+      ["H5", "Steps"],
+      ["H6", "First"],
+    ]);
+    // Each is still drawn at the size it was written at.
+    expect(screen.getByRole("heading", { name: "Plan" })).toHaveClass("text-3xl");
+  });
+});
+
+describe("A line that opens (F-310)", () => {
+  it.each([
+    ["a tool's output", everyKind.toolCall[2]!],
+    ["a file's lines", everyKind.fileChange[1]!],
+    ["thinking", everyKind.thinking[0]!],
+  ])("shows a mark that turns as %s opens", async (_, item) => {
+    const user = userEvent.setup();
+    const { container } = renderItem(item);
+    const summary = container.querySelector("summary")!;
+    const chevron = summary.querySelector("[data-chevron]")!;
+
+    expect(chevron).toBeVisible();
+    expect(getComputedStyle(chevron).rotate).toBe("none");
+    await user.click(summary);
+    expect(getComputedStyle(chevron).rotate).toBe("90deg");
+  });
+
+  it("is not shown on a line that does not open", () => {
+    const { container } = renderItem(everyKind.toolCall[1]!);
+    expect(container.querySelector("[data-chevron]")).toBeNull();
+  });
+});
+
+describe("A card the person answered (F-184)", () => {
+  it.each([
+    ["an approval request", everyKind.approval[0]!, everyKind.approval[1]!, "Allow"],
+    ["a plan", everyKind.plan[0]!, everyKind.plan[1]!, "Start, accepting edits"],
+  ] as const)(
+    "gives the focus to the line that says what was decided, when %s folds",
+    async (_, waiting, answered, button) => {
+      const user = userEvent.setup();
+      const { rerender } = renderItem(waiting);
+      const control = screen.getAllByRole("button", { name: button })[0]!;
+      await user.click(control);
+      expect(control).toHaveFocus();
+
+      rerender(itemTree(answered));
+
+      const line = document.querySelector(`[data-item="${answered.type}"]`);
+      expect(line).toHaveFocus();
+    },
+  );
+
+  it("leaves the focus where it is when it was not in the card", async () => {
+    const { rerender } = render(
+      <>
+        <button type="button">Elsewhere</button>
+        {itemTree(everyKind.approval[0]!)}
+      </>,
+    );
+    screen.getByRole("button", { name: "Elsewhere" }).focus();
+
+    rerender(
+      <>
+        <button type="button">Elsewhere</button>
+        {itemTree(everyKind.approval[1]!)}
+      </>,
+    );
+
+    expect(screen.getByRole("button", { name: "Elsewhere" })).toHaveFocus();
   });
 });

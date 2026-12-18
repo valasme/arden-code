@@ -54,7 +54,8 @@ describe("Markdown in a reply", () => {
     startApp();
     renderText("## A heading\n\nSome **bold** and *slanted* text with `code`.\n\n- one\n- two");
 
-    expect(await screen.findByRole("heading", { level: 2, name: "A heading" })).toBeVisible();
+    // Below the turn's own heading (F-173): a reply's level 2 is the page's level 5.
+    expect(await screen.findByRole("heading", { level: 5, name: "A heading" })).toBeVisible();
     expect(Number(getComputedStyle(screen.getByText("bold")).fontWeight)).toBeGreaterThanOrEqual(
       600,
     );

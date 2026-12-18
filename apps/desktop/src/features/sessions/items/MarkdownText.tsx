@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { commands } from "@/ipc/bindings";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 
 import { classifyLink } from "../linkKind";
 
@@ -90,7 +91,31 @@ function BlockedImage({ alt }: ComponentProps<"img">) {
   );
 }
 
-const components = { a: SafeLink, img: BlockedImage };
+/**
+ * A reply's headings sit under its turn's h2 and the agent's h3 (F-173): its first level is an h4,
+ * and the deeper ones follow down to h6, each still drawn at the size of the level it was written.
+ */
+function headingAt(level: 4 | 5 | 6, size: string) {
+  const Tag = `h${level}` as const;
+  return function Heading({ children, className }: ComponentProps<"h1">) {
+    return (
+      <Tag className={cn("mt-6 mb-2 font-semibold", size, className)} data-streamdown="heading">
+        {children}
+      </Tag>
+    );
+  };
+}
+
+const components = {
+  a: SafeLink,
+  img: BlockedImage,
+  h1: headingAt(4, "text-3xl"),
+  h2: headingAt(5, "text-2xl"),
+  h3: headingAt(6, "text-xl"),
+  h4: headingAt(6, "text-lg"),
+  h5: headingAt(6, "text-base"),
+  h6: headingAt(6, "text-sm"),
+};
 
 /**
  * An agent's text, as Markdown. Raw HTML in it is dropped, images are not loaded, links are

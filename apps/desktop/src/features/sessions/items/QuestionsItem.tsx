@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import type { AgentKind, Question, QuestionAnswer, QuestionState } from "@/ipc/bindings";
 
 import { itemLine } from "./itemLine";
+import { useFocusAfterFold } from "./useFocusAfterFold";
 import { type AnswerOutcome, useAnswering } from "./useAnswering";
 
 /** Hands the person's answers to an agent's questions back to it, and says what became of them. */
@@ -63,9 +64,11 @@ export function QuestionsItem({
   const [choices, setChoices] = useState<Choice[]>(() => questions.map(() => nothingChosen));
   const { answerButton, failure, hand } = useAnswering();
 
+  const fold = useFocusAfterFold(state !== "waiting");
+
   if (state !== "waiting") {
     return (
-      <div data-item="questions" className={itemLine}>
+      <div data-item="questions" className={itemLine} {...fold.line}>
         {state === "cancelled" ? (
           <p className="flex min-h-6 items-center gap-2 text-muted-foreground">
             <MinusIcon aria-hidden className="size-3.5 shrink-0" strokeWidth={1.5} />
@@ -118,6 +121,7 @@ export function QuestionsItem({
     <form
       aria-labelledby={`${formId}-heading`}
       data-item="questions"
+      {...fold.card}
       className="my-2 flex flex-col gap-3 rounded-lg border border-foreground/30 px-3 py-2.5 text-sm"
       onSubmit={submit}
     >

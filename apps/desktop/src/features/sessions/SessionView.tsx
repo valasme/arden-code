@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDownIcon, EllipsisIcon, FolderIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -58,7 +58,7 @@ import { SideQuestionOverlay } from "./SideQuestionOverlay";
 import { isSideQuestion } from "./slashCommands";
 import { useSideQuestion } from "./useSideQuestion";
 import { readEarlierTurns, readEveryTurn } from "./turnPages";
-import { TurnView } from "./TurnView";
+import { turnHeadingId, TurnView } from "./TurnView";
 import type { AnswerOutcome } from "./items/useAnswering";
 import { useOpenFolder } from "./useOpenFolder";
 import { useCopySession } from "./useCopySession";
@@ -120,6 +120,14 @@ export function SessionView({ id }: { id: string }) {
   const openFolder = useOpenFolder();
   const unavailable = useUnavailableAgents();
   const transcript = useRef<HTMLElement>(null);
+  /** The turn whose article has, or is about to take, the focus: it stays drawn (F-038). */
+  const focusHeld = useRef<string | null>(null);
+  /** The turn whose article takes the focus once it is drawn. */
+  const focusNext = useRef<string | null>(null);
+  /** The turn whose article is the transcript's stop on the Tab key, the last one until moved. */
+  const [current, setCurrent] = useState<string | null>(null);
+  /** The turn that was first when Page Up asked for the ones before it. */
+  const focusBefore = useRef<string | null>(null);
   const stuck = useRef(true);
   /** Where the view was last held at the end. Only a scroll above it is the person leaving the end. */
   const heldAt = useRef(0);
@@ -157,6 +165,13 @@ export function SessionView({ id }: { id: string }) {
     estimateSize: () => ESTIMATED_HEIGHT,
     overscan: OVERSCAN,
     getItemKey: (index) => turns[index]?.id ?? index,
+    // The turn with the focus stays drawn when it scrolls away, so the focus is never lost (F-038).
+    rangeExtractor: (range) => {
+      const shown = defaultRangeExtractor(range);
+      const held = focusHeld.current;
+      const at = held === null ? -1 : turns.findIndex((turn) => turn.id === held);
+      return at < 0 || shown.includes(at) ? shown : [...shown, at].toSorted((a, b) => a - b);
+    },
   });
 
   // The commands that act on the open session, such as stopping its reply, need to know about it.
@@ -247,6 +262,69 @@ export function SessionView({ id }: { id: string }) {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [firstTurn]);
 
+  // The transcript is a feed (F-038): Page Down and Page Up move the focus from turn to turn, the
+  // turn it moves to is drawn first, and Page Up on the first turn reads the ones before it.
+  const focusTurn = (index: number) => {
+    const turn = turns[index];
+    if (!turn) return;
+    focusHeld.current = turn.id;
+    focusNext.current = turn.id;
+    setCurrent(turn.id);
+    virtualizer.scrollToIndex(index, { align: "auto" });
+  };
+  useEffect(() => {
+    const wanted = focusNext.current;
+    if (wanted === null) return;
+    const article = transcript.current?.querySelector(`[data-turn="${CSS.escape(wanted)}"]`);
+    if (article instanceof HTMLElement) {
+      focusNext.current = null;
+      article.focus({ preventScroll: true });
+    }
+  });
+  useEffect(() => {
+    const before = focusBefore.current;
+    if (before === null) return;
+    const at = turns.findIndex((turn) => turn.id === before);
+    if (at > 0) {
+      focusBefore.current = null;
+      focusTurn(at - 1);
+    }
+    // Only when turns arrive before the first one.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstTurn]);
+  // The turn with the focus, or with something in it, stays drawn and is the stop on the Tab key.
+  const heldWhileFocused = (event: React.FocusEvent<HTMLElement>) => {
+    const turnId = event.target.closest<HTMLElement>("[data-turn]")?.dataset["turn"];
+    if (turnId === undefined) return;
+    focusHeld.current = turnId;
+    if (current !== turnId) setCurrent(turnId);
+  };
+  const moveInFeed = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (!(event.target instanceof Element)) return;
+    const from = event.target.closest<HTMLElement>("[data-turn]")?.dataset["turn"];
+    const at = turns.findIndex((turn) => turn.id === from);
+    if (at < 0) return;
+    if (event.key === "PageDown") {
+      event.preventDefault();
+      focusTurn(Math.min(at + 1, count - 1));
+    } else if (event.key === "PageUp") {
+      event.preventDefault();
+      if (at > 0) {
+        focusTurn(at - 1);
+      } else if (earlier > 0) {
+        focusBefore.current = turns[0]?.id ?? null;
+        readEarlier();
+      }
+    } else if (event.key === "End" && event.ctrlKey) {
+      // Out of the feed: after it is the message box, before it the transcript itself.
+      event.preventDefault();
+      run("messageBox.focus");
+    } else if (event.key === "Home" && event.ctrlKey) {
+      event.preventDefault();
+      transcript.current?.focus();
+    }
+  };
+
   // A turn that could not be read can be kept, as it is in the file, to report (ADR 0101).
   const saveUnreadable = useCallback(
     (turnId: string) => {
@@ -264,8 +342,12 @@ export function SessionView({ id }: { id: string }) {
 
   const scrollToEnd = () => {
     stuck.current = true;
+    if (count > 0) {
+      virtualizer.scrollToIndex(count - 1, { align: "end" });
+      // The button goes once the view is at the end: the focus goes to the last turn first (F-169).
+      focusTurn(count - 1);
+    }
     setAtEnd(true);
-    if (count > 0) virtualizer.scrollToIndex(count - 1, { align: "end" });
   };
 
   const loaded = session !== undefined;
@@ -518,9 +600,13 @@ export function SessionView({ id }: { id: string }) {
             </p>
           ) : (
             <TranscriptViewContext value={transcriptView}>
+              {/* A feed takes Page Up and Page Down for its articles (APG feed pattern, F-038). */}
+              {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
               <div
                 role="feed"
                 aria-label={t("sessions.messages")}
+                onKeyDown={moveInFeed}
+                onFocus={heldWhileFocused}
                 className="relative mx-auto w-full max-w-[45rem]"
                 style={{ height: total }}
               >
@@ -533,8 +619,12 @@ export function SessionView({ id }: { id: string }) {
                       ref={watchTurn}
                       data-index={row.index}
                       data-turn={turn.id}
+                      aria-labelledby={turnHeadingId(turn.id)}
                       aria-posinset={earlier + row.index + 1}
                       aria-setsize={earlier + count}
+                      // A feed's articles take the focus, one of them on the Tab key (F-038).
+                      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                      tabIndex={turn.id === (current ?? lastTurn?.id) ? 0 : -1}
                       className="absolute top-0 left-0 w-full"
                       style={{ transform: `translateY(${row.start}px)` }}
                     >

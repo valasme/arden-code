@@ -402,3 +402,75 @@ describe("A long session comes by page (ADR 0101)", () => {
     ]);
   });
 });
+
+/** The turn whose article has the focus, by its message. */
+const focusedMessage = () =>
+  document.activeElement?.closest("article")?.querySelector("p")?.textContent ?? null;
+
+describe("Moving through the turns with the keys (F-038)", () => {
+  it("moves the focus from turn to turn with Page Up and Page Down, and keeps the focused turn drawn", async () => {
+    const user = userEvent.setup();
+    openLongSession(300);
+    await screen.findByText("Message number 300");
+    await transcriptStill();
+
+    const last = screen.getByRole("article", { name: /Message number 300/ });
+    expect(last).toHaveAttribute("tabindex", "0");
+    last.focus();
+    await user.keyboard("{PageUp}");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("article", { name: /Message number 299/ }),
+      );
+    });
+    await user.keyboard("{PageDown}");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("article", { name: /Message number 300/ }),
+      );
+    });
+
+    // Far from the focused turn, it stays drawn so the focus is not lost.
+    transcript().scrollTop = 0;
+    expect(await screen.findByText("Message number 1")).toBeVisible();
+    await transcriptStill();
+    expect(document.activeElement?.closest("article")).toHaveAccessibleName(/Message number 300/);
+    expect(focusedMessage()).not.toBeNull();
+  });
+
+  it("reads the turns before the first one with Page Up, and moves the focus to the one before", async () => {
+    const user = userEvent.setup();
+    const asked = startPagedRust(60);
+    await screen.findByText("Message number 60");
+    await transcriptStill();
+
+    // From the last turn up past the first one read, a key at a time.
+    screen.getByRole("article", { name: /Message number 60/ }).focus();
+    for (let number = 59; number >= 10; number -= 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one key after the other
+      await user.keyboard("{PageUp}");
+      // oxlint-disable-next-line no-await-in-loop -- each move lands before the next key
+      await waitFor(() => {
+        expect(document.activeElement).toHaveAccessibleName(
+          new RegExp(`Message number ${number}\\b`),
+        );
+      });
+    }
+    expect(asked).toContain("earlier_turns turn-11");
+  });
+
+  it("gives the focus to the last turn with Jump to latest (F-169)", async () => {
+    const user = userEvent.setup();
+    openLongSession(300);
+    await screen.findByText("Message number 300");
+    transcript().scrollTop = 0;
+
+    await user.click(await screen.findByRole("button", { name: "Jump to latest" }));
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("article", { name: /Message number 300/ }),
+      );
+    });
+  });
+});
