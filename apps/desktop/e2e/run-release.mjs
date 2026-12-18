@@ -1,5 +1,6 @@
 // Runs the tests that need the release build against target/release/arden-code.exe.
-// Build it first with `pnpm build`; `pnpm test:e2e:release` does both.
+// Build it first with `pnpm build:release-tests`, the release build with its debugging endpoint,
+// which the tests attach to; `pnpm test:e2e:release` does both.
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

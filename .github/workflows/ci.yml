@@ -109,10 +109,14 @@ jobs:
         run: pnpm --filter @arden/desktop test:perf
 
       # The browser's keys and menu are turned off in the release build only (webview.rs), so these
-      # run against the build above, pressing real keys through Windows.
+      # run against a release build, pressing real keys through Windows. It is built again with the
+      # debugging endpoint the tests attach to, after the performance gates have measured the one
+      # that ships.
       - name: The release build behaves like an app, not like a browser
         shell: bash
-        run: pnpm --filter @arden/desktop test:e2e:release --repeat-each "$REPEAT_EACH"
+        run: |
+          pnpm build:release-tests
+          pnpm --filter @arden/desktop test:e2e:release --repeat-each "$REPEAT_EACH"
         env:
           REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
 
