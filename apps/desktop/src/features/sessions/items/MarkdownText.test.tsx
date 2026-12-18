@@ -1,9 +1,11 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { onTestFinished } from "vitest";
 import { z } from "zod";
 
 import { Toaster } from "@/components/Toaster";
+import i18n, { changeLanguage } from "i18next";
 import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 
@@ -112,15 +114,59 @@ describe("Markdown in a reply", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Copied");
   });
 
-  it("lets the keyboard reach code and tables that scroll", async () => {
+  it("lets the keyboard reach code and tables that scroll, and only those (F-290)", async () => {
     startApp();
-    renderText("```ts\nconst a = 1;\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |");
+    const long = `const answer = "${"a very long line of code ".repeat(20)}";`;
+    const wide = `| ${Array.from({ length: 30 }, (_, at) => `Column ${at}`).join(" | ")} |`;
+    renderText(
+      `\`\`\`ts\n${long}\n\`\`\`\n\n\`\`\`rs\nlet a = 1;\n\`\`\`\n\n${wide}\n|${" - |".repeat(30)}\n\n| A | B |\n| - | - |\n| 1 | 2 |`,
+    );
 
     const code = await screen.findByRole("region", { name: "Code (ts)" });
     const table = await screen.findByRole("region", { name: "Table" });
-
     expect(code).toHaveAttribute("tabindex", "0");
     expect(table).toHaveAttribute("tabindex", "0");
+    // The short code and the narrow table fit: there is nothing to scroll, and no stop.
+    expect(screen.getAllByRole("region", { name: /^(Code|Table)/ })).toHaveLength(2);
+    const short = screen.getByText("let").closest('[data-streamdown="code-block-body"]');
+    expect(short).not.toHaveAttribute("tabindex");
+  });
+
+  it("names a region in the language the app speaks now (F-290)", async () => {
+    startApp();
+    const long = `const answer = "${"a very long line of code ".repeat(20)}";`;
+    renderText(`\`\`\`ts\n${long}\n\`\`\``);
+    await screen.findByRole("region", { name: "Code (ts)" });
+
+    i18n.addResource("en-US", "translation", "markdown.codeRegion", "Some code ({{language}})");
+    await act(async () => {
+      await changeLanguage("en-US");
+    });
+    onTestFinished(() => {
+      i18n.addResource("en-US", "translation", "markdown.codeRegion", "Code ({{language}})");
+    });
+
+    expect(await screen.findByRole("region", { name: "Some code (ts)" })).toBeInTheDocument();
+  });
+
+  it("takes away only what it added when a region no longer scrolls (F-290)", async () => {
+    startApp();
+    const long = `const answer = "${"a very long line of code ".repeat(20)}";`;
+    const { container } = renderText(`\`\`\`ts\n${long}\n\`\`\``);
+    const code = await screen.findByRole("region", { name: "Code (ts)" });
+    code.setAttribute("data-theirs", "kept");
+    code.title = "Their title";
+
+    // The text gets wide enough for the code: there is nothing left to scroll.
+    if (container instanceof HTMLElement) container.style.width = "20000px";
+
+    await waitFor(() => {
+      expect(code).not.toHaveAttribute("tabindex");
+    });
+    expect(code).not.toHaveAttribute("role");
+    expect(code).not.toHaveAttribute("aria-label");
+    expect(code).toHaveAttribute("data-theirs", "kept");
+    expect(code).toHaveAttribute("title", "Their title");
   });
 
   it("draws a table with a button that copies it", async () => {

@@ -1,6 +1,6 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { page } from "vitest/browser";
 import { z } from "zod";
@@ -306,6 +306,18 @@ describe("the routes", () => {
     renderApp(["/dev/design-system"]);
 
     expect(await screen.findByRole("heading", { level: 1, name: "Design system" })).toBeVisible();
+  });
+
+  it("has every place the sidebar leads to in its navigation landmark (F-305)", async () => {
+    renderApp();
+
+    const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+
+    for (const name of [/New session/, /Plugins/, /Claude Code/, /Settings/]) {
+      expect(
+        within(navigation).getByRole(name.source === "New session" ? "button" : "link", { name }),
+      ).toBeVisible();
+    }
   });
 
   it("links from the sidebar to the settings", async () => {

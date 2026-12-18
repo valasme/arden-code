@@ -51,7 +51,7 @@ export function SessionRowContent({
 }) {
   const { t } = useTranslation();
   const formatters = useFormatters();
-  const now = useMinuteClock();
+  const now = useMinuteClock(detail === "details");
   const reply = useReplyState(session.id);
   const { models } = useClaudeCatalog(false, session.projectId);
   const modelName = useModelName();

@@ -145,6 +145,8 @@ export function folderProject(id: string, name: string, trusted = false): Projec
 
 interface Options {
   regionalFormat?: "windows" | "english";
+  /** The regional format chosen in Windows, as Rust reads it. The browser's own when not given. */
+  windowsLocale?: string;
   /** Events sent before the answer to send_message, as a fast reply can. */
   emitBeforeAnswering?: TurnEvent[];
   /**
@@ -264,6 +266,7 @@ export function startSessionsRust({
   holdSessionReads = false,
   failCreate = false,
   regionalFormat = "windows",
+  windowsLocale,
   sessionsNotice = null,
   settingsNotice = null,
   pendingOpen = null,
@@ -370,10 +373,11 @@ export function startSessionsRust({
   const pins: string[] = sessions.filter((session) => session.pinned).map(({ id }) => id);
   // Where in Pinned each session archiving unpinned was, for Undo (ADR 0094).
   const archivedPins = new Map<string, number>();
+  // As Rust lists them: by when each was archived, whatever the order they were given in.
   const archives: string[] = sessions
     .filter((session) => session.archivedAt !== null)
-    .map(({ id }) => id)
-    .toReversed();
+    .toSorted((a, b) => (b.archivedAt ?? "").localeCompare(a.archivedAt ?? ""))
+    .map(({ id }) => id);
   const list = (): SessionList => {
     const newestFirst = sessions
       .toReversed()
@@ -434,6 +438,11 @@ export function startSessionsRust({
       switch (command) {
         case "app_info": {
           return { name: "Arden Code", version: "0.1.0" };
+        }
+        case "get_system_preferences": {
+          return windowsLocale === undefined
+            ? null
+            : { textScalePercent: 100, locale: windowsLocale };
         }
         case "get_settings": {
           return settingsWith({

@@ -1,6 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { onTestFinished } from "vitest";
 import { page, userEvent as realInput } from "vitest/browser";
 
 import type { ErrorCode } from "@/ipc/bindings";
@@ -70,6 +71,26 @@ async function twoSessions({
   const bar = await screen.findByRole("complementary", { name: "Sidebar" });
   await within(bar).findByRole("link", { name: "Write the docs" });
   return { rust, user };
+}
+
+/** Holds every fade out that starts from now on at its start, until the test ends. */
+function holdFadesOut() {
+  // oxlint-disable-next-line typescript/unbound-method -- called below with its element as `this`
+  const animate = Element.prototype.animate;
+  const spy = vi.spyOn(Element.prototype, "animate").mockImplementation(function (
+    this: Element,
+    keyframes,
+    options,
+  ) {
+    const animation = animate.call(this, keyframes, options);
+    const { effect } = animation;
+    const fades = effect instanceof KeyframeEffect && effect.getKeyframes().at(-1)?.opacity === 0;
+    if (fades) animation.pause();
+    return animation;
+  });
+  onTestFinished(() => {
+    spy.mockRestore();
+  });
 }
 
 beforeEach(async () => {
@@ -505,6 +526,36 @@ describe("Deleting a session", () => {
     await focusGoesTo(row("Write the docs"));
   });
 
+  it("passes over a row that is fading out when it moves the focus on (F-293)", async () => {
+    startSessionsRust({
+      sessions: [
+        sessionNamed("session-3", "Ship it"),
+        sessionNamed("session-2", "Write the docs"),
+        sessionNamed("session-1", "Fix the build"),
+      ],
+    });
+    const user = userEvent.setup();
+    renderApp("/");
+    await within(await screen.findByRole("complementary", { name: "Sidebar" })).findByRole("link", {
+      name: "Ship it",
+    });
+    expect(listedUnder("Playground")).toEqual(["Fix the build", "Write the docs", "Ship it"]);
+    // Rows that leave stay at the start of their fade, out of reach, until the test ends.
+    holdFadesOut();
+
+    // Pinned, "Write the docs" moves up to Pinned, and its old place fades out between the others.
+    await user.click(within(sidebar()).getByRole("button", { name: "Actions for Write the docs" }));
+    await user.click(await shownItem(/^Pin/));
+    await waitFor(() => {
+      expect(listedUnder("Pinned")).toEqual(["Write the docs"]);
+    });
+    row("Ship it").focus();
+    await user.keyboard("{Delete}");
+    await user.click(await screen.findByRole("button", { name: "Delete session" }));
+
+    await focusGoesTo(row("Fix the build"));
+  });
+
   it("moves the focus to the row before when the last row goes, and to New session when none is left", async () => {
     const { user } = await twoSessions({ entry: "/" });
     row("Fix the build").focus();
@@ -569,20 +620,28 @@ describe("Deleting a session", () => {
   });
 });
 
-/** A session that was archived before the page came up. */
-const archivedSession = (id: string, title: string) => ({
+/**
+ * A session that was archived before the page came up, on `archivedAt`, and last used on
+ * `updatedAt`, which has nothing to do with when it was archived (F-382).
+ */
+const archivedSession = (id: string, title: string, archivedAt: string, updatedAt: string) => ({
   ...sessionNamed(id, title),
-  archivedAt: "2026-10-01T08:00:00Z",
+  updatedAt,
+  archivedAt,
 });
 
-/** Rust with sessions archived first and second, and one that is not archived, opened at `entry`. */
-async function archivedSessions(entry: string) {
+/**
+ * Rust with sessions archived first ("Old work", on 1 October) and second ("Older plans", on 3
+ * October), though "Old work" was used last, and one that is not archived, opened at `entry`.
+ */
+async function archivedSessions(entry: string, options: { holding?: string[] } = {}) {
   const rust = startSessionsRust({
     sessions: [
-      archivedSession("session-1", "Old work"),
-      archivedSession("session-2", "Older plans"),
+      archivedSession("session-2", "Older plans", "2026-10-03T12:00:00Z", "2026-09-20T12:00:00Z"),
+      archivedSession("session-1", "Old work", "2026-10-01T12:00:00Z", "2026-09-30T12:00:00Z"),
       sessionNamed("session-3", "Current work"),
     ],
+    ...options,
   });
   const user = userEvent.setup();
   renderApp(entry);
@@ -700,7 +759,7 @@ describe("Archiving a session", () => {
     expect(screen.queryByText("This session is archived.")).toBeNull();
   });
 
-  it("offers only New linked session, Unarchive and Delete in an archived session's menu", async () => {
+  it("offers the transcript view and only actions that do not write to the session in an archived session's menu", async () => {
     const { user } = await archivedSessions("/session/session-1");
 
     await user.click(await screen.findByRole("button", { name: "Session actions" }));
@@ -746,14 +805,55 @@ describe("The archived sessions page", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Archived sessions" }),
     ).toBeVisible();
+    // The last archived first, whenever each was last used.
     expect(archivedOnThePage()).toEqual(["Older plans", "Old work"]);
-    const [first] = within(screen.getByRole("list", { name: "Archived sessions" })).getAllByRole(
-      "listitem",
-    );
-    if (!first) throw new Error("no first row");
-    expect(first.textContent).toMatch(/Playground · Archived/u);
+    const [first, second] = within(
+      screen.getByRole("list", { name: "Archived sessions" }),
+    ).getAllByRole("listitem");
+    if (!first || !second) throw new Error("no rows");
+    expect(first).toHaveTextContent("Playground · Archived 10/3/2026");
+    expect(second).toHaveTextContent("Playground · Archived 10/1/2026");
     expect(within(first).getByRole("button", { name: "Unarchive" })).toBeVisible();
     expect(within(first).getByRole("button", { name: "Delete…" })).toBeVisible();
+  });
+
+  it("says it is reading the list, then that it could not, and reads it again with Try again (F-254)", async () => {
+    const { rust, user } = await archivedSessions("/archived", { holding: ["list_sessions"] });
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Reading the archived sessions…");
+    expect(screen.queryByText("No archived sessions.")).toBeNull();
+
+    rust.release("list_sessions", "ARD-AGT-003");
+    expect(await screen.findByText(/ARD-AGT-003/)).toBeVisible();
+    expect(screen.queryByText("No archived sessions.")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    rust.release("list_sessions");
+
+    await waitFor(() => {
+      expect(archivedOnThePage()).toEqual(["Older plans", "Old work"]);
+    });
+    expect(screen.queryByText(/ARD-AGT-003/)).toBeNull();
+  });
+
+  it("keeps the list it has when reading it again fails (F-254)", async () => {
+    const { rust, user } = await archivedSessions("/archived");
+    await waitFor(() => {
+      expect(archivedOnThePage()).toEqual(["Older plans", "Old work"]);
+    });
+    rust.hold("list_sessions");
+
+    // Unarchiving reads the list again.
+    const [first] = screen.getAllByRole("button", { name: "Unarchive" });
+    if (!first) throw new Error("no Unarchive button");
+    await user.click(first);
+    await waitFor(() => {
+      expect(rust.callsTo("set_session_archived")).toHaveLength(1);
+    });
+    rust.release("list_sessions", "ARD-AGT-003");
+
+    expect(await screen.findByText(/ARD-AGT-003/)).toBeVisible();
+    expect(archivedOnThePage()).toEqual(["Older plans", "Old work"]);
   });
 
   it("opens an archived session from the page", async () => {
@@ -827,6 +927,45 @@ describe("The archived sessions page", () => {
     await user.click(screen.getByRole("link", { name: "Old work" }));
     await screen.findByText("This session is archived.");
     await expectNoAccessibilityViolations(document.body);
+  });
+});
+
+describe("Counts and lists in the regional format (F-349)", () => {
+  it("writes how many sessions are archived in the regional format's digits", async () => {
+    startSessionsRust({
+      windowsLocale: "ar-EG",
+      sessions: [
+        archivedSession("session-1", "Old work", "2026-10-01T12:00:00Z", "2026-09-30T12:00:00Z"),
+        archivedSession("session-2", "Older plans", "2026-10-03T12:00:00Z", "2026-09-20T12:00:00Z"),
+      ],
+    });
+    renderApp("/");
+
+    const link = await within(
+      await screen.findByRole("complementary", { name: "Sidebar" }),
+    ).findByRole("link", { name: /Archived/ });
+    await waitFor(() => {
+      expect(link).toHaveTextContent("Archived٢");
+    });
+  });
+
+  it("lists the sessions linked to the open one the way its language lists things", async () => {
+    startSessionsRust({
+      sessions: [
+        sessionNamed("session-1", "Fix the build"),
+        { ...sessionNamed("session-2", "Write the docs"), linkedFrom: "session-1" },
+        { ...sessionNamed("session-3", "Ship it"), linkedFrom: "session-1" },
+        { ...sessionNamed("session-4", "Tell the team"), linkedFrom: "session-1" },
+      ],
+    });
+    renderApp("/session/session-1");
+
+    await waitFor(() => {
+      expect(linkLines()).toEqual(["Linked to Tell the team, Ship it, and Write the docs"]);
+    });
+    expect(
+      within(screen.getByRole("navigation", { name: "Linked sessions" })).getAllByRole("link"),
+    ).toHaveLength(3);
   });
 });
 

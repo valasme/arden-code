@@ -1299,6 +1299,14 @@ impl SessionStore {
             .filter(|entry| entry.order.pinned.is_none() && entry.order.archived.is_none())
             .collect();
         sessions.sort_by_key(|entry| std::cmp::Reverse(entry.order.used));
+        // Each session goes to its project's listing once, in the order of use.
+        let mut by_project: HashMap<&str, Vec<SessionSummary>> = HashMap::new();
+        for entry in sessions {
+            by_project
+                .entry(entry.session.project_id.as_str())
+                .or_default()
+                .push(entry.summary());
+        }
         SessionList {
             archived: archived.iter().map(|entry| entry.summary()).collect(),
             pinned: pinned.iter().map(|entry| entry.summary()).collect(),
@@ -1307,11 +1315,7 @@ impl SessionStore {
                 .iter()
                 .map(|project| ProjectListing {
                     project: project.clone(),
-                    sessions: sessions
-                        .iter()
-                        .filter(|entry| entry.session.project_id == project.id)
-                        .map(|entry| entry.summary())
-                        .collect(),
+                    sessions: by_project.remove(project.id.as_str()).unwrap_or_default(),
                 })
                 .collect(),
         }

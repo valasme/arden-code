@@ -966,6 +966,8 @@
       "empty": "No archived sessions.",
       "line": "{{project}} · Archived {{date}}",
       "notice": "This session is archived.",
+      "readAgain": "Try again",
+      "reading": "Reading the archived sessions…",
       "title": "Archived sessions",
       "unarchive": "Unarchive",
       "undo": "Undo"

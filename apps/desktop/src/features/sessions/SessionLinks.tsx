@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { LinkIcon } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Session, SessionSummary } from "@/ipc/bindings";
@@ -14,7 +14,13 @@ import { allSessions } from "./sessionList";
  * started from it. Each name opens its session. Nothing shows when there are none.
  */
 export function SessionLinks({ session }: { session: Session }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language = i18n.resolvedLanguage ?? i18n.language;
+  // The sessions are listed with the commas and the "and" of the language the app speaks (F-349).
+  const listFormat = useMemo(
+    () => new Intl.ListFormat(language, { style: "long", type: "conjunction" }),
+    [language],
+  );
   const { data: list = noSessions } = useQuery(sessionListQuery);
   const sessions = allSessions(list);
   // A session that was deleted is no longer in the list, and its link goes with it.
@@ -46,12 +52,16 @@ export function SessionLinks({ session }: { session: Session }) {
       {to.length > 0 ? (
         <p>
           {t("sessions.links.to")}{" "}
-          {to.map((other, place) => (
-            <Fragment key={other.id}>
-              {place > 0 ? ", " : null}
-              {linkTo(other)}
-            </Fragment>
-          ))}
+          {listFormat.formatToParts(to.map((other) => other.id)).map((part, place) => {
+            const other = part.type === "element" ? to.find(({ id }) => id === part.value) : null;
+            return (
+              // The words between the links have no id of their own: their place is theirs.
+              // oxlint-disable-next-line react/no-array-index-key
+              <Fragment key={other ? other.id : `between-${place}`}>
+                {other ? linkTo(other) : part.value}
+              </Fragment>
+            );
+          })}
         </p>
       ) : null}
     </nav>

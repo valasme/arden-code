@@ -127,3 +127,44 @@ describe("reset times", () => {
     expect(formatters.resetTime(tuesday, now, "UTC")).toBe("Di., 09:00");
   });
 });
+
+const secondsAgo = (seconds: number) =>
+  createFormatters("en-US").relativeTime(new Date(now.getTime() - seconds * 1000), now);
+const secondsAhead = (seconds: number) =>
+  createFormatters("en-US").relativeTime(new Date(now.getTime() + seconds * 1000), now);
+
+describe("the edge of a minute (F-247)", () => {
+  it.each([44, 45, 59])("calls %i seconds now, as a minute has not passed", (seconds) => {
+    expect(secondsAgo(seconds)).toBe("now");
+    expect(secondsAhead(seconds)).toBe("now");
+  });
+
+  it("calls 60 seconds a minute", () => {
+    expect(secondsAgo(60)).toBe("1 minute ago");
+    expect(secondsAhead(60)).toBe("in 1 minute");
+  });
+});
+
+describe("formatters, made once (F-220, F-364)", () => {
+  it("are the same for a locale, however many rows ask for them", () => {
+    expect(createFormatters("el-GR")).toBe(createFormatters("el-GR"));
+    expect(createFormatters("el-GR")).not.toBe(createFormatters("en-GB"));
+  });
+
+  it("make each date format once, and keep it for the next date", () => {
+    const formatters = createFormatters("fr-FR");
+    formatters.date(day, "UTC");
+    formatters.dateTime(day, "UTC");
+    formatters.lastUsed(new Date(Date.UTC(2025, 0, 2)), now, "UTC");
+    const made = vi.spyOn(Intl, "DateTimeFormat");
+
+    for (let row = 0; row < 50; row += 1) {
+      formatters.date(day, "UTC");
+      formatters.dateTime(day, "UTC");
+      formatters.lastUsed(new Date(Date.UTC(2025, 0, 2)), now, "UTC");
+    }
+
+    expect(made).not.toHaveBeenCalled();
+    expect(formatters.date(day, "UTC")).toBe("30/09/2026");
+  });
+});

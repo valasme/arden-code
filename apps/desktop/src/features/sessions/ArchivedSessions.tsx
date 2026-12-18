@@ -3,10 +3,12 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ErrorNote } from "@/components/ErrorNote";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { useFormatters } from "@/features/settings/useFormatters";
 import { noSessions, sessionListQuery } from "@/ipc/queries";
+import { toAppError } from "@/lib/errors";
 
 import { useSessionActions } from "./useSessionActions";
 
@@ -19,7 +21,8 @@ import { useSessionActions } from "./useSessionActions";
 export function ArchivedSessions() {
   const { t } = useTranslation();
   const { date } = useFormatters();
-  const { data: list = noSessions } = useQuery(sessionListQuery);
+  const { data, error, isPending, isFetching, refetch } = useQuery(sessionListQuery);
+  const list = data ?? noSessions;
   const runAction = useSessionActions();
   const rows = useRef<HTMLUListElement>(null);
   const page = useRef<HTMLElement>(null);
@@ -55,7 +58,26 @@ export function ArchivedSessions() {
           description={t("sessions.archived.description")}
           focusable
         />
-        {archived.length === 0 ? (
+        {/* Reading, failing and having none are told apart; a list read before stays (F-254). */}
+        {isPending && isFetching ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t("sessions.archived.reading")}
+          </p>
+        ) : null}
+        {error && !isFetching ? (
+          <div className="mb-4 flex flex-col items-start gap-2 text-sm">
+            <ErrorNote error={toAppError(error)} />
+            <Button
+              variant="outline"
+              onClick={() => {
+                void refetch();
+              }}
+            >
+              {t("sessions.archived.readAgain")}
+            </Button>
+          </div>
+        ) : null}
+        {data === undefined ? null : archived.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("sessions.archived.empty")}</p>
         ) : (
           <ul

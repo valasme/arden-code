@@ -30,7 +30,10 @@ import { useSessionActions } from "./useSessionActions";
  */
 function useLeaving() {
   const present = useIsPresent();
-  return { inert: !present, "aria-hidden": present ? undefined : true } as const;
+  return {
+    present,
+    leaving: { inert: !present, "aria-hidden": present ? undefined : true },
+  } as const;
 }
 
 /**
@@ -44,7 +47,7 @@ function SessionRow({ session }: { session: SessionSummary }) {
   const title = session.title ?? t("sessions.untitled");
   const link = useRef<HTMLAnchorElement>(null);
   const runAction = useSessionActions();
-  const leaving = useLeaving();
+  const { present, leaving } = useLeaving();
   const detail = useSettings().appearance.rowDetail;
   const descriptionId = `session-row-${session.id}-description`;
 
@@ -52,11 +55,13 @@ function SessionRow({ session }: { session: SessionSummary }) {
   // row a pin moved away from is not this one.
   const request = useRowFocusStore((state) => state.request);
   const done = useRowFocusStore((state) => state.done);
+  // A row on its way out takes none: the request is for the row that stays (F-293).
   useEffect(() => {
+    if (!present) return;
     if (request?.sessionId !== session.id || request.pinned !== session.pinned) return;
     link.current?.focus();
     done();
-  }, [request, session.id, session.pinned, done]);
+  }, [present, request, session.id, session.pinned, done]);
 
   return (
     <m.li
@@ -127,7 +132,7 @@ function SessionList({ sessions }: { sessions: SessionSummary[] }) {
  * in its list.
  */
 function SessionsSection({ labelledBy, children }: { labelledBy: string; children: ReactNode }) {
-  const leaving = useLeaving();
+  const { leaving } = useLeaving();
 
   return (
     <m.section {...listSection} {...leaving} aria-labelledby={labelledBy} className="pt-3">

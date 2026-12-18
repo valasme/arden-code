@@ -23,7 +23,8 @@ const day = 24 * hour;
 /** The relative time unit that fits a distance, and how many of it. Whole units, towards zero. */
 function unitFor(milliseconds: number): { value: number; unit: Intl.RelativeTimeFormatUnit } {
   const distance = Math.abs(milliseconds);
-  if (distance < 45_000) return { value: 0, unit: "second" };
+  // Under a whole minute is now: 59 seconds ago is not yet "1 minute ago" (F-247).
+  if (distance < minute) return { value: 0, unit: "second" };
   if (distance < hour) return { value: Math.trunc(milliseconds / minute), unit: "minute" };
   if (distance < day) return { value: Math.trunc(milliseconds / hour), unit: "hour" };
   if (distance < 30 * day) return { value: Math.trunc(milliseconds / day), unit: "day" };
@@ -31,12 +32,36 @@ function unitFor(milliseconds: number): { value: number; unit: Intl.RelativeTime
   return { value: Math.trunc(milliseconds / (365 * day)), unit: "year" };
 }
 
+/** The formatters of each locale, made once and shared by every row that writes in it (F-220). */
+const madeFor = new Map<string, ReturnType<typeof makeFormatters>>();
+
 /** Writes dates, numbers and relative times the way one locale does. */
 export function createFormatters(locale: string) {
+  let formatters = madeFor.get(locale);
+  if (formatters === undefined) {
+    formatters = makeFormatters(locale);
+    madeFor.set(locale, formatters);
+  }
+  return formatters;
+}
+
+function makeFormatters(locale: string) {
   const dateOptions: Intl.DateTimeFormatOptions = {
     year: "numeric",
     month: "numeric",
     day: "numeric",
+  };
+  // A date format is made once for its options and time zone, and kept for the next date (F-364).
+  const dateFormats = new Map<string, Intl.DateTimeFormat>();
+  const dateFormat = (options: Intl.DateTimeFormatOptions, timeZone?: string) => {
+    const zoned = timeZone ? { ...options, timeZone } : options;
+    const key = JSON.stringify(zoned);
+    let format = dateFormats.get(key);
+    if (format === undefined) {
+      format = new Intl.DateTimeFormat(locale, zoned);
+      dateFormats.set(key, format);
+    }
+    return format;
   };
   const number = new Intl.NumberFormat(locale);
   const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
@@ -50,18 +75,10 @@ export function createFormatters(locale: string) {
 
   return {
     /** A date such as 30/9/2026. `timeZone` is for tests; people see their own. */
-    date: (value: Date, timeZone?: string) =>
-      new Intl.DateTimeFormat(locale, { ...dateOptions, ...(timeZone && { timeZone }) }).format(
-        value,
-      ),
+    date: (value: Date, timeZone?: string) => dateFormat(dateOptions, timeZone).format(value),
     /** A date and a time, such as 30/9/2026, 14:05. */
     dateTime: (value: Date, timeZone?: string) =>
-      new Intl.DateTimeFormat(locale, {
-        ...dateOptions,
-        hour: "numeric",
-        minute: "2-digit",
-        ...(timeZone && { timeZone }),
-      }).format(value),
+      dateFormat({ ...dateOptions, hour: "numeric", minute: "2-digit" }, timeZone).format(value),
     number: (value: number) => number.format(value),
     /** A count of tokens, short, such as 26K or 1M (ADR 0044). */
     tokens: (value: number) => compact.format(value),
@@ -70,15 +87,12 @@ export function createFormatters(locale: string) {
      * weekday and the time, such as Tue 09:00.
      */
     resetTime: (value: Date, now: Date = new Date(), timeZone?: string) => {
-      const zone = timeZone ? { timeZone } : {};
-      const dayOf = new Intl.DateTimeFormat(locale, { ...dateOptions, ...zone });
+      const dayOf = dateFormat(dateOptions, timeZone);
       const today = dayOf.format(value) === dayOf.format(now);
-      return new Intl.DateTimeFormat(locale, {
-        ...(today ? {} : { weekday: "short" }),
-        hour: "numeric",
-        minute: "2-digit",
-        ...zone,
-      }).format(value);
+      return dateFormat(
+        { ...(today ? {} : { weekday: "short" }), hour: "numeric", minute: "2-digit" },
+        timeZone,
+      ).format(value);
     },
     /**
      * How long something has run, short, in its largest whole unit: "45s", "3m", "2h" (ADR 0077).
@@ -104,17 +118,14 @@ export function createFormatters(locale: string) {
         const { value: amount, unit } = unitFor(distance);
         return shortRelative.format(amount, unit);
       }
-      const zone = timeZone ? { timeZone } : {};
-      const yearOf = new Intl.DateTimeFormat(locale, { year: "numeric", ...zone });
+      const yearOf = dateFormat({ year: "numeric" }, timeZone);
       const thisYear = yearOf.format(value) === yearOf.format(now);
-      return new Intl.DateTimeFormat(locale, {
-        month: "short",
-        day: "numeric",
-        ...(thisYear ? {} : { year: "numeric" }),
-        ...zone,
-      }).format(value);
+      return dateFormat(
+        { month: "short", day: "numeric", ...(thisYear ? {} : { year: "numeric" }) },
+        timeZone,
+      ).format(value);
     },
   };
 }
 
-export type Formatters = ReturnType<typeof createFormatters>;
+export type Formatters = ReturnType<typeof makeFormatters>;
