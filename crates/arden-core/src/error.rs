@@ -55,7 +55,7 @@ pub enum ErrorCode {
     /// in use without being saved.
     #[serde(rename = "ARD-SET-007")]
     SettingsNewer,
-    /// A shortcut was not changed: another command has it, it cannot be used, or the command
+    /// A shortcut was not changed: another command has it, it cannot be used, or the shortcuts
     /// changed meanwhile (ADR 0102).
     #[serde(rename = "ARD-SET-008")]
     ShortcutRefused,

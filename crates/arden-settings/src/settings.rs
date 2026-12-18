@@ -637,7 +637,8 @@ impl Settings {
     fn tidy_shortcuts(&mut self) {
         let changed = std::mem::take(&mut self.keyboard.shortcuts);
         for (command, written) in changed {
-            // A command this version does not know is kept for the version that does.
+            // Text that cannot name a command is dropped. A command this version does not know is
+            // kept, for the version that does.
             if !is_command_id(&command) {
                 tracing::warn!(command, "a shortcut setting for no command was dropped");
                 continue;

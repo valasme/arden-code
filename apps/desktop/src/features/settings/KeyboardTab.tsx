@@ -50,7 +50,8 @@ type Step =
     }
   | { kind: "conflict"; target: Target; shortcut: string; other: CommandId }
   | { kind: "resetConflict"; command: CommandId; shortcut: string; other: CommandId }
-  | { kind: "saving"; command: CommandId };
+  /** Saving a change to one command, or with no command, a reset of them all. */
+  | { kind: "saving"; command: CommandId | undefined };
 
 const idle: Step = { kind: "idle" };
 
@@ -67,6 +68,7 @@ function described(
 const chipId = (command: CommandId, shortcut: string) => `shortcut-${command}-${shortcut}`;
 const addId = (command: CommandId) => `shortcut-${command}-add`;
 const rowId = (command: CommandId) => `shortcut-row-${command}`;
+const resetId = (command: CommandId) => `reset-${command}`;
 const searchId = "shortcut-search";
 const recorderId = ({ command, replacing }: Target) =>
   replacing === undefined ? addId(command) : chipId(command, replacing);
@@ -135,7 +137,7 @@ export function KeyboardTab() {
    * of `focus` that is on screen, or on a failure, the tab goes back to `failed`.
    */
   const save = async (
-    command: CommandId,
+    command: CommandId | undefined,
     change: () => Promise<unknown>,
     focus: readonly string[],
     failed: Step,
@@ -147,11 +149,11 @@ export function KeyboardTab() {
     try {
       await change();
       if (request !== latest.current) return;
-      go(idle, [...focus, rowId(command)]);
+      go(idle, command === undefined ? focus : [...focus, rowId(command)]);
     } catch {
       // The person was told, with the error code, and nothing changed.
       if (request !== latest.current) return;
-      go(failed, [...focusOnFailure, rowId(command)]);
+      go(failed, command === undefined ? focusOnFailure : [...focusOnFailure, rowId(command)]);
     }
   };
 
@@ -341,7 +343,7 @@ export function KeyboardTab() {
               size="sm"
               variant="outline"
               onClick={() => {
-                go(idle, [`reset-${command.id}`]);
+                go(idle, [resetId(command.id)]);
               }}
             >
               {t("settings.keyboard.cancel")}
@@ -393,7 +395,7 @@ export function KeyboardTab() {
           disabled={!anyModified || busy}
           onClick={() => {
             void save(
-              "palette.open",
+              undefined,
               () => resetShortcuts.mutateAsync({ command: undefined, take: false }),
               [searchId],
               idle,
@@ -403,6 +405,9 @@ export function KeyboardTab() {
         >
           {t("settings.keyboard.resetAll")}
         </Button>
+        {step.kind === "saving" && step.command === undefined ? (
+          <output className="text-xs text-muted-foreground">{t("settings.keyboard.saving")}</output>
+        ) : null}
       </div>
 
       {visible.length === 0 ? (
@@ -522,7 +527,7 @@ export function KeyboardTab() {
                         ) : null}
                         {command.modified ? (
                           <Button
-                            id={`reset-${command.id}`}
+                            id={resetId(command.id)}
                             variant="ghost"
                             size="sm"
                             disabled={busy}

@@ -400,6 +400,27 @@ describe("Settings → Keyboard", () => {
     expect(screen.getByRole("button", { name: "Reset all shortcuts" })).toBeDisabled();
   });
 
+  it("says it is saving a reset of every command beside Reset all, not in a command's row", async () => {
+    const saving = held();
+    startApp({ "sidebar.toggle": [] }, () => saving.promise);
+    const user = userEvent.setup();
+    renderTab();
+    const resetAll = await screen.findByRole("button", { name: "Reset all shortcuts" });
+    await waitFor(() => {
+      expect(resetAll).toBeEnabled();
+    });
+
+    await user.click(resetAll);
+
+    expect(await screen.findByText("Saving…")).toBeVisible();
+    expect(rowOf("Command palette")).not.toHaveTextContent("Saving…");
+    saving.release();
+    await waitFor(() => {
+      expect(screen.getByRole("searchbox", { name: "Search shortcuts" })).toHaveFocus();
+    });
+    expect(screen.queryByText("Saving…")).toBeNull();
+  });
+
   it("keeps the old shortcut, and keeps recording, when the change is refused (F-053)", async () => {
     startApp({}, () => "refuse");
     const user = userEvent.setup();

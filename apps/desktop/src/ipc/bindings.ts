@@ -1486,7 +1486,7 @@ export type ErrorCode =
  */
 "ARD-SET-007" | 
 /**
- *  A shortcut was not changed: another command has it, it cannot be used, or the command
+ *  A shortcut was not changed: another command has it, it cannot be used, or the shortcuts
  *  changed meanwhile (ADR 0102).
  */
 "ARD-SET-008" | 

@@ -36,7 +36,7 @@ which opens a folder) were kept from the page, so a command bound to one of them
   shortcut against every command's shortcuts as they are now. Taking a shortcut from another command, or a default
   back from one, happens in the same change, and only when the person asked for it.
 - **The cannot-use rules are Rust's too.** Ctrl with Alt, what Windows or a Linux desktop keeps (one list for both,
-  since a settings file can move between them), Ctrl with a key that edits text, and a typed key with no Ctrl or Alt
+  since settings can move between them), Ctrl with a key that edits text, and a typed key with no Ctrl or Alt
   are refused, except a command's own default, such as Esc for stopping a reply.
 - **A hand edit is tidied, not lost.** Each shortcut is written one way; one that is not a shortcut or cannot be used
   is dropped and said in the log. A list left empty by that is taken out, so the command keeps its defaults; a list
@@ -56,4 +56,4 @@ which opens a folder) were kept from the page, so a command bound to one of them
 
 - A rule about shortcuts changes in two languages, with the shared file and both test suites keeping them in step.
 - Adding a command means adding it to `DEFAULT_SHORTCUTS` and to the registry, which a test checks.
-- A settings file edited by hand may be rewritten in the one way of writing shortcuts the next time it is saved.
+- A `settings.json` edited by hand may be rewritten in the one way of writing shortcuts the next time it is saved.
