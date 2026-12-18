@@ -46,7 +46,9 @@ which opens a folder) were kept from the page, so a command bound to one of them
 - **The browser's keys reach the page.** In the Windows release build the web engine is told not to act on its own
   shortcuts (`IsBrowserAcceleratorKeyEnabled`), but the page still gets them, so any of them can be bound. The
   release tests press real keys through Windows and check that the page got them before checking that nothing
-  opened, and they run in CI.
+  opened, and they run in CI. They attach to the web engine's debugging endpoint, which a release build opens only
+  when it is built with the `debug-endpoint` feature (`pnpm build:release-tests`): the engine's own variable for it
+  is ignored on CI's runners. CI builds that one after the performance gates have measured the build that ships.
 - **Recording belongs to its button.** Keys are recorded only while the button being recorded has the focus. Tab and
   Esc leave it, as does a Cancel button, and so does moving the focus anywhere else. A key held down counts once.
   While a change is saved, nothing else can start; on a failure the recording goes on, and on success the focus goes

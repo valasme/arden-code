@@ -315,8 +315,9 @@ fn start_diagnostics(app: &tauri::App, paths: &AppPaths, level: UiLevel) -> Reda
 }
 
 /// The variable that sets the port of the web engine's debugging endpoint. Debug builds only, and
-/// Windows only: WebKitGTK has no such endpoint (ADR 0063).
-#[cfg(all(debug_assertions, windows))]
+/// the release build the release tests make with the `debug-endpoint` feature, which never ships
+/// (ADR 0102). Windows only: WebKitGTK has no such endpoint (ADR 0063).
+#[cfg(all(windows, any(debug_assertions, feature = "debug-endpoint")))]
 const DEBUG_PORT_VARIABLE: &str = "ARDEN_CODE_DEBUG_PORT";
 
 /// The arguments `WebView2` starts with: the ones Tauri gives every window, the choices about
@@ -362,9 +363,9 @@ fn create_main_window(
         .initialization_script(platform::platform_script());
     #[cfg(windows)]
     {
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "debug-endpoint"))]
         let debug_port = std::env::var(DEBUG_PORT_VARIABLE).ok();
-        #[cfg(not(debug_assertions))]
+        #[cfg(not(any(debug_assertions, feature = "debug-endpoint")))]
         let debug_port: Option<String> = None;
         let arguments = browser_arguments(settings, debug_port.as_deref());
         tracing::info!(%arguments, "the web engine's arguments");

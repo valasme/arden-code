@@ -57,6 +57,11 @@ webkit2gtk = { version = "2.0", features = ["v2_40"] }
 webview2-com = "0.39"
 windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse"] }
 
+[features]
+# Opens the web engine's debugging endpoint in a release build, so the release tests can attach to
+# it (`pnpm test:e2e:release`, ADR 0102). Never in a build that ships.
+debug-endpoint = []
+
 [dev-dependencies]
 strum.workspace = true
 tempfile = "3"
