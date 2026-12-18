@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
+import { toast } from "sonner";
 
 import {
   DropdownMenu,
@@ -19,9 +21,12 @@ import { logger } from "@/lib/logger";
 
 import { readClipboard, writeClipboard } from "@/lib/clipboard";
 import {
+  editAt,
   menuStateOf,
   menuTargetOf,
+  placeOf,
   selectedTextIn,
+  type EditPlace,
   type MenuState,
   type MenuTarget,
 } from "./targets";
@@ -34,29 +39,74 @@ interface OpenMenu {
   target: MenuTarget;
   /** The text that was selected when the menu opened: choosing an item can clear the selection. */
   text: string;
+  /** Where Cut and Paste edit, whatever has the focus when the clipboard answers (#318). */
+  place: EditPlace;
   state: MenuState;
   /** Opened from the keyboard, so the first item is highlighted like in a menu of Windows. */
   viaKeyboard: boolean;
 }
 
 function openMenu(target: MenuTarget, x: number, y: number, viaKeyboard: boolean): OpenMenu {
-  return { x, y, target, text: selectedTextIn(target), state: menuStateOf(target), viaKeyboard };
+  return {
+    x,
+    y,
+    target,
+    text: selectedTextIn(target),
+    place: placeOf(target),
+    state: menuStateOf(target),
+    viaKeyboard,
+  };
 }
 
-/** Runs one of the menu's actions on its target. */
-async function run(action: Action, { target, text }: Pick<OpenMenu, "target" | "text">) {
+/** The clipboard did not do what it was asked: `words` say so to the person. */
+class ClipboardFailed extends Error {
+  constructor(
+    readonly words: string,
+    cause: unknown,
+  ) {
+    super(String(cause));
+  }
+}
+
+async function written(text: string, t: TFunction) {
+  try {
+    await writeClipboard(text);
+  } catch (error) {
+    throw new ClipboardFailed(t("contextMenu.failed.write"), error);
+  }
+}
+
+async function read(t: TFunction) {
+  try {
+    return await readClipboard();
+  } catch (error) {
+    throw new ClipboardFailed(t("contextMenu.failed.read"), error);
+  }
+}
+
+/**
+ * Runs one of the menu's actions on its target. Cut and Paste edit the field the menu was opened
+ * on, at the selection it had then; when that text changed while the clipboard answered, they say
+ * so and change nothing (#318).
+ */
+async function run(action: Action, { target, text, place }: OpenMenu, t: TFunction) {
   switch (action) {
     case "copy": {
-      await writeClipboard(text);
+      await written(text, t);
       break;
     }
     case "cut": {
-      await writeClipboard(text);
-      document.execCommand("delete");
+      await written(text, t);
+      if (!editAt(place, () => document.execCommand("delete"))) {
+        toast.error(t("contextMenu.failed.notCut"));
+      }
       break;
     }
     case "paste": {
-      document.execCommand("insertText", false, await readClipboard());
+      const pasted = await read(t);
+      if (!editAt(place, () => document.execCommand("insertText", false, pasted))) {
+        toast.error(t("contextMenu.failed.notPasted"));
+      }
       break;
     }
     case "selectAll": {
@@ -204,8 +254,10 @@ export function ContextMenuHost() {
           const action = chosen.current;
           chosen.current = undefined;
           if (!action) return;
-          run(action, menu).catch((error: unknown) => {
+          run(action, menu, t).catch((error: unknown) => {
             logger.error("contextMenu", `${action} failed: ${String(error)}`);
+            // The person is told, without anything in their way (F-454).
+            if (error instanceof ClipboardFailed) toast.error(error.words);
           });
         }}
       >
@@ -224,7 +276,7 @@ export function ContextMenuHost() {
           />
         ) : (
           <>
-            {menu.target.kind !== "selection" ? (
+            {menu.target.kind !== "selection" && state.canSelect ? (
               <DropdownMenuItem
                 disabled={!state.cut}
                 onSelect={() => {
@@ -234,14 +286,16 @@ export function ContextMenuHost() {
                 {t("contextMenu.cut")}
               </DropdownMenuItem>
             ) : null}
-            <DropdownMenuItem
-              disabled={!state.copy}
-              onSelect={() => {
-                choose("copy");
-              }}
-            >
-              {t("contextMenu.copy")}
-            </DropdownMenuItem>
+            {state.canSelect ? (
+              <DropdownMenuItem
+                disabled={!state.copy}
+                onSelect={() => {
+                  choose("copy");
+                }}
+              >
+                {t("contextMenu.copy")}
+              </DropdownMenuItem>
+            ) : null}
             {menu.target.kind !== "selection" ? (
               <>
                 <DropdownMenuItem

@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { z } from "zod";
 
+import { Toaster } from "@/components/Toaster";
 import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 
@@ -16,13 +17,25 @@ import "@/styles/global.css";
 interface Rust {
   written: string[];
   clipboard: { text: string };
+  /** Settled by the test: until then, the clipboard has not answered. */
+  answer?: Promise<void>;
+  /** The clipboard refuses every read and write. */
+  broken?: boolean;
+  /** How many reads and writes were asked for. */
+  asked: number;
 }
 
 /** The clipboard, as the clipboard plugin keeps it on the Rust side. */
-function startApp(initial = ""): Rust {
+function startApp(initial = "", options: Pick<Rust, "answer" | "broken"> = {}): Rust {
   Object.assign(globalThis, { isTauri: true });
-  const rust: Rust = { written: [], clipboard: { text: initial } };
-  mockIPC((command, payload) => {
+  const rust: Rust = { written: [], clipboard: { text: initial }, asked: 0, ...options };
+  mockIPC(async (command, payload) => {
+    const isClipboard = command.startsWith("plugin:clipboard-manager|");
+    if (isClipboard) {
+      rust.asked += 1;
+      await rust.answer;
+      if (rust.broken) throw new Error("The clipboard is in use by another program");
+    }
     if (command === "plugin:clipboard-manager|write_text") {
       const { text } = z.object({ text: z.string() }).parse(payload);
       rust.written.push(text);
@@ -35,25 +48,74 @@ function startApp(initial = ""): Rust {
   return rust;
 }
 
+/** A promise the test settles when it chooses. */
+function later() {
+  const settle: { now?: () => void } = {};
+  const promise = new Promise<void>((resolve) => {
+    settle.now = resolve;
+  });
+  return {
+    promise,
+    settle: () => {
+      settle.now?.();
+    },
+  };
+}
+
+function Input({
+  label,
+  readOnly = false,
+  type = "text",
+  initial = "hello world",
+}: {
+  label: string;
+  readOnly?: boolean;
+  type?: string;
+  initial?: string;
+}) {
+  const [value, setValue] = useState(initial);
+  return (
+    <input
+      aria-label={label}
+      type={type}
+      readOnly={readOnly}
+      value={value}
+      onChange={(event) => {
+        setValue(event.target.value);
+      }}
+    />
+  );
+}
+
 function Field({ readOnly = false, type = "text" }: { readOnly?: boolean; type?: string }) {
-  const [value, setValue] = useState("hello world");
   return (
     <QueryClientProvider client={new QueryClient()}>
-      <input
-        aria-label="Name"
-        type={type}
-        readOnly={readOnly}
-        value={value}
-        onChange={(event) => {
-          setValue(event.target.value);
-        }}
-      />
+      <Input label="Name" type={type} readOnly={readOnly} />
       <p>Some text that can be selected</p>
       <button type="button">A button</button>
       <ContextMenuHost />
+      <Toaster />
     </QueryClientProvider>
   );
 }
+
+/** Two fields, for a clipboard that answers after the person has moved on (#318). */
+function TwoFields() {
+  return (
+    <QueryClientProvider client={new QueryClient()}>
+      <Input label="First" />
+      <Input label="Second" initial="other" />
+      <ContextMenuHost />
+      <Toaster />
+    </QueryClientProvider>
+  );
+}
+
+const named = (name: string) => {
+  const input = screen.getByRole("textbox", { name });
+  if (!(input instanceof HTMLInputElement)) throw new Error(`${name} is not a field`);
+  return input;
+};
 
 const field = () => {
   const input = document.querySelector("input");
@@ -273,6 +335,122 @@ describe("the context menu of a text field", () => {
     await animationsDone(await screen.findByRole("menu"));
 
     await expectNoAccessibilityViolations(document.body);
+  });
+});
+
+describe("a clipboard action stays with the field it started in (#318)", () => {
+  it("pastes into the field it was chosen in, at its selection, when the clipboard answers after the focus moved", async () => {
+    const answer = later();
+    startApp("dear ", { answer: answer.promise });
+    const user = userEvent.setup();
+    render(<TwoFields />);
+    const first = named("First");
+    first.focus();
+    first.setSelectionRange(6, 6);
+    rightClick(first);
+    await user.click(await screen.findByRole("menuitem", { name: "Paste" }));
+    await waitFor(() => {
+      expect(first).toHaveFocus();
+    });
+
+    await user.click(named("Second"));
+    answer.settle();
+
+    await waitFor(() => {
+      expect(first).toHaveValue("hello dear world");
+    });
+    expect(named("Second")).toHaveValue("other");
+    // The person stays where they went.
+    expect(named("Second")).toHaveFocus();
+  });
+
+  it("cuts from the field it was chosen in when the clipboard answers after the focus moved", async () => {
+    const answer = later();
+    const rust = startApp("", { answer: answer.promise });
+    const user = userEvent.setup();
+    render(<TwoFields />);
+    const first = named("First");
+    first.focus();
+    first.setSelectionRange(5, 11);
+    rightClick(first);
+    await user.click(await screen.findByRole("menuitem", { name: "Cut" }));
+    await waitFor(() => {
+      expect(first).toHaveFocus();
+    });
+
+    const second = named("Second");
+    await user.click(second);
+    second.setSelectionRange(0, 5);
+    answer.settle();
+
+    await waitFor(() => {
+      expect(first).toHaveValue("hello");
+    });
+    expect(rust.written).toEqual([" world"]);
+    expect(second).toHaveValue("other");
+    expect(second).toHaveFocus();
+  });
+
+  it("pastes nothing, and says so, when the field changed while the clipboard was read", async () => {
+    const answer = later();
+    startApp("dear ", { answer: answer.promise });
+    const user = userEvent.setup();
+    render(<TwoFields />);
+    const first = named("First");
+    first.focus();
+    first.setSelectionRange(6, 6);
+    rightClick(first);
+    await user.click(await screen.findByRole("menuitem", { name: "Paste" }));
+    await waitFor(() => {
+      expect(first).toHaveFocus();
+    });
+
+    await user.type(first, "!");
+    answer.settle();
+
+    expect(
+      await screen.findByText("Not pasted: the text changed while the clipboard was read."),
+    ).toBeInTheDocument();
+    expect(first).toHaveValue("hello world!");
+  });
+
+  it("says when the clipboard cannot be written, and a cut keeps the text", async () => {
+    startApp("", { broken: true });
+    const user = userEvent.setup();
+    render(<Field />);
+    select(5, 11);
+    rightClick(field());
+
+    await user.click(await screen.findByRole("menuitem", { name: "Cut" }));
+
+    expect(
+      await screen.findByText("The text could not be put on the clipboard."),
+    ).toBeInTheDocument();
+    expect(field()).toHaveValue("hello world");
+  });
+
+  it("says when the clipboard cannot be read", async () => {
+    startApp("", { broken: true });
+    const user = userEvent.setup();
+    render(<Field />);
+    select(6, 6);
+    rightClick(field());
+
+    await user.click(await screen.findByRole("menuitem", { name: "Paste" }));
+
+    expect(await screen.findByText("The clipboard could not be read.")).toBeInTheDocument();
+    expect(field()).toHaveValue("hello world");
+  });
+
+  it("offers only Paste and Select all in a field that has no selection to read, such as an email address", async () => {
+    startApp();
+    render(<Field type="email" />);
+    field().focus();
+
+    rightClick(field());
+
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual(["Paste", "Select all"]);
   });
 });
 

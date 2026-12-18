@@ -349,7 +349,7 @@ The command palette is a wide panel high on the screen: a large search line, the
 - **Matching:** shortcuts match the typed character first. They fall back to the physical key position only when a non-Latin keyboard layout is active. A command bound to exactly the keys pressed wins over one they only stand for, such as zoom in for Ctrl and the plus sign, and a key a control already handled is left to it.
 - **No Ctrl+Alt+letter:** on Windows that combination is AltGr, which types characters on many keyboard layouts.
 - **Windows keys stay untouched:** Alt+F4, Alt+Space and Win+… keep their Windows meaning.
-- **Context menus** open with Shift+F10 and the Menu key, as well as right-click.
+- **Context menus** open with Shift+F10 and the Menu key, as well as right-click. Cut and Paste edit the field the menu was opened on, at the selection it had then, even when the clipboard answers after the focus has moved; if that text changed meanwhile, nothing is edited and a notice says so. A clipboard that cannot be read or written is said in a notice too. A field that does not say what is selected in it (an email address, a number) has Paste and Select all only.
 
 ### 6.5 Session view placeholder and the Demo agent
 
