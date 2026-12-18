@@ -36,8 +36,8 @@
     "advisories:js": "node scripts/js-advisories.ts",
     "brand:check": "node scripts/check-brand-outputs.mjs",
     "check:dev-restart": "node scripts/check-dev-restart.mjs",
-    "licenses:build": "node scripts/generate-licenses.mjs",
-    "licenses:check": "node scripts/generate-licenses.mjs --check",
+    "licenses:build": "node scripts/generate-licenses.ts",
+    "licenses:check": "node scripts/generate-licenses.ts --check",
     "test:visual": "pnpm --filter @arden/desktop test:visual",
     "test:visual:update": "pnpm --filter @arden/desktop test:visual:update"
   },

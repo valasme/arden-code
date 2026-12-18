@@ -12,13 +12,16 @@ import { codeHighlighter } from "@/features/sessions/items/codeHighlighter";
 const app = fileURLToPath(new URL("../..", import.meta.url));
 const vite = join(app, "node_modules/vite/bin/vite.js");
 
+const folders: string[] = [];
+afterAll(() => Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true }))));
+
 /**
  * Builds the page the way `pnpm build` does, into a folder of its own, and lists what it wrote.
  * Vitest's own variable is left out: under it, the config keeps every page in one chunk.
  */
 async function build(mode: "production" | "debug") {
   const outDir = await mkdtemp(join(tmpdir(), "arden-renderer-"));
-  onTestFinished(() => rm(outDir, { recursive: true, force: true }));
+  folders.push(outDir);
   const { VITEST: _vitest, VITEST_MODE: _mode, ...env } = process.env;
   const output: string[] = [];
   const code = await new Promise<number | null>((resolve) => {
@@ -35,6 +38,10 @@ async function build(mode: "production" | "debug") {
   return readdir(join(outDir, "assets"));
 }
 
+/** The release build, made once for the tests that read it. */
+let release: Promise<string[]> | undefined;
+const releaseFiles = () => (release ??= build("production"));
+
 /** The language a chunk holds, when it is the grammar of one: Rolldown names it after the module. */
 function grammarIn(file: string, grammars: Set<string>) {
   const name = file.replace(/-[\w-]{8}\.js$/u, "");
@@ -43,7 +50,7 @@ function grammarIn(file: string, grammars: Set<string>) {
 
 describe("The page's build (F-204, F-361)", () => {
   it("ships no source maps in a release, and only the grammars a reply can use", async () => {
-    const files = await build("production");
+    const files = await releaseFiles();
 
     expect(files.filter((file) => file.endsWith(".map"))).toEqual([]);
 
@@ -62,6 +69,14 @@ describe("The page's build (F-204, F-361)", () => {
 
     expect(shipped.filter((grammar) => !allowed.has(grammar))).toEqual([]);
     expect(shipped).toContain("typescript");
+  });
+
+  it("keeps the license list and its notices out of the page until About opens them (F-371)", async () => {
+    const files = await releaseFiles();
+
+    expect(
+      files.filter((file) => /^(?:licenses|notices)\.gen-[\w-]{8}\.js$/u.test(file)),
+    ).toHaveLength(2);
   });
 
   it("keeps the source maps in a debug build, to read a stack trace by", async () => {

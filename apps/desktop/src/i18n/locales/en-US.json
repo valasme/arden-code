@@ -1366,12 +1366,17 @@
       "license": "MIT license",
       "notAffiliated": "Arden Code is not affiliated with Anthropic or OpenAI.",
       "openSource": {
-        "description": "Arden Code is built with these open-source packages.",
+        "description_one": "Arden Code is built with {{count}} open-source package. Open its license to read the license and notice files it comes with.",
+        "description_other": "Arden Code is built with {{count}} open-source packages. Open a package's license to read the license and notice files it comes with.",
         "license": "License",
+        "more_one": "Show {{count}} more",
+        "more_other": "Show {{count}} more",
+        "noFile": "The package has no license file.",
         "none": "No package matches.",
         "package": "Package",
+        "reading": "Reading the licenses…",
         "search": "Search packages",
-        "title": "Open-source licenses ({{count}} packages)"
+        "title": "Open-source licenses"
       },
       "privacy": {
         "detail": "There is no telemetry, no analytics and no crash uploading. Your settings and logs stay on this computer.",

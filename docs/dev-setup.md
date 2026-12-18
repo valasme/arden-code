@@ -97,6 +97,17 @@ brand files (`pnpm brand:check`), the list of open-source licenses (`pnpm licens
 linter and its tests (`pnpm format:rust:check`, `pnpm lint:rust`, `pnpm test:rust`). The Rust tests include the
 bindings check: they fail when `apps/desktop/src/ipc/bindings.ts` is not what `pnpm bindings` writes.
 
+The open-source licenses on the About page are generated. `pnpm licenses:build` lists the packages the app ships
+(the interface's production dependencies, and the crates of both platforms) in `licenses.gen.json`, and the
+license, copying and notice files each package ships, word for word and each text once, in `notices.gen.json`, both
+in `apps/desktop/src/features/settings`. Run it after changing a dependency; `pnpm licenses:check` fails when either
+file is out of date. It lists the packages with the pnpm that `package.json` pins (`packageManager`), as another
+version lists them differently, and stops when the pnpm on `PATH` is another one. Corepack runs the pinned one:
+
+```sh
+corepack pnpm licenses:build
+```
+
 CI runs `pnpm check`'s steps on Windows and on Linux, and these as well, which take longer or need more tools:
 
 | Check | Command | Windows | Linux |
