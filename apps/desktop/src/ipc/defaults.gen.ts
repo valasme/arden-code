@@ -2,11 +2,11 @@
 import type { Settings } from "./bindings";
 
 export const defaultSettings: Settings = {
-  "version": 1,
+  "version": 2,
   "general": {
     "onStartup": "restore",
     "checkForUpdates": true,
-    "regionalFormat": "windows"
+    "regionalFormat": "system"
   },
   "appearance": {
     "theme": "system",

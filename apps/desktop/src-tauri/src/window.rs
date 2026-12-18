@@ -223,6 +223,7 @@ mod tests {
         let preferences = SystemPreferences {
             text_scale_percent: 150,
             locale: "el-GR".to_owned(),
+            number_locale: "de-DE".to_owned(),
         };
 
         let script = first_frame_script(&settings, &preferences).expect("a script");

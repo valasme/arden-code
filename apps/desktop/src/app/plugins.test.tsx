@@ -347,6 +347,20 @@ describe("Discover (ADR 0053)", () => {
     expect(offeredRows()).toHaveLength(1);
   });
 
+  it("makes each row as much taller as the zoom makes its text, so rows never overlap (#343, F-316)", async () => {
+    await openApp({ pluginCatalog: catalog, zoom: 200 }, "/plugins/discover");
+    await screen.findAllByRole("option");
+
+    const [first, second] = offeredRows();
+    if (!first || !second) throw new Error("two rows");
+    const name = first.querySelector("[data-plugin-name]");
+    if (!name) throw new Error("the row's name");
+    // The row holds its own text, and the next row starts where it ends.
+    expect(first.getBoundingClientRect().height).toBe(104);
+    expect(second.getBoundingClientRect().top).toBe(first.getBoundingClientRect().bottom);
+    expect(first.scrollHeight).toBeLessThanOrEqual(first.clientHeight);
+  });
+
   it("puts the details in the list's place, with a way back, when the window is narrow", async () => {
     await page.viewport(500, 700);
     useLayoutStore.setState({ sidebarOpen: false });

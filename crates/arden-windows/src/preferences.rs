@@ -226,12 +226,15 @@ pub fn read() -> SystemPreferences {
 
 #[cfg(windows)]
 fn read_system() -> SystemPreferences {
+    let locale = system::locale().map_or_else(
+        || FALLBACK_LOCALE.to_owned(),
+        |name| normalize_locale(&name),
+    );
+    // Windows has one regional format, for dates and numbers alike.
     SystemPreferences {
         text_scale_percent: text_scale_percent(system::text_scale()),
-        locale: system::locale().map_or_else(
-            || FALLBACK_LOCALE.to_owned(),
-            |name| normalize_locale(&name),
-        ),
+        number_locale: locale.clone(),
+        locale,
     }
 }
 
@@ -383,6 +386,7 @@ mod tests {
         let preferences = read_system();
 
         assert_eq!(preferences.locale, normalize_locale(&preferences.locale));
+        assert_eq!(preferences.number_locale, preferences.locale);
         assert!((100..=225).contains(&preferences.text_scale_percent));
     }
 }

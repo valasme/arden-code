@@ -9,7 +9,7 @@ const darkSettings: Settings = {
   ...defaultSettings,
   appearance: { ...defaultSettings.appearance, theme: "dark" },
 };
-const greek: SystemPreferences = { textScalePercent: 150, locale: "el-GR" };
+const greek: SystemPreferences = { textScalePercent: 150, locale: "el-GR", numberLocale: "el-GR" };
 
 /** Runs the page as Tauri does, and records every command it sends to Rust. */
 function runInTauri() {

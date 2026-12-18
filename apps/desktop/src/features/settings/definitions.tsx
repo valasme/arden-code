@@ -51,7 +51,7 @@ const same = defaultSettings;
 
 const startupChoices = ["restore", "fresh"] as const satisfies readonly OnStartup[];
 const themeChoices = ["system", "light", "dark"] as const satisfies readonly Theme[];
-const regionChoices = ["windows", "english"] as const satisfies readonly RegionalFormat[];
+const regionChoices = ["system", "english"] as const satisfies readonly RegionalFormat[];
 const logLevelChoices = ["error", "warn", "info", "debug"] as const satisfies readonly LogLevel[];
 const motionChoices = ["system", "on", "off"] as const satisfies readonly ReduceMotion[];
 const transcriptChoices = [

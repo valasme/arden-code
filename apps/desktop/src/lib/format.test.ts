@@ -1,22 +1,47 @@
-import { createFormatters, regionalLocale } from "./format";
+import { createFormatters, regionalLocales } from "./format";
 
 // A fixed moment, so what is written does not depend on when the test runs.
 const day = new Date(Date.UTC(2026, 8, 30, 14, 5, 9));
 const now = new Date(Date.UTC(2026, 8, 30, 14, 10, 9));
 
-describe("regionalLocale", () => {
-  it("is the Windows regional format when the setting follows Windows", () => {
-    expect(regionalLocale("windows", "el-GR")).toBe("el-GR");
-    expect(regionalLocale("windows", "en-GB")).toBe("en-GB");
+/** What the system says about its regional formats. */
+const system = (locale: string, numberLocale = locale) => ({ locale, numberLocale });
+
+describe("regionalLocales", () => {
+  it("are the system's regional formats when the setting follows the system", () => {
+    expect(regionalLocales("system", system("el-GR"))).toEqual({
+      dates: "el-GR",
+      numbers: "el-GR",
+    });
+    expect(regionalLocales("system", system("en-GB"))).toEqual({
+      dates: "en-GB",
+      numbers: "en-GB",
+    });
   });
 
-  it("is English (US) when the setting says so, whatever Windows uses", () => {
-    expect(regionalLocale("english", "el-GR")).toBe("en-US");
+  it("keep dates and numbers apart when the system writes them differently (#343, F-267)", () => {
+    expect(regionalLocales("system", system("el-GR", "de-DE"))).toEqual({
+      dates: "el-GR",
+      numbers: "de-DE",
+    });
   });
 
-  it("falls back to English (US) for a tag that does not exist", () => {
-    expect(regionalLocale("windows", "not a locale")).toBe("en-US");
-    expect(regionalLocale("windows", "")).toBe("en-US");
+  it("are English (US) when the setting says so, whatever the system uses", () => {
+    expect(regionalLocales("english", system("el-GR", "de-DE"))).toEqual({
+      dates: "en-US",
+      numbers: "en-US",
+    });
+  });
+
+  it("fall back to English (US) for a tag that does not exist", () => {
+    expect(regionalLocales("system", system("not a locale")).dates).toBe("en-US");
+    expect(regionalLocales("system", system("")).dates).toBe("en-US");
+    expect(regionalLocales("system", system("el-GR", "")).numbers).toBe("en-US");
+  });
+
+  it("fall back to English (US) for a tag Rust lets through but Intl refuses (#343, F-328)", () => {
+    expect(regionalLocales("system", system("en-a", "de-x")).dates).toBe("en-US");
+    expect(regionalLocales("system", system("en-a", "de-x")).numbers).toBe("en-US");
   });
 });
 
@@ -142,6 +167,25 @@ describe("the edge of a minute (F-247)", () => {
   it("calls 60 seconds a minute", () => {
     expect(secondsAgo(60)).toBe("1 minute ago");
     expect(secondsAhead(60)).toBe("in 1 minute");
+  });
+});
+
+describe("formatters for a date format and a number format apart (#343, F-267)", () => {
+  it("write dates and times in the one, and numbers and token counts in the other", () => {
+    const formatters = createFormatters("el-GR", "de-DE");
+
+    expect(formatters.date(day, "UTC")).toBe("30/9/2026");
+    expect(formatters.number(1234567.891)).toBe("1.234.567,891");
+    expect(formatters.tokens(26_000)).toBe(createFormatters("de-DE").tokens(26_000));
+    expect(formatters.relativeTime(day, now)).toBe(
+      createFormatters("el-GR").relativeTime(day, now),
+    );
+  });
+
+  it("are made once for each pair", () => {
+    expect(createFormatters("el-GR", "de-DE")).toBe(createFormatters("el-GR", "de-DE"));
+    expect(createFormatters("el-GR", "de-DE")).not.toBe(createFormatters("el-GR"));
+    expect(createFormatters("el-GR")).toBe(createFormatters("el-GR", "el-GR"));
   });
 });
 

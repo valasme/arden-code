@@ -10,7 +10,7 @@ use crate::shortcuts::{self, MAX_SHORTCUTS_PER_COMMAND, ShortcutProblem};
 
 /// The version of the settings file this build of Arden Code writes. Whenever the file's shape
 /// changes, raise it and add a migration in [`crate::migrate`], with a test.
-pub const CURRENT_VERSION: u32 = 1;
+pub const CURRENT_VERSION: u32 = 2;
 
 /// Zoom, as a percentage.
 pub const ZOOM_RANGE: (u16, u16) = (80, 200);
@@ -25,7 +25,7 @@ pub const INSPECTOR_WIDTH_RANGE: (u16, u16) = (240, 640);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
-    /// Follow the Windows light or dark setting.
+    /// Follow the system's light or dark setting.
     #[default]
     System,
     Light,
@@ -44,21 +44,38 @@ pub enum OnStartup {
 }
 
 /// Which regional format dates and numbers are written in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, JsonSchema, Type)]
 #[serde(rename_all = "lowercase")]
 pub enum RegionalFormat {
-    /// The format chosen in Windows, even when it differs from the language of the interface.
+    /// The format chosen in the system, even when it differs from the language of the interface.
     #[default]
-    Windows,
-    /// English (US), whatever Windows says.
+    System,
+    /// English (US), whatever the system says.
     English,
+}
+
+/// Reads `windows` too, the name version 1 gave the system's format. Written by hand because the
+/// bindings cannot describe a `serde(alias)`.
+impl<'de> Deserialize<'de> for RegionalFormat {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        match name.as_str() {
+            "system" | "windows" => Ok(Self::System),
+            "english" => Ok(Self::English),
+            _ => Err(serde::de::Error::unknown_variant(
+                &name,
+                &["system", "english"],
+            )),
+        }
+    }
 }
 
 /// Whether animations play.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "lowercase")]
 pub enum ReduceMotion {
-    /// Follow the Windows "Show animations" setting.
+    /// Follow the system's setting for fewer animations: "Show animations" on Windows, "Reduce
+    /// animation" or its like on Linux, as the web engine reports it.
     #[default]
     System,
     /// Always reduce motion.
@@ -122,7 +139,7 @@ impl Default for General {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Appearance {
-    /// Light, dark, or follow Windows.
+    /// Light, dark, or follow the system.
     pub theme: Theme,
     /// How large everything is, from 80 to 200 percent.
     pub zoom: u16,
@@ -161,7 +178,7 @@ impl Default for Appearance {
     }
 }
 
-/// Whether Arden Code may show Windows notifications.
+/// Whether Arden Code may show desktop notifications.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Notifications {
@@ -239,7 +256,7 @@ pub struct Advanced {
     pub log_level: LogLevel,
     /// Turns on the web engine's developer tools (F12).
     pub developer_mode: bool,
-    /// Use the title bar of Windows instead of the one Arden Code draws.
+    /// Use the system's title bar instead of the one Arden Code draws.
     pub native_title_bar: bool,
     /// Let the graphics card draw the window. Turning it off works around graphics problems and
     /// needs a restart.
@@ -792,7 +809,7 @@ mod tests {
         assert_eq!(settings.version, CURRENT_VERSION);
         assert_eq!(settings.general.on_startup, OnStartup::Restore);
         assert!(settings.general.check_for_updates);
-        assert_eq!(settings.general.regional_format, RegionalFormat::Windows);
+        assert_eq!(settings.general.regional_format, RegionalFormat::System);
         assert_eq!(settings.appearance.theme, Theme::System);
         assert_eq!(settings.appearance.zoom, 100);
         assert!(settings.appearance.follow_text_size);
@@ -819,11 +836,11 @@ mod tests {
         assert_eq!(
             value,
             serde_json::json!({
-                "version": 1,
+                "version": 2,
                 "general": {
                     "onStartup": "restore",
                     "checkForUpdates": true,
-                    "regionalFormat": "windows"
+                    "regionalFormat": "system"
                 },
                 "appearance": {
                     "theme": "system",
@@ -1283,6 +1300,17 @@ mod tests {
         .unwrap();
 
         assert_eq!(settings.appearance.theme, Theme::Dark);
+    }
+
+    #[test]
+    fn the_regional_format_once_called_windows_is_still_read_as_the_system_one() {
+        let format: RegionalFormat = serde_json::from_str(r#""windows""#).unwrap();
+
+        assert_eq!(format, RegionalFormat::System);
+        assert_eq!(
+            serde_json::to_value(RegionalFormat::System).unwrap(),
+            "system"
+        );
     }
 
     #[test]

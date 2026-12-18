@@ -180,7 +180,7 @@ pub fn open_project_page(app: AppHandle, page: ProjectPage) -> Result<(), AppErr
 ///
 /// # Errors
 ///
-/// Returns `ARD-APP-005` when Windows would not show it.
+/// Returns `ARD-APP-005` when the system would not show it.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
 #[specta::specta]
@@ -189,17 +189,16 @@ pub fn send_test_notification(
     settings: State<'_, SettingsService>,
 ) -> Result<bool, AppError> {
     let enabled = settings.get().notifications.desktop;
-    let (title, body) = (
-        arden_core::APP_NAME,
-        "This is a test notification. Arden Code will use notifications like this to tell you when an agent needs you.",
-    );
+    // The title is the product's name, which is not translated.
+    let title = arden_core::APP_NAME;
+    let body = &crate::catalog::text("native.notifications.test", &[]);
     #[cfg(debug_assertions)]
     let shown = match std::env::var_os(notifications::FILE_VARIABLE) {
         Some(file) => notifications::send(enabled, &notifications::File(file.into()), title, body),
-        None => notifications::send(enabled, &notifications::Windows(&app), title, body),
+        None => notifications::send(enabled, &notifications::Desktop(&app), title, body),
     };
     #[cfg(not(debug_assertions))]
-    let shown = notifications::send(enabled, &notifications::Windows(&app), title, body);
+    let shown = notifications::send(enabled, &notifications::Desktop(&app), title, body);
     shown.map_err(|error| AppError::new(ErrorCode::NotificationNotShown).with_details(error))
 }
 
@@ -295,18 +294,30 @@ pub(crate) async fn choose_file(
             let dialog = app.dialog().file();
             match kind {
                 FileKind::SettingsToSave => dialog
-                    .add_filter("Settings", &["json"])
+                    .add_filter(
+                        crate::catalog::text("native.fileTypes.settings", &[]),
+                        &["json"],
+                    )
                     .set_file_name("arden-code-settings.json")
                     .blocking_save_file(),
                 FileKind::SettingsToOpen => dialog
-                    .add_filter("Settings", &["json"])
+                    .add_filter(
+                        crate::catalog::text("native.fileTypes.settings", &[]),
+                        &["json"],
+                    )
                     .blocking_pick_file(),
                 FileKind::DiagnosticsToSave => dialog
-                    .add_filter("Diagnostics", &["zip"])
+                    .add_filter(
+                        crate::catalog::text("native.fileTypes.diagnostics", &[]),
+                        &["zip"],
+                    )
                     .set_file_name("arden-code-diagnostics.zip")
                     .blocking_save_file(),
                 FileKind::TurnToSave => dialog
-                    .add_filter("Turn", &["json"])
+                    .add_filter(
+                        crate::catalog::text("native.fileTypes.turn", &[]),
+                        &["json"],
+                    )
                     .set_file_name("arden-code-turn.json")
                     .blocking_save_file(),
             }

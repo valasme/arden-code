@@ -138,7 +138,7 @@ export const commands = {
 	details: string | null,
 } | null>("take_settings_notice"),
 	/**
-	 *  The text size and the regional format in Windows now.
+	 *  The text size and the regional format in the system now.
 	 * 
 	 *  # Errors
 	 * 
@@ -154,11 +154,11 @@ export const commands = {
 	 */
 	getSystemInfo: () => __TAURI_INVOKE<SystemInfo>("get_system_info"),
 	/**
-	 *  Opens `settings.json` in the program Windows uses for JSON files.
+	 *  Opens `settings.json` in the program the system uses for JSON files.
 	 * 
 	 *  # Errors
 	 * 
-	 *  `ARD-SET-005` when Windows cannot open it.
+	 *  `ARD-SET-005` when the system cannot open it.
 	 */
 	openSettingsFile: () => __TAURI_INVOKE<null>("open_settings_file"),
 	/**
@@ -207,7 +207,7 @@ export const commands = {
 	 * 
 	 *  # Errors
 	 * 
-	 *  Returns `ARD-APP-005` when Windows would not show it.
+	 *  Returns `ARD-APP-005` when the system would not show it.
 	 */
 	sendTestNotification: () => __TAURI_INVOKE<boolean>("send_test_notification"),
 	/**
@@ -1108,7 +1108,7 @@ export type Advanced = {
 	logLevel: LogLevel,
 	/**  Turns on the web engine's developer tools (F12). */
 	developerMode: boolean,
-	/**  Use the title bar of Windows instead of the one Arden Code draws. */
+	/**  Use the system's title bar instead of the one Arden Code draws. */
 	nativeTitleBar: boolean,
 	/**
 	 *  Let the graphics card draw the window. Turning it off works around graphics problems and
@@ -1193,7 +1193,7 @@ export type AppInfo = {
 
 /**  How the app looks. */
 export type Appearance = {
-	/**  Light, dark, or follow Windows. */
+	/**  Light, dark, or follow the system. */
 	theme: Theme,
 	/**  How large everything is, from 80 to 200 percent. */
 	zoom: number,
@@ -2046,7 +2046,7 @@ export type NewSession = {
 	permissionMode: PermissionMode,
 };
 
-/**  Whether Arden Code may show Windows notifications. */
+/**  Whether Arden Code may show desktop notifications. */
 export type Notifications = {
 	/**  Show notifications, such as when an agent needs the person. With this off, nothing is shown. */
 	desktop: boolean,
@@ -2248,7 +2248,10 @@ export type QuestionState =
 
 /**  Whether animations play. */
 export type ReduceMotion = 
-/**  Follow the Windows "Show animations" setting. */
+/**
+ *  Follow the system's setting for fewer animations: "Show animations" on Windows, "Reduce
+ *  animation" or its like on Linux, as the web engine reports it.
+ */
 "system" | 
 /**  Always reduce motion. */
 "on" | 
@@ -2257,9 +2260,9 @@ export type ReduceMotion =
 
 /**  Which regional format dates and numbers are written in. */
 export type RegionalFormat = 
-/**  The format chosen in Windows, even when it differs from the language of the interface. */
-"windows" | 
-/**  English (US), whatever Windows says. */
+/**  The format chosen in the system, even when it differs from the language of the interface. */
+"system" | 
+/**  English (US), whatever the system says. */
 "english";
 
 /**
@@ -2599,15 +2602,17 @@ export type SystemInfo = {
 	webEngine: string,
 };
 
-/**  What Windows says about the text size and the regional format. */
+/**  What the system says about the text size and the regional format. */
 export type SystemPreferences = {
-	/**  The text size as a percentage: 100 is normal, and Windows goes up to 225. */
+	/**  The text size as a percentage: 100 is normal, and the interface goes up to 225. */
 	textScalePercent: number,
-	/**  The regional format as a language tag such as `el-GR`. */
+	/**  The regional format for dates and times as a language tag such as `el-GR`. */
 	locale: string,
+	/**  The regional format for numbers: the same as `locale` on Windows, and Linux's `LC_NUMERIC`. */
+	numberLocale: string,
 };
 
-/**  Sent to the UI whenever the text size or the regional format changes in Windows. */
+/**  Sent to the UI whenever the text size or the regional format changes in the system. */
 export type SystemPreferencesChanged = {
 	preferences: SystemPreferences,
 };
@@ -2634,7 +2639,7 @@ export type TaskKind =
 
 /**  Which color scheme the window uses. */
 export type Theme = 
-/**  Follow the Windows light or dark setting. */
+/**  Follow the system's light or dark setting. */
 "system" | "light" | "dark";
 
 /**  How a tool call ended. */

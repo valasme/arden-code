@@ -144,7 +144,7 @@ export function folderProject(id: string, name: string, trusted = false): Projec
 }
 
 interface Options {
-  regionalFormat?: "windows" | "english";
+  regionalFormat?: "system" | "english";
   /** The regional format chosen in Windows, as Rust reads it. The browser's own when not given. */
   windowsLocale?: string;
   /** Events sent before the answer to send_message, as a fast reply can. */
@@ -265,7 +265,7 @@ export function startSessionsRust({
   emitBeforeAnswering = [],
   holdSessionReads = false,
   failCreate = false,
-  regionalFormat = "windows",
+  regionalFormat = "system",
   windowsLocale,
   sessionsNotice = null,
   settingsNotice = null,
@@ -442,7 +442,7 @@ export function startSessionsRust({
         case "get_system_preferences": {
           return windowsLocale === undefined
             ? null
-            : { textScalePercent: 100, locale: windowsLocale };
+            : { textScalePercent: 100, locale: windowsLocale, numberLocale: windowsLocale };
         }
         case "get_settings": {
           return settingsWith({

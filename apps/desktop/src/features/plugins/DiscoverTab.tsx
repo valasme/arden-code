@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { useFormatters } from "@/features/settings/useFormatters";
+import { useInterfaceScale } from "@/features/settings/useInterfaceScale";
 import { useTrustGate } from "@/features/sessions/useTrustGate";
 import {
   type AvailablePlugin,
@@ -38,7 +39,10 @@ import { PluginsProblem } from "./PluginsProblem";
 const OFFICIAL_MARKETPLACE = "claude-plugins-official";
 const OFFICIAL_SOURCE = "anthropics/claude-plugins-official";
 
-/** The height of a row of the list, which every row has, so the list can be drawn in part. */
+/**
+ * The height of a row of the list at the normal size, in pixels (3.25rem), which every row has, so
+ * the list can be drawn in part. The zoom and the text size make it taller with the text (#343).
+ */
 const ROW_HEIGHT = 52;
 
 /**
@@ -213,12 +217,13 @@ function PluginList({
   const { t } = useTranslation();
   const listId = useId();
   const at = plugins.findIndex((plugin) => plugin.id === chosen);
+  const rowHeight = ROW_HEIGHT * useInterfaceScale();
   // The virtualizer's functions cannot be memoized, so the compiler leaves this component alone.
   // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useVirtualizer({
     count: plugins.length,
     getScrollElement: () => scroller.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => rowHeight,
     overscan: 8,
     getItemKey: (index) => plugins[index]?.id ?? index,
     rangeExtractor: (range) => {
@@ -226,6 +231,11 @@ function PluginList({
       return at < 0 || drawn.includes(at) ? drawn : [...drawn, at].toSorted((a, b) => a - b);
     },
   });
+
+  // The rows were placed at the old height: they are placed again at the new one.
+  useEffect(() => {
+    virtualizer.measure();
+  }, [virtualizer, rowHeight]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const last = plugins.length - 1;
@@ -280,7 +290,7 @@ function PluginList({
                 "absolute inset-x-0 flex cursor-pointer flex-col justify-center gap-0.5 px-3 hover:bg-muted",
                 plugin.id === chosen && "bg-accent text-accent-foreground hover:bg-accent",
               )}
-              style={{ top: row.start, height: ROW_HEIGHT }}
+              style={{ top: row.start, height: rowHeight }}
               onMouseDown={(event) => {
                 // The list keeps the focus, so the arrow keys go on from the row clicked. The press
                 // chooses nothing: the click, once the button comes up on the row, does.

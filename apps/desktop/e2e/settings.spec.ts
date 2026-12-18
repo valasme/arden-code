@@ -57,8 +57,8 @@ test.describe("settings in the real app", () => {
       // The defaults from the plan (section 6.3), written out here as an independent check.
       expect(JSON.parse(readFileSync(settingsPath(app.dataDir), "utf8"))).toEqual({
         $schema: "./settings.schema.json",
-        version: 1,
-        general: { onStartup: "restore", checkForUpdates: true, regionalFormat: "windows" },
+        version: 2,
+        general: { onStartup: "restore", checkForUpdates: true, regionalFormat: "system" },
         appearance: {
           theme: "system",
           zoom: 100,

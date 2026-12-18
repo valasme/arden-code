@@ -787,6 +787,35 @@
     },
     "tableRegion": "Table"
   },
+  "native": {
+    "fileTypes": {
+      "diagnostics": "Diagnostics",
+      "settings": "Settings",
+      "turn": "Turn"
+    },
+    "notifications": {
+      "agents": {
+        "claude": "Claude",
+        "demo": "The Demo agent"
+      },
+      "approval": {
+        "createFile": "{{agent}} asks to create a file.",
+        "editFile": "{{agent}} asks to edit a file.",
+        "openPage": "{{agent}} asks to open a web page.",
+        "runCommand": "{{agent}} asks to run a command.",
+        "searchWeb": "{{agent}} asks to search the web.",
+        "useTool": "{{agent}} asks to use a tool."
+      },
+      "plan": "{{agent}} has a plan.",
+      "question": "{{agent}} asks you a question.",
+      "test": "This is a test notification. Arden Code will use notifications like this to tell you when an agent needs you."
+    },
+    "webEngineFailed": {
+      "close": "Close",
+      "message": "The window stopped working several times in a row, so Arden Code stopped reloading it. Restart Arden Code to try again. If it keeps happening, the log files say why.",
+      "restart": "Restart"
+    }
+  },
   "notFound": {
     "home": "Go to the session view",
     "message": "This page does not exist.",
@@ -1551,7 +1580,7 @@
         "english": "English (US)",
         "label": "Regional format",
         "preview": "Example: {{date}}, {{number}}, {{relative}}",
-        "windows": "Same as the system"
+        "system": "Same as the system"
       }
     },
     "git": {

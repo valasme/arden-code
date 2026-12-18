@@ -1,6 +1,7 @@
 //! The Arden Code desktop app.
 
 mod agents;
+mod catalog;
 mod changes;
 mod claude_code;
 mod commands;

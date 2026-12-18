@@ -7,7 +7,7 @@ import { commands } from "@/ipc/bindings";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 
-/** Settings → Notifications: whether Windows notifications are shown, and a way to see one. */
+/** Settings → Notifications: whether desktop notifications are shown, and a way to see one. */
 export function NotificationsTab() {
   const { t } = useTranslation();
 

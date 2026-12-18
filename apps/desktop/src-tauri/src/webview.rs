@@ -125,15 +125,13 @@ fn reload_after_failure(app: &tauri::AppHandle) -> bool {
     );
     let app = app.clone();
     app.dialog()
-        .message(
-            "The window stopped working several times in a row, so Arden Code stopped reloading \
-             it. Restart Arden Code to try again. If it keeps happening, the log files say why.",
-        )
-        .title("Arden Code")
+        .message(crate::catalog::text("native.webEngineFailed.message", &[]))
+        // The product's name, which is not translated.
+        .title(arden_core::APP_NAME)
         .kind(MessageDialogKind::Error)
         .buttons(MessageDialogButtons::OkCancelCustom(
-            "Restart".to_owned(),
-            "Close".to_owned(),
+            crate::catalog::text("native.webEngineFailed.restart", &[]),
+            crate::catalog::text("native.webEngineFailed.close", &[]),
         ))
         .show({
             let app = app.clone();

@@ -1,5 +1,6 @@
 //! The commands of the settings: reading, changing and resetting them, the settings file, and
-//! Windows' text size and regional format. Each one returns a typed `AppError` on failure (ADR 0008).
+//! the system's text size and regional format. Each one returns a typed `AppError` on failure
+//! (ADR 0008).
 
 use crate::commands::{FileKind, choose_file};
 use crate::platform::preferences;
@@ -125,11 +126,11 @@ pub fn reset_shortcuts(
     settings.reset_shortcuts(command.as_deref(), take)
 }
 
-/// Opens `settings.json` in the program Windows uses for JSON files.
+/// Opens `settings.json` in the program the system uses for JSON files.
 ///
 /// # Errors
 ///
-/// `ARD-SET-005` when Windows cannot open it.
+/// `ARD-SET-005` when the system cannot open it.
 // Tauri hands commands their app handle and state by value.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
@@ -200,14 +201,16 @@ pub fn reset_settings(settings: State<'_, SettingsService>) -> Result<Settings, 
     settings.reset_all()
 }
 
-/// What Windows says about the text size and the regional format.
+/// What the system says about the text size and the regional format.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemPreferences {
-    /// The text size as a percentage: 100 is normal, and Windows goes up to 225.
+    /// The text size as a percentage: 100 is normal, and the interface goes up to 225.
     pub text_scale_percent: u16,
-    /// The regional format as a language tag such as `el-GR`.
+    /// The regional format for dates and times as a language tag such as `el-GR`.
     pub locale: String,
+    /// The regional format for numbers: the same as `locale` on Windows, and Linux's `LC_NUMERIC`.
+    pub number_locale: String,
 }
 
 impl From<preferences::SystemPreferences> for SystemPreferences {
@@ -215,17 +218,18 @@ impl From<preferences::SystemPreferences> for SystemPreferences {
         Self {
             text_scale_percent: preferences.text_scale_percent,
             locale: preferences.locale,
+            number_locale: preferences.number_locale,
         }
     }
 }
 
-/// Sent to the UI whenever the text size or the regional format changes in Windows.
+/// Sent to the UI whenever the text size or the regional format changes in the system.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct SystemPreferencesChanged {
     pub preferences: SystemPreferences,
 }
 
-/// The text size and the regional format in Windows now.
+/// The text size and the regional format in the system now.
 ///
 /// # Errors
 ///

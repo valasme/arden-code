@@ -122,7 +122,7 @@ describe("Settings → Notifications", () => {
     expect(screen.queryByText("Test notification sent")).toBeNull();
   });
 
-  it("shows the error code when Windows would not show the notification", async () => {
+  it("shows the error code when the system would not show the notification", async () => {
     startApp({ fail: true });
     const user = userEvent.setup();
     renderTab();

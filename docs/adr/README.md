@@ -21,7 +21,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0011](0011-brand-assets-from-code.md) | Brand assets generated from code | Accepted |
 | [0012](0012-settings-service.md) | Settings service | Accepted; an invalid file superseded by [0086](0086-settings-json-is-kept-before-anything-replaces-it.md) |
 | [0013](0013-logging-diagnostics-crash-handling.md) | Logging, diagnostics and crash handling | Accepted |
-| [0014](0014-internationalization-and-input.md) | Internationalization and input | Accepted |
+| [0014](0014-internationalization-and-input.md) | Internationalization and input | Accepted; the formats, native text and layout added to by [0103](0103-dates-and-numbers-apart-and-native-text-from-the-catalog.md) |
 | [0015](0015-accessibility-bar.md) | Accessibility bar | Superseded by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
 | [0016](0016-chat-placeholder-and-demo-agent.md) | Chat placeholder and Demo agent | Accepted; storage superseded by [0035](0035-saving-sessions.md) |
 | [0017](0017-agent-integration-direction.md) | Agent integration direction | Accepted; Claude's approval route superseded by [0038](0038-claude-through-its-own-protocol.md) |
@@ -68,7 +68,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0058](0058-what-replaces-the-job-object-on-linux.md) | What replaces the Job Object on Linux | Accepted |
 | [0059](0059-where-files-live-on-linux.md) | Where files live on Linux | Accepted |
 | [0060](0060-the-linux-window-frame.md) | The Linux window frame | Accepted |
-| [0061](0061-the-desktop-settings-linux-reads.md) | The desktop settings Linux reads | Accepted |
+| [0061](0061-the-desktop-settings-linux-reads.md) | The desktop settings Linux reads | Accepted; the regional format superseded by [0103](0103-dates-and-numbers-apart-and-native-text-from-the-catalog.md) |
 | [0062](0062-linux-packages-and-updates.md) | Linux packages and updates | Accepted |
 | [0063](0063-the-linux-end-to-end-test.md) | The Linux end-to-end test | Accepted |
 | [0064](0064-vendor-logos-for-agent-identification.md) | Vendor logos for agent identification | Accepted |
@@ -108,3 +108,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0100](0100-a-side-question-is-numbered-and-ends-with-its-session.md) | A side question is numbered, and ends with its session | Accepted |
 | [0101](0101-saves-run-in-order-off-the-main-thread-and-a-long-session-comes-by-page.md) | Saves run in order off the main thread, and a long session comes by page | Accepted |
 | [0102](0102-one-shortcut-grammar-and-a-shortcut-changes-in-one-go.md) | One shortcut grammar, and a shortcut changes in one go | Accepted |
+| [0103](0103-dates-and-numbers-apart-and-native-text-from-the-catalog.md) | Dates and numbers apart, and native text from the catalog | Accepted |

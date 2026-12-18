@@ -1186,40 +1186,42 @@ pub async fn rewind_session(
 }
 
 /// What a notification says when an agent waits for the person's answer, if the event is a
-/// request, questions or a plan that start waiting.
+/// request, questions or a plan that start waiting. The words come from the translation catalog.
 fn waiting_notice(agent: AgentKind, event: &TurnEvent) -> Option<String> {
     let TurnEvent::ItemAdded { item, .. } = event else {
         return None;
     };
-    let name = match agent {
-        AgentKind::Claude => "Claude",
-        AgentKind::Demo => "The Demo agent",
-    };
-    let action = match item {
+    let key = match item {
         Item::Approval {
             state: ApprovalState::Waiting,
             action,
             ..
-        } => action,
+        } => match action {
+            ApprovalAction::RunCommand => "native.notifications.approval.runCommand",
+            ApprovalAction::EditFile => "native.notifications.approval.editFile",
+            ApprovalAction::CreateFile => "native.notifications.approval.createFile",
+            ApprovalAction::OpenPage => "native.notifications.approval.openPage",
+            ApprovalAction::SearchWeb => "native.notifications.approval.searchWeb",
+            ApprovalAction::UseTool => "native.notifications.approval.useTool",
+        },
         Item::Questions {
             state: QuestionState::Waiting,
             ..
-        } => return Some(format!("{name} asks you a question.")),
+        } => "native.notifications.question",
         Item::Plan {
             state: PlanState::Waiting,
             ..
-        } => return Some(format!("{name} has a plan.")),
+        } => "native.notifications.plan",
         _ => return None,
     };
-    let what = match action {
-        ApprovalAction::RunCommand => "run a command",
-        ApprovalAction::EditFile => "edit a file",
-        ApprovalAction::CreateFile => "create a file",
-        ApprovalAction::OpenPage => "open a web page",
-        ApprovalAction::SearchWeb => "search the web",
-        ApprovalAction::UseTool => "use a tool",
-    };
-    Some(format!("{name} asks to {what}."))
+    let name = crate::catalog::text(
+        match agent {
+            AgentKind::Claude => "native.notifications.agents.claude",
+            AgentKind::Demo => "native.notifications.agents.demo",
+        },
+        &[],
+    );
+    Some(crate::catalog::text(key, &[("agent", &name)]))
 }
 
 /// Makes a session with `count` finished turns, to test long conversations. Debug builds only.
@@ -1520,12 +1522,16 @@ mod tests {
     }
 
     fn approval(state: ApprovalState) -> TurnEvent {
+        approval_to(ApprovalAction::RunCommand, state)
+    }
+
+    fn approval_to(action: ApprovalAction, state: ApprovalState) -> TurnEvent {
         TurnEvent::ItemAdded {
             turn_id: "t".to_owned(),
             item: Item::Approval {
                 id: "t-approval-1".to_owned(),
                 tool_call_id: None,
-                action: ApprovalAction::RunCommand,
+                action,
                 subject: "npm test".to_owned(),
                 detail: None,
                 rule: None,
@@ -1593,6 +1599,28 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn each_request_says_what_it_asks_in_the_words_of_the_translation_catalog() {
+        let said = |agent, action| {
+            waiting_notice(agent, &approval_to(action, ApprovalState::Waiting)).unwrap_or_default()
+        };
+
+        assert_eq!(
+            said(AgentKind::Demo, ApprovalAction::EditFile),
+            "The Demo agent asks to edit a file."
+        );
+        for (action, words) in [
+            (ApprovalAction::RunCommand, "Claude asks to run a command."),
+            (ApprovalAction::EditFile, "Claude asks to edit a file."),
+            (ApprovalAction::CreateFile, "Claude asks to create a file."),
+            (ApprovalAction::OpenPage, "Claude asks to open a web page."),
+            (ApprovalAction::SearchWeb, "Claude asks to search the web."),
+            (ApprovalAction::UseTool, "Claude asks to use a tool."),
+        ] {
+            assert_eq!(said(AgentKind::Claude, action), words);
+        }
     }
 
     #[test]
