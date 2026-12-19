@@ -76,7 +76,8 @@ describe("The code highlighter of a reply (F-204)", () => {
     vi.doUnmock("@/lib/logger");
   });
 
-  it("loads the grammar of every language it says it knows", async () => {
+  // Compiling all 36 grammars takes about 2 s here and took over 5 s on a busy Windows runner.
+  it("loads the grammar of every language it says it knows", { timeout: 30_000 }, async () => {
     const languages = codeHighlighter.getSupportedLanguages();
     const results = await Promise.all(languages.map((language) => highlight("a = 1", language)));
 
