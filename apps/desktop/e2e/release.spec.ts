@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { type RunningApp, expect, launchApp, test } from "./fixtures";
@@ -18,6 +17,25 @@ async function toolsOpen(app: RunningApp): Promise<boolean> {
       typeof target === "object" && target !== null ? Reflect.get(target, "url") : undefined;
     return typeof url === "string" && url.startsWith("devtools://");
   });
+}
+
+/** Turns developer mode on or off in the settings file, as Settings → Advanced does. */
+function setDeveloperMode(app: RunningApp, on: boolean): void {
+  const file = path.join(app.dataDir, "config", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.advanced.developerMode = on;
+  writeFileSync(file, JSON.stringify(settings));
+}
+
+/** Marks the page, so a reload, which makes a new page, can be told from none. */
+async function markPage(app: RunningApp): Promise<void> {
+  await app.page.evaluate(() => {
+    Reflect.set(window, "notReloaded", true);
+  });
+}
+
+async function stillMarked(app: RunningApp): Promise<boolean> {
+  return app.page.evaluate(() => Reflect.get(window, "notReloaded") === true);
 }
 
 // These need the release build, where the browser features are turned off. Run them with
@@ -103,31 +121,7 @@ test.describe("the release build behaves like an app, not like a browser", () =>
     }
   });
 
-  test("F12 opens the developer tools only in developer mode", async () => {
-    // The web engine takes a change of developer mode at its next navigation (#376), so each half
-    // starts the app with the setting already in its file.
-    const developerMode = mkdtempSync(path.join(tmpdir(), "arden-e2e-developer-"));
-    mkdirSync(path.join(developerMode, "config"));
-    writeFileSync(
-      path.join(developerMode, "config", "settings.json"),
-      JSON.stringify({ version: 2, advanced: { developerMode: true } }),
-    );
-    try {
-      // The positive control: in developer mode, F12 opens the tools. They end with the app.
-      const app = await launchApp({ dataDir: developerMode });
-      try {
-        await expect(app.page.getByRole("main")).toBeVisible();
-        expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(
-          true,
-        );
-        await expect.poll(() => toolsOpen(app), { timeout: 10_000 }).toBe(true);
-      } finally {
-        app.kill();
-      }
-    } finally {
-      rmSync(developerMode, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    }
-
+  test("F12 opens the developer tools only in developer mode, even turned on while the app runs (#376)", async () => {
     const app = await launchApp();
     try {
       await expect(app.page.getByRole("main")).toBeVisible();
@@ -135,6 +129,15 @@ test.describe("the release build behaves like an app, not like a browser", () =>
       await app.page.waitForTimeout(2000);
       expect(await toolsOpen(app)).toBe(false);
       expect(await app.page.evaluate(() => document.hasFocus())).toBe(true);
+
+      // The web engine takes the developer tools setting only when the page next loads, and
+      // turning developer mode on does not reload it.
+      setDeveloperMode(app, true);
+      await app.page.waitForTimeout(1500);
+      await markPage(app);
+      expect(pressKeys(app.pid, [virtualKeys.f12]), "the app's window was not in front").toBe(true);
+      await expect.poll(() => toolsOpen(app), { timeout: 10_000 }).toBe(true);
+      expect(await stillMarked(app), "the page was not reloaded to open them").toBe(true);
     } finally {
       app.kill();
     }
@@ -163,33 +166,20 @@ test.describe("the release build behaves like an app, not like a browser", () =>
     const app = await launchApp();
     try {
       await expect(app.page.getByRole("main")).toBeVisible();
-      const file = path.join(app.dataDir, "config", "settings.json");
-      const setDeveloperMode = (on: boolean) => {
-        const settings = JSON.parse(readFileSync(file, "utf8"));
-        settings.advanced.developerMode = on;
-        writeFileSync(file, JSON.stringify(settings));
-      };
-      const markPage = () =>
-        app.page.evaluate(() => {
-          Reflect.set(window, "notReloaded", true);
-        });
-      const stillMarked = () =>
-        app.page.evaluate(() => Reflect.get(window, "notReloaded") === true);
-
-      setDeveloperMode(true);
+      setDeveloperMode(app, true);
       await app.page.waitForTimeout(1500);
-      await markPage();
+      await markPage(app);
       expect(pressKey(app.pid, virtualKeys.f5), "the app's window was not in front").toBe(true);
       await app.page.waitForTimeout(2500);
-      expect(await stillMarked(), "F5 reloads the page in developer mode").toBe(false);
+      expect(await stillMarked(app), "F5 reloads the page in developer mode").toBe(false);
 
       await expect(app.page.getByRole("main")).toBeVisible();
-      setDeveloperMode(false);
+      setDeveloperMode(app, false);
       await app.page.waitForTimeout(1500);
-      await markPage();
+      await markPage(app);
       expect(pressKey(app.pid, virtualKeys.f5), "the app's window was not in front").toBe(true);
       await app.page.waitForTimeout(2500);
-      expect(await stillMarked(), "F5 does nothing once developer mode is off").toBe(true);
+      expect(await stillMarked(app), "F5 does nothing once developer mode is off").toBe(true);
     } finally {
       app.kill();
     }

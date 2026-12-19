@@ -32,3 +32,26 @@ keyboard can open, and an app that does not behave like a browser in release bui
 - **Export and import** use the system's file dialogs from Rust. A file that is not valid settings changes nothing (`ARD-SET-003`).
 - **About** shows the commit and its date (worked out when Rust is built, from git), the Windows version (from the registry, telling Windows 11 by its build number) and the version of the web engine. The open-source list is generated from the dependencies by `pnpm licenses:build`, and CI fails when it is out of date.
 - **Links** in About open fixed addresses of the project's GitHub page through a Rust command, so nothing the page is given can send the browser elsewhere.
+
+## Developer mode at once on Windows (issue #376)
+
+`WebView2` applies a change to its settings, the developer tools, the default menu and the
+browser's keys among them, only when the page next loads. Turning developer mode on left F12, the
+menu's Inspect and keys like Ctrl+F off until then. Reloading the page would lose what the person
+was doing, and saying the setting applies after a restart would make a switch that seems to do
+nothing, so the app does it itself:
+
+- **The key handler** follows developer mode on every key press. In developer mode F12 and
+  Ctrl+Shift+I, J or C open the developer tools (`OpenDevToolsWindow`, which works with the setting
+  still off), and the browser's other keys are given back to it one key at a time
+  (`IsBrowserAcceleratorKeyEnabled`). Outside developer mode they are kept from the browser, as
+  before; the page gets them either way.
+- **The default menu** is always on in the engine, and a menu handler (`ContextMenuRequested`)
+  hides it outside developer mode. In developer mode, when the engine's menu has no Inspect yet, the
+  handler adds one that opens the developer tools.
+- **The settings** still follow developer mode, so from the next load the engine agrees with the
+  handlers. A web engine too old for the menu handler keeps the default menu off outside developer
+  mode, as before.
+
+Linux needs none of this: WebKitGTK applies its developer setting at once, and its menu handler
+already reads developer mode each time.
