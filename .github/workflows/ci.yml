@@ -29,8 +29,9 @@ jobs:
   check:
     name: Check (Windows)
     runs-on: windows-latest
-    # Each repeat of the end-to-end tests takes about 12 minutes on Windows.
-    timeout-minutes: ${{ inputs.repeat-each > 1 && 360 || 45 }}
+    # Each repeat of the end-to-end tests takes about 12 minutes on Windows. A whole run took 33 to 45
+    # minutes in December 2026, 45 with a cold Rust cache, so a limit of 45 cut off a run that passed.
+    timeout-minutes: ${{ inputs.repeat-each > 1 && 360 || 60 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
