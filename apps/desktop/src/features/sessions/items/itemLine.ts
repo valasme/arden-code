@@ -3,3 +3,10 @@
  * start of the reply, not a box. Lines that follow one another share one rule.
  */
 export const itemLine = "border-s border-border ps-3 py-1 text-xs";
+
+/**
+ * The words of such a line after its icons: on one row, or, in a narrow session view, wrapped onto
+ * two (ADR 0106).
+ */
+export const itemLineWords =
+  "flex min-w-0 flex-1 items-center gap-2 narrow:flex-wrap narrow:gap-y-0";
