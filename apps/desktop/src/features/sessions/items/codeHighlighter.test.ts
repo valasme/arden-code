@@ -52,6 +52,30 @@ describe("The code highlighter of a reply (F-204)", () => {
     expect(colors(result).size).toBeGreaterThan(1);
   });
 
+  it("logs a grammar that did not load, and loads it again for the next code in its language", async () => {
+    vi.resetModules();
+    const warn = vi.fn<(source: string, message: string) => void>();
+    vi.doMock("@/lib/logger", () => ({ logger: { warn } }));
+    let failures = 1;
+    vi.doMock("@shikijs/langs/lua", async (importOriginal) => {
+      if (failures-- > 0) throw new Error("the chunk did not load");
+      return importOriginal();
+    });
+    const { codeHighlighter: fresh } = await import("./codeHighlighter");
+
+    expect(fresh.highlight({ code: "local a = 1", language: "lua", themes }, () => {})).toBeNull();
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledWith("sessions", expect.stringContaining("lua"));
+    });
+    const result = await new Promise<Highlighted>((resolve) => {
+      fresh.highlight({ code: "local a = 1", language: "lua", themes }, resolve);
+    });
+
+    expect(colors(result).size).toBeGreaterThan(1);
+    vi.doUnmock("@shikijs/langs/lua");
+    vi.doUnmock("@/lib/logger");
+  });
+
   it("loads the grammar of every language it says it knows", async () => {
     const languages = codeHighlighter.getSupportedLanguages();
     const results = await Promise.all(languages.map((language) => highlight("a = 1", language)));

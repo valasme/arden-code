@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import type { AppError } from "@/ipc/bindings";
 
 import { copyErrorDetails } from "./copyDetails";
-import { errorWords } from "./errorWords";
+import { actionWithPaths, errorWords } from "./errorWords";
 import { reportError } from "./globalErrors";
 
 /**
@@ -13,9 +13,8 @@ import { reportError } from "./globalErrors";
  */
 function what(error: AppError): string {
   const happened = errorWords(error.code, "what");
-  const paths = error.paths ?? [];
-  if (paths.length === 0) return happened;
-  return `${happened} ${errorWords(error.code, "action", paths)}`;
+  const where = actionWithPaths(error);
+  return where ? `${happened} ${where}` : happened;
 }
 
 function copyAction(error: AppError, description: string) {

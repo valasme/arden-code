@@ -21,3 +21,12 @@ export function errorWords(
   const list = new Intl.ListFormat(i18next.language, { style: "long", type: "conjunction" });
   return t(`errors.${code}.${part}` as const, { paths: list.format(paths) });
 }
+
+/**
+ * What to do about an error that names files or folders, with them in it (F-192), or nothing when
+ * it names none: a message that says where something is also says what to do there.
+ */
+export function actionWithPaths(error: Pick<AppError, "code" | "paths">): string | undefined {
+  const paths = error.paths ?? [];
+  return paths.length > 0 ? errorWords(error.code, "action", paths) : undefined;
+}
