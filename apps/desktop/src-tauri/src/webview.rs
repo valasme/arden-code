@@ -22,6 +22,10 @@ static FAILED: AtomicBool = AtomicBool::new(false);
 /// Whether the key and context menu handlers have been added to the web engine (on Linux, the
 /// context menu's alone). They are added once.
 static KEYS_CAUGHT: AtomicBool = AtomicBool::new(false);
+/// Whether the context menu handler was added on Windows, so the engine's own menu may be left on:
+/// the handler hides it outside developer mode.
+#[cfg(windows)]
+static MENU_CAUGHT: AtomicBool = AtomicBool::new(false);
 
 /// Virtual key codes of the keys in [`is_browser_shortcut`].
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -133,6 +137,13 @@ enum MenuAction {
     /// Developer mode, with an Inspect item added that opens the developer tools: the engine
     /// leaves its own out while its developer tools are still off from before (#376).
     ShowWithInspect,
+}
+
+/// Whether an item of the engine's menu, by its name, is the engine's own Inspect. The name is the
+/// English label in lower camel case: "inspect", or "inspectElement" in some versions.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_inspect_item(name: &str) -> bool {
+    name.starts_with("inspect")
 }
 
 /// What the web engine's context menu does, given developer mode and whether the menu the engine
@@ -334,7 +345,10 @@ fn apply(
     unsafe {
         let core = controller.CoreWebView2()?;
         if !KEYS_CAUGHT.swap(true, Ordering::Relaxed) {
-            catch_keys(&controller)?;
+            // Either failing leaves the settings below to do what they can.
+            if let Err(error) = catch_keys(&controller) {
+                tracing::warn!(%error, "could not catch the browser's shortcuts");
+            }
             if let Err(error) = catch_menu(&core, &webview.environment()) {
                 tracing::warn!(%error, "could not catch the web engine's context menu");
             }
@@ -442,11 +456,6 @@ fn catch_keys(
     }
 }
 
-/// Whether the context menu handler has been added, so the engine's own menu may be left on: the
-/// handler hides it outside developer mode.
-#[cfg(windows)]
-static MENU_CAUGHT: AtomicBool = AtomicBool::new(false);
-
 /// Shows or hides the engine's own context menu each time it opens, as [`menu_action`] says.
 #[cfg(windows)]
 fn catch_menu(
@@ -480,8 +489,7 @@ fn catch_menu(
                 for index in 0..count {
                     let mut name = windows::core::PWSTR::null();
                     items.GetValueAtIndex(index)?.Name(&raw mut name)?;
-                    // "inspect", or "inspectElement" in some versions of the engine.
-                    has_inspect |= webview2_com::take_pwstr(name).starts_with("inspect");
+                    has_inspect |= is_inspect_item(&webview2_com::take_pwstr(name));
                 }
                 match menu_action(DEVELOPER_MODE.load(Ordering::Relaxed), has_inspect) {
                     // The engine shows no menu of its own when the app says it handled it.
@@ -777,6 +785,18 @@ mod tests {
             MenuAction::ShowWithInspect,
             "the engine leaves Inspect out while its developer tools are still off"
         );
+    }
+
+    #[test]
+    fn the_engines_inspect_item_is_known_by_its_name() {
+        assert!(is_inspect_item("inspect"));
+        assert!(
+            is_inspect_item("inspectElement"),
+            "the name in some versions"
+        );
+        for name in ["saveAs", "reload", "custom", ""] {
+            assert!(!is_inspect_item(name), "{name}");
+        }
     }
 
     #[test]
