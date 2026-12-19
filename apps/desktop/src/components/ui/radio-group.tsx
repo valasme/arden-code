@@ -41,7 +41,8 @@ function RadioGroupItem({
 
 /**
  * One option of a choice drawn as a row of joined buttons (ADR 0032): still a radio, with its
- * label inside it. The chosen one is filled, in the same weight, so choosing moves nothing.
+ * label inside it. The chosen one is filled, in the same weight, so choosing moves nothing. In a
+ * narrow session view a label too long for the row wraps (ADR 0106).
  */
 function RadioGroupButton({
   className,
@@ -51,7 +52,7 @@ function RadioGroupButton({
     <RadioGroupPrimitive.Item
       data-slot="radio-group-button"
       className={cn(
-        "h-7 border border-input bg-background px-2.5 first:rounded-s-md last:rounded-e-md text-xs whitespace-nowrap not-first:border-s-0 hover:not-data-checked:bg-muted disabled:cursor-not-allowed disabled:opacity-50 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground forced-colors:data-checked:border-[CanvasText]",
+        "h-7 border border-input bg-background px-2.5 first:rounded-s-md last:rounded-e-md text-xs whitespace-nowrap narrow:h-auto narrow:min-h-7 narrow:max-w-full narrow:py-1 narrow:whitespace-normal not-first:border-s-0 hover:not-data-checked:bg-muted disabled:cursor-not-allowed disabled:opacity-50 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground forced-colors:data-checked:border-[CanvasText]",
         className,
       )}
       {...props}

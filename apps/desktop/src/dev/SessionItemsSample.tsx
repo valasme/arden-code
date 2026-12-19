@@ -124,7 +124,7 @@ const items: readonly Item[] = [
  */
 export function SessionItemsSample() {
   return (
-    <div className="max-w-2xl rounded-lg border border-border p-4">
+    <div className="max-w-2xl rounded-lg border border-border p-4 narrow:p-2">
       {items.map((item) => (
         // The Verbose view opens a file change, as the person's click would.
         <TranscriptViewContext key={item.id} value={item.id === OPENED ? "verbose" : "normal"}>

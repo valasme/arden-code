@@ -135,7 +135,11 @@ export function AppShell() {
             </ResizablePanel>
             <ResizableHandle aria-label={t("regions.resizeSidebar")} />
             <ResizablePanel id="session-view" minSize="320px">
-              <div data-area="session" tabIndex={-1} className="h-full overflow-auto">
+              <div
+                data-area="session"
+                tabIndex={-1}
+                className="@container/session h-full overflow-auto"
+              >
                 <Outlet />
               </div>
             </ResizablePanel>

@@ -167,6 +167,10 @@ _Avoid_: SDK, client
 The main area of the window, showing the open session's turns and the message box.
 _Avoid_: chat area, chat view
 
+**Narrow session view**:
+The session view when it is under 12rem wide, as in the smallest window at a zoom over about 170%. Its lines wrap rather than run off a side.
+_Avoid_: mobile layout, compact mode
+
 **Message box**:
 Where the user writes the next message of a session.
 _Avoid_: composer, input, prompt box

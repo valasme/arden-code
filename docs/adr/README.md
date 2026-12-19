@@ -111,3 +111,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0103](0103-dates-and-numbers-apart-and-native-text-from-the-catalog.md) | Dates and numbers apart, and native text from the catalog | Accepted |
 | [0104](0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md) | The page ships what it uses, and its entry chunk has a budget | Accepted |
 | [0105](0105-the-tagline-names-what-ships.md) | The tagline names what ships | Accepted |
+| [0106](0106-the-narrow-session-view.md) | The narrow session view | Accepted |
