@@ -10,7 +10,7 @@ import { appInfoQuery } from "@/ipc/queries";
 import { writeClipboard } from "@/lib/clipboard";
 import { errorDetails } from "@/lib/copyDetails";
 import { toAppError } from "@/lib/errors";
-import { errorWords } from "@/lib/errorWords";
+import { actionWithPaths, errorWords } from "@/lib/errorWords";
 import { logger } from "@/lib/logger";
 
 const reloadWindow = () => {
@@ -62,10 +62,9 @@ export function ErrorScreen({ error, onReload = reloadWindow }: ErrorScreenProps
     commands.openLogsFolder().catch((failure: unknown) => {
       const failed = toAppError(failure);
       logger.error("ui", `Could not open the logs folder: ${failed.details ?? ""}`, failed.code);
-      const where = failed.paths?.length
-        ? ` ${errorWords(failed.code, "action", failed.paths)}`
-        : "";
-      setOutcome(`${t("errorScreen.logsFailed", { code: failed.code })}${where}`);
+      const where = actionWithPaths(failed);
+      const said = t("errorScreen.logsFailed", { code: failed.code });
+      setOutcome(where ? `${said} ${where}` : said);
     });
   };
 

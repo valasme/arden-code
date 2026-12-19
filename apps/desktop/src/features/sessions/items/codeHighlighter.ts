@@ -7,6 +7,8 @@ import {
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import type { CodeHighlighterPlugin } from "streamdown";
 
+import { logger } from "@/lib/logger";
+
 /**
  * The grammars a reply's code is highlighted with: the languages people write with an agent, and
  * no more (F-204). Shiki has some 240, and each one in it is a file of the app. Code in a language
@@ -116,6 +118,8 @@ function highlighterWith(grammar: Grammar) {
   let loaded = loading.get(grammar);
   if (!loaded) {
     loaded = ready.then((core) => core.loadLanguage(grammars[grammar]()));
+    // A grammar that did not load is asked for again with the next code in its language.
+    loaded.catch(() => loading.delete(grammar));
     loading.set(grammar, loaded);
   }
   return loaded.then(() => ready);
@@ -157,7 +161,8 @@ export const codeHighlighter: CodeHighlighterPlugin = {
         callback?.(result);
       })
       .catch((error: unknown) => {
-        console.error("A reply's code could not be highlighted:", error);
+        const reason = error instanceof Error ? error.message : String(error);
+        logger.warn("sessions", `A reply's ${grammar} code could not be highlighted: ${reason}`);
       });
     return null;
   },
