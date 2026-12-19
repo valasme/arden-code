@@ -15,12 +15,12 @@ use std::time::{Duration, Instant};
 use tauri::Manager;
 use tauri::WebviewWindow;
 
-/// Whether developer mode is on. The key handler, and on Linux the context menu, read it each time.
+/// Whether developer mode is on. The key handler and the context menu handler read it each time.
 static DEVELOPER_MODE: AtomicBool = AtomicBool::new(false);
 /// Set when the web engine failed and the page was reloaded; the page asks for it once.
 static FAILED: AtomicBool = AtomicBool::new(false);
-/// Whether the key handler, or on Linux the context menu's, has been added to the web engine. It
-/// is added once.
+/// Whether the key and context menu handlers have been added to the web engine (on Linux, the
+/// context menu's alone). They are added once.
 static KEYS_CAUGHT: AtomicBool = AtomicBool::new(false);
 
 /// Virtual key codes of the keys in [`is_browser_shortcut`].
@@ -76,6 +76,73 @@ pub fn is_browser_shortcut(key: u32, ctrl: bool, shift: bool, alt: bool) -> bool
             key::R | key::G | key::I | key::J | key::C | key::F5 | key::F3 | key::P | key::S
         ),
         _ => false,
+    }
+}
+
+/// What the app does with a key press before the web engine acts on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+enum KeyAction {
+    /// Not a browser shortcut: the engine and the page get it as they would.
+    Leave,
+    /// The browser does not act on it; the page still gets it.
+    KeepFromBrowser,
+    /// Developer mode: the browser acts on it (reload, find ...), even while the engine still has
+    /// its shortcuts off from before developer mode was turned on (#376).
+    GiveToBrowser,
+    /// Developer mode: the app opens the developer tools.
+    OpenDeveloperTools,
+}
+
+/// Whether a key press opens a browser's developer tools: F12, or Ctrl+Shift+I, J or C.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_developer_tools_key(key: u32, ctrl: bool, shift: bool, alt: bool) -> bool {
+    match (ctrl, shift, alt) {
+        (false, false, false) => key == key::F12,
+        (true, true, false) => matches!(key, key::I | key::J | key::C),
+        _ => false,
+    }
+}
+
+/// What a key press does, given developer mode.
+#[cfg_attr(not(windows), allow(dead_code))]
+// The key and its modifiers, as `is_browser_shortcut` takes them, and developer mode.
+#[allow(clippy::fn_params_excessive_bools)]
+fn key_action(key: u32, ctrl: bool, shift: bool, alt: bool, developer_mode: bool) -> KeyAction {
+    if developer_mode && is_developer_tools_key(key, ctrl, shift, alt) {
+        KeyAction::OpenDeveloperTools
+    } else if is_browser_shortcut(key, ctrl, shift, alt) {
+        if developer_mode {
+            KeyAction::GiveToBrowser
+        } else {
+            KeyAction::KeepFromBrowser
+        }
+    } else {
+        KeyAction::Leave
+    }
+}
+
+/// What the app does with the web engine's own context menu (Back, Reload, Inspect ...).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+enum MenuAction {
+    /// Not in developer mode: no menu. The page draws its own.
+    Hide,
+    /// Developer mode: the engine's menu, as it is.
+    Show,
+    /// Developer mode, with an Inspect item added that opens the developer tools: the engine
+    /// leaves its own out while its developer tools are still off from before (#376).
+    ShowWithInspect,
+}
+
+/// What the web engine's context menu does, given developer mode and whether the menu the engine
+/// made has Inspect.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn menu_action(developer_mode: bool, has_inspect: bool) -> MenuAction {
+    match (developer_mode, has_inspect) {
+        (false, _) => MenuAction::Hide,
+        (true, true) => MenuAction::Show,
+        (true, false) => MenuAction::ShowWithInspect,
     }
 }
 
@@ -254,13 +321,10 @@ fn apply(
     webview: &tauri::webview::PlatformWebview,
     developer_mode: bool,
 ) -> windows::core::Result<()> {
-    use webview2_com::AcceleratorKeyPressedEventHandler;
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
-        ICoreWebView2AcceleratorKeyPressedEventArgs2, ICoreWebView2Settings3,
-        ICoreWebView2Settings4, ICoreWebView2Settings5, ICoreWebView2Settings6,
+        ICoreWebView2Settings3, ICoreWebView2Settings4, ICoreWebView2Settings5,
+        ICoreWebView2Settings6,
     };
-    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_MENU, VK_SHIFT};
     use windows::core::Interface;
 
     let controller = webview.controller();
@@ -268,10 +332,24 @@ fn apply(
     // this runs on the thread that created them. Each call only sets a flag or adds a handler.
     #[allow(unsafe_code)]
     unsafe {
-        let settings = controller.CoreWebView2()?.Settings()?;
+        let core = controller.CoreWebView2()?;
+        if !KEYS_CAUGHT.swap(true, Ordering::Relaxed) {
+            catch_keys(&controller)?;
+            if let Err(error) = catch_menu(&core, &webview.environment()) {
+                tracing::warn!(%error, "could not catch the web engine's context menu");
+            }
+        }
+
+        // The engine applies the settings below only when the page next loads, but developer
+        // mode can change while the app runs (#376). So the key handler and the menu handler
+        // follow developer mode at once, and the settings follow it from the next load.
+        let settings = core.Settings()?;
         // The browser's own menu (Back, Save as, Inspect ...) is replaced by the app's menus,
-        // except in developer mode, where it has Inspect.
-        settings.SetAreDefaultContextMenusEnabled(developer_mode)?;
+        // except in developer mode, where it has Inspect. The menu handler shows or hides it each
+        // time; a web engine too old for that handler has it in developer mode only.
+        settings.SetAreDefaultContextMenusEnabled(
+            developer_mode || MENU_CAUGHT.load(Ordering::Relaxed),
+        )?;
         // Nothing to see in a status bar that shows link addresses, and no zoom by mouse wheel:
         // zoom is a setting.
         settings.SetIsStatusBarEnabled(false)?;
@@ -293,21 +371,35 @@ fn apply(
         settings
             .cast::<ICoreWebView2Settings6>()?
             .SetIsSwipeNavigationEnabled(false)?;
+    }
+    Ok(())
+}
 
-        // The setting above does not stop every one of these keys when Windows sends them to the
-        // window (F5 still reloaded), so the keys are also caught here, before the engine acts.
-        if KEYS_CAUGHT.swap(true, Ordering::Relaxed) {
-            return Ok(());
-        }
-        let mut token = Default::default();
+/// Catches the browser's shortcuts before the engine acts on them, and does with each what
+/// [`key_action`] says. The browser-keys setting alone does not stop every one of them when Windows
+/// sends them to the window (F5 still reloaded), and it applies only from the next page load.
+#[cfg(windows)]
+fn catch_keys(
+    controller: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller,
+) -> windows::core::Result<()> {
+    use webview2_com::AcceleratorKeyPressedEventHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
+        ICoreWebView2AcceleratorKeyPressedEventArgs2,
+    };
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_MENU, VK_SHIFT};
+    use windows::core::Interface;
+
+    let mut token = Default::default();
+    // SAFETY: the controller is a live COM object owned by the web engine, and this runs on the
+    // thread that created it. The handler reads the key and sets flags on its event.
+    #[allow(unsafe_code)]
+    unsafe {
         controller.add_AcceleratorKeyPressed(
-            &AcceleratorKeyPressedEventHandler::create(Box::new(|_controller, arguments| {
+            &AcceleratorKeyPressedEventHandler::create(Box::new(|controller, arguments| {
                 let Some(arguments) = arguments else {
                     return Ok(());
                 };
-                if DEVELOPER_MODE.load(Ordering::Relaxed) {
-                    return Ok(());
-                }
                 let mut kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
                 arguments.KeyEventKind(&raw mut kind)?;
                 if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
@@ -317,14 +409,99 @@ fn apply(
                 }
                 let mut key = 0;
                 arguments.VirtualKey(&raw mut key)?;
-                if is_browser_shortcut(key, held(VK_CONTROL), held(VK_SHIFT), held(VK_MENU)) {
-                    // The browser leaves the key alone, and the page still gets it: a person may
-                    // have bound it to a command, such as Ctrl+P to the command palette (#307).
-                    // `Handled` would keep it from the page too. A web engine too old to tell the
-                    // two apart keeps the key from both.
-                    match arguments.cast::<ICoreWebView2AcceleratorKeyPressedEventArgs2>() {
-                        Ok(arguments) => arguments.SetIsBrowserAcceleratorKeyEnabled(false)?,
-                        Err(_) => arguments.SetHandled(true)?,
+                let action = key_action(
+                    key,
+                    held(VK_CONTROL),
+                    held(VK_SHIFT),
+                    held(VK_MENU),
+                    DEVELOPER_MODE.load(Ordering::Relaxed),
+                );
+                let browser_acts = match action {
+                    KeyAction::Leave => return Ok(()),
+                    KeyAction::GiveToBrowser => true,
+                    // The app opens the developer tools itself, so the browser does not act too.
+                    KeyAction::KeepFromBrowser | KeyAction::OpenDeveloperTools => false,
+                };
+                // The page still gets the key: a person may have bound it to a command, such as
+                // Ctrl+P to the command palette (#307). `Handled` would keep it from the page too.
+                // A web engine too old to tell the two apart keeps the key from both.
+                match arguments.cast::<ICoreWebView2AcceleratorKeyPressedEventArgs2>() {
+                    Ok(arguments) => arguments.SetIsBrowserAcceleratorKeyEnabled(browser_acts)?,
+                    Err(_) if !browser_acts => arguments.SetHandled(true)?,
+                    Err(_) => {}
+                }
+                if action == KeyAction::OpenDeveloperTools
+                    && let Some(controller) = controller
+                {
+                    controller.CoreWebView2()?.OpenDevToolsWindow()?;
+                }
+                Ok(())
+            })),
+            &raw mut token,
+        )
+    }
+}
+
+/// Whether the context menu handler has been added, so the engine's own menu may be left on: the
+/// handler hides it outside developer mode.
+#[cfg(windows)]
+static MENU_CAUGHT: AtomicBool = AtomicBool::new(false);
+
+/// Shows or hides the engine's own context menu each time it opens, as [`menu_action`] says.
+#[cfg(windows)]
+fn catch_menu(
+    core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    environment: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment,
+) -> windows::core::Result<()> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, ICoreWebView2_11, ICoreWebView2Environment9,
+    };
+    use webview2_com::{ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler};
+    use windows::core::{HSTRING, Interface};
+
+    let page = core.clone();
+    let label = HSTRING::from(crate::catalog::text("native.contextMenu.inspect", &[]));
+    // SAFETY: the web view and its environment are live COM objects owned by the web engine, and
+    // this runs on the thread that created them. The handler reads the menu, and adds an item to
+    // it or hides it.
+    #[allow(unsafe_code)]
+    unsafe {
+        let environment = environment.cast::<ICoreWebView2Environment9>()?;
+        let mut token = Default::default();
+        core.cast::<ICoreWebView2_11>()?.add_ContextMenuRequested(
+            &ContextMenuRequestedEventHandler::create(Box::new(move |_sender, arguments| {
+                let Some(arguments) = arguments else {
+                    return Ok(());
+                };
+                let items = arguments.MenuItems()?;
+                let mut count = 0;
+                items.Count(&raw mut count)?;
+                let mut has_inspect = false;
+                for index in 0..count {
+                    let mut name = windows::core::PWSTR::null();
+                    items.GetValueAtIndex(index)?.Name(&raw mut name)?;
+                    // "inspect", or "inspectElement" in some versions of the engine.
+                    has_inspect |= webview2_com::take_pwstr(name).starts_with("inspect");
+                }
+                match menu_action(DEVELOPER_MODE.load(Ordering::Relaxed), has_inspect) {
+                    // The engine shows no menu of its own when the app says it handled it.
+                    MenuAction::Hide => arguments.SetHandled(true)?,
+                    MenuAction::Show => {}
+                    MenuAction::ShowWithInspect => {
+                        let item = environment.CreateContextMenuItem(
+                            &label,
+                            None,
+                            COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND,
+                        )?;
+                        let page = page.clone();
+                        let mut token = Default::default();
+                        item.add_CustomItemSelected(
+                            &CustomItemSelectedEventHandler::create(Box::new(move |_, _| {
+                                page.OpenDevToolsWindow()
+                            })),
+                            &raw mut token,
+                        )?;
+                        items.InsertValueAtIndex(count, &item)?;
                     }
                 }
                 Ok(())
@@ -332,6 +509,7 @@ fn apply(
             &raw mut token,
         )?;
     }
+    MENU_CAUGHT.store(true, Ordering::Relaxed);
     Ok(())
 }
 
@@ -513,6 +691,92 @@ mod tests {
                 "{letter:#x}"
             );
         }
+    }
+
+    #[test]
+    fn in_developer_mode_the_developer_tools_keys_open_the_developer_tools() {
+        assert_eq!(
+            key_action(key::F12, false, false, false, true),
+            KeyAction::OpenDeveloperTools
+        );
+        for letter in [key::I, key::J, key::C] {
+            assert_eq!(
+                key_action(letter, true, true, false, true),
+                KeyAction::OpenDeveloperTools,
+                "{letter:#x}"
+            );
+        }
+    }
+
+    #[test]
+    fn outside_developer_mode_the_browser_is_kept_from_its_shortcuts() {
+        for (key, ctrl, shift) in [
+            (key::F12, false, false),
+            (key::I, true, true),
+            (key::F5, false, false),
+            (key::F, true, false),
+        ] {
+            assert_eq!(
+                key_action(key, ctrl, shift, false, false),
+                KeyAction::KeepFromBrowser,
+                "{key:#x}"
+            );
+        }
+    }
+
+    #[test]
+    fn in_developer_mode_the_browser_gets_its_other_shortcuts_back() {
+        for (key, ctrl, shift) in [
+            (key::F5, false, false),
+            (key::R, true, false),
+            (key::F, true, false),
+            (key::U, true, false),
+        ] {
+            assert_eq!(
+                key_action(key, ctrl, shift, false, true),
+                KeyAction::GiveToBrowser,
+                "{key:#x}"
+            );
+        }
+    }
+
+    #[test]
+    fn keys_that_are_not_browser_shortcuts_are_left_alone_in_either_mode() {
+        for developer_mode in [false, true] {
+            // Ctrl+K (palette), Ctrl+J (inspector), F11, Alt+F12.
+            assert_eq!(
+                key_action(0x4B, true, false, false, developer_mode),
+                KeyAction::Leave
+            );
+            assert_eq!(
+                key_action(key::J, true, false, false, developer_mode),
+                KeyAction::Leave
+            );
+            assert_eq!(
+                key_action(0x7A, false, false, false, developer_mode),
+                KeyAction::Leave
+            );
+            assert_eq!(
+                key_action(key::F12, false, false, true, developer_mode),
+                KeyAction::Leave
+            );
+        }
+    }
+
+    #[test]
+    fn outside_developer_mode_the_browser_menu_is_not_shown() {
+        assert_eq!(menu_action(false, true), MenuAction::Hide);
+        assert_eq!(menu_action(false, false), MenuAction::Hide);
+    }
+
+    #[test]
+    fn in_developer_mode_the_browser_menu_always_has_inspect() {
+        assert_eq!(menu_action(true, true), MenuAction::Show);
+        assert_eq!(
+            menu_action(true, false),
+            MenuAction::ShowWithInspect,
+            "the engine leaves Inspect out while its developer tools are still off"
+        );
     }
 
     #[test]

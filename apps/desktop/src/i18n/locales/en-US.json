@@ -788,6 +788,9 @@
     "tableRegion": "Table"
   },
   "native": {
+    "contextMenu": {
+      "inspect": "Inspect"
+    },
     "fileTypes": {
       "diagnostics": "Diagnostics",
       "settings": "Settings",

@@ -89,6 +89,7 @@ mod tests {
             "native.webEngineFailed.message",
             "native.webEngineFailed.restart",
             "native.webEngineFailed.close",
+            "native.contextMenu.inspect",
         ] {
             assert_ne!(text(key, &[]), key);
         }
