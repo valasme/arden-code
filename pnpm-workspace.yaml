@@ -61,7 +61,9 @@ catalog:
   "@testing-library/user-event": ^14.6.7
   react-resizable-panels: ^4.14.1
   streamdown: ^2.6.0
-  "@streamdown/code": ^1.1.1
+  shiki: ^3.23.0
+  "@shikijs/langs": ^3.23.0
+  "@shikijs/themes": ^3.23.0
   mdast-util-from-markdown: ^2.0.3
   mdast-util-gfm: ^3.1.0
   micromark-extension-gfm: ^3.0.0

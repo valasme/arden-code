@@ -72,11 +72,11 @@ _Avoid_: btw, aside, quick question
 ### Agents
 
 **Agent**:
-A coding assistant that works in a session: Claude, Codex, or the built-in Demo agent.
+A coding assistant that works in a session: Claude, or the built-in Demo agent. Codex is planned: Arden Code finds its agent CLI, but it cannot work in a session yet.
 _Avoid_: model, bot, AI, assistant
 
 **Demo agent**:
-The built-in agent that produces realistic but fake replies, used before real agents are integrated.
+The built-in agent that produces realistic but fake replies: a local preview beside Claude of what a reply can hold, which runs no program and changes no file.
 _Avoid_: mock agent, fake agent
 
 **Model**:

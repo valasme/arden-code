@@ -30,6 +30,8 @@ interface Options {
   failChange?: boolean;
   /** Holds the file dialogs open, as the person choosing a file does, until it resolves. */
   choosing?: Promise<void>;
+  /** The error a command fails with, by the command's name. */
+  failing?: Record<string, object>;
 }
 
 /** Rust as a test double, recording what the tab asks of it. */
@@ -42,6 +44,7 @@ function startApp({
   saving,
   failChange = false,
   choosing,
+  failing = {},
 }: Options = {}) {
   Object.assign(globalThis, { isTauri: true });
   let current = settings;
@@ -49,6 +52,8 @@ function startApp({
   mockIPC(
     async (command, payload) => {
       calls.push({ command, payload });
+      const failure = failing[command];
+      if (failure) throw JSON.stringify(failure);
       if (command === "get_settings") return current;
       if (command === "change_setting") {
         await saving;
@@ -413,6 +418,44 @@ describe("Advanced → Diagnostics", () => {
       expect(asked(calls, "open_logs_folder")).toHaveLength(1);
     });
   });
+
+  it.each([
+    {
+      button: "Open logs folder",
+      command: "open_logs_folder",
+      code: "ARD-LOG-001",
+      path: "/home/ada/.local/share/io.github.valasme.arden/logs",
+      action: "Open the folder yourself, at /home/ada/.local/share/io.github.valasme.arden/logs.",
+    },
+    {
+      button: "Open settings.json",
+      command: "open_settings_file",
+      code: "ARD-SET-005",
+      path: "C:\\Users\\Ada\\AppData\\Roaming\\io.github.valasme.arden\\settings.json",
+      action:
+        "Open it yourself in a text editor, at C:\\Users\\Ada\\AppData\\Roaming\\io.github.valasme.arden\\settings.json.",
+    },
+  ])(
+    "says where the file is when $command fails, from the path Rust sends (F-192)",
+    async ({ button, command, code, path, action }) => {
+      startApp({
+        failing: {
+          [command]: {
+            code,
+            messageKey: `errors.${code}`,
+            details: "the system refused",
+            paths: [path],
+          },
+        },
+      });
+      const user = userEvent.setup();
+      renderTab();
+
+      await user.click(await screen.findByRole("button", { name: button }));
+
+      expect(await screen.findByText(action, { exact: false })).toBeInTheDocument();
+    },
+  );
 
   it("says where the diagnostics were saved", async () => {
     startApp({ diagnosticsTo: "C:\\Users\\Ada\\arden-diagnostics.zip" });

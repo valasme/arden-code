@@ -53,7 +53,7 @@ export const commands = {
 	 */
 	logFromUi: (level: UiLogLevel, source: string, message: string, code: string | null) => __TAURI_INVOKE<null>("log_from_ui", { level, source, message, code }),
 	/**
-	 *  Opens the folder that holds the log files in Explorer.
+	 *  Opens the folder that holds the log files, in the system's file manager.
 	 * 
 	 *  # Errors
 	 * 
@@ -136,6 +136,11 @@ export const commands = {
 	messageKey: string,
 	/**  Technical detail that helps find the cause. Never shown as the message itself. */
 	details: string | null,
+	/**
+	 *  The files or folders the message's action names, as they are on this computer, for the
+	 *  action to show in place of `{{paths}}`. Most errors name none.
+	 */
+	paths?: string[],
 } | null>("take_settings_notice"),
 	/**
 	 *  The text size and the regional format in the system now.
@@ -166,11 +171,11 @@ export const commands = {
 	 * 
 	 *  # Errors
 	 * 
-	 *  `ARD-APP-001` when Windows cannot open the browser.
+	 *  `ARD-APP-001` when the system cannot open the browser.
 	 */
 	openProjectPage: (page: ProjectPage) => __TAURI_INVOKE<null>("open_project_page", { page }),
 	/**
-	 *  Opens a link from an agent's reply in the program Windows uses for it. A web address opens
+	 *  Opens a link from an agent's reply in the program the system uses for it. A web address opens
 	 *  straight away; other kinds only when `confirmed` says the person agreed; some never (see
 	 *  `arden_core::links`). The decision is made here, whatever the page asked for.
 	 * 
@@ -269,6 +274,11 @@ export const commands = {
 	messageKey: string,
 	/**  Technical detail that helps find the cause. Never shown as the message itself. */
 	details: string | null,
+	/**
+	 *  The files or folders the message's action names, as they are on this computer, for the
+	 *  action to show in place of `{{paths}}`. Most errors name none.
+	 */
+	paths?: string[],
 } | null>("take_web_engine_notice"),
 	/**
 	 *  Saves the settings to a file the person chooses. Returns the file, or nothing when the person
@@ -331,6 +341,11 @@ export const commands = {
 	messageKey: string,
 	/**  Technical detail that helps find the cause. Never shown as the message itself. */
 	details: string | null,
+	/**
+	 *  The files or folders the message's action names, as they are on this computer, for the
+	 *  action to show in place of `{{paths}}`. Most errors name none.
+	 */
+	paths?: string[],
 } | null>("take_reset_notice"),
 	/**
 	 *  Starts the app again, for a setting that needs it.
@@ -363,6 +378,11 @@ export const commands = {
 	messageKey: string,
 	/**  Technical detail that helps find the cause. Never shown as the message itself. */
 	details: string | null,
+	/**
+	 *  The files or folders the message's action names, as they are on this computer, for the
+	 *  action to show in place of `{{paths}}`. Most errors name none.
+	 */
+	paths?: string[],
 } | null>("take_sessions_notice"),
 	/**
 	 *  Remembers that the page opened a session, to open it again at the next start (ADR 0036).
@@ -1179,6 +1199,11 @@ export type AppError = {
 	messageKey: string,
 	/**  Technical detail that helps find the cause. Never shown as the message itself. */
 	details: string | null,
+	/**
+	 *  The files or folders the message's action names, as they are on this computer, for the
+	 *  action to show in place of `{{paths}}`. Most errors name none.
+	 */
+	paths?: string[],
 };
 
 /**  What the app knows about itself. */
@@ -2192,9 +2217,12 @@ export type Project = {
 	trusted: boolean,
 };
 
-/**  What a project is. Only the Playground exists in the foundation. */
+/**  What a project is: the Playground, which the app makes for itself, or a folder the person opened. */
 export type ProjectKind = 
-/**  The folder the app makes for itself, for Demo agent sessions. */
+/**
+ *  The folder the app makes for itself, for sessions that need no folder of the person's, with
+ *  any agent.
+ */
 "playground" | 
 /**  A folder the person opened, for example with the `arden-code` command. */
 "folder";

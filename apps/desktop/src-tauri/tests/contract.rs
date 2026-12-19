@@ -102,7 +102,9 @@ fn every_command_returns_a_result_with_an_app_error() {
 
 #[test]
 fn committed_bindings_match_the_rust_commands() {
-    let generated: PathBuf = std::env::temp_dir().join("arden-code-bindings-drift-check.ts");
+    // A folder of this test's own: two runs at once, or a file left by another, cannot mix (F-434).
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let generated: PathBuf = folder.path().join("bindings.ts");
     arden_desktop_lib::export_bindings(&generated).expect("bindings export");
 
     let committed = crate_dir().join("../src/ipc/bindings.ts");

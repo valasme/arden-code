@@ -1,4 +1,3 @@
-import { code } from "@streamdown/code";
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Streamdown } from "streamdown";
@@ -10,8 +9,9 @@ import { toAppError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 import { classifyLink } from "../linkKind";
+import { codeHighlighter } from "./codeHighlighter";
 
-const plugins = { code };
+const plugins = { code: codeHighlighter };
 
 /** The copy buttons stay; nothing is offered that saves a file or opens a bigger view. */
 const controls = {

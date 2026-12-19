@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 
 import { expectNoAccessibilityViolations } from "@/test/axe";
 
@@ -38,6 +38,27 @@ describe("the design system page", () => {
     expect(screen.getByRole("radiogroup", { name: "A choice" })).toBeVisible();
     expect(screen.getByRole("slider")).toBeVisible();
     expect(screen.getByText("Ctrl+K", { selector: "kbd" })).toBeVisible();
+  });
+
+  it("shows a swatch for each color the theme defines, and the translucent ones over the background (F-465)", () => {
+    render(
+      <DesignSystemPage theme="dark" zoom={1} onThemeChange={() => {}} onZoomChange={() => {}} />,
+    );
+    const colors = screen.getByRole("region", { name: "Colors" });
+    const swatch = (token: string) => {
+      const name = within(colors).getByText(`--${token}`, { selector: "code" });
+      const item = name.closest("li");
+      if (!item) throw new Error(`--${token} has no swatch`);
+      return item;
+    };
+
+    for (const token of ["background", "brand", "line-added", "line-removed"]) {
+      expect(swatch(token)).toBeVisible();
+    }
+    expect(within(swatch("border")).getByText("over --background")).toBeVisible();
+    expect(within(swatch("card")).queryByText("over --background")).toBeNull();
+    const [sample] = swatch("border").children;
+    expect(sample && getComputedStyle(sample).backgroundImage).toContain("gradient");
   });
 
   it("applies the requested theme to the page", () => {

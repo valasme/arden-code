@@ -83,7 +83,8 @@ do), and add a row here. Never reuse or renumber a code.
 
 ## How an error travels
 
-1. A command fails in Rust with an `AppError`: a code, a translation key and optional details.
+1. A command fails in Rust with an `AppError`: a code, a translation key, optional details, and the files or
+   folders its action names, as they are on this computer (`paths`). An action that names them says `{{paths}}`.
 2. The UI receives it as a rejected promise. Through Tauri's isolation pattern it arrives as JSON text, and
    `toAppError` in `src/lib/errors.ts` turns that back into an object. Anything that is not an `AppError` becomes
    `ARD-APP-002`.

@@ -1,39 +1,16 @@
-/** Every color token, in the order the design system page lists them. */
-export const colorTokens = [
-  "background",
-  "foreground",
-  "card",
-  "card-foreground",
-  "popover",
-  "popover-foreground",
-  "primary",
-  "primary-foreground",
-  "secondary",
-  "secondary-foreground",
-  "muted",
-  "muted-foreground",
-  "accent",
-  "accent-foreground",
-  "destructive",
-  "border",
-  "input",
-  "ring",
-  "sidebar",
-  "sidebar-foreground",
-  "sidebar-primary",
-  "sidebar-primary-foreground",
-  "sidebar-accent",
-  "sidebar-accent-foreground",
-  "sidebar-border",
-  "sidebar-ring",
-  "chart-1",
-  "chart-2",
-  "chart-3",
-  "chart-4",
-  "chart-5",
-  "brand",
-  "brand-wordmark",
-] as const;
+import themeCss from "../styles/theme.css?raw";
+import tokensCss from "../styles/tokens.css?raw";
+
+import { colorsOf, translucentIn } from "./cssTokens";
+
+/** Every color token the theme makes a utility of, in the order `theme.css` declares them. */
+export const colorTokens = colorsOf(themeCss);
+
+/**
+ * The color tokens that let what is under them show through, in either theme. The design system
+ * page draws them over the background, as the app does, rather than over whatever is behind.
+ */
+export const translucentTokens = translucentIn(tokensCss, colorTokens);
 
 /** Text colors shown on the surfaces they are meant for. */
 export const textSamples = [

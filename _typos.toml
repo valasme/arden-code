@@ -16,6 +16,8 @@ extend-exclude = [
   "**/bindings.ts",
   "**/routeTree.gen.ts",
   "**/licenses.gen.json",
+  # Other projects' license and notice files, word for word, their spelling included.
+  "**/notices.gen.json",
   # Recorded output of real programs, such as Claude Code: kept exactly as it was written.
   "**/fixtures/**",
 ]

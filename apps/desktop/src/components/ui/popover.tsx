@@ -11,8 +11,8 @@ function PopoverTrigger({ ...props }: React.ComponentProps<typeof PopoverPrimiti
 }
 
 /**
- * Details that open from a control and close with Esc or a press outside, drawn as the menus are
- * (ADR 0032): square, on the popover's colors, with the overlays' short fade.
+ * Details that open from a control and close with Esc or a press outside, on the popover's colors.
+ * It opens and closes at the overlays' pace (ADR 0054); its shape comes from the classes below.
  */
 function PopoverContent({
   className,

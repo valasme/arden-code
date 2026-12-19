@@ -8,7 +8,7 @@ and, for Linux, ADR 0062 (Linux packages and updates).
 
 | Piece | Where | State |
 |---|---|---|
-| The installer | `apps/desktop/src-tauri/installer/` and `tauri.conf.json` | Per-user (no administrator), Windows 11 only, "Also delete my settings and logs" on uninstall |
+| The installer | `apps/desktop/src-tauri/installer/` and `tauri.conf.json` | Per-user (no administrator), Windows 11 only, "Also delete my settings, sessions and logs" on uninstall |
 | The Linux packages | `tauri.linux.conf.json`, built on Ubuntu 22.04 | A `.deb`, an `.rpm` and an AppImage; the app is `arden-code` on `PATH` |
 | The update signature | `tauri build` with the update key in the environment | Made for every installer and package |
 | `latest.json` | `scripts/latest-json.ts`, and `scripts/linux-release.sh` for Linux's part | One manifest: `windows-x86_64` and each Linux package, the AppImage also as `linux-x86_64` |
@@ -46,24 +46,28 @@ secret, and says so as a warning.
    bytes against the key the app trusts (`plugins.updater.pubkey` in `tauri.conf.json`), as the app
    will, and fail if it does not match. With the throwaway key the trial checks against that key's
    public half instead.
-3. **Check the AppImage on Omarchy** before each release (ADR 0057): it is the check for a desktop
-   that is not Ubuntu's. Start it, open a project, run a Claude session, and close it.
-4. **Run the [accessibility checklist](accessibility-checklist.md) on Windows and on Linux** before
+3. **Run the [Wayland smoke test](linux-desktops.md#the-wayland-smoke-test)** on Omarchy before each release (ADR 0057),
+   on the release pull request's AppImage, and add a row to its record with the compositor and WebKitGTK versions it
+   ran on.
+4. **Review the vendor artwork** before the first release that is distributed, and again when a vendor's terms
+   change: [vendors.md](vendors.md#artwork) lists each vendor logo the app shows, with its source and permission.
+   Distribute only when each permission is settled, or after taking the artwork out of the app (ADR 0064).
+5. **Run the [accessibility checklist](accessibility-checklist.md) on Windows and on Linux** before
    each release, on the release pull request's build, and record each run as a comment on that pull
    request. Merge it only when both runs pass every line.
-5. **Switch releases on** when the trial is green: add the repository variable `RELEASES_ENABLED` with
+6. **Switch releases on** when the trial is green: add the repository variable `RELEASES_ENABLED` with
    the value `true`. From then on, release-please keeps a release pull request open, and starts CI on
    it each time it updates it. Merging it makes the release and its tag, and the Release PR workflow
    then calls the release workflow with that tag, which uploads the installer, the Linux packages,
    their signatures and `latest.json`. To build a release again, run **Release** from the Actions tab
    with its tag.
-6. **Code signing (optional, later).** Buy or get a certificate, and add
+7. **Code signing (optional, later).** Buy or get a certificate, and add
    `WINDOWS_CODE_SIGNING_CERTIFICATE` (the .pfx file as base64) and `WINDOWS_CODE_SIGNING_PASSWORD`.
    The step in the release workflow then signs the installer, stops the release if `signtool` fails or
    Windows does not find the signature valid, and only then remakes its update signature. The
    certificate file is removed from the runner whatever happens. Without it Windows SmartScreen warns
    about an unknown publisher.
-7. **winget (optional, later).** For each release, fill in the three files in `packaging/winget/`
+8. **winget (optional, later).** For each release, fill in the three files in `packaging/winget/`
    (`{{version}}`, `{{installerUrl}}` and `{{sha256}}` of the installer) and send them to
    `microsoft/winget-pkgs`, or use `wingetcreate`.
 

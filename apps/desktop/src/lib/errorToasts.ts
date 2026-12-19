@@ -4,12 +4,17 @@ import { toast } from "sonner";
 import type { AppError } from "@/ipc/bindings";
 
 import { copyErrorDetails } from "./copyDetails";
-import { errorWords } from "./errorWords";
+import { actionWithPaths, errorWords } from "./errorWords";
 import { reportError } from "./globalErrors";
 
-/** The text for a code, or the generic text when this version of the UI has none for it. */
+/**
+ * The text for a code, or the generic text when this version of the UI has none for it. An error that
+ * names a file or folder also says what to do, which is where to find it (F-192).
+ */
 function what(error: AppError): string {
-  return errorWords(error.code, "what");
+  const happened = errorWords(error.code, "what");
+  const where = actionWithPaths(error);
+  return where ? `${happened} ${where}` : happened;
 }
 
 function copyAction(error: AppError, description: string) {

@@ -59,7 +59,7 @@ fn reply_text(prompt: &str) -> String {
         .collect::<Vec<_>>()
         .join("\n");
     format!(
-        "This is the **Demo agent**. Real agents are coming.\n\nYou wrote:\n\n{quoted}\n\n## What a reply can show\n\n- Text with *emphasis*, `inline code` and [links](https://github.com/valasme/arden-code)\n- Code, highlighted, with a copy button\n- Tables and lists\n\n```ts\nfunction greet(name: string): string {{\n  return `Hello, ${{name}}!`;\n}}\n```\n\n| Item | Shown as |\n| --- | --- |\n| Thinking | A folded note |\n| Tool call | A card |\n| File change | A card with counts |\n\nThis reply streams word by word from Rust, through a channel, into the session view. [Write to the team](mailto:hello@example.com) shows how an unusual link asks first."
+        "This is the **Demo agent**. It is a local preview beside Claude: it runs no program and changes no file, and shows what a reply can hold. To work on a project, start a session with Claude.\n\nYou wrote:\n\n{quoted}\n\n## What a reply can show\n\n- Text with *emphasis*, `inline code` and [links](https://github.com/valasme/arden-code)\n- Code, highlighted, with a copy button\n- Tables and lists\n\n```ts\nfunction greet(name: string): string {{\n  return `Hello, ${{name}}!`;\n}}\n```\n\n| Item | Shown as |\n| --- | --- |\n| Thinking | A folded note |\n| Tool call | A card |\n| File change | A card with counts |\n\nThis reply streams word by word from Rust, through a channel, into the session view. [Write to the team](mailto:hello@example.com) shows how an unusual link asks first."
     )
 }
 
@@ -470,6 +470,10 @@ mod tests {
             panic!("the reply has text");
         };
         assert!(text.starts_with("This is the **Demo agent**."));
+        assert!(
+            text.contains("a local preview beside Claude") && !text.contains("coming"),
+            "Demo says what it is beside the agent that ships, not that real agents are to come (F-320)"
+        );
         assert!(text.contains("> hello there"));
         assert!(text.contains("```ts"), "a code block to highlight");
     }

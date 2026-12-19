@@ -3,13 +3,13 @@
 import { encodeBmp } from "./bmp.ts";
 import { variants } from "./colors.ts";
 import { buildIco } from "./ico.ts";
-import { appIconSvg, markIconSvg } from "./icons.ts";
+import { appIconSvg, markIconSvg, snapLimit } from "./icons.ts";
 import { buildLogoFiles } from "./logo-files.ts";
 import { buildShapes, type ShapeName } from "./lockups.ts";
 import { renderImage, renderPng } from "./render.ts";
 import { buildWordmark } from "./wordmark.ts";
 
-const tagline = "A Windows cockpit for Claude Code and Codex";
+const tagline = "A desktop cockpit for Claude Code, on Windows and Linux";
 const shapes = buildShapes();
 
 interface Box {
@@ -86,6 +86,14 @@ export function rasterSources(): Record<string, string> {
   return {
     // The app icon is the mark on its tile (#213); the tray icons and the favicon are the mark alone.
     "app-icon-1024": appIconSvg(1024),
+    // The small sizes are drawn on a pixel grid of their own, not scaled down from the large icon,
+    // so each is a drawing of its own (F-313). The larger sizes are the 1,024 px drawing, smaller.
+    ...Object.fromEntries(
+      iconSizes
+        .filter((size) => size <= snapLimit)
+        .map((size) => [`app-icon-${size}`, appIconSvg(size)]),
+    ),
+    ...Object.fromEntries(traySizes.map((size) => [`tray-${size}`, markIconSvg(size)])),
     "installer-header": canvas(
       150,
       57,
@@ -114,11 +122,16 @@ export function buildRasterAssets(): Record<string, Uint8Array> {
   assets["brand/assets/png/app-icon-1024.png"] = renderPng(source("app-icon-1024"));
 
   assets["apps/desktop/src-tauri/icons/icon.ico"] = buildIco(
-    iconSizes.map((size) => ({ size, png: renderPng(appIconSvg(size)) })),
+    iconSizes.map((size) => ({
+      size,
+      png: renderPng(sources[`app-icon-${size}`] ?? appIconSvg(size)),
+    })),
   );
 
   for (const size of traySizes) {
-    assets[`apps/desktop/src-tauri/icons/tray/tray-${size}.png`] = renderPng(markIconSvg(size));
+    assets[`apps/desktop/src-tauri/icons/tray/tray-${size}.png`] = renderPng(
+      source(`tray-${size}`),
+    );
   }
 
   assets["apps/desktop/src-tauri/installer/header.bmp"] = encodeBmp(

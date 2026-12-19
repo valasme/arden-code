@@ -3,8 +3,9 @@ import { cn } from "cn";
 import { Switch as SwitchPrimitive } from "radix-ui";
 
 /**
- * On or off (ADR 0032): a bordered square track with a square thumb inset by 2px. Off is a gray
- * thumb at the start; on fills the track and moves the thumb to the end.
+ * On or off. Off is a muted thumb at the start of a bordered track; on fills the track and moves
+ * the thumb to the end, so the two states differ by more than where the thumb is. Its shape comes
+ * from the classes below (the stock shapes, ADR 0056).
  */
 function Switch({
   className,

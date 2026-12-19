@@ -15,7 +15,7 @@ function parts() {
 }
 
 describe("Switch", () => {
-  it("is a bordered track whose square thumb sits inset at the start when off and at the end when on", async () => {
+  it("is a bordered track whose thumb sits inset at the start when off and at the end when on", async () => {
     const user = userEvent.setup();
     render(<Switch aria-label="Sound" />);
     const { track, thumb } = parts();

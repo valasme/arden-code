@@ -139,7 +139,11 @@ pub fn open_settings_file(app: AppHandle, paths: State<'_, AppPaths>) -> Result<
     let file = paths.config.join(store::FILE);
     app.opener()
         .open_path(file.to_string_lossy(), None::<&str>)
-        .map_err(|error| AppError::new(ErrorCode::SettingsOpen).with_details(error.to_string()))
+        .map_err(|error| {
+            AppError::new(ErrorCode::SettingsOpen)
+                .with_details(error.to_string())
+                .with_paths([file.as_path()])
+        })
 }
 
 /// Saves the settings to a file the person chooses. Returns the file, or nothing when the person

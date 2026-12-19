@@ -23,7 +23,8 @@
   "dependencies": {
     "@fontsource-variable/cascadia-code": "catalog:",
     "@fontsource-variable/inter": "catalog:",
-    "@streamdown/code": "catalog:",
+    "@shikijs/langs": "catalog:",
+    "@shikijs/themes": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-virtual": "catalog:",
@@ -43,6 +44,7 @@
     "react-dom": "catalog:",
     "react-i18next": "catalog:",
     "react-resizable-panels": "catalog:",
+    "shiki": "catalog:",
     "sonner": "catalog:",
     "streamdown": "catalog:",
     "tw-animate-css": "catalog:",

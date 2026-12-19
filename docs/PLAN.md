@@ -56,7 +56,7 @@ All of it is production-grade, so real features plug into it later.
 | | |
 |---|---|
 | Product name | Arden Code |
-| Tagline | A desktop cockpit for Claude Code and Codex ([ADR 0057](adr/0057-linux-x64-as-a-second-platform.md)) |
+| Tagline | A desktop cockpit for Claude Code, on Windows and Linux ([ADR 0105](adr/0105-the-tagline-names-what-ships.md)): it names only what ships |
 | Repository | [github.com/valasme/arden-code](https://github.com/valasme/arden-code), public |
 | App identifier | `io.github.valasme.arden`. **Permanent, never change it:** it keys the data folders, notifications and updates |
 | Executable | `arden-code.exe` on Windows, `arden-code` on Linux. The window title and Task Manager show "Arden Code" |
@@ -69,7 +69,7 @@ All of it is production-grade, so real features plug into it later.
 
 ## 3. Principles
 
-1. **Private by default.** No telemetry. The only automatic network request is the update check to GitHub.
+1. **Private by default.** No telemetry. Arden Code's own only automatic network request is the update check to GitHub. The agent programs it runs reach their vendors with their own sign-in, and the automatic ones, the usage limits and the sign-in checks, are named in §13 and in `PRIVACY.md`.
 2. **Hands off credentials.** Vendor CLIs handle sign-in. Arden Code never reads, stores or forwards tokens.
 3. **Native to its platform.** On Windows 11, Snap Layouts, Windows keyboard conventions, regional formats, contrast themes and text scaling; on Linux, the desktop's frame, locale and text size ([ADR 0057](adr/0057-linux-x64-as-a-second-platform.md)).
 4. **Keyboard-first and accessible.** WCAG 2.2 AA ([ADR 0067](adr/0067-accessibility-comes-back.md)). Everything works by keyboard. Keyboard focus is visible, never loud.
@@ -82,7 +82,7 @@ All of it is production-grade, so real features plug into it later.
 
 - **Platforms** ([ADR 0057](adr/0057-linux-x64-as-a-second-platform.md)):
   - Windows 11 (build 22000 or later), x64. The installer politely refuses Windows 10. We test on 24H2 and 25H2.
-  - Linux x64: any current desktop session, Wayland or X11, with no named distribution or desktop. CI is GitHub's Ubuntu runner. Omarchy is a check before a release.
+  - Linux x64. Checked on Hyprland, GNOME and KDE Plasma on Wayland, and on an X11 session ([linux-desktops.md](linux-desktops.md)). Meant for any current desktop session, Wayland or X11, with no named distribution or desktop: that is the aim, not what has been checked. CI is GitHub's Ubuntu runner, with no desktop. A Wayland smoke test, which records the compositor and WebKitGTK versions, is a check before a release.
 - **Runtime:** Tauri 2.12 on WebView2 (evergreen, preinstalled on Windows 11), and on WebKitGTK 4.1 on Linux. Tauri 3 is in alpha; revisit when it's stable.
 - **Linux packages** ([ADR 0062](adr/0062-linux-packages-and-updates.md)): a `.deb`, an `.rpm` and an AppImage, built on Ubuntu 22.04, each updating through the same signed updater as Windows. The package puts the app on `PATH` as `arden-code`, the terminal command. Settings live in `~/.config/io.github.valasme.arden` and the rest in `~/.local/share/io.github.valasme.arden`, following the XDG base directories ([ADR 0059](adr/0059-where-files-live-on-linux.md)).
 - **Installer:** NSIS, per user, so no admin prompt.
@@ -164,7 +164,7 @@ Versions are current at the time of writing. Renovate keeps them fresh.
 | Icons and toasts | Lucide; Sonner |
 | Shortcuts | TanStack Hotkeys (alpha), wrapped by our command registry so it can be swapped |
 | Long lists | shadcn MessageScroller and TanStack Virtual |
-| Markdown | Streamdown (safe while streaming) + Shiki; raw HTML disabled |
+| Markdown | Streamdown (safe while streaming) + Shiki, with a chosen set of 36 grammars ([ADR 0104](adr/0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md)); raw HTML disabled |
 | Translation | i18next + react-i18next + i18next-cli |
 | Fonts | Fontsource, bundled locally: Inter Variable and Cascadia Code Variable |
 
@@ -208,7 +208,7 @@ Project   a folder on disk, where agents work
       └─ Item   text · thinking · tool call · file change · approval request · question · error · status marker
 ```
 
-The sidebar lists the pinned sessions, then each project's other sessions, the most recently used first (§6.11). The foundation ships one built-in project, the **Playground**: a real folder the app creates for itself on first launch, in `%LOCALAPPDATA%io.github.valasme.ardenplayground`. It holds the sessions that need no folder of the person's, such as Demo agent sessions, so every project, including this one, is a folder on disk.
+The sidebar lists the pinned sessions, then each project's other sessions, the most recently used first (§6.11). The foundation ships one built-in project, the **Playground**: a real folder the app creates for itself on first launch, `playground` in the local data folder (§4): `%LOCALAPPDATA%\io.github.valasme.arden\playground` on Windows, `~/.local/share/io.github.valasme.arden/playground` on Linux. It holds the sessions that need no folder of the person's, with any agent, so every project, including this one, is a folder on disk.
 
 ### 5.8 Agent integration
 
@@ -282,7 +282,7 @@ The sidebar lists the pinned sessions, then each project's other sessions, the m
 - **Snap Layouts:** Windows 11 shows its layout picker when the pointer rests on Maximize, but only if the window reports that spot as a maximize button (`WM_NCHITTEST` returning `HTMAXBUTTON`).
   - Tauri doesn't support this yet ([tauri#4531](https://github.com/tauri-apps/tauri/issues/4531)).
   - So `arden-windows` places a small native overlay over our Maximize button. We write it ourselves rather than depend on a lightly used plugin.
-- **Fallback:** Settings → Advanced → "Use native title bar".
+- **Fallback:** Settings → Advanced → "Use the system title bar".
 - **No Mica or Acrylic:** the flat, opaque theme is intentional.
 
 ### 6.3 Settings
@@ -299,8 +299,8 @@ On a settings page the sidebar shows Back, the settings search and the tabs inst
 | Notifications | Desktop notifications [on] · Send a test notification |
 | Agents | Install status, path and version for Claude Code and Codex, with an install link · for Claude Code, the minimum version, whether it is signed in, and its usage limits with their reset times · Show usage limits [on] · Allow Bypass permissions [off] · Look again |
 | Git | Install status, path and version for Git, with an install link (the same one as Changes' Get Git) · under Code hosts, the same for `gh` and `glab`, whether each is signed in, and how to sign in from a terminal when it is not · every row shown whatever the projects' remotes are · Look again |
-| Advanced | Log level [info] · View logs · Open logs folder · Export diagnostics · Developer mode [off], which enables F12 dev tools · Use native title bar [off] · Hardware acceleration [on]; turning it off works around GPU glitches and needs a restart · Open `settings.json` · Export or import settings · Reset settings · Reset Arden Code |
-| About | Logo, version, build (commit and date), Windows and WebView2 versions · Copy system info · Check for updates · Release notes · Report a bug · Privacy ("Arden Code collects nothing") · MIT license · Open-source licenses · "Not affiliated with Anthropic or OpenAI" |
+| Advanced | Log level [info] · View logs · Open logs folder · Export diagnostics · Developer mode [off], which enables F12 dev tools · Use the system title bar [off] · Hardware acceleration [on]; turning it off works around GPU glitches and needs a restart · Open `settings.json` · Export or import settings · Reset settings · Reset Arden Code |
+| About | Logo, version, build (commit and date), Windows and WebView2 versions · Copy system info · Check for updates · Release notes · Report a bug · Privacy ("Arden Code collects nothing") · MIT license · Open-source licenses: each package with the license and notice files it ships, read the first time the section is opened and shown a hundred at a time · "Not affiliated with Anthropic or OpenAI" |
 
 There is no language picker until a second language exists.
 
@@ -351,7 +351,7 @@ The command palette is a wide panel high on the screen: a large search line, the
 - **Windows keys stay untouched:** Alt+F4, Alt+Space and Win+… keep their Windows meaning.
 - **Context menus** open with Shift+F10 and the Menu key, as well as right-click. Cut and Paste edit the field the menu was opened on, at the selection it had then, even when the clipboard answers after the focus has moved; if that text changed meanwhile, nothing is edited and a notice says so. A clipboard that cannot be read or written is said in a notice too. A field that does not say what is selected in it (an email address, a number) has Paste and Select all only.
 
-### 6.5 Session view placeholder and the Demo agent
+### 6.5 The session view and the Demo agent
 
 - **Layout:** the turns sit in a centered reading column, at most 45rem wide. The person's message is a filled block at the end of the line; the reply follows under the agent's name with no box. Tool calls, file changes and thinking are quiet lines along a rule, and turns are separated by space. How much of them shows is the session's transcript view: Normal folds the thinking and each tool's output, Thinking opens the thinking, Verbose opens everything; a session's menu changes its own ([ADR 0051](adr/0051-transcript-views.md)).
 - **Message box:**
@@ -360,7 +360,7 @@ The command palette is a wide panel high on the screen: a large search line, the
   - Enter sends; Shift+Enter adds a line.
   - Enter never sends while a character is still being composed (accent keys, input methods for other scripts).
   - Spellcheck is on.
-- **Demo agent:** clearly labeled as a demo.
+- **Demo agent:** a local preview beside Claude, clearly labeled as one. It runs no program and changes no file.
   - It streams markdown, code blocks, thinking, tool-call cards, file-change cards and errors.
   - Everything goes through the real pipeline: Rust driver → channel → store → virtualized list → Streamdown.
 - **Streaming:** a reply's text is shown at a steady pace, a few characters on every frame, and the view keeps its end in view in the frame it grows ([ADR 0049](adr/0049-a-reply-streams-at-a-steady-pace.md)).
@@ -638,13 +638,13 @@ The mark is a graphic, not text. It contrasts 2.4:1 against white and 8.2:1 agai
 
 ### 8.3 Asset pipeline
 
-`pnpm brand:build` (package `@arden/brand`) generates every asset from code. The outputs are committed, and CI fails if they are out of date.
+`pnpm brand:build` (package `@arden/brand`) generates every asset from code. The outputs are committed. `pnpm brand:check`, which CI runs, builds them again in a temporary folder and fails when a file differs, is missing, or is no longer built; it writes nothing.
 
 1. **The mark** is generated from the parameters above and merged into a single clean vector shape. A pixel test compares it against the reference image and requires at least 0.95 overlap.
 2. **The wordmark:** "Arden Code" set in Lora Regular (OFL) and converted to outlines with opentype.js.
 3. **Lockups** are composed in every color variant and saved as SVG masters.
 4. **PNGs** are rendered with resvg. At 32 px and below, the grid snaps to whole pixels so small icons stay sharp.
-5. **App icons:** the master is the mark on its tile, snapped to whole pixels at 32 px and below. `pnpm tauri icon` builds Tauri's icon set from the 1024 px master. The script then replaces `icon.ico` with a hand-tuned multi-size version.
+5. **App icons:** the master is the mark on its tile, snapped to whole pixels at 32 px and below. `pnpm brand:build` runs Tauri's icon generator on the 1024 px master for Tauri's icon set, then replaces `icon.ico` with a hand-tuned multi-size version. To run Tauri's generator by hand from the repository's root: `pnpm --filter @arden/desktop exec tauri icon <png>`.
 6. **Everything else** comes from the same script: installer images, README headers, the social preview, and the React components.
 
 ### 8.4 Asset checklist
@@ -659,7 +659,7 @@ The mark is a graphic, not text. It contrasts 2.4:1 against white and 8.2:1 agai
 
 ### 8.5 Affinity library (a sketchbook, not the source of truth)
 
-- **What it is:** an editable Affinity 3.3 document with one artboard per asset, color swatches and a type sample.
+- **What it is:** an editable Affinity 3.3 document with one artboard per asset (the small icons drawn on their own pixel grid included), color swatches and a type sample.
 - **How it's built:** through Affinity's MCP server. That's enabled in Affinity under Settings → Model Context Protocol, and it listens on `http://[::1]:6767/sse` (IPv6 localhost).
 - **Tools used:** `execute_script`, `render_spread` (to check the result visually) and `save_script_to_library`.
 - **Saved scripts:** they go to Affinity's Scripts Library with titles starting "Arden Code:" (Window › Scripting › Scripts Library); the library has no categories. Click a script there to run it. The brand library is `brand/assets/affinity/build-brand-library.js`, written by `pnpm brand:build`.
@@ -700,7 +700,8 @@ These are release gates: no release ships unless they all pass ([ADR 0067](adr/0
 ## 11. Performance targets
 
 These are the product's targets, for the release build on a Windows 11 machine of the kind Arden Code is made
-for. There are deliberately no installer or bundle size limits.
+for. There is no installer size limit. The script the window starts with, the entry chunk, has a budget of 600 kB
+of minified code, and a release ships no source maps ([ADR 0104](adr/0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md)).
 
 CI cannot measure on such a machine. It measures on a shared GitHub runner, which is slower and noisier, and fails
 the check only past a target times a margin (2.5 on CI). So a target is what the app should do, and a gate is what
@@ -738,9 +739,11 @@ Nothing measures the release build on Linux.
 ## 13. Privacy
 
 - **Nothing is collected:** no telemetry, no analytics, no crash uploads.
-- **Automatic network access:** only the update check to GitHub Releases, which exposes your IP address to GitHub. It can be turned off.
-- **Everything else is user-initiated**, such as opening a link.
-- **Sessions stay on this computer,** in the local data folder. They are never part of a diagnostics bundle.
+- **`PRIVACY.md` says it for the person,** in three parts: the files Arden Code keeps, the requests it makes itself, and what the agent programs it runs send to their vendors. It changes with this section.
+- **Arden Code's own automatic network access:** only the update check to GitHub Releases, which exposes your IP address to GitHub. It can be turned off.
+- **Automatic requests through installed programs:** finding the programs runs `claude auth status`, `gh auth status` and `glab auth status` after start and on Look again, which can reach the vendor or host; one Claude Code starts in the Playground at start to report its slash commands (§6.11), and reaches Anthropic as it does in a terminal; and the usage limits ask Claude Code, which asks Anthropic (below). Show usage limits turns the second off.
+- **Everything else is user-initiated**, such as opening a link, or sending a message, which the agent program sends to its vendor.
+- **Sessions stay on this computer,** in `sessions.db` in the local data folder, and hold the conversation: messages, replies, tool calls and their output. They are kept until the person deletes them, and a deleted session is overwritten in the file. They are never part of a diagnostics bundle. Reset Arden Code, and on Windows the uninstaller's "Also delete my settings, sessions and logs", delete them; removing a Linux package does not.
 - **Logs never leave the machine.** "Export diagnostics" creates a local zip, and you decide whether to share it.
 - **Redaction:** logs strip the user folder path, tokens and email addresses.
 - **Usage limits:** when Arden Code asks Claude Code for the person's usage limits, Claude Code asks Anthropic with its own sign-in. Arden Code reads only the percentages and reset times, keeps them in memory, and never sees a token. Show usage limits turns this off.
@@ -826,7 +829,7 @@ The foundation is built in this order. Each milestone ends with green CI and a c
 | tauri-specta 2 is still a release candidate | Pin the version; check for binding drift; keep the Rust–UI layer small |
 | TanStack Hotkeys (alpha), oxfmt (beta) and Oxlint JS plugins (alpha) aren't at 1.0 | Wrap them behind our own registry; Prettier is the fallback formatter |
 | Tauri 3 will bring breaking changes | Stay on 2.x until 3.0 is stable; keep runtime-specific code isolated |
-| The Snap Layouts overlay is custom Win32 code | Isolated in `arden-windows`, with a manual test checklist; the native title bar setting is the fallback |
+| The Snap Layouts overlay is custom Win32 code | Isolated in `arden-windows`, with a manual test checklist; the system title bar setting is the fallback |
 | Anthropic's rules for programmatic use keep changing | Only ever launch the user's own CLI; keep [vendors.md](vendors.md) current; never handle credentials |
 | Claude Code's control protocol changes | A minimum version, parsing that ignores what it does not know, recorded frames in the tests |
 | Claude Code makes `--bare` the default for `-p` | Opt out in the driver; otherwise the person's sign-in stops working |

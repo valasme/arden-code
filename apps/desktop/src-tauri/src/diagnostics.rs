@@ -223,7 +223,7 @@ pub fn take_web_engine_notice() -> Result<Option<AppError>, AppError> {
     Ok(crate::webview::take_failure().then(|| AppError::new(ErrorCode::WebEngineFailed)))
 }
 
-/// Opens the folder that holds the log files in Explorer.
+/// Opens the folder that holds the log files, in the system's file manager.
 ///
 /// # Errors
 ///
@@ -233,10 +233,12 @@ pub fn take_web_engine_notice() -> Result<Option<AppError>, AppError> {
 #[tauri::command]
 #[specta::specta]
 pub fn open_logs_folder(app: AppHandle, paths: State<'_, AppPaths>) -> Result<(), AppError> {
-    let failed = |error: &dyn std::fmt::Display| {
-        AppError::new(ErrorCode::LogsFolder).with_details(error.to_string())
-    };
     let folder = paths.logs_dir();
+    let failed = |error: &dyn std::fmt::Display| {
+        AppError::new(ErrorCode::LogsFolder)
+            .with_details(error.to_string())
+            .with_paths([folder.as_path()])
+    };
     std::fs::create_dir_all(&folder).map_err(|error| failed(&error))?;
     app.opener()
         .open_path(folder.to_string_lossy(), None::<&str>)

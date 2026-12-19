@@ -539,7 +539,7 @@
       "why": "A part of the screen failed to draw or to respond."
     },
     "ARD-APP-003": {
-      "action": "Try again. If it keeps happening, delete the folders named io.github.valasme.arden in %APPDATA% and %LOCALAPPDATA% yourself.",
+      "action": "Try again. If it keeps happening, quit Arden Code and delete its files yourself, in {{paths}}, leaving any file there that is not its own.",
       "what": "Arden Code could not get ready to reset itself.",
       "why": "The file that asks for the reset could not be written, or one of the folders Arden Code was told to use holds files that are not its own, which a reset never deletes."
     },
@@ -554,17 +554,17 @@
       "why": "The system would not show it."
     },
     "ARD-APP-006": {
-      "action": "Close any program that may be using Arden Code's folders, such as an Explorer window or a terminal, then restart Arden Code to finish the reset.",
+      "action": "Close any program that may be using Arden Code's folders, such as a file manager window or a terminal, then restart Arden Code to finish the reset.",
       "what": "Arden Code could not finish resetting itself.",
       "why": "Some of its files could not be deleted, usually because another program had them open. Your settings were kept."
     },
     "ARD-APP-007": {
-      "action": "Close any program that may be using Arden Code's folders, such as an Explorer window or a terminal, then restart Arden Code to finish the reset.",
+      "action": "Close any program that may be using Arden Code's folders, such as a file manager window or a terminal, then restart Arden Code to finish the reset.",
       "what": "Arden Code could not finish resetting itself.",
       "why": "Some of its files could not be deleted, usually because another program had them open. Your settings had already been removed, so the defaults are in use."
     },
     "ARD-LOG-001": {
-      "action": "Open it yourself in Explorer, at %LOCALAPPDATA%\\io.github.valasme.arden\\logs.",
+      "action": "Open the folder yourself, at {{paths}}.",
       "what": "The logs folder could not be opened.",
       "why": "The system refused, or the folder could not be created."
     },
@@ -604,7 +604,7 @@
       "why": "The file could not be written. The folder may be read-only, or the disk full."
     },
     "ARD-SET-005": {
-      "action": "Open it yourself in Explorer, at %APPDATA%\\io.github.valasme.arden\\settings.json.",
+      "action": "Open it yourself in a text editor, at {{paths}}.",
       "what": "settings.json could not be opened.",
       "why": "The system refused, or no program is set to open JSON files."
     },
@@ -1366,12 +1366,17 @@
       "license": "MIT license",
       "notAffiliated": "Arden Code is not affiliated with Anthropic or OpenAI.",
       "openSource": {
-        "description": "Arden Code is built with these open-source packages.",
+        "description_one": "Arden Code is built with {{count}} open-source package. Open its license to read the license and notice files it comes with.",
+        "description_other": "Arden Code is built with {{count}} open-source packages. Open a package's license to read the license and notice files it comes with.",
         "license": "License",
+        "more_one": "Show {{count}} more",
+        "more_other": "Show {{count}} more",
+        "noFile": "The package has no license file.",
         "none": "No package matches.",
         "package": "Package",
+        "reading": "Reading the licenses…",
         "search": "Search packages",
-        "title": "Open-source licenses ({{count}} packages)"
+        "title": "Open-source licenses"
       },
       "privacy": {
         "detail": "There is no telemetry, no analytics and no crash uploading. Your settings and logs stay on this computer.",
@@ -1430,7 +1435,7 @@
       "logs": {
         "folder": {
           "button": "Open",
-          "description": "Show the log files in Explorer.",
+          "description": "Open the folder that holds the log files.",
           "label": "Open logs folder"
         },
         "view": {
