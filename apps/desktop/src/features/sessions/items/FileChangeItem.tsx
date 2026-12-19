@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 import { TranscriptViewContext } from "../transcriptView";
 import { DisclosureChevron } from "./DisclosureChevron";
-import { itemLine } from "./itemLine";
+import { itemLine, itemLineWords } from "./itemLine";
 
 const icons = { created: FilePlusIcon, modified: FilePenIcon, deleted: FileMinusIcon } as const;
 
@@ -38,7 +38,7 @@ export function FileChangeItem({ path, change, added, removed, body }: FileChang
       <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} />
       {/* In a narrow session view the path takes a line, and how it changed and its lines the
           next one (ADR 0106). */}
-      <span className="flex min-w-0 flex-1 items-center gap-2 narrow:flex-wrap narrow:gap-y-0">
+      <span className={itemLineWords}>
         <span className="text-muted-foreground">{t(`items.file.${change}`)}</span>
         <code className="min-w-0 flex-1 truncate narrow:order-first narrow:basis-full">{path}</code>
         <span className="shrink-0 tabular-nums text-muted-foreground narrow:ms-auto">

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 import { TranscriptViewContext } from "../transcriptView";
 import { DisclosureChevron } from "./DisclosureChevron";
-import { itemLine } from "./itemLine";
+import { itemLine, itemLineWords } from "./itemLine";
 
 interface ToolCallItemProps {
   name: string;
@@ -36,7 +36,7 @@ export function ToolCallItem({ name, input, status, output }: ToolCallItemProps)
       />
       {/* In a narrow session view the name takes a line, and what was asked and the status the
           next one (ADR 0106). */}
-      <span className="flex min-w-0 flex-1 items-center gap-2 narrow:flex-wrap narrow:gap-y-0">
+      <span className={itemLineWords}>
         <code className="min-w-0 truncate font-medium narrow:basis-full">{name}</code>
         <code
           className={cn(

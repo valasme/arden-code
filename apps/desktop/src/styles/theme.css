@@ -2,9 +2,9 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * The narrow session view: under 12rem wide, as the smallest window is at a zoom over 150% (ADR
- * 0106). A rem grows with the zoom, so the same window at 150% or less never is. The session area
- * is the container (AppShell).
+ * The narrow session view: under 12rem wide, as the smallest window's is at a zoom over about 170%
+ * (ADR 0106). A rem grows with the zoom, and the session view is never under 320px, so at 150% or
+ * less it never is. The session area is the container (AppShell).
  */
 @custom-variant narrow {
   @container session (width < 12rem) {
