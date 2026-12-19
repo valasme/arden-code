@@ -1,6 +1,17 @@
 /* Maps the tokens and the type scale (plan sections 7.1 and 7.2) to Tailwind utilities. */
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * The narrow session view: under 12rem wide, as the smallest window is at a zoom over 150% (ADR
+ * 0106). A rem grows with the zoom, so the same window at 150% or less never is. The session area
+ * is the container (AppShell).
+ */
+@custom-variant narrow {
+  @container session (width < 12rem) {
+    @slot;
+  }
+}
+
 @theme inline {
   --font-sans: "Inter Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-heading: var(--font-sans);

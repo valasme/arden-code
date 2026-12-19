@@ -201,11 +201,13 @@ test(
   },
 );
 
-// The window's minimum width (tauri.conf.json) at 100% and 150%, and the same layout width at 200%:
-// the Zoom setting grows every rem, so a wider window at a larger zoom lays out as a narrow one.
+// The window's minimum width (tauri.conf.json) at 100%, 150% and 200% (#371), and the same layout
+// width as the minimum at 100% in a 1000 px window at 200%: the Zoom setting grows every rem, so a
+// wider window at a larger zoom lays out as a narrow one.
 for (const { width, zoom } of [
   { width: 500, zoom: 1 },
   { width: 500, zoom: 1.5 },
+  { width: 500, zoom: 2 },
   { width: 1000, zoom: 2 },
 ]) {
   test(`at ${zoom * 100}% zoom in a ${width} px window, nothing runs off a side`, async ({

@@ -95,11 +95,11 @@ export function DesignSystemPage({
   }, [zoom]);
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-10 p-8">
+    <main className="mx-auto flex max-w-5xl flex-col gap-10 p-8 narrow:p-4">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Design system</h1>
         <div className="flex flex-wrap gap-6">
-          <fieldset className="flex items-center gap-1">
+          <fieldset className="flex items-center gap-1 narrow:flex-wrap">
             <legend className="sr-only">Theme</legend>
             {themeChoices.map((choice) => (
               <Button
@@ -115,7 +115,7 @@ export function DesignSystemPage({
               </Button>
             ))}
           </fieldset>
-          <fieldset className="flex items-center gap-1">
+          <fieldset className="flex items-center gap-1 narrow:flex-wrap">
             <legend className="sr-only">Zoom</legend>
             {zoomChoices.map((choice) => (
               <Button
@@ -162,7 +162,7 @@ export function DesignSystemPage({
           })}
         </ul>
         <h3 className="text-base font-semibold">Text on its surface</h3>
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-3 narrow:grid-cols-1 md:grid-cols-3">
           {textSamples.map(([text, surface]) => (
             <li
               key={`${text}-${surface}`}
@@ -184,7 +184,7 @@ export function DesignSystemPage({
         </h2>
         <ul className="flex flex-col gap-2">
           {typeScale.map(([name, className, note]) => (
-            <li key={name} className="flex items-baseline gap-4">
+            <li key={name} className="flex items-baseline gap-4 narrow:flex-wrap narrow:gap-y-0">
               <code className="w-14 shrink-0 text-2xs text-muted-foreground">{name}</code>
               <span className={className}>Arden Code runs your coding agents</span>
               <span className="text-2xs text-muted-foreground">{note}</span>
@@ -256,7 +256,7 @@ export function DesignSystemPage({
           <RadioGroup
             aria-label="Radio buttons"
             defaultValue="checked"
-            className="flex w-auto gap-6"
+            className="flex w-auto gap-6 narrow:flex-wrap"
           >
             <span className="flex items-center gap-2">
               <RadioGroupItem id="ds-radio-checked" value="checked" />
@@ -309,7 +309,7 @@ export function DesignSystemPage({
         <h2 id="ds-icons" className="text-lg font-semibold">
           Icons
         </h2>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 narrow:flex-wrap">
           {icons.map((Icon) => (
             <Icon
               key={Icon.displayName ?? Icon.name}

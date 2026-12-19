@@ -31,25 +31,29 @@ export function ToolCallItem({ name, input, status, output }: ToolCallItemProps)
     <>
       <WrenchIcon
         aria-hidden
-        className="mt-[5px] size-3.5 shrink-0 self-start text-muted-foreground"
+        className="mt-[5px] size-3.5 shrink-0 self-start text-muted-foreground narrow:mt-0 narrow:self-center"
         strokeWidth={1.5}
       />
-      <code className="min-w-0 truncate font-medium">{name}</code>
-      <code
-        className={cn(
-          "min-w-0 flex-1 text-muted-foreground",
-          verbose ? "break-all whitespace-pre-wrap" : "truncate",
-        )}
-      >
-        {input}
-      </code>
-      <span
-        className={cn(
-          "shrink-0",
-          status === "failed" ? "font-medium text-destructive" : "text-muted-foreground",
-        )}
-      >
-        {t(`items.tool.${status}`)}
+      {/* In a narrow session view the name takes a line, and what was asked and the status the
+          next one (ADR 0106). */}
+      <span className="flex min-w-0 flex-1 items-center gap-2 narrow:flex-wrap narrow:gap-y-0">
+        <code className="min-w-0 truncate font-medium narrow:basis-full">{name}</code>
+        <code
+          className={cn(
+            "min-w-0 flex-1 text-muted-foreground",
+            verbose ? "break-all whitespace-pre-wrap" : "truncate",
+          )}
+        >
+          {input}
+        </code>
+        <span
+          className={cn(
+            "shrink-0",
+            status === "failed" ? "font-medium text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {t(`items.tool.${status}`)}
+        </span>
       </span>
     </>
   );
