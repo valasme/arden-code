@@ -15,7 +15,7 @@ import { MessageBoxChoicesSample } from "./MessageBoxChoicesSample";
 import { ChangesSample } from "./ChangesSample";
 import { RewindSample } from "./RewindSample";
 import { SessionItemsSample } from "./SessionItemsSample";
-import { colorTokens, textSamples, typeScale } from "./tokens";
+import { colorTokens, textSamples, translucentTokens, typeScale } from "./tokens";
 
 export const themeChoices = ["system", "light", "dark"] as const satisfies readonly ThemeMode[];
 export const zoomChoices = [1, 1.5, 2] as const;
@@ -139,16 +139,27 @@ export function DesignSystemPage({
           Colors
         </h2>
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-          {colorTokens.map((token) => (
-            <li key={token} className="flex flex-col gap-1">
-              <div
-                className="h-10 border border-border"
-                style={{ background: `var(--${token})` }}
-                aria-hidden
-              />
-              <code className="text-2xs">--{token}</code>
-            </li>
-          ))}
+          {colorTokens.map((token) => {
+            const translucent = translucentTokens.includes(token);
+            return (
+              <li key={token} className="flex flex-col gap-1">
+                <div
+                  className="h-10 border border-border"
+                  style={{
+                    // A translucent color is shown as the app shows it: over the background.
+                    background: translucent
+                      ? `linear-gradient(var(--${token}), var(--${token})), var(--background)`
+                      : `var(--${token})`,
+                  }}
+                  aria-hidden
+                />
+                <code className="text-2xs">--{token}</code>
+                {translucent && (
+                  <span className="text-2xs text-muted-foreground">over --background</span>
+                )}
+              </li>
+            );
+          })}
         </ul>
         <h3 className="text-base font-semibold">Text on its surface</h3>
         <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">

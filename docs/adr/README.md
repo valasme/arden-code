@@ -39,7 +39,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0029](0029-notifications.md) | Notifications | Accepted |
 | [0030](0030-updates.md) | Updates | Accepted |
 | [0031](0031-restarts-and-reset.md) | Starting the app again, and resetting it | Accepted; which folders a reset removes, and its order, superseded by [0084](0084-the-app-owns-its-folders-before-a-reset-empties-them.md) |
-| [0032](0032-the-redesign.md) | The redesign: a calm frame, and the session in the middle | Accepted; motion superseded by [0054](0054-what-moves-and-how.md) |
+| [0032](0032-the-redesign.md) | The redesign: a calm frame, and the session in the middle | Accepted; motion superseded by [0054](0054-what-moves-and-how.md), the components' shapes by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
 | [0033](0033-layout-controls-in-the-title-bar.md) | Layout controls in the title bar | Accepted |
 | [0034](0034-the-logo-and-the-window-menu.md) | The logo and the window menu, apart | Accepted |
 | [0035](0035-saving-sessions.md) | Saving sessions | Accepted; an unreadable file superseded by [0085](0085-only-a-damaged-sessions-file-is-set-aside.md); the save when a request waits is in [0039](0039-working-with-claude.md) |
