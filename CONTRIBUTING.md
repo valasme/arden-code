@@ -24,9 +24,9 @@ pnpm dev
 pnpm check
 ```
 
-runs the checks that take a few minutes: formatting, linting, type-checking, unused code, hard-coded text, the
-generated brand files and license list, and the tests, the bindings check among them. CI also builds the app and
-runs the end-to-end, screenshot and performance tests, the spelling check and the dependency audit:
+runs the checks that take a few minutes: formatting, linting, type-checking, unused code, hard-coded text,
+spelling, the generated brand files and license list, and the tests, the bindings check among them. CI also builds
+the app and runs the end-to-end, screenshot and performance tests and the dependency audit:
 [docs/dev-setup.md](docs/dev-setup.md#checks-and-tools) says how to run each. Git hooks (installed by
 `pnpm install`) check the formatting and lint of staged files, changing nothing (run `pnpm format` and
 `pnpm format:rust` to fix what they find), and reject commit messages that aren't

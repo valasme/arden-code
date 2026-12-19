@@ -90,8 +90,8 @@ keeps serving the new start, and `pnpm dev` ends when you close the app (ADR 003
 ## Checks and tools
 
 `pnpm check` runs, in this order: the formatting check (`pnpm format:check`), the linter (`pnpm lint`), the type
-check (`pnpm typecheck`), unused code and dependencies (`pnpm knip`), hard-coded UI text (`pnpm i18n:lint`), the
-brand files (`pnpm brand:check`), the list of open-source licenses (`pnpm licenses:check`), the UI tests
+check (`pnpm typecheck`), unused code and dependencies (`pnpm knip`), hard-coded UI text (`pnpm i18n:lint`),
+spelling (`pnpm typos`, which needs `typos-cli`, installed as below), the brand files (`pnpm brand:check`), the list of open-source licenses (`pnpm licenses:check`), the UI tests
 (`pnpm test`; component tests run in a real Chromium, install it once with
 `pnpm --filter @arden/desktop exec playwright install chromium-headless-shell`), then Rust's formatting check, its
 linter and its tests (`pnpm format:rust:check`, `pnpm lint:rust`, `pnpm test:rust`). The Rust tests include the
