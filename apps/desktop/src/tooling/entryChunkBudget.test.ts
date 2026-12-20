@@ -8,7 +8,7 @@ import { entryChunkBudget } from "./entryChunkBudget";
 
 /** Builds a page whose only script is `size` bytes of code, with a budget for its entry chunk. */
 async function buildPage(size: number, budget: number) {
-  const root = await mkdtemp(join(tmpdir(), "arden-budget-"));
+  const root = await mkdtemp(join(tmpdir(), "d7-budget-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "index.html"), '<script type="module" src="./main.js"></script>');
   await writeFile(join(root, "main.js"), `console.log(${JSON.stringify("a".repeat(size))});`);

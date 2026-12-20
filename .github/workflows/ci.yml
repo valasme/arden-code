@@ -50,7 +50,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Install the browser for component tests
-        run: pnpm --filter @arden/desktop exec playwright install chromium-headless-shell
+        run: pnpm --filter @d7/desktop exec playwright install chromium-headless-shell
 
       - name: Format
         run: pnpm format:check && pnpm format:rust:check
@@ -107,7 +107,7 @@ jobs:
           REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
 
       - name: Performance against the plan's targets, on the release build
-        run: pnpm --filter @arden/desktop test:perf
+        run: pnpm --filter @d7/desktop test:perf
 
       # The browser's keys and menu are turned off in the release build only (webview.rs), so these
       # run against a release build, pressing real keys through Windows. It is built again with the
@@ -117,7 +117,7 @@ jobs:
         shell: bash
         run: |
           pnpm build:release-tests
-          pnpm --filter @arden/desktop test:e2e:release --repeat-each "$REPEAT_EACH"
+          pnpm --filter @d7/desktop test:e2e:release --repeat-each "$REPEAT_EACH"
         env:
           REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
 
@@ -174,7 +174,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Install the browser for component tests
-        run: pnpm --filter @arden/desktop exec playwright install --with-deps chromium-headless-shell
+        run: pnpm --filter @d7/desktop exec playwright install --with-deps chromium-headless-shell
 
       - name: Format
         run: pnpm format:check && pnpm format:rust:check

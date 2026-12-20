@@ -5,8 +5,8 @@
  * key types. Only when the key types something that is not ASCII, as on a Russian or Greek layout,
  * does it fall back to the key's position on the keyboard, so Ctrl+K stays where a person expects it.
  *
- * Rust reads shortcuts by the same rules (crates/arden-settings/src/shortcuts.rs), and both test
- * against crates/arden-settings/shortcut-grammar.json.
+ * Rust reads shortcuts by the same rules (crates/d7-settings/src/shortcuts.rs), and both test
+ * against crates/d7-settings/shortcut-grammar.json.
  */
 
 export interface ParsedShortcut {

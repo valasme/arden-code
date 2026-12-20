@@ -13,7 +13,7 @@ in the result, and it changes the result.
 ## How
 
 - **Start `claude` with the driver's environment, not yours.** Take away every name in `HOST_VARIABLES`
-  (`crates/arden-agents/src/claude/launch.rs`), the variables that tie a process to a Claude Code session above
+  (`crates/d7-agents/src/claude/launch.rs`), the variables that tie a process to a Claude Code session above
   it. Then set only what the driver sets (`SET_VARIABLES` in the same file). To see what else your shell holds,
   list the names, never the values, which can hold keys and tokens:
 

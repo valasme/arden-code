@@ -138,7 +138,7 @@
   environment without the variables of the session it was started from, 2026-10-08. One run sent only `initialize`;
   three runs sent `/context`, `/model` and `/effort` (local commands, cost 0). One more run sent a message that Git
   Bash had turned into a path, which reached the model; only its `system/init` frame is used here.
-- [FIX] `crates/arden-agents/src/claude/fixtures/signed-out-2.1.286.ndjson`: the real Claude Code 2.1.286, signed out.
+- [FIX] `crates/d7-agents/src/claude/fixtures/signed-out-2.1.286.ndjson`: the real Claude Code 2.1.286, signed out.
 - [TS] `@anthropic-ai/claude-agent-sdk` 0.3.294, `sdk.d.ts`:
   <https://cdn.jsdelivr.net/npm/@anthropic-ai/claude-agent-sdk@0.3.294/sdk.d.ts> (`SlashCommand`, `ModelInfo`,
   `SDKSystemMessage`, `SDKCommandsChangedMessage`, `SDKConversationResetMessage`, `SDKLocalCommandOutputMessage`,

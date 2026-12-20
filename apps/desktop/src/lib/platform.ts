@@ -2,7 +2,7 @@
  * Where Rust says which platform the page runs on, in a script that runs before the page's own code
  * (`platform_script` in `platform.rs`). Both sides must use the same name; a contract test checks.
  */
-export const PLATFORM_GLOBAL = "__ARDEN_PLATFORM__";
+export const PLATFORM_GLOBAL = "__D7_PLATFORM__";
 
 /** The platforms Arden Code runs on (ADR 0057). */
 export type Platform = "windows" | "linux";

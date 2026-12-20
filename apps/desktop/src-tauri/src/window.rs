@@ -3,8 +3,8 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use arden_core::paths::AppPaths;
-use arden_settings::settings::{Advanced, Settings, Theme as ThemeSetting};
+use d7_core::paths::AppPaths;
+use d7_settings::settings::{Advanced, Settings, Theme as ThemeSetting};
 use serde::Serialize;
 use tauri::webview::{PageLoadEvent, PageLoadPayload};
 use tauri::window::Color;
@@ -18,7 +18,7 @@ const SHOW_FALLBACK: Duration = Duration::from_secs(5);
 
 /// Where the page finds what its first frame needs. `src/lib/firstFrame.ts` reads the same name; a
 /// contract test checks that they agree.
-pub const FIRST_FRAME_GLOBAL: &str = "__ARDEN_FIRST_FRAME__";
+pub const FIRST_FRAME_GLOBAL: &str = "__D7_FIRST_FRAME__";
 
 /// What the page's first frame is drawn with, in the shape the commands return.
 #[derive(Serialize)]

@@ -177,7 +177,7 @@ export const commands = {
 	/**
 	 *  Opens a link from an agent's reply in the program the system uses for it. A web address opens
 	 *  straight away; other kinds only when `confirmed` says the person agreed; some never (see
-	 *  `arden_core::links`). The decision is made here, whatever the page asked for.
+	 *  `d7_core::links`). The decision is made here, whatever the page asked for.
 	 * 
 	 *  # Errors
 	 * 

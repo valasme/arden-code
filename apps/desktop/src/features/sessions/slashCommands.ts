@@ -78,7 +78,7 @@ export function skillsOf(commands: readonly SlashCommand[]): SlashCommand[] {
  * Each does what Arden Code already has for it, in its own way. Only what does something here is
  * listed (ADR 0072).
  */
-export const ardenSlashCommands = [
+export const d7CodeSlashCommands = [
   "plan",
   "plugin",
   "resume",
@@ -115,24 +115,24 @@ export const ardenSlashCommands = [
  * The other names of Arden Code's own commands, as Claude Code gives them (ADR 0071, ADR 0072,
  * ADR 0077).
  */
-const ardenAliases: Partial<Record<ArdenSlashCommand, string[]>> = {
+const d7CodeAliases: Partial<Record<D7CodeSlashCommand, string[]>> = {
   rewind: ["checkpoint", "undo"],
   restart: ["update"],
   tasks: ["bashes"],
 };
 
-export type ArdenSlashCommand = (typeof ardenSlashCommands)[number];
+export type D7CodeSlashCommand = (typeof d7CodeSlashCommands)[number];
 
 /**
  * Arden Code's own commands that need what follows them, so that Enter fills them in rather than
  * sending them alone (ADR 0077).
  */
-const ardenArgumentCommands = ["subtask"] as const satisfies readonly ArdenSlashCommand[];
+const d7CodeArgumentCommands = ["subtask"] as const satisfies readonly D7CodeSlashCommand[];
 
-export type ArdenArgumentCommand = (typeof ardenArgumentCommands)[number];
+export type D7CodeArgumentCommand = (typeof d7CodeArgumentCommands)[number];
 
-function takesArgument(name: ArdenSlashCommand): name is ArdenArgumentCommand {
-  return (ardenArgumentCommands as readonly string[]).includes(name);
+function takesArgument(name: D7CodeSlashCommand): name is D7CodeArgumentCommand {
+  return (d7CodeArgumentCommands as readonly string[]).includes(name);
 }
 
 /**
@@ -185,7 +185,7 @@ export function isTerminalSlashCommand(kind: string): kind is TerminalSlashComma
 
 /** What Arden Code runs itself instead of sending it to Claude Code (ADR 0042, #214, ADR 0072). */
 export interface HandledSlashCommand {
-  kind: "model" | "effort" | "rename" | "clear" | ArdenSlashCommand | TerminalSlashCommand;
+  kind: "model" | "effort" | "rename" | "clear" | D7CodeSlashCommand | TerminalSlashCommand;
   argument: string;
 }
 
@@ -197,9 +197,9 @@ const local = new Map<string, HandledSlashCommand["kind"]>([
   ["clear", "clear"],
   ["reset", "clear"],
   ["new", "clear"],
-  ...ardenSlashCommands.map((name) => [name, name] as const),
-  ...ardenSlashCommands.flatMap((name) =>
-    (ardenAliases[name] ?? []).map((alias) => [alias, name] as const),
+  ...d7CodeSlashCommands.map((name) => [name, name] as const),
+  ...d7CodeSlashCommands.flatMap((name) =>
+    (d7CodeAliases[name] ?? []).map((alias) => [alias, name] as const),
   ),
   ...Object.keys(terminalSlashCommands)
     .filter((name) => isTerminalSlashCommand(name))
@@ -212,20 +212,20 @@ const local = new Map<string, HandledSlashCommand["kind"]>([
  * the descriptions `describe` gives them, and for those that need what follows them, the hint
  * `hint` gives.
  */
-export function withArdenSlashCommands(
+export function withD7CodeSlashCommands(
   commands: readonly SlashCommand[],
-  describe: (name: ArdenSlashCommand) => string,
-  hint: (name: ArdenArgumentCommand) => string,
+  describe: (name: D7CodeSlashCommand) => string,
+  hint: (name: D7CodeArgumentCommand) => string,
 ): SlashCommand[] {
   const listed = new Set(commands.flatMap((command) => [command.name, ...command.aliases]));
-  const own = ardenSlashCommands
+  const own = d7CodeSlashCommands
     .filter((name) => !listed.has(name))
     .map((name) => ({
       name,
       description: describe(name),
       // What follows /plan and /copy is optional, so the command alone is sent with Enter.
       argumentHint: takesArgument(name) ? hint(name) : "",
-      aliases: ardenAliases[name] ?? [],
+      aliases: d7CodeAliases[name] ?? [],
       builtin: true,
     }));
   return [...commands, ...own];

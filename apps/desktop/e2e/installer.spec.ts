@@ -1,11 +1,11 @@
-// Tests the installer that `pnpm --filter @arden/desktop exec tauri build` makes. They install it
+// Tests the installer that `pnpm --filter @d7/desktop exec tauri build` makes. They install it
 // silently into a folder of their own, look at what it did to the user's PATH, and uninstall it
 // again. The PATH, and the installer's record of the entry it added, are put back exactly as they
 // were, also when they did not exist, after the uninstaller has really ended, whatever happens. The
 // CI runner is a profile of its own that is thrown away; on a developer's computer these tests
 // change the real user PATH while they run.
 //
-//   pnpm --filter @arden/desktop test:e2e:installer
+//   pnpm --filter @d7/desktop test:e2e:installer
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
@@ -19,11 +19,11 @@ import { repoRoot } from "./program";
 const bundle = path.join(repoRoot, "target", "release", "bundle", "nsis");
 
 /**
- * The installer under test: the one ARDEN_E2E_INSTALLER names, or the only one tauri build left in
+ * The installer under test: the one D7_E2E_INSTALLER names, or the only one tauri build left in
  * its folder. Builds of several versions there would leave it to chance which one is tested.
  */
 function installerPath(): string {
-  const named = process.env["ARDEN_E2E_INSTALLER"];
+  const named = process.env["D7_E2E_INSTALLER"];
   if (named) return path.resolve(named);
   const names = existsSync(bundle)
     ? readdirSync(bundle).filter((file) => file.endsWith("-setup.exe"))
@@ -32,7 +32,7 @@ function installerPath(): string {
   if (only === undefined) throw new Error(`No installer in ${bundle}. Build it with tauri build.`);
   if (others.length > 0) {
     throw new Error(
-      `More than one installer in ${bundle} (${names.join(", ")}). Name one with ARDEN_E2E_INSTALLER.`,
+      `More than one installer in ${bundle} (${names.join(", ")}). Name one with D7_E2E_INSTALLER.`,
     );
   }
   return path.join(bundle, only);
@@ -43,7 +43,7 @@ type Stored = { kind: "String" | "ExpandString"; value: string };
 type Place = { key: string; name: string };
 
 const PATH: Place = { key: "Environment", name: "Path" };
-/** Where the installer records the entry it added (crates/arden-cli/src/path_env.rs). */
+/** Where the installer records the entry it added (crates/d7-cli/src/path_env.rs). */
 const RECORD: Place = {
   key: String.raw`Software\valasme\Arden Code`,
   name: "TerminalCommandPathEntry",
@@ -134,7 +134,7 @@ test.describe("the installer", () => {
 
   /** A folder to install into that does not exist yet. */
   function newFolder(): string {
-    scratch = mkdtempSync(path.join(tmpdir(), "arden-e2e-install-"));
+    scratch = mkdtempSync(path.join(tmpdir(), "d7-e2e-install-"));
     return path.join(scratch, "app");
   }
 

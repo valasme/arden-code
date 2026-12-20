@@ -24,7 +24,7 @@ const scripts = z
   .object({ scripts: z.record(z.string(), z.string()) })
   .parse(JSON.parse(read("package.json"))).scripts;
 
-/** The root scripts a command line runs: `pnpm lint`, or `pnpm --filter @arden/desktop test:perf`. */
+/** The root scripts a command line runs: `pnpm lint`, or `pnpm --filter @d7/desktop test:perf`. */
 function pnpmScripts(command: string): string[] {
   return [...command.matchAll(/\bpnpm (?:--filter \S+ )?([\w:-]+)/g)]
     .map((match) => match[1] ?? "")

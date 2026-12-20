@@ -46,7 +46,7 @@ Probed on Claude Code 2.1.334:
   - Local: `.claude/settings.local.json` at the git repository root; beside the project file on Windows, outside git,
     and in the other documented cases.
   - Managed: `managed-settings.json` in `C:\Program Files\ClaudeCode\` or `/etc/claude-code/`. Read only.
-- **A new module in `arden-agents`,** behind IPC commands, deep and small: read a project's memory files, the
+- **A new module in `d7-agents`,** behind IPC commands, deep and small: read a project's memory files, the
   reported ones merged with the user `CLAUDE.md`, the project `CLAUDE.md` and `CLAUDE.local.md`; create a memory file
   and open it; open the auto memory folder; read a project's permission rules by behavior and scope; add and remove a
   rule; read its hooks with their event, matcher, type, command or address, and scope or plugin; set a skill's

@@ -20,7 +20,7 @@ afterAll(() => Promise.all(folders.map((folder) => rm(folder, { recursive: true,
  * Vitest's own variable is left out: under it, the config keeps every page in one chunk.
  */
 async function build(mode: "production" | "debug") {
-  const outDir = await mkdtemp(join(tmpdir(), "arden-renderer-"));
+  const outDir = await mkdtemp(join(tmpdir(), "d7-renderer-"));
   folders.push(outDir);
   const { VITEST: _vitest, VITEST_MODE: _mode, ...env } = process.env;
   const output: string[] = [];

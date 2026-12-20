@@ -29,7 +29,7 @@ function readSettings(dataDir: string) {
 }
 
 function newDataDir() {
-  return mkdtempSync(path.join(tmpdir(), "arden-e2e-settings-"));
+  return mkdtempSync(path.join(tmpdir(), "d7-e2e-settings-"));
 }
 
 function writeSettings(dataDir: string, text: string) {

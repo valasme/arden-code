@@ -31,6 +31,6 @@ is the app's: the logo, back and forward, the search strip and the layout contro
 
 ## Consequences
 
-- The page asks `currentPlatform()` (from `window.__ARDEN_PLATFORM__`) for the frame; a page Rust told
+- The page asks `currentPlatform()` (from `window.__D7_PLATFORM__`) for the frame; a page Rust told
   nothing, such as a component test or a browser, is drawn as on Windows.
 - Dragging, double-click to maximize and resizing an undecorated window come from Tauri on Linux.

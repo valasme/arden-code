@@ -26,7 +26,7 @@ use crate::{launch, restarter};
 
 /// The variable that hands a new start the identities of the one it replaces and of everything that
 /// one started, separated by commas.
-const RESTARTED_FROM_VARIABLE: &str = "ARDEN_CODE_RESTARTED_FROM";
+const RESTARTED_FROM_VARIABLE: &str = "D7_CODE_RESTARTED_FROM";
 
 /// How long a new start waits for the old one. The web engine needs a fraction of a second; past
 /// this, something holds on, and the app starts anyway.

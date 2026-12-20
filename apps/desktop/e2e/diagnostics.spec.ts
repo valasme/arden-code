@@ -9,7 +9,7 @@ import { expect, launchApp, logText, openDevPage, test } from "./fixtures";
 import { killWebViewRenderers } from "./windows";
 
 /** The debug build takes the answer of the file dialog from here, so no dialog has to be clicked. */
-const dialogAnswer = "ARDEN_CODE_FILE_DIALOG_ANSWER";
+const dialogAnswer = "D7_CODE_FILE_DIALOG_ANSWER";
 
 /** The names of the files in a zip, one per line. */
 function zipEntries(zip: string): string {
@@ -31,7 +31,7 @@ function zipEntries(zip: string): string {
 /** A folder for a test's own files, removed afterwards. */
 function withFolder(run: (folder: string) => Promise<void>) {
   return async () => {
-    const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-diagnostics-"));
+    const folder = mkdtempSync(path.join(tmpdir(), "d7-e2e-diagnostics-"));
     try {
       await run(folder);
     } finally {

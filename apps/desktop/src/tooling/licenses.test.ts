@@ -13,7 +13,7 @@ const pathKey = Object.keys(process.env).find((name) => name.toUpperCase() === "
 
 /** A folder with a `pnpm` that only says it is the given version, on Windows and on Linux. */
 async function fakePnpm(version: string) {
-  const folder = await mkdtemp(join(tmpdir(), "arden-pnpm-"));
+  const folder = await mkdtemp(join(tmpdir(), "d7-pnpm-"));
   onTestFinished(() => rm(folder, { recursive: true, force: true }));
   await writeFile(join(folder, "pnpm.cmd"), `@echo ${version}\r\n`);
   await writeFile(join(folder, "pnpm"), `#!/bin/sh\necho ${version}\n`, { mode: 0o755 });
@@ -38,7 +38,7 @@ describe("Generating the license notices (F-448)", () => {
 
 /** A package's folder, with the files given. */
 async function packageFolder(files: Record<string, string>) {
-  const folder = await mkdtemp(join(tmpdir(), "arden-package-"));
+  const folder = await mkdtemp(join(tmpdir(), "d7-package-"));
   onTestFinished(() => rm(folder, { recursive: true, force: true }));
   await mkdir(join(folder, "LICENSES"));
   await Promise.all(

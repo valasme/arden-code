@@ -1,5 +1,5 @@
 [package]
-name = "arden-desktop"
+name = "d7-desktop"
 description = "Arden Code: a desktop cockpit for Claude Code, on Windows and Linux"
 version.workspace = true
 edition.workspace = true
@@ -11,7 +11,7 @@ authors.workspace = true
 default-run = "arden-code"
 
 [lib]
-name = "arden_desktop_lib"
+name = "d7_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
@@ -22,12 +22,12 @@ path = "src/main.rs"
 tauri-build = { version = "2.6", features = ["isolation"] }
 
 [dependencies]
-arden-agents.workspace = true
-arden-core.workspace = true
-arden-diagnostics.workspace = true
-arden-process.workspace = true
-arden-settings.workspace = true
-arden-windows.workspace = true
+d7-agents.workspace = true
+d7-core.workspace = true
+d7-diagnostics.workspace = true
+d7-process.workspace = true
+d7-settings.workspace = true
+d7-windows.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
@@ -47,8 +47,8 @@ tracing = "0.1"
 tauri-specta = { version = "=2.0.0-rc.25", features = ["derive", "typescript"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-arden-cli = { path = "../../../crates/arden-cli" }
-arden-linux.workspace = true
+d7-cli = { path = "../../../crates/d7-cli" }
+d7-linux.workspace = true
 gtk = "0.18"
 libc = "0.2"
 webkit2gtk = { version = "2.0", features = ["v2_40"] }

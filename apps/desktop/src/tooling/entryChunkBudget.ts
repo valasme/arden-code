@@ -10,7 +10,7 @@ const kilobytes = (bytes: number) => `${Math.round(bytes / 1000)} kB`;
  */
 export function entryChunkBudget(budget: number): Plugin {
   return {
-    name: "arden:entry-chunk-budget",
+    name: "d7:entry-chunk-budget",
     apply: "build",
     generateBundle(_options, bundle) {
       for (const chunk of Object.values(bundle)) {

@@ -2,12 +2,12 @@
 //! window, links and pages. Each one returns a typed `AppError` on failure (ADR 0008).
 
 use crate::{notifications, platform, restart};
-use arden_core::AppInfo;
-use arden_core::error::{AppError, ErrorCode};
-use arden_core::links;
-use arden_core::paths::AppPaths;
-use arden_core::reset;
-use arden_settings::service::SettingsService;
+use d7_core::AppInfo;
+use d7_core::error::{AppError, ErrorCode};
+use d7_core::links;
+use d7_core::paths::AppPaths;
+use d7_core::reset;
+use d7_settings::service::SettingsService;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::path::PathBuf;
@@ -26,7 +26,7 @@ use tauri_plugin_opener::OpenerExt;
 #[tauri::command]
 #[specta::specta]
 pub fn app_info() -> Result<AppInfo, AppError> {
-    Ok(arden_core::app_info())
+    Ok(d7_core::app_info())
 }
 
 /// What the About page shows besides the app's own version.
@@ -65,7 +65,7 @@ pub fn get_system_info() -> Result<SystemInfo, AppError> {
 /// What is known about this build and this computer, as text for a bug report. It holds nothing
 /// about the person.
 pub(crate) fn system_info_text() -> String {
-    let app = arden_core::app_info();
+    let app = d7_core::app_info();
     format!(
         "{} {}\nBuild: {} ({})\n{}: {}\n{}: {}",
         app.name,
@@ -123,15 +123,15 @@ fn show_windows_menu(window: &tauri::WebviewWindow, at: Option<PagePoint>) -> Re
     };
     let handle = window.hwnd().map_err(|error| failed(&error))?.0 as isize;
     let Some(at) = at else {
-        return arden_windows::system_menu::show(handle).map_err(|error| failed(&error));
+        return d7_windows::system_menu::show(handle).map_err(|error| failed(&error));
     };
     let scale = window.scale_factor().map_err(|error| failed(&error))?;
-    let point = arden_windows::system_menu::client_point(at.x, at.y, scale);
+    let point = d7_windows::system_menu::client_point(at.x, at.y, scale);
     // The menu runs on the window's own thread and returns once it closes, so the command does not
     // wait for it: a failure from then on is only logged, as the page has moved on.
     window
         .run_on_main_thread(move || {
-            if let Err(error) = arden_windows::system_menu::show_at(handle, point) {
+            if let Err(error) = d7_windows::system_menu::show_at(handle, point) {
                 tracing::warn!(%error, "the window menu could not be opened");
             }
         })
@@ -190,7 +190,7 @@ pub fn send_test_notification(
 ) -> Result<bool, AppError> {
     let enabled = settings.get().notifications.desktop;
     // The title is the product's name, which is not translated.
-    let title = arden_core::APP_NAME;
+    let title = d7_core::APP_NAME;
     let body = &crate::catalog::text("native.notifications.test", &[]);
     #[cfg(debug_assertions)]
     let shown = match std::env::var_os(notifications::FILE_VARIABLE) {
@@ -204,7 +204,7 @@ pub fn send_test_notification(
 
 /// Opens a link from an agent's reply in the program the system uses for it. A web address opens
 /// straight away; other kinds only when `confirmed` says the person agreed; some never (see
-/// `arden_core::links`). The decision is made here, whatever the page asked for.
+/// `d7_core::links`). The decision is made here, whatever the page asked for.
 ///
 /// # Errors
 ///
@@ -264,7 +264,7 @@ fn dialog_answer<E: std::fmt::Display>(
 /// `ARD-APP-001` when the dialog failed.
 pub(crate) async fn choose_folder(app: &AppHandle) -> Result<Option<PathBuf>, AppError> {
     #[cfg(debug_assertions)]
-    if let Some(answer) = std::env::var_os("ARDEN_CODE_FOLDER_DIALOG_ANSWER") {
+    if let Some(answer) = std::env::var_os("D7_CODE_FOLDER_DIALOG_ANSWER") {
         return Ok(Some(PathBuf::from(answer)));
     }
     let app = app.clone();
@@ -285,7 +285,7 @@ pub(crate) async fn choose_file(
     kind: FileKind,
 ) -> Result<Option<PathBuf>, AppError> {
     #[cfg(debug_assertions)]
-    if let Some(answer) = std::env::var_os("ARDEN_CODE_FILE_DIALOG_ANSWER") {
+    if let Some(answer) = std::env::var_os("D7_CODE_FILE_DIALOG_ANSWER") {
         return Ok(Some(PathBuf::from(answer)));
     }
     let app = app.clone();

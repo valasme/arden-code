@@ -24,7 +24,7 @@ Every option was weighed by [the councils](../research/claude-agent-councils.md)
 
 ## Decision
 
-- **Arden Code speaks the protocol itself, in Rust.** The Claude driver in `arden-agents` starts the person's own
+- **Arden Code speaks the protocol itself, in Rust.** The Claude driver in `d7-agents` starts the person's own
   `claude` with `-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages
   --permission-prompt-tool stdio --permission-mode default`, and `--session-id` or `--resume`. No SDK, no community
   crate, no JavaScript runtime and no MCP server.

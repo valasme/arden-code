@@ -9,13 +9,13 @@ import { executable, expect, launchApp, test } from "./fixtures";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 /** The terminal command from `pnpm build:debug`, which starts the debug build of the app. */
-const command = path.join(repoRoot, "target", "debug", "arden-cli.exe");
+const command = path.join(repoRoot, "target", "debug", "d7-cli.exe");
 
 function runCommand(args: string[], cwd?: string) {
   return spawnSync(command, args, {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, ARDEN_CODE_APP: executable },
+    env: { ...process.env, D7_CODE_APP: executable },
     timeout: 30_000,
   });
 }
@@ -24,7 +24,7 @@ test.describe("the arden-code terminal command", () => {
   let folder: string;
 
   test.beforeEach(() => {
-    folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-project-"));
+    folder = mkdtempSync(path.join(tmpdir(), "d7-e2e-project-"));
     mkdirSync(path.join(folder, "my-project"));
   });
 

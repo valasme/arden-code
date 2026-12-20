@@ -1,14 +1,14 @@
 //! Windows 11's Snap Layouts on the title bar's Maximize button (ADR 0009). The page says where its
-//! button is; an overlay from `arden-windows` covers it and tells Windows that it is a Maximize
+//! button is; an overlay from `d7-windows` covers it and tells Windows that it is a Maximize
 //! button. The overlay takes the button's pointer input, so it also says how the button should look
 //! and when it was clicked.
 //!
 //! Linux has no Snap Layouts: the desktop owns the window's place (ADR 0060). There is no overlay,
 //! and the command does nothing.
 
-use arden_core::error::AppError;
+use d7_core::error::AppError;
 #[cfg(windows)]
-use arden_windows::snap_layouts::{Area, Event, Look, MaximizeOverlay};
+use d7_windows::snap_layouts::{Area, Event, Look, MaximizeOverlay};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;

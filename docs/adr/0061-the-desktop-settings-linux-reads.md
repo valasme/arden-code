@@ -28,5 +28,5 @@ in a different place, and not always the same way on Wayland and X11 or on GNOME
 ## Consequences
 
 - No D-Bus or portal client is added: GTK, which Tauri links already, answers the text size.
-- `SystemPreferences` and the stand-in file of debug builds move to `arden-core`, shared by both
+- `SystemPreferences` and the stand-in file of debug builds move to `d7-core`, shared by both
   platforms' crates.

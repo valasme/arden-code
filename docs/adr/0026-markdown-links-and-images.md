@@ -12,7 +12,7 @@ An agent's text is untrusted. It can hold raw HTML, tracking images, and links t
 - **Streamdown draws the Markdown** (ADR 0016), with `@streamdown/code` for highlighting. Highlighting uses Shiki's JavaScript regex engine, so no WebAssembly is needed and the content security policy stays as strict as it was. Grammars load on demand from the app's own files.
 - **Raw HTML is dropped** (`skipHtml`). A script, an iframe or an `onclick` in a reply is not drawn.
 - **Images are never loaded**, whatever their address. The reply shows "Image not shown" with the picture's description. A remote picture is a way to track a person, and the policy already forbids it (`img-src 'self' data:`); this makes it visible.
-- **Links have three kinds**, decided by `arden_core::links` in Rust and mirrored by `linkKind.ts` in the UI, both tested against one list of cases (`crates/arden-core/link-cases.json`):
+- **Links have three kinds**, decided by `d7_core::links` in Rust and mirrored by `linkKind.ts` in the UI, both tested against one list of cases (`crates/d7-core/link-cases.json`):
   - a web address (`http`, `https`) opens in the default browser at once;
   - anything Windows would hand to another program (`mailto:`, custom schemes, a `file:` link to a document on this computer) is opened only after the person confirms, in a dialog that shows the address and starts on Cancel;
   - script and data links, programs (`file:` links to `.exe`, `.bat`, `.ps1` and the like), and links to another computer (`file://server/share`, which would send the person's credentials) are never opened, and are shown as plain text.

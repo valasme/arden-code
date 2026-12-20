@@ -96,7 +96,7 @@ test.describe("sessions in the real app", () => {
 
 test.describe("sessions kept between starts in the real app", () => {
   test("a session and its reply are there after the app is closed and started again", async () => {
-    const dataDir = mkdtempSync(path.join(tmpdir(), "arden-e2e-sessions-"));
+    const dataDir = mkdtempSync(path.join(tmpdir(), "d7-e2e-sessions-"));
     try {
       const first = await launchApp({ dataDir });
       try {
@@ -126,7 +126,7 @@ test.describe("sessions kept between starts in the real app", () => {
   });
 
   test("the session open last time opens again at the next start, unless the person starts fresh", async () => {
-    const dataDir = mkdtempSync(path.join(tmpdir(), "arden-e2e-restore-"));
+    const dataDir = mkdtempSync(path.join(tmpdir(), "d7-e2e-restore-"));
     const onStartup = () =>
       z
         .object({ general: z.object({ onStartup: z.string() }) })
@@ -171,7 +171,7 @@ test.describe("sessions kept between starts in the real app", () => {
   });
 
   test("an archived session stays archived after a restart, and comes back from the archived sessions page", async () => {
-    const dataDir = mkdtempSync(path.join(tmpdir(), "arden-e2e-archive-"));
+    const dataDir = mkdtempSync(path.join(tmpdir(), "d7-e2e-archive-"));
     try {
       const first = await launchApp({ dataDir });
       try {
@@ -208,7 +208,7 @@ test.describe("sessions kept between starts in the real app", () => {
   });
 
   test("Ctrl+Shift+N starts a linked session, and the links lead both ways, also after a restart", async () => {
-    const dataDir = mkdtempSync(path.join(tmpdir(), "arden-e2e-link-"));
+    const dataDir = mkdtempSync(path.join(tmpdir(), "d7-e2e-link-"));
     try {
       const first = await launchApp({ dataDir });
       try {

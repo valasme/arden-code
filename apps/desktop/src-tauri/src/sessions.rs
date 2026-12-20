@@ -8,22 +8,22 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
-use arden_agents::background::BackgroundWork;
-use arden_agents::claude::catalog::Catalog;
-use arden_agents::driver::{Answer, AnsweredSideQuestion, PlanAnswer, SideAnswerEvent};
-use arden_agents::files::{FileMatch, ProjectFiles};
-use arden_agents::folders::FolderProblem;
-use arden_agents::model::{
+use d7_agents::background::BackgroundWork;
+use d7_agents::claude::catalog::Catalog;
+use d7_agents::driver::{Answer, AnsweredSideQuestion, PlanAnswer, SideAnswerEvent};
+use d7_agents::files::{FileMatch, ProjectFiles};
+use d7_agents::folders::FolderProblem;
+use d7_agents::model::{
     AgentKind, ApprovalAction, ApprovalState, Effort, Item, Model, NewSession, PermissionMode,
     PlanState, Project, QuestionAnswer, QuestionState, Session, SessionList, SessionSummary, Turn,
     TurnEvent, TurnPage,
 };
-use arden_agents::playground::PLAYGROUND_ID;
-use arden_agents::rewind::{FilesRefusal, RewindPreview, RewindScope, Rewound};
-use arden_agents::store::{OpenProblem, SessionEvent, SessionStore, StoreError};
-use arden_core::error::{AppError, ErrorCode};
-use arden_settings::service::SettingsService;
-use arden_settings::settings::OnStartup;
+use d7_agents::playground::PLAYGROUND_ID;
+use d7_agents::rewind::{FilesRefusal, RewindPreview, RewindScope, Rewound};
+use d7_agents::store::{OpenProblem, SessionEvent, SessionStore, StoreError};
+use d7_core::error::{AppError, ErrorCode};
+use d7_settings::service::SettingsService;
+use d7_settings::settings::OnStartup;
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -287,7 +287,7 @@ pub async fn find_files(
 /// what it can do or to ask for the usage limits.
 pub fn playground_folder(sessions: &Sessions) -> Option<std::path::PathBuf> {
     sessions
-        .project(arden_agents::playground::PLAYGROUND_ID)
+        .project(d7_agents::playground::PLAYGROUND_ID)
         .map(|project| std::path::PathBuf::from(project.path))
 }
 
@@ -408,7 +408,7 @@ pub fn report_events_to(app: &tauri::AppHandle, sessions: &SessionStore) {
             event,
         } => {
             if let Some(body) = waiting_notice(agent, &event) {
-                crate::notifications::notify_when_away(&page, arden_core::APP_NAME, &body);
+                crate::notifications::notify_when_away(&page, d7_core::APP_NAME, &body);
             }
             let _ = TurnChangedByItself { session_id, event }.emit(&page);
         }
@@ -956,7 +956,7 @@ pub fn resolve_folder(
         .project(&project_id)
         .ok_or_else(|| AppError::new(ErrorCode::SessionNotFound))?;
     let home = app.path().home_dir().ok();
-    let folder = arden_agents::folders::resolve(&typed, Path::new(&project.path), home.as_deref())
+    let folder = d7_agents::folders::resolve(&typed, Path::new(&project.path), home.as_deref())
         .map_err(|problem| match problem {
             FolderProblem::NotFound => AppError::new(ErrorCode::FolderNotFound),
             FolderProblem::Network => AppError::new(ErrorCode::NetworkFolder),
@@ -1295,7 +1295,7 @@ pub fn send_message(
     thread::spawn(move || {
         let saved = store.stream_reply_telling(&session_id, &running, &told, |event| {
             if let Some(body) = waiting_notice(agent, event) {
-                crate::notifications::notify_when_away(&app, arden_core::APP_NAME, &body);
+                crate::notifications::notify_when_away(&app, d7_core::APP_NAME, &body);
             }
             on_event.send(event.clone()).is_ok()
         });
@@ -1413,9 +1413,9 @@ pub fn take_pending_open(pending: State<'_, PendingOpen>) -> Result<Option<Strin
 mod tests {
     use std::path::Path;
 
-    use arden_agents::demo::DemoDriver;
-    use arden_agents::driver::Agents;
-    use arden_agents::playground;
+    use d7_agents::demo::DemoDriver;
+    use d7_agents::driver::Agents;
+    use d7_agents::playground;
 
     use super::*;
 

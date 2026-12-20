@@ -258,7 +258,7 @@ test.describe("Claude in the real app", () => {
   });
 
   test("Claude Code starts in the permission mode chosen, and takes another at once", async () => {
-    const dataDir = mkdtempSync(path.join(tmpdir(), "arden-e2e-data-"));
+    const dataDir = mkdtempSync(path.join(tmpdir(), "d7-e2e-data-"));
     const log = path.join(dataDir, "claude.log");
     const claude = claudeOnPath({ log });
     const app = await launchApp({ dataDir, env: claude.env });
@@ -306,7 +306,7 @@ test.describe("Claude in the real app", () => {
   });
 
   test("Bypass permissions, once allowed, starts Claude Code again so that it can, and turning it off goes back to Manual", async () => {
-    const dataDir = mkdtempSync(path.join(tmpdir(), "arden-e2e-data-"));
+    const dataDir = mkdtempSync(path.join(tmpdir(), "d7-e2e-data-"));
     const log = path.join(dataDir, "claude.log");
     const claude = claudeOnPath({ log });
     const app = await launchApp({ dataDir, env: claude.env });
@@ -391,7 +391,7 @@ test.describe("Claude in the real app", () => {
   });
 
   test("a Claude session carries on its conversation after Arden Code restarts", async () => {
-    const dataDir = mkdtempSync(path.join(tmpdir(), "arden-e2e-data-"));
+    const dataDir = mkdtempSync(path.join(tmpdir(), "d7-e2e-data-"));
     const log = path.join(dataDir, "claude-starts.log");
     const claude = claudeOnPath({ log });
     try {
@@ -444,11 +444,11 @@ test.describe("Claude in the real app", () => {
   });
 
   test("Ctrl+O opens a folder, and Claude works there once the folder is trusted", async () => {
-    const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-project-"));
+    const folder = mkdtempSync(path.join(tmpdir(), "d7-e2e-project-"));
     const log = path.join(folder, "..", `${path.basename(folder)}-claude.log`);
     const claude = claudeOnPath({ log });
     const app = await launchApp({
-      env: { ...claude.env, ARDEN_CODE_FOLDER_DIALOG_ANSWER: folder },
+      env: { ...claude.env, D7_CODE_FOLDER_DIALOG_ANSWER: folder },
     });
     try {
       const { page } = app;
@@ -485,7 +485,7 @@ test.describe("Claude in the real app", () => {
   });
 
   test("archiving a Claude session ends its Claude Code", async () => {
-    const dataDir = mkdtempSync(path.join(tmpdir(), "arden-e2e-data-"));
+    const dataDir = mkdtempSync(path.join(tmpdir(), "d7-e2e-data-"));
     const log = path.join(dataDir, "claude.log");
     const claude = claudeOnPath({ log });
     const app = await launchApp({ dataDir, env: claude.env });
@@ -571,14 +571,14 @@ test.describe("Claude in the real app", () => {
   });
 
   test("a file of the project is mentioned with @, before the project is trusted, and reaches Claude Code as typed", async () => {
-    const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-project-"));
+    const folder = mkdtempSync(path.join(tmpdir(), "d7-e2e-project-"));
     writeFileSync(path.join(folder, "GLOSSARY.md"), "# Glossary\n");
     writeFileSync(path.join(folder, ".gitignore"), "build/\n");
     mkdirSync(path.join(folder, "build"));
     writeFileSync(path.join(folder, "build", "glossary-copy.md"), "");
     const claude = claudeOnPath();
     const app = await launchApp({
-      env: { ...claude.env, ARDEN_CODE_FOLDER_DIALOG_ANSWER: folder },
+      env: { ...claude.env, D7_CODE_FOLDER_DIALOG_ANSWER: folder },
     });
     try {
       const { page } = app;
@@ -614,7 +614,7 @@ test.describe("Claude in the real app", () => {
   });
 
   test("an older model that Claude Code lists is chosen by its full id and passed to it", async () => {
-    const dataDir = mkdtempSync(path.join(tmpdir(), "arden-e2e-data-"));
+    const dataDir = mkdtempSync(path.join(tmpdir(), "d7-e2e-data-"));
     const log = path.join(dataDir, "claude.log");
     const claude = claudeOnPath({ log });
     const app = await launchApp({ dataDir, env: claude.env });
@@ -674,11 +674,11 @@ test.describe("Claude in the real app", () => {
   });
 
   test("rewinding the turns and files puts back the file Claude wrote, and takes back the turns and the message", async () => {
-    const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-rewind-"));
+    const folder = mkdtempSync(path.join(tmpdir(), "d7-e2e-rewind-"));
     const notes = path.join(folder, "notes.txt");
     const claude = claudeOnPath();
     const app = await launchApp({
-      env: { ...claude.env, ARDEN_CODE_FOLDER_DIALOG_ANSWER: folder },
+      env: { ...claude.env, D7_CODE_FOLDER_DIALOG_ANSWER: folder },
     });
     try {
       const { page } = app;

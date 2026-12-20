@@ -14,7 +14,7 @@ import "@/styles/global.css";
 const entry = (over: Partial<Entry>): Entry => ({
   timestamp: "2026-09-30T14:05:09.123Z",
   level: "info",
-  source: "arden_desktop::window",
+  source: "d7_desktop::window",
   message: "window created",
   code: null,
   ...over,
@@ -23,13 +23,13 @@ const entry = (over: Partial<Entry>): Entry => ({
 const entries: Entry[] = [
   entry({
     level: "error",
-    source: "arden_settings::store",
+    source: "d7_settings::store",
     message: "save failed",
     code: "ARD-SET-001",
   }),
-  entry({ level: "warn", source: "arden_desktop::webview", message: "web engine stopped" }),
+  entry({ level: "warn", source: "d7_desktop::webview", message: "web engine stopped" }),
   entry({ level: "info", message: "window created" }),
-  entry({ level: "debug", source: "arden_settings::service", message: "settings changed" }),
+  entry({ level: "debug", source: "d7_settings::service", message: "settings changed" }),
 ];
 
 /** What Rust reads: entries, or a whole read, or a failure (a thrown code). */
@@ -82,7 +82,7 @@ describe("The log viewer", () => {
     expect(rows()).toHaveLength(4);
     const first = within(screen.getAllByRole("row")[1] ?? document.body);
     expect(first.getByText("Error")).toBeVisible();
-    expect(first.getByText("arden_settings::store")).toBeVisible();
+    expect(first.getByText("d7_settings::store")).toBeVisible();
     expect(first.getByText(/save failed/)).toBeVisible();
     expect(first.getByText("(ARD-SET-001)")).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("Entries 1–4 of 4.");
@@ -117,7 +117,7 @@ describe("The log viewer", () => {
     renderViewer();
     await screen.findByRole("table");
 
-    await user.selectOptions(screen.getByLabelText("Source"), "arden_settings::service");
+    await user.selectOptions(screen.getByLabelText("Source"), "d7_settings::service");
 
     expect(rows()).toHaveLength(1);
     expect(screen.getByText("settings changed")).toBeVisible();
@@ -277,18 +277,18 @@ describe("The log viewer", () => {
     const user = userEvent.setup();
     renderViewer();
     await screen.findByRole("table");
-    await user.selectOptions(screen.getByLabelText("Source"), "arden_settings::service");
+    await user.selectOptions(screen.getByLabelText("Source"), "d7_settings::service");
 
-    current = entries.filter((item) => item.source !== "arden_settings::service");
+    current = entries.filter((item) => item.source !== "d7_settings::service");
     await user.click(screen.getByRole("button", { name: "Refresh" }));
 
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent("No entry matches.");
     });
     const source = screen.getByLabelText<HTMLSelectElement>("Source");
-    expect(source.value).toBe("arden_settings::service");
+    expect(source.value).toBe("d7_settings::service");
     expect(
-      within(source).getByRole("option", { name: "arden_settings::service" }),
+      within(source).getByRole("option", { name: "d7_settings::service" }),
     ).toBeInTheDocument();
   });
 

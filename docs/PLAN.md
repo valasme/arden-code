@@ -63,7 +63,7 @@ All of it is production-grade, so real features plug into it later.
 | Terminal command | `arden-code`, a console launcher the installer adds to the user PATH ([ADR 0021](adr/0021-terminal-command.md)) |
 | Settings file | `%APPDATA%\io.github.valasme.arden\settings.json` |
 | Logs, crash reports, cache | `%LOCALAPPDATA%\io.github.valasme.arden\` |
-| Internal names | Rust crates `arden-*`, private JS workspace packages `@arden/*` |
+| Internal names | Rust crates `arden-*`, private JS workspace packages `@d7/*` |
 | Version | SemVer from `0.1.0`, kept in one place and bumped by release-please |
 | License | MIT, brand assets included. Bundled fonts keep the SIL Open Font License 1.1 |
 
@@ -106,7 +106,7 @@ All of it is production-grade, so real features plug into it later.
 ```text
 arden-code/
 ├─ apps/
-│  └─ desktop/                  @arden/desktop: React + Vite UI
+│  └─ desktop/                  @d7/desktop: React + Vite UI
 │     ├─ src/
 │     │  ├─ app/                providers, router, root layout
 │     │  ├─ routes/             TanStack Router file routes
@@ -120,15 +120,15 @@ arden-code/
 │     ├─ public/brand/          generated brand assets
 │     └─ src-tauri/             Tauri app crate (binary: arden-code)
 ├─ crates/
-│  ├─ arden-core/               domain types, IDs, AppError and error codes
-│  ├─ arden-settings/           schema, defaults, migrations, persistence, file watching
-│  ├─ arden-diagnostics/        logging, redaction, crash reports, diagnostics bundle
-│  ├─ arden-process/            process supervisor (Job Objects; process groups on Linux), CLI resolution
-│  ├─ arden-agents/             AgentDriver trait + Demo driver
-│  ├─ arden-windows/            Win32 integration: Snap Layouts, text scale, regional format
-│  ├─ arden-linux/              Linux integration: processes, text size, regional format, the system's name
-│  └─ arden-cli/                console launcher, installed as bin\arden-code.exe
-├─ brand/                       @arden/brand: logo sources, fonts, build script, outputs
+│  ├─ d7-core/               domain types, IDs, AppError and error codes
+│  ├─ d7-settings/           schema, defaults, migrations, persistence, file watching
+│  ├─ d7-diagnostics/        logging, redaction, crash reports, diagnostics bundle
+│  ├─ d7-process/            process supervisor (Job Objects; process groups on Linux), CLI resolution
+│  ├─ d7-agents/             AgentDriver trait + Demo driver
+│  ├─ d7-windows/            Win32 integration: Snap Layouts, text scale, regional format
+│  ├─ d7-linux/              Linux integration: processes, text size, regional format, the system's name
+│  └─ d7-cli/                console launcher, installed as bin\arden-code.exe
+├─ brand/                       @d7/brand: logo sources, fonts, build script, outputs
 ├─ docs/                        PLAN.md, adr/, dev-setup.md
 ├─ .github/                     CI workflows, issue templates, Renovate config
 ├─ Cargo.toml                   Cargo workspace (single target/ at the root)
@@ -281,7 +281,7 @@ The sidebar lists the pinned sessions, then each project's other sessions, the m
   - the layout controls before the window buttons, kept with the title bar of Windows too
 - **Snap Layouts:** Windows 11 shows its layout picker when the pointer rests on Maximize, but only if the window reports that spot as a maximize button (`WM_NCHITTEST` returning `HTMAXBUTTON`).
   - Tauri doesn't support this yet ([tauri#4531](https://github.com/tauri-apps/tauri/issues/4531)).
-  - So `arden-windows` places a small native overlay over our Maximize button. We write it ourselves rather than depend on a lightly used plugin.
+  - So `d7-windows` places a small native overlay over our Maximize button. We write it ourselves rather than depend on a lightly used plugin.
 - **Fallback:** Settings → Advanced → "Use the system title bar".
 - **No Mica or Acrylic:** the flat, opaque theme is intentional.
 
@@ -304,7 +304,7 @@ On a settings page the sidebar shows Back, the settings search and the tabs inst
 
 There is no language picker until a second language exists.
 
-**How settings are stored** (`arden-settings`):
+**How settings are stored** (`d7-settings`):
 - **Schema:** typed, with defaults. A `settings.schema.json` is generated next to the file so editors can autocomplete it.
 - **Versioning:** versioned migrations upgrade old files.
 - **Safe writes:** each save writes a temporary file of its own, flushes it to the disk and renames it over the real one. A last-known-good backup is kept.
@@ -638,13 +638,13 @@ The mark is a graphic, not text. It contrasts 2.4:1 against white and 8.2:1 agai
 
 ### 8.3 Asset pipeline
 
-`pnpm brand:build` (package `@arden/brand`) generates every asset from code. The outputs are committed. `pnpm brand:check`, which CI runs, builds them again in a temporary folder and fails when a file differs, is missing, or is no longer built; it writes nothing.
+`pnpm brand:build` (package `@d7/brand`) generates every asset from code. The outputs are committed. `pnpm brand:check`, which CI runs, builds them again in a temporary folder and fails when a file differs, is missing, or is no longer built; it writes nothing.
 
 1. **The mark** is generated from the parameters above and merged into a single clean vector shape. A pixel test compares it against the reference image and requires at least 0.95 overlap.
 2. **The wordmark:** "Arden Code" set in Lora Regular (OFL) and converted to outlines with opentype.js.
 3. **Lockups** are composed in every color variant and saved as SVG masters.
 4. **PNGs** are rendered with resvg. At 32 px and below, the grid snaps to whole pixels so small icons stay sharp.
-5. **App icons:** the master is the mark on its tile, snapped to whole pixels at 32 px and below. `pnpm brand:build` runs Tauri's icon generator on the 1024 px master for Tauri's icon set, then replaces `icon.ico` with a hand-tuned multi-size version. To run Tauri's generator by hand from the repository's root: `pnpm --filter @arden/desktop exec tauri icon <png>`.
+5. **App icons:** the master is the mark on its tile, snapped to whole pixels at 32 px and below. `pnpm brand:build` runs Tauri's icon generator on the 1024 px master for Tauri's icon set, then replaces `icon.ico` with a hand-tuned multi-size version. To run Tauri's generator by hand from the repository's root: `pnpm --filter @d7/desktop exec tauri icon <png>`.
 6. **Everything else** comes from the same script: installer images, README headers, the social preview, and the React components.
 
 ### 8.4 Asset checklist
@@ -812,7 +812,7 @@ The foundation is built in this order. Each milestone ends with green CI and a c
 | # | Milestone | Done when |
 |---|---|---|
 | M0 | **Tooling:** workspaces, toolchain pins, Oxlint and oxfmt, TypeScript 7, lefthook, commitlint, CI, Renovate, `SECURITY.md` / `CONTRIBUTING.md` / `PRIVACY.md`, issue templates | An empty app builds and passes CI |
-| M1 | **Brand:** the `@arden/brand` pipeline, every asset in §8.4, the pixel test, the Affinity library | `pnpm brand:build` gives identical output on every run, and the Affinity document exists |
+| M1 | **Brand:** the `@d7/brand` pipeline, every asset in §8.4, the pixel test, the Affinity library | `pnpm brand:build` gives identical output on every run, and the Affinity document exists |
 | M2 | **Shell:** Tauri 2.12 app with the identifier and per-user installer config, security policy, capabilities, isolation, single instance, window memory, custom title bar with Snap Layouts, no-flash startup, theme and fonts, layout and routing | The window behaves like a native Windows 11 app, and the theme passes the contrast checks |
 | M3 | **Rust services:** settings, logging and redaction, error codes, diagnostics bundle, crash handling, process supervisor and CLI detection, notifications, updater wiring, regional format and text scale, the `arden-code` launcher and argument forwarding | Every service has tests, and the bindings are generated |
 | M4 | **Settings UI:** all seven tabs, search, instant apply, reset, shortcut rebinding | Every setting in §6.3 works and survives a restart |
@@ -829,7 +829,7 @@ The foundation is built in this order. Each milestone ends with green CI and a c
 | tauri-specta 2 is still a release candidate | Pin the version; check for binding drift; keep the Rust–UI layer small |
 | TanStack Hotkeys (alpha), oxfmt (beta) and Oxlint JS plugins (alpha) aren't at 1.0 | Wrap them behind our own registry; Prettier is the fallback formatter |
 | Tauri 3 will bring breaking changes | Stay on 2.x until 3.0 is stable; keep runtime-specific code isolated |
-| The Snap Layouts overlay is custom Win32 code | Isolated in `arden-windows`, with a manual test checklist; the system title bar setting is the fallback |
+| The Snap Layouts overlay is custom Win32 code | Isolated in `d7-windows`, with a manual test checklist; the system title bar setting is the fallback |
 | Anthropic's rules for programmatic use keep changing | Only ever launch the user's own CLI; keep [vendors.md](vendors.md) current; never handle credentials |
 | Claude Code's control protocol changes | A minimum version, parsing that ignores what it does not know, recorded frames in the tests |
 | Claude Code makes `--bare` the default for `-p` | Opt out in the driver; otherwise the person's sign-in stops working |

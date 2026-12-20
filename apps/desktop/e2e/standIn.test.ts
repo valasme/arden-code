@@ -9,7 +9,7 @@ import { defaultStandIn, standInVariable } from "./standIn";
 describe("The system settings that the app under test follows", () => {
   let folder = "";
   beforeEach(() => {
-    folder = mkdtempSync(path.join(tmpdir(), "arden-standin-test-"));
+    folder = mkdtempSync(path.join(tmpdir(), "d7-standin-test-"));
   });
   afterEach(() => rmSync(folder, { recursive: true, force: true }));
 

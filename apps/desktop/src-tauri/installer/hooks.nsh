@@ -5,18 +5,18 @@
 
 ; The terminal command (ADR 0021): a small console program, built before the installer, that is
 ; installed as bin\arden-code.exe next to the app.
-!define ARDEN_CLI "${__FILEDIR__}\..\..\..\..\target\release\arden-cli.exe"
+!define D7_CLI "${__FILEDIR__}\..\..\..\..\target\release\d7-cli.exe"
 
-Var ArdenPathCheckbox
+Var D7PathCheckbox
 ; "0" when the person cleared the box. Anything else means the command goes on the PATH.
-Var ArdenAddToPath
+Var D7AddToPath
 
 ; A question before the installer starts: put the command on the PATH? It is not asked when nobody is
 ; there to answer (a silent or passive install), or when the app is being updated, which leaves the
 ; PATH as the person had it.
-Page custom ArdenOptionsCreate ArdenOptionsLeave
+Page custom D7OptionsCreate D7OptionsLeave
 
-Function ArdenOptionsCreate
+Function D7OptionsCreate
   ${If} ${Silent}
     Abort
   ${EndIf}
@@ -38,17 +38,17 @@ Function ArdenOptionsCreate
   ${NSD_CreateLabel} 0 0 100% 36u "$(terminalCommandText)"
   Pop $0
   ${NSD_CreateCheckbox} 0 44u 100% 12u "$(addCommandToPath)"
-  Pop $ArdenPathCheckbox
-  ${NSD_Check} $ArdenPathCheckbox
+  Pop $D7PathCheckbox
+  ${NSD_Check} $D7PathCheckbox
   nsDialogs::Show
 FunctionEnd
 
-Function ArdenOptionsLeave
-  ${NSD_GetState} $ArdenPathCheckbox $0
+Function D7OptionsLeave
+  ${NSD_GetState} $D7PathCheckbox $0
   ${If} $0 == ${BST_CHECKED}
-    StrCpy $ArdenAddToPath "1"
+    StrCpy $D7AddToPath "1"
   ${Else}
-    StrCpy $ArdenAddToPath "0"
+    StrCpy $D7AddToPath "0"
   ${EndIf}
 FunctionEnd
 
@@ -62,11 +62,11 @@ FunctionEnd
 
 !macro NSIS_HOOK_POSTINSTALL
   CreateDirectory "$INSTDIR\bin"
-  File "/oname=$INSTDIR\bin\arden-code.exe" "${ARDEN_CLI}"
+  File "/oname=$INSTDIR\bin\arden-code.exe" "${D7_CLI}"
 
   ; On the PATH unless the box was cleared, /NOPATH was given, or this is an update.
   StrCpy $R9 1
-  ${If} $ArdenAddToPath == "0"
+  ${If} $D7AddToPath == "0"
     StrCpy $R9 0
   ${EndIf}
   ${GetOptions} $CMDLINE "/NOPATH" $R8

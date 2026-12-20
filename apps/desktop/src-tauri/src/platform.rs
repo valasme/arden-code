@@ -2,13 +2,13 @@
 //! own for what only it does; the rest of the app asks through here.
 
 #[cfg(target_os = "linux")]
-pub use arden_linux::{preferences, process};
+pub use d7_linux::{preferences, process};
 #[cfg(windows)]
-pub use arden_windows::{preferences, process};
+pub use d7_windows::{preferences, process};
 
 /// Where the page finds which platform it runs on. `src/lib/platform.ts` reads the same name; a
 /// contract test checks that they agree.
-pub const PLATFORM_GLOBAL: &str = "__ARDEN_PLATFORM__";
+pub const PLATFORM_GLOBAL: &str = "__D7_PLATFORM__";
 
 /// The platform's name, as the page and the About page use it.
 #[cfg(windows)]
@@ -36,9 +36,9 @@ pub const WEB_ENGINE_NAME: &str = "WebKitGTK";
 #[must_use]
 pub fn system_version() -> String {
     #[cfg(windows)]
-    return arden_windows::preferences::windows_version();
+    return d7_windows::preferences::windows_version();
     #[cfg(target_os = "linux")]
-    return arden_linux::system::linux_version();
+    return d7_linux::system::linux_version();
 }
 
 /// A script that runs before the page's own code and tells it which platform it runs on.
@@ -55,7 +55,7 @@ mod tests {
     fn the_page_is_told_the_platform_by_name() {
         assert_eq!(
             platform_script(),
-            format!("window.__ARDEN_PLATFORM__ = \"{NAME}\";")
+            format!("window.__D7_PLATFORM__ = \"{NAME}\";")
         );
         assert!(["windows", "linux"].contains(&NAME));
     }

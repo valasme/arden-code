@@ -1,14 +1,14 @@
 [workspace]
 resolver = "3"
 members = [
-  "crates/arden-agents",
-  "crates/arden-cli",
-  "crates/arden-core",
-  "crates/arden-diagnostics",
-  "crates/arden-linux",
-  "crates/arden-process",
-  "crates/arden-settings",
-  "crates/arden-windows",
+  "crates/d7-agents",
+  "crates/d7-cli",
+  "crates/d7-core",
+  "crates/d7-diagnostics",
+  "crates/d7-linux",
+  "crates/d7-process",
+  "crates/d7-settings",
+  "crates/d7-windows",
   "apps/desktop/src-tauri",
 ]
 
@@ -21,13 +21,13 @@ repository = "https://github.com/valasme/arden-code"
 authors = ["valasme"]
 
 [workspace.dependencies]
-arden-agents = { path = "crates/arden-agents" }
-arden-core = { path = "crates/arden-core" }
-arden-diagnostics = { path = "crates/arden-diagnostics" }
-arden-linux = { path = "crates/arden-linux" }
-arden-process = { path = "crates/arden-process" }
-arden-settings = { path = "crates/arden-settings" }
-arden-windows = { path = "crates/arden-windows" }
+d7-agents = { path = "crates/d7-agents" }
+d7-core = { path = "crates/d7-core" }
+d7-diagnostics = { path = "crates/d7-diagnostics" }
+d7-linux = { path = "crates/d7-linux" }
+d7-process = { path = "crates/d7-process" }
+d7-settings = { path = "crates/d7-settings" }
+d7-windows = { path = "crates/d7-windows" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 strum = { version = "0.28", features = ["derive"] }

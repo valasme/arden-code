@@ -16,7 +16,7 @@ has JavaScript scripting and an MCP server, but it is a GUI tool.
 
 ## Decision
 
-- **Source of truth:** a parametric generator in `@arden/brand` (`pnpm brand:build`).
+- **Source of truth:** a parametric generator in `@d7/brand` (`pnpm brand:build`).
   - It builds the mark as a single vector shape and sets the wordmark as outlines.
   - It renders PNGs with resvg, with pixel-snapped versions at small sizes.
   - It builds a hand-tuned multi-size ICO, installer bitmaps, GitHub images and React components.

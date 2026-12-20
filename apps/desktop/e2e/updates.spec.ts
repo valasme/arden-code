@@ -142,7 +142,7 @@ test.describe("updates in the real app", () => {
   let strangerSignature: string;
 
   test.beforeAll(() => {
-    folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-updates-"));
+    folder = mkdtempSync(path.join(tmpdir(), "d7-e2e-updates-"));
     trusted = makeKey(folder, "trusted");
     stranger = makeKey(folder, "stranger");
     // The artifact the server hands out is these exact bytes; a signature is only valid for them.
@@ -157,8 +157,8 @@ test.describe("updates in the real app", () => {
   });
 
   const environment = (url: string, extra: Record<string, string> = {}) => ({
-    ARDEN_CODE_UPDATE_URL: url,
-    ARDEN_CODE_UPDATE_PUBLIC_KEY: trusted.publicKey,
+    D7_CODE_UPDATE_URL: url,
+    D7_CODE_UPDATE_PUBLIC_KEY: trusted.publicKey,
     ...extra,
   });
 
@@ -275,8 +275,8 @@ test.describe("updates in the real app", () => {
     const server = await serve(() => release);
     const app = await launchApp({
       env: environment(server.url, {
-        ARDEN_CODE_UPDATE_FIRST_DELAY_MS: "500",
-        ARDEN_CODE_UPDATE_INTERVAL_MS: "1500",
+        D7_CODE_UPDATE_FIRST_DELAY_MS: "500",
+        D7_CODE_UPDATE_INTERVAL_MS: "1500",
       }),
     });
     try {
@@ -310,8 +310,8 @@ test.describe("updates in the real app", () => {
     const app = await launchApp({
       dataDir,
       env: environment(server.url, {
-        ARDEN_CODE_UPDATE_FIRST_DELAY_MS: "300",
-        ARDEN_CODE_UPDATE_INTERVAL_MS: "600",
+        D7_CODE_UPDATE_FIRST_DELAY_MS: "300",
+        D7_CODE_UPDATE_INTERVAL_MS: "600",
       }),
     });
     try {

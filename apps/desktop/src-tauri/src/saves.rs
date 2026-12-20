@@ -4,7 +4,7 @@
 
 use std::sync::mpsc::{Sender, channel};
 
-use arden_core::error::{AppError, ErrorCode};
+use d7_core::error::{AppError, ErrorCode};
 
 type Job = Box<dyn FnOnce() + Send>;
 

@@ -17,7 +17,7 @@ never change without orphaning user data and breaking updates.
 - **Repository:** `valasme/arden-code` (public). **Local folder:** `%USERPROFILE%\Projects\arden-code`.
 - **App identifier:** `io.github.valasme.arden`. It is permanent and deliberately not tied to a domain, which could lapse.
 - **Executable:** `arden-code.exe`. **Terminal command:** `arden-code` (see [0021](0021-terminal-command.md)).
-- **Internal names:** Rust crates `arden-*`, private JS packages `@arden/*`.
+- **Internal names:** Rust crates `arden-*`, private JS packages `@d7/*`.
 - **Domain:** none.
 - **Commits:** made with the maintainer's GitHub noreply address, so no personal email appears in public history.
 

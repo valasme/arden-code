@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 /** The debug build reads this file instead of Windows' own settings. */
-export const standInVariable = "ARDEN_CODE_SYSTEM_PREFERENCES_FILE";
+export const standInVariable = "D7_CODE_SYSTEM_PREFERENCES_FILE";
 
 /**
  * The stand-in for Windows' settings that every launch gets unless a test names its own: the

@@ -20,10 +20,10 @@ to the settings.
 ## Decision
 
 - **SQLite, through rusqlite with its bundled SQLite,** in `sessions.db` in the local data folder
-  (`%LOCALAPPDATA%\io.github.valasme.arden`, or `ARDEN_CODE_DATA_DIR\local`). A transcript can run to megabytes, so
+  (`%LOCALAPPDATA%\io.github.valasme.arden`, or `D7_CODE_DATA_DIR\local`). A transcript can run to megabytes, so
   it does not roam with the Windows profile; the settings, which do, stay in their JSON file. A JSON file per session
   was turned down: every turn would rewrite the whole file, and listing the sessions would read every file.
-- **The `arden-agents` crate owns it.** The `SessionStore` stays the truth while the app runs, and a database beside it
+- **The `d7-agents` crate owns it.** The `SessionStore` stays the truth while the app runs, and a database beside it
   receives each change. Rust still owns the sessions, and the UI still reads them through commands.
 - **What is written, and when:** a project when it is opened; a session when it is made and when it changes (its name,
   pin, archive or link); a turn when its message is sent and when its reply ends, with its items as JSON. Nothing is

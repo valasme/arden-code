@@ -4,11 +4,11 @@
 
 use crate::commands::{FileKind, choose_file};
 use crate::platform::preferences;
-use arden_core::error::{AppError, ErrorCode};
-use arden_core::paths::AppPaths;
-use arden_settings::service::SettingsService;
-use arden_settings::settings::{SettingChange, SettingKey, Settings};
-use arden_settings::store;
+use d7_core::error::{AppError, ErrorCode};
+use d7_core::paths::AppPaths;
+use d7_settings::service::SettingsService;
+use d7_settings::settings::{SettingChange, SettingKey, Settings};
+use d7_settings::store;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, Manager, State};

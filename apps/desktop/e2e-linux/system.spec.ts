@@ -13,7 +13,7 @@ test.describe("the system on Linux", () => {
     expect(version.trim()).toMatch(/^arden-code \d+\.\d+\.\d+/);
 
     const app = await launchApp();
-    const parent = mkdtempSync(path.join(tmpdir(), "arden-e2e-project-"));
+    const parent = mkdtempSync(path.join(tmpdir(), "d7-e2e-project-"));
     const project = path.join(parent, "linux-project");
     try {
       execFileSync("mkdir", [project]);

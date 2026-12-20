@@ -26,7 +26,7 @@ async function shownWindow(pid: number): Promise<WindowInfo> {
 }
 
 function newDataDir(): string {
-  return mkdtempSync(path.join(tmpdir(), "arden-e2e-window-"));
+  return mkdtempSync(path.join(tmpdir(), "d7-e2e-window-"));
 }
 
 const stateFile = (dataDir: string) => path.join(dataDir, "config", "window-state.json");

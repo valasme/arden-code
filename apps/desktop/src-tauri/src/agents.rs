@@ -4,13 +4,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
-use arden_agents::claude::driver::ClaudeDriver;
-use arden_agents::claude::launch::{Connection, LaunchError, Launcher, ProgramLauncher, Start};
-use arden_agents::detect::{self, AgentCli, Detection};
-use arden_agents::usage::UsageLimits;
-use arden_core::error::{AppError, ErrorCode};
-use arden_process::supervisor::Supervisor;
-use arden_settings::service::SettingsService;
+use d7_agents::claude::driver::ClaudeDriver;
+use d7_agents::claude::launch::{Connection, LaunchError, Launcher, ProgramLauncher, Start};
+use d7_agents::detect::{self, AgentCli, Detection};
+use d7_agents::usage::UsageLimits;
+use d7_core::error::{AppError, ErrorCode};
+use d7_process::supervisor::Supervisor;
+use d7_settings::service::SettingsService;
 use tauri::{AppHandle, Manager, State};
 use tauri_specta::Event;
 
@@ -355,8 +355,8 @@ pub fn refresh_usage_limits(on_focus: bool, app: AppHandle) -> Result<(), AppErr
 #[tauri::command]
 #[specta::specta]
 pub fn debug_spawn_sleeper(programs: State<'_, Programs>) -> Result<u32, AppError> {
-    use arden_process::command::Arg;
-    use arden_process::resolve::resolve_from_environment;
+    use d7_process::command::Arg;
+    use d7_process::resolve::resolve_from_environment;
 
     let supervisor = programs.supervisor()?;
     let ping = resolve_from_environment("ping")

@@ -26,7 +26,7 @@ at once, and two things went wrong:
   once the loop has returned, the process starts its program again with the same arguments, and ends. Clippy refuses
   Tauri's `restart` and `request_restart` (`clippy.toml`).
 - **A new start waits for the old one.** The old start hands over its identity, its process id and start time, in
-  `ARDEN_CODE_RESTARTED_FROM`; the start time keeps a recycled id from being taken for it. Before anything else, the new
+  `D7_CODE_RESTARTED_FROM`; the start time keeps a recycled id from being taken for it. Before anything else, the new
   start waits for that process and everything it started (the web engine, the engine's helpers, agent CLIs) to
   end, for up to 10 seconds.
 - **A reset goes in a safe order:** logs, crash reports and caches first, then the settings, and the request last. The
@@ -36,7 +36,7 @@ at once, and two things went wrong:
   that cannot finish keeps the settings and the request, the next start finishes it, and the person is told with
   `ARD-APP-006`. A reset that would reach a folder not named like the app's removes nothing.
 - **The web engine's files are the app's.** The window gives the engine the app's `local` folder, also when
-  `ARDEN_CODE_DATA_DIR` moves it. A reset wipes them, and the end-to-end tests lay out the folders as an install does.
+  `D7_CODE_DATA_DIR` moves it. A reset wipes them, and the end-to-end tests lay out the folders as an install does.
 - **A development build runs under a restarter.** The process `tauri dev` runs shows no window: it runs the app as its
   child, and runs it again when the app exits with the restart code (Tauri's `RESTART_EXIT_CODE`); the new child waits
   for the old one as above. `tauri dev` keeps serving across restarts, and ends when the app is closed.

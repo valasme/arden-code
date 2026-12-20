@@ -29,7 +29,7 @@
 
 ## What the Windows tests do
 
-Debug builds pass `--remote-debugging-port` through `additional_browser_args`, from `ARDEN_CODE_DEBUG_PORT`
+Debug builds pass `--remote-debugging-port` through `additional_browser_args`, from `D7_CODE_DEBUG_PORT`
 (`apps/desktop/src-tauri/src/lib.rs`). The end-to-end harness also sets
 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` to the same flag (`apps/desktop/e2e/fixtures.ts`). That is the
 variable Playwright's WebView2 guide documents. The harness waits for `http://127.0.0.1:<port>/json/version`,

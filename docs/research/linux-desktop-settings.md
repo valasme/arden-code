@@ -17,7 +17,7 @@ Tauri 2's window API, on Linux, returns a light/dark theme and a monitor scale f
 
 The four settings are honored in two places. Rust reads the regional format and the text size. The web engine supplies the contrast theme and reduced motion, and the page reads only the motion query.
 
-**Regional format.** `arden_windows::preferences` reads `LocaleName` under `HKEY_CURRENT_USER\Control Panel\International`. If that value is missing, it calls `GetUserDefaultLocaleName`. A string that is not a language tag becomes `en-US`. The UI passes the tag to `Intl`, unless General → Regional format is set to English (US). [CODE] Microsoft documents `GetUserDefaultLocaleName` as the user default locale name. A thread in a user process is given that user default locale, `LOCALE_USER_DEFAULT`, which the person selects in the regional options. [WINLOC] [WINNLS] The watcher listens on that International key and on the text-size key. [CODE]
+**Regional format.** `d7_windows::preferences` reads `LocaleName` under `HKEY_CURRENT_USER\Control Panel\International`. If that value is missing, it calls `GetUserDefaultLocaleName`. A string that is not a language tag becomes `en-US`. The UI passes the tag to `Intl`, unless General → Regional format is set to English (US). [CODE] Microsoft documents `GetUserDefaultLocaleName` as the user default locale name. A thread in a user process is given that user default locale, `LOCALE_USER_DEFAULT`, which the person selects in the regional options. [WINLOC] [WINNLS] The watcher listens on that International key and on the text-size key. [CODE]
 
 **Text size.** The same Rust module reads the DWORD `TextScaleFactor` under `HKEY_CURRENT_USER\Software\Microsoft\Accessibility`. A missing value means 100. The stored number is clamped to 100–225. Appearance → "Follow Windows text size" multiplies it into the interface scale. [CODE] Microsoft's `UISettings.TextScaleFactor` is this setting, a double from 1 to 2.25, and the Settings page is Accessibility → Text size. Text size and display scale are separate controls: Text size enlarges text, and System → Display → Scale enlarges text, icons, and apps together. [WINTEXT] [WINBIG]
 
@@ -135,7 +135,7 @@ The regional format, the text-scaling factor, `contrast`, and `reduced-motion` a
 
 ## Sources
 
-- [CODE] Arden Code at `0ee2141`: `crates/arden-windows/src/preferences.rs`, `crates/arden-settings/src/settings.rs` (`ReduceMotion`), `apps/desktop/src/lib/appearance.ts`, `apps/desktop/src/styles/tokens.test.ts`, `apps/desktop/src/i18n/locales/en-US.json`, `docs/adr/0023-zoom-and-the-root-size.md`, `docs/adr/0056-the-stock-theme-and-a-lighter-accessibility-bar.md`, `docs/PLAN.md` section 10.
+- [CODE] Arden Code at `0ee2141`: `crates/d7-windows/src/preferences.rs`, `crates/d7-settings/src/settings.rs` (`ReduceMotion`), `apps/desktop/src/lib/appearance.ts`, `apps/desktop/src/styles/tokens.test.ts`, `apps/desktop/src/i18n/locales/en-US.json`, `docs/adr/0023-zoom-and-the-root-size.md`, `docs/adr/0056-the-stock-theme-and-a-lighter-accessibility-bar.md`, `docs/PLAN.md` section 10.
 - [ADR] ADR 0056, accepted 2026-10-15, in this tree.
 - [WINNLS] `GetUserDefaultLocaleName`, <https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getuserdefaultlocalename>.
 - [WINLOC] Locales and Languages, <https://learn.microsoft.com/en-us/windows/win32/intl/locales-and-languages>.

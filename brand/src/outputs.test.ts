@@ -10,7 +10,7 @@ const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 
 /** A folder laid out like the repository, with the files given. */
 async function tree(files: Record<string, string>) {
-  const root = await mkdtemp(path.join(tmpdir(), "arden-brand-"));
+  const root = await mkdtemp(path.join(tmpdir(), "d7-brand-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
   await Promise.all(
     Object.entries(files).map(async ([file, text]) => {

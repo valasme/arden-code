@@ -19,9 +19,9 @@ const entry = (
 
 const entries = [
   entry("error", "ui/settings", "Uncaught error: x is undefined", "ARD-APP-002"),
-  entry("warn", "arden_settings", "the settings file cannot be used"),
-  entry("info", "arden_desktop_lib", "Arden Code started"),
-  entry("debug", "arden_desktop_lib", "settings changed"),
+  entry("warn", "d7_settings", "the settings file cannot be used"),
+  entry("info", "d7_desktop_lib", "Arden Code started"),
+  entry("debug", "d7_desktop_lib", "settings changed"),
   entry("trace", "tao", "event loop turned"),
 ];
 
@@ -45,7 +45,7 @@ describe("filterEntries", () => {
   });
 
   it("shows one source", () => {
-    expect(messages(filterEntries(entries, { ...noFilter, source: "arden_desktop_lib" }))).toEqual([
+    expect(messages(filterEntries(entries, { ...noFilter, source: "d7_desktop_lib" }))).toEqual([
       "Arden Code started",
       "settings changed",
     ]);
@@ -75,7 +75,7 @@ describe("filterEntries", () => {
   it("combines the filters", () => {
     const found = filterEntries(entries, {
       level: "info",
-      source: "arden_desktop_lib",
+      source: "d7_desktop_lib",
       text: "started",
     });
 
@@ -94,12 +94,7 @@ describe("filterEntries", () => {
 
 describe("sourcesOf", () => {
   it("lists each source once, sorted", () => {
-    expect(sourcesOf(entries)).toEqual([
-      "arden_desktop_lib",
-      "arden_settings",
-      "tao",
-      "ui/settings",
-    ]);
+    expect(sourcesOf(entries)).toEqual(["d7_desktop_lib", "d7_settings", "tao", "ui/settings"]);
   });
 
   it("is empty for no entries", () => {

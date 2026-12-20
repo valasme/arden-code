@@ -16,10 +16,10 @@ fn read_tauri_conf() -> serde_json::Value {
 #[test]
 fn tauri_config_matches_the_product_identity() {
     let conf = read_tauri_conf();
-    assert_eq!(conf["productName"], arden_core::APP_NAME);
-    assert_eq!(conf["identifier"], arden_core::APP_IDENTIFIER);
+    assert_eq!(conf["productName"], d7_core::APP_NAME);
+    assert_eq!(conf["identifier"], d7_core::APP_IDENTIFIER);
     assert_eq!(conf["mainBinaryName"], "arden-code");
-    assert_eq!(conf["app"]["windows"][0]["title"], arden_core::APP_NAME);
+    assert_eq!(conf["app"]["windows"][0]["title"], d7_core::APP_NAME);
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn committed_bindings_match_the_rust_commands() {
     // A folder of this test's own: two runs at once, or a file left by another, cannot mix (F-434).
     let folder = tempfile::tempdir().expect("a temporary folder");
     let generated: PathBuf = folder.path().join("bindings.ts");
-    arden_desktop_lib::export_bindings(&generated).expect("bindings export");
+    d7_desktop_lib::export_bindings(&generated).expect("bindings export");
 
     let committed = crate_dir().join("../src/ipc/bindings.ts");
     let expected = fs::read_to_string(&generated).expect("generated bindings are readable");
@@ -135,10 +135,10 @@ fn bound_commands(bindings: &str) -> std::collections::BTreeSet<String> {
 /// adds only the ones that make test data and failures on purpose.
 #[test]
 fn a_release_build_has_every_command_in_the_bindings_but_the_debug_ones() {
-    let generated: PathBuf = std::env::temp_dir().join("arden-code-bindings-release-check.ts");
-    arden_desktop_lib::export_bindings(&generated).expect("bindings export");
+    let generated: PathBuf = std::env::temp_dir().join("d7-code-bindings-release-check.ts");
+    d7_desktop_lib::export_bindings(&generated).expect("bindings export");
     let bound = bound_commands(&fs::read_to_string(&generated).expect("readable"));
-    let release: std::collections::BTreeSet<String> = arden_desktop_lib::release_command_names()
+    let release: std::collections::BTreeSet<String> = d7_desktop_lib::release_command_names()
         .into_iter()
         .map(str::to_owned)
         .collect();
@@ -167,7 +167,7 @@ fn committed_defaults_match_the_settings_defaults() {
 
     assert_eq!(
         actual.replace("\r\n", "\n"),
-        arden_desktop_lib::defaults_module(),
+        d7_desktop_lib::defaults_module(),
         "defaults.gen.ts has drifted from the settings defaults; run `pnpm bindings` and commit the result"
     );
 }
@@ -217,7 +217,7 @@ fn startup_background_matches_the_theme_background_token() {
     for (dark, selector) in [(false, ":root"), (true, ".dark")] {
         let gray = neutral_oklch_to_gray(&token(&css, selector, "--background"));
         assert_eq!(
-            arden_desktop_lib::startup_background(dark),
+            d7_desktop_lib::startup_background(dark),
             (gray, gray, gray, 255),
             "{selector}"
         );
@@ -227,13 +227,10 @@ fn startup_background_matches_the_theme_background_token() {
 #[test]
 fn startup_background_is_white_in_light_and_near_black_in_dark() {
     assert_eq!(
-        arden_desktop_lib::startup_background(false),
+        d7_desktop_lib::startup_background(false),
         (255, 255, 255, 255)
     );
-    assert_eq!(
-        arden_desktop_lib::startup_background(true),
-        (10, 10, 10, 255)
-    );
+    assert_eq!(d7_desktop_lib::startup_background(true), (10, 10, 10, 255));
 }
 
 #[test]
@@ -243,7 +240,7 @@ fn the_page_reads_the_first_frame_where_rust_puts_it() {
         .expect("firstFrame.ts exists");
     let declaration = format!(
         "FIRST_FRAME_GLOBAL = \"{}\"",
-        arden_desktop_lib::FIRST_FRAME_GLOBAL
+        d7_desktop_lib::FIRST_FRAME_GLOBAL
     );
     assert!(source.contains(&declaration), "{declaration}");
 }
@@ -253,10 +250,7 @@ fn the_page_reads_the_platform_where_rust_puts_it() {
     // If these drift apart, the page draws Windows' caption on Linux.
     let source =
         fs::read_to_string(crate_dir().join("../src/lib/platform.ts")).expect("platform.ts exists");
-    let declaration = format!(
-        "PLATFORM_GLOBAL = \"{}\"",
-        arden_desktop_lib::PLATFORM_GLOBAL
-    );
+    let declaration = format!("PLATFORM_GLOBAL = \"{}\"", d7_desktop_lib::PLATFORM_GLOBAL);
     assert!(source.contains(&declaration), "{declaration}");
 }
 
@@ -280,7 +274,7 @@ fn every_error_code_has_its_words_in_the_ui() {
         .expect("en-US.json exists");
     let strings: serde_json::Value = serde_json::from_str(&text).expect("en-US.json is JSON");
 
-    for code in arden_core::error::ErrorCode::iter() {
+    for code in d7_core::error::ErrorCode::iter() {
         for part in ["what", "why", "action"] {
             let words = &strings["errors"][code.as_str()][part];
             assert!(

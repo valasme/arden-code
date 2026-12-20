@@ -4,8 +4,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use arden_agents::changes::{Changes, GitChanges};
-use arden_core::error::{AppError, ErrorCode};
+use d7_agents::changes::{Changes, GitChanges};
+use d7_core::error::{AppError, ErrorCode};
 use tauri::State;
 
 use crate::sessions::Sessions;

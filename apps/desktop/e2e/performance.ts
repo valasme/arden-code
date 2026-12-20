@@ -157,10 +157,10 @@ export interface StartTimer {
  * folder, and nothing that opens a debugging port.
  */
 function plainEnvironment(dataDir: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, ARDEN_CODE_DATA_DIR: dataDir };
+  const env: NodeJS.ProcessEnv = { ...process.env, D7_CODE_DATA_DIR: dataDir };
   delete env["WEBVIEW2_USER_DATA_FOLDER"];
   delete env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"];
-  delete env["ARDEN_CODE_DEBUG_PORT"];
+  delete env["D7_CODE_DEBUG_PORT"];
   return env;
 }
 

@@ -77,7 +77,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Build the packages
-        run: pnpm --filter @arden/desktop exec tauri build
+        run: pnpm --filter @d7/desktop exec tauri build
 
       - name: Find the packages and their signatures, and make the Linux part of latest.json
         id: files
@@ -140,7 +140,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Build the installer
-        run: pnpm --filter @arden/desktop exec tauri build
+        run: pnpm --filter @d7/desktop exec tauri build
 
       - name: Find the installer and its signature
         id: files
@@ -176,7 +176,7 @@ jobs:
           $authenticode = Get-AuthenticodeSignature $env:INSTALLER
           if ($authenticode.Status -ne "Valid") { throw "The installer's Authenticode signature is $($authenticode.Status): $($authenticode.StatusMessage)" }
           "Authenticode: $($authenticode.SignerCertificate.Subject)"
-          pnpm --filter @arden/desktop exec tauri signer sign $env:INSTALLER
+          pnpm --filter @d7/desktop exec tauri signer sign $env:INSTALLER
           if ($LASTEXITCODE -ne 0) { throw "The update signature could not be made again (exit code $LASTEXITCODE)" }
 
       - name: Take the Linux packages

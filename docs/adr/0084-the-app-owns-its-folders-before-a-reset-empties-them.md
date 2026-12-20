@@ -8,7 +8,7 @@
 ## Context
 
 ADR 0031 let a reset remove any folder named like one of the app's: `io.github.valasme.arden`, `config` or `local`.
-With `ARDEN_CODE_DATA_DIR` pointed at a home folder, `config` and `local` were someone else's folders, and a reset
+With `D7_CODE_DATA_DIR` pointed at a home folder, `config` and `local` were someone else's folders, and a reset
 deleted them. The folder the settings were moved to on their way out, `config.removing`, was removed before the move
 even when it was not the app's. Three more things went wrong:
 
@@ -18,7 +18,7 @@ even when it was not the app's. Three more things went wrong:
   the reset moved the marker away with the settings and then reported a failure.
 - `ARD-APP-006` said the settings were kept even when the reset had stopped after removing them.
 
-A relative `ARDEN_CODE_DATA_DIR` also followed the folder the app was started from, so one setup could open different
+A relative `D7_CODE_DATA_DIR` also followed the folder the app was started from, so one setup could open different
 folders from one start to the next.
 
 ## Decision
@@ -38,7 +38,7 @@ folders from one start to the next.
 - **Folders that are one folder are emptied in place**, settings and all, and the marker, the lock and the mark stay.
 - **An unfinished reset says whether the settings were kept**: `ARD-APP-006` before they were moved, `ARD-APP-007`
   after.
-- **A relative `ARDEN_CODE_DATA_DIR` is inside the program's folder**, and an empty one counts as none.
+- **A relative `D7_CODE_DATA_DIR` is inside the program's folder**, and an empty one counts as none.
 
 ## Consequences
 

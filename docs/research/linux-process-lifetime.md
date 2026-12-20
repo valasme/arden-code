@@ -2,7 +2,7 @@
 
 - Date: 2026-10-25
 - Question: What does the Windows Job Object guarantee for child processes, and which Linux mechanisms can match that guarantee for a Tauri app?
-- Read at: `crates/arden-process` and the desktop app's supervisor at `0ee2141`; Linux man-pages 6.20, released 2026-10-21 (the pages below; man7.org's HTML that day was still the 6.19 rendering, and the cited sentences match); the GNU C Library manual at <https://sourceware.org/glibc/manual/latest>, read 2026-10-25; GitHub's hosted-runner docs; the Ubuntu 24.04 runner image `20261023.334.3`; `actions/runner` at `f4a774978d95`.
+- Read at: `crates/d7-process` and the desktop app's supervisor at `0ee2141`; Linux man-pages 6.20, released 2026-10-21 (the pages below; man7.org's HTML that day was still the 6.19 rendering, and the cited sentences match); the GNU C Library manual at <https://sourceware.org/glibc/manual/latest>, read 2026-10-25; GitHub's hosted-runner docs; the Ubuntu 24.04 runner image `20261023.334.3`; `actions/runner` at `f4a774978d95`.
 
 ## The answer in short
 
@@ -22,7 +22,7 @@ This note records those limits. It does not choose a replacement.
 
 ## The job, as the crate states it
 
-`arden-process` is the one place that starts programs. On Windows, `job` puts every child in one Job Object so it ends when Arden Code ends, however that happens. [LIB]
+`d7-process` is the one place that starts programs. On Windows, `job` puts every child in one Job Object so it ends when Arden Code ends, however that happens. [LIB]
 
 One supervisor holds one job. `Job::new` creates the job and sets `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. `assign` puts a process in it "from now on and with everything it starts". `Drop` closes the handle, and the comment on `Drop` says that close is what ends the processes in the job. The module comment states the consequence: the last handle closes when Arden Code ends, whether it closed normally, crashed, or was ended from Task Manager, and Windows then ends every process in the job. [JOB]
 
@@ -146,9 +146,9 @@ The usual arrangement is: the parent keeps the write end and leaves it close-on-
 
 ## Sources
 
-- [JOB] `crates/arden-process/src/job.rs` at `0ee2141`. The Windows kill-on-close job, and the non-Windows type that does nothing.
-- [SUP] `crates/arden-process/src/supervisor.rs` at `0ee2141`. Assignment, killing a child that cannot be assigned, and the tests that drop the supervisor.
-- [LIB] `crates/arden-process/src/lib.rs` at `0ee2141`.
+- [JOB] `crates/d7-process/src/job.rs` at `0ee2141`. The Windows kill-on-close job, and the non-Windows type that does nothing.
+- [SUP] `crates/d7-process/src/supervisor.rs` at `0ee2141`. Assignment, killing a child that cannot be assigned, and the tests that drop the supervisor.
+- [LIB] `crates/d7-process/src/lib.rs` at `0ee2141`.
 - [APP] `apps/desktop/src-tauri/src/lib.rs` at `0ee2141`. `make_supervisor` and `manage_programs`.
 - [ADR] `docs/adr/0028-process-supervisor.md`.
 - [CI] `.github/workflows/ci.yml`, `codeql.yml`, and `release-please.yml`. The Linux workflows use `ubuntu-latest`.

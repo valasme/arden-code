@@ -15,7 +15,7 @@ base_url="$2"
 trusted_key="${3:?the trusted public key (plugins.updater.pubkey) is missing}"
 # Where `tauri build` put the packages. A cached or earlier build can leave packages of other
 # versions there, so each package is taken by its exact version and architecture.
-bundle="${ARDEN_BUNDLE_DIR:-target/release/bundle}"
+bundle="${D7_BUNDLE_DIR:-target/release/bundle}"
 latest_json="$(dirname "$0")/latest-json.ts"
 mkdir -p release
 

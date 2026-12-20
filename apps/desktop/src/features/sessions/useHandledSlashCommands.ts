@@ -11,8 +11,8 @@ import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 
 import {
-  type ArdenArgumentCommand,
-  type ArdenSlashCommand,
+  type D7CodeArgumentCommand,
+  type D7CodeSlashCommand,
   isTerminalSlashCommand,
   parseHandledSlashCommand,
   type TerminalSlashCommand,
@@ -20,7 +20,7 @@ import {
   resolveEffort,
   resolveModel,
   subtaskInstruction,
-  withArdenSlashCommands,
+  withD7CodeSlashCommands,
 } from "./slashCommands";
 import { replyBack, transcriptOf } from "./transcriptText";
 import { type CopyOptions, sayNothingToCopy } from "./useCopySession";
@@ -36,7 +36,7 @@ const pages = {
   "privacy-settings": "https://claude.ai/settings/data-privacy-controls",
   "rate-limit-options": "https://claude.ai/settings/usage",
   artifacts: "https://claude.ai/code/artifacts",
-} as const satisfies Partial<Record<ArdenSlashCommand, string>>;
+} as const satisfies Partial<Record<D7CodeSlashCommand, string>>;
 
 /** What the slash commands that Arden Code runs itself act on (ADR 0042, #214). */
 export interface HandledActions {
@@ -131,10 +131,10 @@ function copy(text: string, done: string) {
 /** The slash commands of the message box: Claude Code's, then Arden Code's own (#214). */
 export function useSlashCommands(catalog: Catalog): SlashCommand[] {
   const { t } = useTranslation();
-  return withArdenSlashCommands(
+  return withD7CodeSlashCommands(
     catalog.commands,
-    (name: ArdenSlashCommand) => t(`sessions.slash.own.${name}`),
-    (name: ArdenArgumentCommand) => t(`sessions.slash.hint.${name}`),
+    (name: D7CodeSlashCommand) => t(`sessions.slash.own.${name}`),
+    (name: D7CodeArgumentCommand) => t(`sessions.slash.hint.${name}`),
   );
 }
 

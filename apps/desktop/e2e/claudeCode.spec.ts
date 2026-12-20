@@ -9,7 +9,7 @@ import { claudeOnPath, expect, launchApp, test } from "./fixtures";
 
 /** A folder for the test, removed with the others at the end. */
 function folderFor(name: string) {
-  return mkdtempSync(path.join(tmpdir(), `arden-e2e-${name}-`));
+  return mkdtempSync(path.join(tmpdir(), `d7-e2e-${name}-`));
 }
 
 /** The folders the stand-in was started in, from its log. */
@@ -93,7 +93,7 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
     const app = await launchApp({
       env: {
         ...claude.env,
-        ARDEN_CODE_FOLDER_DIALOG_ANSWER: project,
+        D7_CODE_FOLDER_DIALOG_ANSWER: project,
         CLAUDE_CONFIG_DIR: configuration,
       },
     });
@@ -178,7 +178,7 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
     const app = await launchApp({
       env: {
         ...claude.env,
-        ARDEN_CODE_FOLDER_DIALOG_ANSWER: project,
+        D7_CODE_FOLDER_DIALOG_ANSWER: project,
         CLAUDE_CONFIG_DIR: configuration,
       },
     });
@@ -246,7 +246,7 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
     const app = await launchApp({
       env: {
         ...claude.env,
-        ARDEN_CODE_FOLDER_DIALOG_ANSWER: project,
+        D7_CODE_FOLDER_DIALOG_ANSWER: project,
         CLAUDE_CONFIG_DIR: configuration,
       },
     });
@@ -326,7 +326,7 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
     const app = await launchApp({
       env: {
         ...claude.env,
-        ARDEN_CODE_FOLDER_DIALOG_ANSWER: project,
+        D7_CODE_FOLDER_DIALOG_ANSWER: project,
         CLAUDE_CONFIG_DIR: configuration,
       },
     });
@@ -398,7 +398,7 @@ test.describe("The Claude Code page in the real app (ADR 0079)", () => {
     const app = await launchApp({
       env: {
         ...claude.env,
-        ARDEN_CODE_FOLDER_DIALOG_ANSWER: project,
+        D7_CODE_FOLDER_DIALOG_ANSWER: project,
         CLAUDE_CONFIG_DIR: configuration,
       },
     });

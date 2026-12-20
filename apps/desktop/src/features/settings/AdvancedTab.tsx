@@ -20,7 +20,7 @@ function openSettingsFile() {
   commands.openSettingsFile().catch(report);
 }
 
-function resetArdenCode() {
+function resetD7Code() {
   commands.resetApp().catch(report);
 }
 
@@ -248,7 +248,7 @@ export function AdvancedTab({ onViewLogs }: { onViewLogs: () => void }) {
         description={t("settings.advanced.resetApp.confirmDescription")}
         confirmLabel={t("settings.advanced.resetApp.confirm")}
         destructive
-        onConfirm={resetArdenCode}
+        onConfirm={resetD7Code}
       />
     </div>
   );

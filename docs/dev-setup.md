@@ -93,7 +93,7 @@ keeps serving the new start, and `pnpm dev` ends when you close the app (ADR 003
 check (`pnpm typecheck`), unused code and dependencies (`pnpm knip`), hard-coded UI text (`pnpm i18n:lint`),
 spelling (`pnpm typos`, which needs `typos-cli`, installed as below), the brand files (`pnpm brand:check`), the list of open-source licenses (`pnpm licenses:check`), the UI tests
 (`pnpm test`; component tests run in a real Chromium, install it once with
-`pnpm --filter @arden/desktop exec playwright install chromium-headless-shell`), then Rust's formatting check, its
+`pnpm --filter @d7/desktop exec playwright install chromium-headless-shell`), then Rust's formatting check, its
 linter and its tests (`pnpm format:rust:check`, `pnpm lint:rust`, `pnpm test:rust`). The Rust tests include the
 bindings check: they fail when `apps/desktop/src/ipc/bindings.ts` is not what `pnpm bindings` writes.
 
@@ -143,7 +143,7 @@ times (about 12 minutes a time on Windows), and the design system tests as many 
 ends when the app is closed. It runs on Windows only. CI cannot run it; run it after changing how the app restarts.
 It builds the app in `target\dev-check` (a few minutes the first time), on a dev server port of its own, so your
 own `pnpm dev` can keep running; Arden Code itself must be closed. It ends only the processes it started. On Linux,
-`cargo test -p arden-desktop restart` checks what a restart hands the new start and the restarter's loop, which
+`cargo test -p d7-desktop restart` checks what a restart hands the new start and the restarter's loop, which
 `pnpm test:rust` runs too.
 
 `pnpm test:perf` builds the release app and measures start-up time, idle memory and CPU, and how long a
@@ -184,14 +184,14 @@ The root scripts work the same. A few things differ:
   xvfb-run dbus-run-session -- pnpm test:e2e:linux       # without one
   ```
 
-- **Packages:** `pnpm --filter @arden/desktop exec tauri build` makes a `.deb`, an `.rpm` and an AppImage in
+- **Packages:** `pnpm --filter @d7/desktop exec tauri build` makes a `.deb`, an `.rpm` and an AppImage in
   `target/release/bundle` (ADR 0062). Signing the update needs `TAURI_SIGNING_PRIVATE_KEY`; a throwaway key from
   `tauri signer generate` does for a try.
 - The screenshot tests, the performance gates and the installer test are Windows' own.
 
 ## Keeping test data separate
 
-Set `ARDEN_CODE_DATA_DIR` to a folder and Arden Code keeps all its own files (settings, window position, sessions,
+Set `D7_CODE_DATA_DIR` to a folder and Arden Code keeps all its own files (settings, window position, sessions,
 logs, crash reports and the web engine's cache) inside it, in `config` and `local`, instead of in the folders a real
 install uses (`%APPDATA%` and `%LOCALAPPDATA%` on Windows, `~/.config` and `~/.local/share` on Linux).
 
@@ -199,11 +199,11 @@ install uses (`%APPDATA%` and `%LOCALAPPDATA%` on Windows, `~/.config` and `~/.l
   account, or your everyday copy uses it too:
 
   ```powershell
-  $env:ARDEN_CODE_DATA_DIR = "$env:TEMP\arden-try"; pnpm dev
+  $env:D7_CODE_DATA_DIR = "$env:TEMP\arden-try"; pnpm dev
   ```
 
   ```sh
-  ARDEN_CODE_DATA_DIR=/tmp/arden-try pnpm dev
+  D7_CODE_DATA_DIR=/tmp/arden-try pnpm dev
   ```
 
 - **A relative folder** is inside the folder the program is in, whatever folder it was started from; an empty value
@@ -229,7 +229,7 @@ Arden Code writes JSON-lines logs, one file per day (UTC), to `%LOCALAPPDATA%\io
 It keeps 14 days and at most 100 MB. Every line is redacted before it is written: your user folder, email
 addresses and secrets such as API keys and tokens are replaced. Messages from the UI land in the same files.
 
-- **More detail:** set `ARDEN_LOG=debug` (or `trace`, or any `tracing` filter) before starting the app. It stands over the Log level setting for the whole run, even when the setting changes.
+- **More detail:** set `D7_LOG=debug` (or `trace`, or any `tracing` filter) before starting the app. It stands over the Log level setting for the whole run, even when the setting changes.
 - **Crash reports:** a Rust panic writes `crash-<date>-<time>-<pid>.json` to the `crashes` folder beside `logs`.
 - **Try it:** in a debug build (`pnpm build:debug`) or `pnpm dev`, open `/dev/errors` to make each kind of failure happen on purpose.
 
@@ -242,5 +242,5 @@ file by hand while the app runs: changes apply at once. If the file cannot be re
 `settings.invalid-<date>.json`, uses the defaults, and shows a notice with the code `ARD-SET-002`. The file being
 replaced by each save is kept as `settings.backup.json`.
 
-Every change to the file's shape needs a new version in `crates/arden-settings/src/settings.rs`, a migration in
+Every change to the file's shape needs a new version in `crates/d7-settings/src/settings.rs`, a migration in
 `migrate.rs`, and a test.

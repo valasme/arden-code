@@ -48,7 +48,7 @@ describe.skipIf(process.platform === "win32")("Gathering the Linux packages of a
       {
         cwd: work,
         encoding: "utf8",
-        env: { ...process.env, ARDEN_BUNDLE_DIR: path.join(work, "bundle") },
+        env: { ...process.env, D7_BUNDLE_DIR: path.join(work, "bundle") },
       },
     );
   }

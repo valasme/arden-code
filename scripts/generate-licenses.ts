@@ -137,7 +137,7 @@ function isNpmListing(
 /** The packages the interface is built with, from pnpm, with the files in their folders. */
 function npmPackages() {
   const byLicense: unknown = JSON.parse(
-    run("pnpm", ["--filter", "@arden/desktop", "licenses", "list", "--prod", "--json"]),
+    run("pnpm", ["--filter", "@d7/desktop", "licenses", "list", "--prod", "--json"]),
   );
   if (typeof byLicense !== "object" || byLicense === null) {
     throw new Error("pnpm listed no licenses.");
@@ -195,7 +195,7 @@ function cratesFor(target: string): Package[] {
   const tree = run("cargo", [
     "tree",
     "-p",
-    "arden-desktop",
+    "d7-desktop",
     "-e",
     "normal",
     "--prefix",

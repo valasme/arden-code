@@ -3,13 +3,13 @@
 
 use crate::commands::{FileKind, choose_file, system_info_text};
 use crate::platform::preferences;
-use arden_core::error::{AppError, ErrorCode};
-use arden_core::paths::AppPaths;
-use arden_diagnostics::logging::{self, UiLevel};
-use arden_diagnostics::redact::Redactor;
-use arden_diagnostics::{bundle, crash, entries};
-use arden_settings::service::SettingsService;
-use arden_settings::store;
+use d7_core::error::{AppError, ErrorCode};
+use d7_core::paths::AppPaths;
+use d7_diagnostics::logging::{self, UiLevel};
+use d7_diagnostics::redact::Redactor;
+use d7_diagnostics::{bundle, crash, entries};
+use d7_settings::service::SettingsService;
+use d7_settings::store;
 use serde::Deserialize;
 use specta::Type;
 use tauri::{AppHandle, State};
@@ -302,7 +302,7 @@ mod tests {
 
     #[test]
     fn the_bug_report_opened_holds_this_build_and_this_platform() {
-        let app = arden_core::app_info();
+        let app = d7_core::app_info();
         let url = new_bug_report_url();
 
         for field in [

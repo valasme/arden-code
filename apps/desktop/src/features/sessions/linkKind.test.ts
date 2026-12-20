@@ -1,4 +1,4 @@
-import cases from "../../../../../crates/arden-core/link-cases.json";
+import cases from "../../../../../crates/d7-core/link-cases.json";
 
 import { classifyLink } from "./linkKind";
 

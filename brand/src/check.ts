@@ -13,7 +13,7 @@ import { buildBrand } from "./build.ts";
 import { compareOutputs } from "./outputs.ts";
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
-const built = mkdtempSync(path.join(tmpdir(), "arden-brand-check-"));
+const built = mkdtempSync(path.join(tmpdir(), "d7-brand-check-"));
 
 try {
   buildBrand(built);

@@ -25,9 +25,9 @@ which opens a folder) were kept from the page, so a command bound to one of them
 
 - **One grammar.** A shortcut is any of Ctrl, Alt and Shift, once each, in any case or order, then a key: one
   character, or a key's name such as `ArrowLeft` or `F11`. It is written one way: Ctrl, Alt, Shift, then a letter in
-  upper case or a name in its own case. Rust (`arden-settings/src/shortcuts.rs`) and the UI
+  upper case or a name in its own case. Rust (`d7-settings/src/shortcuts.rs`) and the UI
   (`features/commands/shortcuts.ts`) each read it, and both are tested against one file,
-  `crates/arden-settings/shortcut-grammar.json`, which also holds the shortcuts that cannot be used and when two
+  `crates/d7-settings/shortcut-grammar.json`, which also holds the shortcuts that cannot be used and when two
   shortcuts are the same.
 - **Rust has the default shortcuts.** `DEFAULT_SHORTCUTS` lists every command and its defaults. It is written into
   `defaults.gen.ts`, and a test holds the UI's registry and the plan's table to it.

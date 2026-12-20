@@ -27,7 +27,7 @@
   here: it is sent to the model as a message, and costs a turn. [PROBE]
 - **`get_context_usage` names every memory file and skill Claude Code loaded,** with its kind or source and tokens,
   in a running Claude Code with no message sent. The answer is saved as
-  [`get-context-usage-2.1.334.json`](../../crates/arden-agents/src/claude/fixtures/get-context-usage-2.1.334.json).
+  [`get-context-usage-2.1.334.json`](../../crates/d7-agents/src/claude/fixtures/get-context-usage-2.1.334.json).
   [PROBE] [DOCS]
 - **Every file is a documented place,** the same on Windows and Linux but for the managed folder and where the local
   settings file sits. [DOCS] [BIN] [PROBE]

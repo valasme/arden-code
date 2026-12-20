@@ -18,17 +18,17 @@ import { Session } from "./webdriver";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
-/** The debug build from `pnpm build:debug`. Set ARDEN_E2E_EXE to test another build. */
+/** The debug build from `pnpm build:debug`. Set D7_E2E_EXE to test another build. */
 export const executable =
-  process.env["ARDEN_E2E_EXE"] ?? path.join(repoRoot, "target", "debug", "arden-code");
+  process.env["D7_E2E_EXE"] ?? path.join(repoRoot, "target", "debug", "arden-code");
 
 /** The workspace's stand-in for Claude Code (ADR 0038), built with the app. */
 const standIn =
-  process.env["ARDEN_E2E_CLAUDE"] ?? path.join(repoRoot, "target", "debug", "claude-stand-in");
+  process.env["D7_E2E_CLAUDE"] ?? path.join(repoRoot, "target", "debug", "claude-stand-in");
 
 /** Tauri's WebDriver server, which starts the app through WebKitGTK's own (`WebKitWebDriver`). */
 const tauriDriver =
-  process.env["ARDEN_E2E_TAURI_DRIVER"] ?? path.join(homedir(), ".cargo", "bin", "tauri-driver");
+  process.env["D7_E2E_TAURI_DRIVER"] ?? path.join(homedir(), ".cargo", "bin", "tauri-driver");
 
 /** Holds a port the system picks, until `close`. */
 function holdFreePort(): Promise<{ port: number; close: () => Promise<void> }> {
@@ -84,7 +84,7 @@ export type ClaudeOnPath = ReturnType<typeof claudeOnPath>;
  * it was started and every line it reads to its log, for the message of a failure.
  */
 export function claudeOnPath(settings: Record<string, unknown> = {}) {
-  const bin = mkdtempSync(path.join(tmpdir(), "arden-e2e-claude-"));
+  const bin = mkdtempSync(path.join(tmpdir(), "d7-e2e-claude-"));
   const log = path.join(bin, "stand-in.log");
   copyFileSync(standIn, path.join(bin, "claude"));
   writeFileSync(path.join(bin, "stand-in.json"), JSON.stringify({ log, ...settings }));
@@ -139,7 +139,7 @@ function appProcesses(dataDir: string): number[] {
     try {
       return readFileSync(`/proc/${id}/environ`, "utf8")
         .split("\0")
-        .includes(`ARDEN_CODE_DATA_DIR=${dataDir}`);
+        .includes(`D7_CODE_DATA_DIR=${dataDir}`);
     } catch {
       return false;
     }
@@ -231,13 +231,13 @@ export async function launchApp({
   env = {},
 }: LaunchOptions = {}): Promise<RunningApp> {
   const owned = new Owned();
-  const data = dataDir ?? mkdtempSync(path.join(tmpdir(), "arden-e2e-data-"));
+  const data = dataDir ?? mkdtempSync(path.join(tmpdir(), "d7-e2e-data-"));
   if (!dataDir) {
     owned.add(() => {
       rmSync(data, { recursive: true, force: true });
     });
   }
-  const appEnv = { ...process.env, ...env, ARDEN_CODE_DATA_DIR: data, PATH: searchPath };
+  const appEnv = { ...process.env, ...env, D7_CODE_DATA_DIR: data, PATH: searchPath };
   const chunks: string[] = [];
   const output = () => chunks.join("").trim();
   /** What tauri-driver and the app wrote, for the message of a failure. */

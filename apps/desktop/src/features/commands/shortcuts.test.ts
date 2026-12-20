@@ -1,4 +1,4 @@
-import grammar from "../../../../../crates/arden-settings/shortcut-grammar.json";
+import grammar from "../../../../../crates/d7-settings/shortcut-grammar.json";
 
 import {
   canonicalShortcut,
@@ -65,7 +65,7 @@ describe("parseShortcut", () => {
   });
 });
 
-// The same file holds Rust to these rules (crates/arden-settings/src/shortcuts.rs, ADR 0102).
+// The same file holds Rust to these rules (crates/d7-settings/src/shortcuts.rs, ADR 0102).
 describe("the shortcut grammar Rust and the UI share", () => {
   it("writes a shortcut one way however it was typed", () => {
     for (const [text, written] of grammar.canonical) {

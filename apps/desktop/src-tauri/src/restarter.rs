@@ -22,7 +22,7 @@ pub const RESTART_EXIT_CODE: i32 = tauri::RESTART_EXIT_CODE;
 pub const RESTART_EXIT_CODE: i32 = 75;
 
 /// The variable that tells the app that the restarter runs it.
-const RESTARTER_VARIABLE: &str = "ARDEN_CODE_RESTARTER";
+const RESTARTER_VARIABLE: &str = "D7_CODE_RESTARTER";
 
 /// Whether this process should be the restarter: it is a development build, and no restarter runs
 /// it.

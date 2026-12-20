@@ -6,7 +6,7 @@ import { expect, launchApp, pathKey, test } from "./fixtures";
 
 /** A folder with fake programs in it, so detection does not depend on this computer. */
 function fakeBin(files: Record<string, string>) {
-  const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-bin-"));
+  const folder = mkdtempSync(path.join(tmpdir(), "d7-e2e-bin-"));
   for (const [name, content] of Object.entries(files))
     writeFileSync(path.join(folder, name), content);
   return folder;

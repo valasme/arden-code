@@ -9,7 +9,7 @@ Agents are programs that Arden Code does not control: the person's own `claude` 
 
 ## Decision
 
-- **One crate starts every program** (`arden-process`), so the rules below cannot be forgotten in a new place.
+- **One crate starts every program** (`d7-process`), so the rules below cannot be forgotten in a new place.
 - **Finding a program**: only the folders of `PATH` are searched, and only absolute ones, never the current folder (a project could hold a program that takes the place of the installed one). A real `.exe` (or `.com`) wins over a `.cmd` or `.bat` wrapper, even one in an earlier folder. Script hosts such as `.vbs` and `.js`, though `PATHEXT` lists them, are never started. A name that is a path is not resolved.
 - **Arguments**: an argument is either a literal written in Arden Code's source (`&'static str`) or untrusted text. A `.cmd` or `.bat` script, which `cmd.exe` reads as commands, only gets literals; untrusted text for a script is refused before anything starts. Real programs get any text, one argument each.
 - **The job**: every child is put in one Windows Job Object that ends its processes when it is closed, which Windows does when Arden Code ends however it ends, also when it is ended from Task Manager. A child that cannot be put in the job is ended and reported, because a child outside the job would outlive the app. Programs the child starts belong to the job too. Tests end the supervisor and the whole app, and check that the children are gone.

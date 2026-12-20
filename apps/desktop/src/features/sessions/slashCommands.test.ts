@@ -6,7 +6,7 @@ import {
   resolveEffort,
   resolveModel,
   sourceOf,
-  withArdenSlashCommands,
+  withD7CodeSlashCommands,
 } from "./slashCommands";
 
 function command(name: string, extra: Partial<SlashCommand> = {}): SlashCommand {
@@ -259,9 +259,9 @@ const listed = (name: string, aliases: string[] = []): SlashCommand => ({
   builtin: true,
 });
 
-describe("withArdenSlashCommands (#214)", () => {
+describe("withD7CodeSlashCommands (#214)", () => {
   it("adds Arden Code's own commands after Claude Code's, as built-in commands", () => {
-    const all = withArdenSlashCommands(
+    const all = withD7CodeSlashCommands(
       [listed("compact")],
       (name) => `About ${name}`,
       (name) => `<${name}>`,
@@ -280,7 +280,7 @@ describe("withArdenSlashCommands (#214)", () => {
   });
 
   it("never lists a command twice once Claude Code reports it, by name or by alias", () => {
-    const all = withArdenSlashCommands(
+    const all = withD7CodeSlashCommands(
       [listed("plan"), listed("settings", ["theme"])],
       (name) => name,
       (name) => name,

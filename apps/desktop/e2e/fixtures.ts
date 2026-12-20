@@ -23,7 +23,7 @@ export { executable } from "./program";
 
 /** The workspace's stand-in for Claude Code (ADR 0038), built with the app. */
 const standIn =
-  process.env["ARDEN_E2E_CLAUDE"] ?? path.join(repoRoot, "target", "debug", "claude-stand-in.exe");
+  process.env["D7_E2E_CLAUDE"] ?? path.join(repoRoot, "target", "debug", "claude-stand-in.exe");
 
 /**
  * A folder that holds the stand-in as `claude.exe`, with its settings beside it, and the
@@ -31,7 +31,7 @@ const standIn =
  * the one already there is replaced.
  */
 export function claudeOnPath(settings: Record<string, unknown> = {}) {
-  const bin = mkdtempSync(path.join(tmpdir(), "arden-e2e-claude-"));
+  const bin = mkdtempSync(path.join(tmpdir(), "d7-e2e-claude-"));
   copyFileSync(standIn, path.join(bin, "claude.exe"));
   writeFileSync(path.join(bin, "stand-in.json"), JSON.stringify(settings));
   return {
@@ -81,10 +81,10 @@ export function pathWithoutAgents(): string {
 export function appEnvironment(dataDir: string, debugPort: number): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    ARDEN_CODE_DATA_DIR: dataDir,
+    D7_CODE_DATA_DIR: dataDir,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${debugPort}`,
     // The engine ignores that variable on some machines, so the app is told the port as well.
-    ARDEN_CODE_DEBUG_PORT: String(debugPort),
+    D7_CODE_DEBUG_PORT: String(debugPort),
     // The same regional format on every machine; a test that follows Windows names its own file.
     ...defaultStandIn(path.join(dataDir, "test-system")),
     [pathKey]: pathWithoutAgents(),
@@ -274,7 +274,7 @@ export async function launchApp({
   const owned = new Owned();
   launches.add(owned);
   owned.add(() => launches.delete(owned));
-  const data = dataDir ?? mkdtempSync(path.join(tmpdir(), "arden-e2e-data-"));
+  const data = dataDir ?? mkdtempSync(path.join(tmpdir(), "d7-e2e-data-"));
   // Removing temporary folders is best effort: the web engine can hold files for a moment after it
   // is told to stop, and the system's temporary folder is cleaned up eventually.
   if (!dataDir) {
@@ -414,10 +414,10 @@ function restoreClipboard(text: string | undefined) {
       "-NoProfile",
       "-NonInteractive",
       "-Command",
-      "Add-Type -AssemblyName System.Windows.Forms; if ([string]::IsNullOrEmpty($env:ARDEN_CLIPBOARD)) { [Windows.Forms.Clipboard]::Clear() } else { [Windows.Forms.Clipboard]::SetText([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:ARDEN_CLIPBOARD))) }",
+      "Add-Type -AssemblyName System.Windows.Forms; if ([string]::IsNullOrEmpty($env:D7_CLIPBOARD)) { [Windows.Forms.Clipboard]::Clear() } else { [Windows.Forms.Clipboard]::SetText([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:D7_CLIPBOARD))) }",
     ],
     {
-      env: { ...process.env, ARDEN_CLIPBOARD: Buffer.from(text ?? "", "utf8").toString("base64") },
+      env: { ...process.env, D7_CLIPBOARD: Buffer.from(text ?? "", "utf8").toString("base64") },
       stdio: ["ignore", "ignore", "pipe"],
     },
   );

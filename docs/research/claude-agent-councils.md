@@ -40,7 +40,7 @@ MCP permission tool that Arden Code hosts.
   at the person's own `claude` anyway, so it faces the same version skew; A answers it with a minimum version, parsing
   that ignores the unknown, and recorded frames. C was weighed and loses to A on every side: it is A plus an MCP server.
 
-**Verdict: A.** A new ADR replaces ADR 0017's approval route. Our own small protocol module, in `arden-agents`; no
+**Verdict: A.** A new ADR replaces ADR 0017's approval route. Our own small protocol module, in `d7-agents`; no
 community crate.
 
 ### Q2. The vendor's rules, and the agent's name

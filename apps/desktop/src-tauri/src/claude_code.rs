@@ -4,12 +4,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use arden_agents::claude::configuration::{
+use d7_agents::claude::configuration::{
     ClaudeConfiguration, Hooks, Memory, MemoryError, PermissionBehavior, PermissionRules,
     RuleAdded, SettingsScope, SettingsWriteError, SkillState, Skills,
 };
-use arden_agents::model::{Project, ProjectKind};
-use arden_core::error::{AppError, ErrorCode};
+use d7_agents::model::{Project, ProjectKind};
+use d7_core::error::{AppError, ErrorCode};
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 

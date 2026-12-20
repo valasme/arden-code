@@ -1,18 +1,18 @@
 //! Remembering where the main window was, and opening it there next time.
 //!
 //! The decisions (what counts as on screen, how to keep the size at a new display scaling) live in
-//! `arden_windows::placement` and are unit tested. This file only connects them to Tauri.
+//! `d7_windows::placement` and are unit tested. This file only connects them to Tauri.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use arden_windows::placement::{
+use d7_windows::placement::{
     Monitor, Placement, Rect, Seen, WindowState, grown_to, monitor_of, remembered, restore,
     smallest_that_fits,
 };
-use arden_windows::store::{self, Saver};
+use d7_windows::store::{self, Saver};
 use tauri::utils::config::WindowConfig;
 use tauri::{
     AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,

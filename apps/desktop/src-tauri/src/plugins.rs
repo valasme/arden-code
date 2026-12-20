@@ -3,12 +3,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use arden_agents::claude::plugins::{
+use d7_agents::claude::plugins::{
     AvailablePlugin, ClaudePlugins, InstalledPlugin, Marketplace, MarketplaceAction, PluginAction,
     PluginChange, PluginError, PluginScope,
 };
-use arden_agents::model::ProjectKind;
-use arden_core::error::{AppError, ErrorCode};
+use d7_agents::model::ProjectKind;
+use d7_core::error::{AppError, ErrorCode};
 use tauri::State;
 
 /// The plugin a command is for (ADR 0053): its id, the scope it is (or is to be) installed at,

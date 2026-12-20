@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use arden_core::error::{AppError, ErrorCode};
-use arden_settings::service::SettingsService;
+use d7_core::error::{AppError, ErrorCode};
+use d7_settings::service::SettingsService;
 use serde::Serialize;
 use specta::Type;
 use tauri::{AppHandle, Manager, State};
@@ -231,15 +231,15 @@ pub fn classify(error: &Error) -> CheckResult {
 /// The variable that gives a debug build another address to look for updates. Tests use it to
 /// point the app at a server of their own.
 #[cfg(debug_assertions)]
-const URL_VARIABLE: &str = "ARDEN_CODE_UPDATE_URL";
+const URL_VARIABLE: &str = "D7_CODE_UPDATE_URL";
 /// The variable that gives a debug build another signing key to trust, for the same tests.
 #[cfg(debug_assertions)]
-const PUBLIC_KEY_VARIABLE: &str = "ARDEN_CODE_UPDATE_PUBLIC_KEY";
+const PUBLIC_KEY_VARIABLE: &str = "D7_CODE_UPDATE_PUBLIC_KEY";
 /// The variables that shorten the waits of a debug build, in milliseconds.
 #[cfg(debug_assertions)]
-const FIRST_DELAY_VARIABLE: &str = "ARDEN_CODE_UPDATE_FIRST_DELAY_MS";
+const FIRST_DELAY_VARIABLE: &str = "D7_CODE_UPDATE_FIRST_DELAY_MS";
 #[cfg(debug_assertions)]
-const INTERVAL_VARIABLE: &str = "ARDEN_CODE_UPDATE_INTERVAL_MS";
+const INTERVAL_VARIABLE: &str = "D7_CODE_UPDATE_INTERVAL_MS";
 
 /// How long the scheduler waits before the first check and between checks.
 #[must_use]
@@ -336,7 +336,7 @@ async fn look(app: &AppHandle, updates: &Updates) -> CheckResult {
     };
     tracing::info!(version = %update.version, "the update is downloaded and its signature is valid");
     let folder = app
-        .state::<arden_core::paths::AppPaths>()
+        .state::<d7_core::paths::AppPaths>()
         .local
         .join("updates");
     match stage(&folder, &bytes) {

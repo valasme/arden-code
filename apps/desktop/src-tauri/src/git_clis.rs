@@ -2,9 +2,9 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use arden_agents::git_clis::{self, GitCliDetection};
-use arden_core::error::{AppError, ErrorCode};
-use arden_process::supervisor::Supervisor;
+use d7_agents::git_clis::{self, GitCliDetection};
+use d7_core::error::{AppError, ErrorCode};
+use d7_process::supervisor::Supervisor;
 use tauri::{AppHandle, Manager, State};
 
 use crate::agents::Programs;

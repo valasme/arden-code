@@ -2,8 +2,8 @@
 //! notifications off, nothing is shown. Every notification goes through [`send`], so no future
 //! feature can forget the rule.
 
-use arden_core::error::ErrorCode;
-use arden_settings::service::SettingsService;
+use d7_core::error::ErrorCode;
+use d7_settings::service::SettingsService;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
@@ -92,7 +92,7 @@ impl Sink for Desktop<'_> {
 /// The variable that makes a debug build write notifications to a file instead of showing them, so
 /// that a test can see whether one was sent without looking at the screen.
 #[cfg(debug_assertions)]
-pub const FILE_VARIABLE: &str = "ARDEN_CODE_NOTIFICATIONS_FILE";
+pub const FILE_VARIABLE: &str = "D7_CODE_NOTIFICATIONS_FILE";
 
 /// Appends each notification to a file, one line each. Debug builds only.
 #[cfg(debug_assertions)]

@@ -24,7 +24,7 @@ sizes, render untrusted markdown safely, and remain accessible. The foundation h
 
 ## The session pipeline (ticket 19)
 
-- **Rust owns the sessions.** The `arden-agents` crate holds the projects and sessions in a `SessionStore`, behind a Mutex, and defines the `AgentDriver` trait. The Demo driver is its only implementation. The UI never keeps the truth: it reads a session from Rust (`get_session`), so a reloaded page shows the same conversation.
+- **Rust owns the sessions.** The `d7-agents` crate holds the projects and sessions in a `SessionStore`, behind a Mutex, and defines the `AgentDriver` trait. The Demo driver is its only implementation. The UI never keeps the truth: it reads a session from Rust (`get_session`), so a reloaded page shows the same conversation.
 - **A reply is a stream of events.** `send_message` records the person's message as a running turn and returns the session at that moment. The driver runs on its own thread, and every event (`textDelta`, `finished`, `failed`) is first applied to the store and then sent through a Tauri channel. If the channel is closed, the reply stops and the turn is marked failed, so the session is never stuck waiting.
 - **The UI applies the same events to its cache.** Events that arrive before the answer to `send_message` wait for it, so the start of a fast reply is never lost. Nothing refetches a session while it streams, because the refetched copy would already contain text the channel is about to deliver again.
 - **The Playground** is the folder `playground` in the local data folder, made at startup when it is missing.

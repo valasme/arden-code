@@ -1,5 +1,5 @@
 /**
- * What may be done with a link in an agent's reply. These are the rules of `arden_core::links` in
+ * What may be done with a link in an agent's reply. These are the rules of `d7_core::links` in
  * Rust, which decides again when a link is opened; `link-cases.json` holds the cases both are
  * tested against.
  */

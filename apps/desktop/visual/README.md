@@ -16,7 +16,7 @@ committing it as the baseline.
 - **Rewrite the baselines of the tests the change touches**, and look at the new images before committing them:
 
   ```powershell
-  pnpm --filter @arden/desktop exec playwright test -c playwright.visual.config.ts --update-snapshots=all -g "part of the test's name"
+  pnpm --filter @d7/desktop exec playwright test -c playwright.visual.config.ts --update-snapshots=all -g "part of the test's name"
   ```
 
   `pnpm test:visual:update` rewrites only the shots that fail, and a shot passes within 1% of its pixels

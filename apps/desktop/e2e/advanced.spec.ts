@@ -31,7 +31,7 @@ async function openAdvanced(page: Page) {
 /** A folder for a test's own files, removed afterwards. */
 function withFolder(run: (folder: string) => Promise<void>) {
   return async () => {
-    const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-advanced-"));
+    const folder = mkdtempSync(path.join(tmpdir(), "d7-e2e-advanced-"));
     try {
       await run(folder);
     } finally {
@@ -41,7 +41,7 @@ function withFolder(run: (folder: string) => Promise<void>) {
 }
 
 /** The debug build takes the answer of the file dialog from here, so no dialog has to be clicked. */
-const dialogAnswer = "ARDEN_CODE_FILE_DIALOG_ANSWER";
+const dialogAnswer = "D7_CODE_FILE_DIALOG_ANSWER";
 
 test.describe("Advanced settings in the real app", () => {
   test(

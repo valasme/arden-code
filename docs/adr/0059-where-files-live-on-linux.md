@@ -18,9 +18,9 @@ folders before Tauri can be asked, to finish a reset.
 - **Sessions, logs, crash reports, caches, the web engine's files and the Playground** (`local`):
   `$XDG_DATA_HOME/io.github.valasme.arden`, or `~/.local/share/io.github.valasme.arden`.
 - They come from Tauri's `config_dir` and `local_data_dir`, as on Windows. Before Tauri is up, the
-  same folders are worked out from the same variables (`arden_core::paths::xdg_folder`), ignoring a
+  same folders are worked out from the same variables (`d7_core::paths::xdg_folder`), ignoring a
   relative path as the specification says.
-- `ARDEN_CODE_DATA_DIR` still moves everything into one folder, as on Windows.
+- `D7_CODE_DATA_DIR` still moves everything into one folder, as on Windows.
 
 ## Consequences
 

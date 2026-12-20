@@ -23,7 +23,7 @@ run's summary. The results are also written to `target/performance.json`.
 | 10,000 messages in a session | 60 fps | `src/app/longSessions.test.tsx`, part of `pnpm test`: opening the session, how much is drawn, and the frame times while scrolling | Always (it is a test) |
 
 Only the measurements that have a gate can fail. A shared CI machine is slower and noisier than the one the
-targets are for, so the margin is 2.5 there and 1.25 on a developer's machine (`ARDEN_PERF_MARGIN` changes it).
+targets are for, so the margin is 2.5 there and 1.25 on a developer's machine (`D7_PERF_MARGIN` changes it).
 The settings change check cannot tell where it runs, so it uses 2.5 everywhere.
 
 The margin on CI is that wide because of the GitHub runner, not the app. The same release build starts cold in

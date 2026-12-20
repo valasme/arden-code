@@ -9,7 +9,7 @@ import { defaultSettings } from "@/ipc/defaults.gen";
  * Where Rust puts what the first frame needs, in a script that runs before the page's own code
  * (`first_frame_script` in `window.rs`). Both sides must use the same name; a contract test checks.
  */
-export const FIRST_FRAME_GLOBAL = "__ARDEN_FIRST_FRAME__";
+export const FIRST_FRAME_GLOBAL = "__D7_FIRST_FRAME__";
 
 /** What the first frame is drawn with: the settings, and the system's text size and regional format. */
 export interface FirstFrame {

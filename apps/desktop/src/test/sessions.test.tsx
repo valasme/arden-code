@@ -25,7 +25,7 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, "isTauri");
 });
 
-// The stand-in for Rust's sessions answers as `crates/arden-agents/src/store.rs` does; each case
+// The stand-in for Rust's sessions answers as `crates/d7-agents/src/store.rs` does; each case
 // here is one where it once answered otherwise.
 describe("The stand-in for Rust's sessions", () => {
   it("starts a linked session with the agent, model, effort, mode and added folders of the original", async () => {

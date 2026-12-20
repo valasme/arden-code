@@ -26,7 +26,7 @@ function git(folder: string, ...args: string[]) {
 
 test.describe("Changes in the inspector (ADR 0070)", () => {
   test("shows a real repository's uncommitted changes once the project is trusted", async () => {
-    const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-changes-"));
+    const folder = mkdtempSync(path.join(tmpdir(), "d7-e2e-changes-"));
     git(folder, "init", "-q", "-b", "main");
     writeFileSync(path.join(folder, "notes.txt"), "one\ntwo\n");
     git(folder, "add", "-A");
@@ -34,7 +34,7 @@ test.describe("Changes in the inspector (ADR 0070)", () => {
     writeFileSync(path.join(folder, "notes.txt"), "one\n2\n");
     writeFileSync(path.join(folder, "todo.md"), "- ship it\n");
 
-    const app = await launchApp({ env: { ARDEN_CODE_FOLDER_DIALOG_ANSWER: folder } });
+    const app = await launchApp({ env: { D7_CODE_FOLDER_DIALOG_ANSWER: folder } });
     try {
       const { page } = app;
       await expect(page.getByRole("main")).toBeVisible();

@@ -205,7 +205,7 @@ fn reload_after_failure(app: &tauri::AppHandle) -> bool {
     app.dialog()
         .message(crate::catalog::text("native.webEngineFailed.message", &[]))
         // The product's name, which is not translated.
-        .title(arden_core::APP_NAME)
+        .title(d7_core::APP_NAME)
         .kind(MessageDialogKind::Error)
         .buttons(MessageDialogButtons::OkCancelCustom(
             crate::catalog::text("native.webEngineFailed.restart", &[]),

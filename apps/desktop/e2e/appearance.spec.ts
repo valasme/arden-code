@@ -38,7 +38,7 @@ async function openSettings(page: Page, tab: string) {
 
 function withDataDir(run: (dataDir: string) => Promise<void>) {
   return async () => {
-    const dataDir = mkdtempSync(path.join(tmpdir(), "arden-e2e-appearance-"));
+    const dataDir = mkdtempSync(path.join(tmpdir(), "d7-e2e-appearance-"));
     try {
       await run(dataDir);
     } finally {

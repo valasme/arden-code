@@ -183,7 +183,7 @@ const scenarios = [
 ];
 
 async function run(scenario) {
-  const data = mkdtempSync(path.join(tmpdir(), "arden-dev-check-"));
+  const data = mkdtempSync(path.join(tmpdir(), "d7-dev-check-"));
   const port = await freePort();
   // A dev server of its own, so the check neither meets nor ends one that something else runs.
   const vitePort = await freePort();
@@ -194,9 +194,9 @@ async function run(scenario) {
     ...process.env,
     CI: "true",
     CARGO_TARGET_DIR: targetDir,
-    ARDEN_CODE_DATA_DIR: data,
-    ARDEN_CODE_DEBUG_PORT: String(port),
-    ARDEN_DEV_PORT: String(vitePort),
+    D7_CODE_DATA_DIR: data,
+    D7_CODE_DEBUG_PORT: String(port),
+    D7_DEV_PORT: String(vitePort),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
   };
   delete env["WEBVIEW2_USER_DATA_FOLDER"];
@@ -242,7 +242,7 @@ async function run(scenario) {
 
 if (process.platform !== "win32")
   throw new Error(
-    "This check runs on Windows only. On Linux, `cargo test -p arden-desktop restart` checks the restart (docs/dev-setup.md).",
+    "This check runs on Windows only. On Linux, `cargo test -p d7-desktop restart` checks the restart (docs/dev-setup.md).",
   );
 if (appProcesses(false).length > 0) {
   throw new Error(

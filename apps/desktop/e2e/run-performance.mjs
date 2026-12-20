@@ -17,8 +17,8 @@ const result = spawnSync("pnpm", ["exec", "playwright", "test", "performance.spe
   shell: true,
   env: {
     ...process.env,
-    ARDEN_E2E_EXE: path.join(repoRoot, "target", "release", "arden-code.exe"),
-    ARDEN_E2E_PERF: "1",
+    D7_E2E_EXE: path.join(repoRoot, "target", "release", "arden-code.exe"),
+    D7_E2E_PERF: "1",
   },
 });
 process.exit(result.status ?? 1);

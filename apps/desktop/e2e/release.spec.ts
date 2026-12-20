@@ -40,7 +40,7 @@ async function stillMarked(app: RunningApp): Promise<boolean> {
 
 // These need the release build, where the browser features are turned off. Run them with
 // `pnpm test:e2e:release`. In a debug build the browser keeps its shortcuts and menu on purpose.
-test.skip(process.env["ARDEN_E2E_RELEASE"] !== "1", "needs a release build");
+test.skip(process.env["D7_E2E_RELEASE"] !== "1", "needs a release build");
 
 test.describe("the release build behaves like an app, not like a browser", () => {
   test("F5 does not reload the page, although Windows sends it to the web engine", async () => {

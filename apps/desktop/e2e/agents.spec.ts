@@ -8,7 +8,7 @@ import { expect, launchApp, openDevPage, pathKey, test } from "./fixtures";
 
 /** A folder with a fake agent program in it, so detection does not depend on this computer. */
 function fakeBin(temporaryFolder: (prefix: string) => string, files: Record<string, string> = {}) {
-  const folder = temporaryFolder("arden-e2e-bin-");
+  const folder = temporaryFolder("d7-e2e-bin-");
   for (const [name, content] of Object.entries(files))
     writeFileSync(path.join(folder, name), content);
   return folder;

@@ -25,7 +25,7 @@ async function openKeyboard(page: Page) {
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
 
 test("a shortcut changed in the Keyboard tab works at once, and after a restart", async () => {
-  const dataDir = mkdtempSync(path.join(tmpdir(), "arden-e2e-keyboard-"));
+  const dataDir = mkdtempSync(path.join(tmpdir(), "d7-e2e-keyboard-"));
   try {
     const first = await launchApp({ dataDir });
     try {
@@ -64,7 +64,7 @@ test("a shortcut changed in the Keyboard tab works at once, and after a restart"
 });
 
 test("a shortcut that another command has is flagged, and Reset all puts everything back", async () => {
-  const dataDir = mkdtempSync(path.join(tmpdir(), "arden-e2e-keyboard-"));
+  const dataDir = mkdtempSync(path.join(tmpdir(), "d7-e2e-keyboard-"));
   try {
     const app = await launchApp({ dataDir });
     try {

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { expect, launchApp, test } from "./fixtures";
 
 /** A debug build writes its notifications to this file instead of showing them. */
-const notificationsFile = "ARDEN_CODE_NOTIFICATIONS_FILE";
+const notificationsFile = "D7_CODE_NOTIFICATIONS_FILE";
 
 async function openNotifications(page: Page) {
   await page.getByRole("link", { name: "Settings" }).click();
@@ -31,7 +31,7 @@ const sent = (file: string) =>
 
 test.describe("notifications in the real app", () => {
   test("a test notification is sent with the name of the app, and none with notifications off", async () => {
-    const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-notifications-"));
+    const folder = mkdtempSync(path.join(tmpdir(), "d7-e2e-notifications-"));
     const file = path.join(folder, "sent.txt");
     const app = await launchApp({ env: { [notificationsFile]: file } });
     try {
@@ -62,7 +62,7 @@ test.describe("notifications in the real app", () => {
   });
 
   test("the choice survives a restart, and a notification is still not shown", async () => {
-    const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-notifications-"));
+    const folder = mkdtempSync(path.join(tmpdir(), "d7-e2e-notifications-"));
     const file = path.join(folder, "sent.txt");
     const data = path.join(folder, "data");
     const first = await launchApp({ dataDir: data, env: { [notificationsFile]: file } });

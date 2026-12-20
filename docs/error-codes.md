@@ -2,7 +2,7 @@
 
 Every error a user can see has a code of the form `ARD-<AREA>-<NNN>`. The same code appears on the
 error screen and in the logs, so it can be traced from a screenshot. The codes are defined in
-`crates/arden-core/src/error.rs`, and a test checks that this page lists exactly the codes the code defines.
+`crates/d7-core/src/error.rs`, and a test checks that this page lists exactly the codes the code defines.
 
 Areas: `APP` (the app itself), `SET` (settings), `IPC` (calls between the UI and Rust), `LOG` (logging and
 diagnostics), `PROC` (child processes), `AGT` (agents), `UPD` (updates), `WIN` (Windows integration), `FS`

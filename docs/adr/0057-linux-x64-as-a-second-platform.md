@@ -30,13 +30,13 @@ exists, gates a merge as the Windows check does.
   [0060](0060-the-linux-window-frame.md), [0061](0061-the-desktop-settings-linux-reads.md),
   [0062](0062-linux-packages-and-updates.md) and [0063](0063-the-linux-end-to-end-test.md).
   A Windows behavior with no honest Linux counterpart stays on Windows.
-- **Code:** `arden-linux` holds what only Linux does (processes through `/proc`, the desktop's
-  settings, the system's name), as `arden-windows` does for Windows. The app asks through its
-  `platform` module, and tells the page which platform it is on (`window.__ARDEN_PLATFORM__`).
+- **Code:** `d7-linux` holds what only Linux does (processes through `/proc`, the desktop's
+  settings, the system's name), as `d7-windows` does for Windows. The app asks through its
+  `platform` module, and tells the page which platform it is on (`window.__D7_PLATFORM__`).
 - **CI:** a `Check (Linux)` job on `ubuntu-latest` runs beside `Check (Windows)` and gates a merge.
   The screenshot baselines, the performance gates and the installer test stay on Windows.
 - **The terminal command** is the app itself on Linux: the package puts it on `PATH` as
-  `arden-code`, and started with arguments it does what `arden-cli` does on Windows (ADR 0021).
+  `arden-code`, and started with arguments it does what `d7-cli` does on Windows (ADR 0021).
 - **Omarchy** is a check before a release, not a platform.
 
 ## Consequences

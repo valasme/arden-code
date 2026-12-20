@@ -24,7 +24,7 @@ counted as one this user could run when only its owner could.
 - **The app refuses a name that is not Unicode** when it starts, and a running app that cannot open
   a folder handed to it writes why in its log.
 - **The stand-alone command never starts itself.** On Windows it looks for the app next to its own
-  folder; on Linux, where the app is the command, it starts only the app `ARDEN_CODE_APP` names.
+  folder; on Linux, where the app is the command, it starts only the app `D7_CODE_APP` names.
 - **A folder opened from the terminal waits for the first look for agent programs** to settle, or
   to fail, before its session's agent is chosen.
 - **A program's answer is its standard output**, read only when it ended by itself and all of it

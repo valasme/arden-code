@@ -12,7 +12,7 @@ function withStandIn(
   run: (file: string, env: Record<string, string>) => Promise<void>,
 ) {
   return async () => {
-    const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-system-"));
+    const folder = mkdtempSync(path.join(tmpdir(), "d7-e2e-system-"));
     const file = path.join(folder, "system.json");
     writeFileSync(file, JSON.stringify(preferences));
     try {

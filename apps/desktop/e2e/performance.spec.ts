@@ -16,7 +16,7 @@ import { median, type StartRound, summarizeStarts } from "./startups";
 //
 // The app is only ever looked at from outside (see performance.ts): a release build opens no
 // debugging port, and nothing here may depend on one.
-test.skip(process.env["ARDEN_E2E_PERF"] !== "1", "needs a release build: run pnpm test:perf");
+test.skip(process.env["D7_E2E_PERF"] !== "1", "needs a release build: run pnpm test:perf");
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -84,9 +84,9 @@ const names = [
  * How far past a target a measurement may go before it fails. A shared CI machine is slower and
  * noisier than the one the targets are for, so it gets more room: the GitHub runner's web engine
  * takes about a second longer to set up a new folder, and a cold start there takes about 1.9 s where
- * a developer's machine takes 0.7 s. Set ARDEN_PERF_MARGIN to change it.
+ * a developer's machine takes 0.7 s. Set D7_PERF_MARGIN to change it.
  */
-const margin = Number(process.env["ARDEN_PERF_MARGIN"] ?? (isCi(process.env) ? 2.5 : 1.25));
+const margin = Number(process.env["D7_PERF_MARGIN"] ?? (isCi(process.env) ? 2.5 : 1.25));
 
 /** How many times the app is started, cold and then warm, for the start-up measurements. */
 const rounds = 4;
@@ -137,7 +137,7 @@ function report(): string {
 
 /** A new, empty folder for the app's files, the web engine's too: a first start on a machine. */
 function newDataDir() {
-  return mkdtempSync(path.join(tmpdir(), "arden-perf-data-"));
+  return mkdtempSync(path.join(tmpdir(), "d7-perf-data-"));
 }
 
 function removeDataDir(dataDir: string) {

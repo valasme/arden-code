@@ -80,7 +80,7 @@ jobs:
             echo "Signing with the real update key."
           else
             mkdir -p "$RUNNER_TEMP/trial-key"
-            pnpm --filter @arden/desktop exec tauri signer generate --ci -p trial-key -w "$RUNNER_TEMP/trial-key/trial.key"
+            pnpm --filter @d7/desktop exec tauri signer generate --ci -p trial-key -w "$RUNNER_TEMP/trial-key/trial.key"
             echo "real=false" >> "$GITHUB_OUTPUT"
             echo "trusted-key=$(cat "$RUNNER_TEMP/trial-key/trial.key.pub")" >> "$GITHUB_OUTPUT"
             echo "::warning::The TAURI_SIGNING_PRIVATE_KEY secret is not set, so this trial signed with a throwaway key."
@@ -143,7 +143,7 @@ jobs:
           }
 
       - name: Build the installer
-        run: pnpm --filter @arden/desktop exec tauri build
+        run: pnpm --filter @d7/desktop exec tauri build
 
       - name: Find the installer and its signature
         id: files
@@ -162,7 +162,7 @@ jobs:
 
       - name: Install it silently, check the terminal command and the PATH, and uninstall it
         shell: bash
-        run: pnpm --filter @arden/desktop test:e2e:installer --repeat-each "$REPEAT_EACH"
+        run: pnpm --filter @d7/desktop test:e2e:installer --repeat-each "$REPEAT_EACH"
         env:
           REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
 
@@ -241,7 +241,7 @@ jobs:
           fi
 
       - name: Build the packages
-        run: pnpm --filter @arden/desktop exec tauri build
+        run: pnpm --filter @d7/desktop exec tauri build
 
       - name: Find the packages and their signatures, and make the Linux part of latest.json
         run: |
