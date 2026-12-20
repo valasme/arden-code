@@ -1,4 +1,4 @@
-# Arden Code
+# D7 Code
 
 A desktop cockpit where a developer runs and supervises coding agents on their projects.
 
@@ -11,7 +11,7 @@ A folder on the user's disk that agents work in.
 _Avoid_: workspace, repo, directory
 
 **Playground**:
-The built-in project, a folder Arden Code creates for itself, for sessions that need no folder of the user's, such as Demo agent sessions.
+The built-in project, a folder D7 Code creates for itself, for sessions that need no folder of the user's, such as Demo agent sessions.
 _Avoid_: sandbox, demo project
 
 **Trusted project**:
@@ -44,7 +44,7 @@ _Avoid_: exchange, round
 
 **Background work**:
 What an agent keeps running in a session while its replies move on, such as a command, a subagent or a workflow, until it finishes or is stopped.
-_Avoid_: task (Claude Code's word for one piece of it), job, bashes, background session (Claude Code's detached sessions, which Arden Code does not have)
+_Avoid_: task (Claude Code's word for one piece of it), job, bashes, background session (Claude Code's detached sessions, which D7 Code does not have)
 
 **Item**:
 One piece of an agent's reply within a turn: text, thinking, a tool call, a file change, an approval request, a question, an error or a status marker.
@@ -72,7 +72,7 @@ _Avoid_: btw, aside, quick question
 ### Agents
 
 **Agent**:
-A coding assistant that works in a session: Claude, or the built-in Demo agent. Codex is planned: Arden Code finds its agent CLI, but it cannot work in a session yet.
+A coding assistant that works in a session: Claude, or the built-in Demo agent. Codex is planned: D7 Code finds its agent CLI, but it cannot work in a session yet.
 _Avoid_: model, bot, AI, assistant
 
 **Demo agent**:
@@ -89,7 +89,7 @@ _Avoid_: thinking budget, reasoning level
 
 **Slash command**:
 An action of an agent CLI, run by starting a message with a slash and its name, such as /compact. It is built into the agent CLI, or comes from the person's skills, plugins or MCP servers.
-_Avoid_: command (that is Arden Code's own action), skill
+_Avoid_: command (that is D7 Code's own action), skill
 
 **Skill**:
 Instructions an agent takes up when they are relevant, or when the person runs them as a slash command. It comes in a plugin or stands on its own.
@@ -128,7 +128,7 @@ A file of instructions the agent CLI puts in every session's context window, suc
 _Avoid_: memory (alone), instructions file, rules file
 
 **Settings file**:
-A JSON file of the agent CLI's own configuration for one scope, such as Claude Code's `.claude/settings.json`: its permission rules, hooks and other settings. Not Settings, which are Arden Code's own.
+A JSON file of the agent CLI's own configuration for one scope, such as Claude Code's `.claude/settings.json`: its permission rules, hooks and other settings. Not Settings, which are D7 Code's own.
 _Avoid_: config file, settings (alone), preferences
 
 **Hook**:
@@ -140,15 +140,15 @@ Who a piece of the agent CLI's own configuration reaches, by the file that holds
 _Avoid_: level, layer, source
 
 **Agent CLI**:
-A vendor's own command-line program through which Arden Code runs an agent: Claude Code (`claude`) for Claude, Codex (`codex`) for Codex. It owns the user's sign-in.
+A vendor's own command-line program through which D7 Code runs an agent: Claude Code (`claude`) for Claude, Codex (`codex`) for Codex. It owns the user's sign-in.
 _Avoid_: SDK, backend
 
 **Agent conversation**:
-The agent CLI's own record of a session, kept in its own folder under an id Arden Code makes. It lets a session carry on where it left off after a restart. It belongs to the agent CLI, not to the session: deleting the session leaves it.
+The agent CLI's own record of a session, kept in its own folder under an id D7 Code makes. It lets a session carry on where it left off after a restart. It belongs to the agent CLI, not to the session: deleting the session leaves it.
 _Avoid_: using "conversation" alone for a session
 
 **Raw mode**:
-Running an agent's own terminal interface inside Arden Code, instead of the session view.
+Running an agent's own terminal interface inside D7 Code, instead of the session view.
 _Avoid_: terminal mode, console mode
 
 ### Code hosts
@@ -204,7 +204,7 @@ Taking a session back to just before one of the user's messages: its turns since
 _Avoid_: undo, revert, checkpoint, restore. ("File checkpointing" names only Claude Code's own setting, which a rewind of the files needs.)
 
 **Claude Code page**:
-The page where the person sees and changes, one project at a time, Claude Code's own configuration: its memory files, permission rules, hooks and skills. Not Settings, which are Arden Code's own.
+The page where the person sees and changes, one project at a time, Claude Code's own configuration: its memory files, permission rules, hooks and skills. Not Settings, which are D7 Code's own.
 _Avoid_: settings page, Claude page, configuration dialog
 
 **Welcome state**:
@@ -226,7 +226,7 @@ _Avoid_: accordion, collapsible, expander
 ### Platforms
 
 **Platform**:
-An operating system Arden Code is supported on: Windows 11 x64 or Linux x64. What a platform does its own way, such as the window's frame, is platform behavior; the rest is the shared product.
+An operating system D7 Code is supported on: Windows 11 x64 or Linux x64. What a platform does its own way, such as the window's frame, is platform behavior; the rest is the shared product.
 _Avoid_: OS, target, environment
 
 ### Control
@@ -244,11 +244,19 @@ A key combination bound to a command. Users can rebind shortcuts.
 _Avoid_: hotkey, keybinding
 
 **Setting**:
-A user preference that Arden Code stores and applies immediately.
+A user preference that D7 Code stores and applies immediately.
 _Avoid_: option, preference, config
 
+**Theme**:
+The app's colors: Light, Dark or Black, or the system's choice between Light and Dark.
+_Avoid_: mode, color scheme, skin
+
+**Black theme**:
+The dark theme with pure black backgrounds, for OLED screens.
+_Avoid_: OLED mode, AMOLED, true black
+
 **Terminal command**:
-The `arden-code` command that opens Arden Code, or a project in it, from a terminal.
+The `d7-code` command that opens D7 Code, or a project in it, from a terminal.
 _Avoid_: CLI (reserved for agent CLIs)
 
 ### Health
@@ -258,17 +266,21 @@ A zip file the user exports for bug reports, containing logs, redacted settings 
 _Avoid_: debug dump, diagnostics export
 
 **Error code**:
-The short identifier, such as `ARD-SET-002`, shown with an error message and written to the logs.
+The short identifier, such as `D7-SET-002`, shown with an error message and written to the logs.
 _Avoid_: error number, error ID
 
 ### Brand
 
+**D7**:
+The maker's name, under which D7 Code and its sibling apps are published.
+_Avoid_: D7 Studio, D7 Labs
+
 **Mark**:
-The logo's symbol: the orange grid of rounded cells. On its own, it is the app icon.
+The logo's symbol: the letters "D7" set in Inter. On a black rounded tile, it is the app icon.
 _Avoid_: icon, emblem
 
 **Wordmark**:
-The words "Arden Code" set in Lora, as part of the logo.
+The words "D7 Code" set in Inter, as part of the logo.
 _Avoid_: logotype, text logo
 
 **Lockup**:
