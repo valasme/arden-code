@@ -13,7 +13,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0003](0003-license-privacy-and-vendor-posture.md) | MIT license, zero telemetry, hands off credentials | Accepted |
 | [0004](0004-platform-windows-11-x64-tauri-2.md) | Windows 11 x64 on Tauri 2 | Superseded by [0057](0057-linux-x64-as-a-second-platform.md) |
 | [0005](0005-repository-layout.md) | Light monorepo | Accepted |
-| [0006](0006-frontend-stack.md) | Frontend stack | Accepted; Motion added by [0054](0054-what-moves-and-how.md) |
+| [0006](0006-frontend-stack.md) | Frontend stack | Accepted; Motion added by [0054](0054-what-moves-and-how.md); the Radix base superseded by [0108](0108-base-ui-under-the-components.md) |
 | [0007](0007-typescript-7-oxlint-oxfmt.md) | TypeScript 7 with Oxlint and oxfmt | Accepted; the jsx-a11y rules superseded by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
 | [0008](0008-typed-ipc-and-error-codes.md) | Typed IPC and error codes | Accepted |
 | [0009](0009-custom-title-bar-and-snap-layouts.md) | Custom title bar with our own Snap Layouts module | Accepted; the fallback superseded by [0107](0107-the-app-always-draws-its-title-bar.md) |
@@ -61,7 +61,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0051](0051-transcript-views.md) | Transcript views | Accepted |
 | [0052](0052-several-slash-commands-and-file-mentions.md) | Several slash commands and file mentions in a message | Accepted |
 | [0053](0053-plugins-through-the-agent-cli.md) | Plugins through the agent CLI | Accepted; its line "Arden Code writes none of them" is superseded by [0079](0079-claude-codes-configuration-on-a-page-of-its-own.md) |
-| [0054](0054-what-moves-and-how.md) | What moves, and how | Accepted |
+| [0054](0054-what-moves-and-how.md) | What moves, and how | Accepted; the overlays' tw-animate-css superseded by [0108](0108-base-ui-under-the-components.md) |
 | [0055](0055-the-warm-start-gate-is-on-the-pages-share.md) | The warm start's gate is on the page's share | Accepted; the best of the rounds superseded by [0082](0082-the-start-up-gates-take-the-median-round.md) |
 | [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) | The stock theme and a lighter accessibility bar | Accepted, accessibility superseded by 0067 |
 | [0057](0057-linux-x64-as-a-second-platform.md) | Linux x64 as a second platform | Accepted; the tagline superseded by [0105](0105-the-tagline-names-what-ships.md) |
@@ -113,3 +113,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0105](0105-the-tagline-names-what-ships.md) | The tagline names what ships | Accepted |
 | [0106](0106-the-narrow-session-view.md) | The narrow session view | Accepted |
 | [0107](0107-the-app-always-draws-its-title-bar.md) | The app always draws its title bar | Accepted |
+| [0108](0108-base-ui-under-the-components.md) | Base UI under the components | Accepted |

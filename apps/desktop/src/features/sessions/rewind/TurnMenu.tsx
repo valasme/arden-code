@@ -39,19 +39,16 @@ export function TurnMenu({
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       {/* An icon-only button shows its name in a tooltip (plan §6). */}
-      <TooltipProvider delayDuration={500}>
+      <TooltipProvider delay={500}>
         <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={label}
-                className="grid size-6 place-items-center rounded-sm text-muted-foreground opacity-0 group-focus-within/turn:opacity-100 group-hover/turn:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 forced-colors:opacity-100"
-              >
-                <EllipsisIcon aria-hidden className="size-4" strokeWidth={1.5} />
-              </button>
-            </DropdownMenuTrigger>
-          </TooltipTrigger>
+          <DropdownMenuTrigger asChild>
+            <TooltipTrigger
+              aria-label={label}
+              className="grid size-6 place-items-center rounded-sm text-muted-foreground opacity-0 group-focus-within/turn:opacity-100 group-hover/turn:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 forced-colors:opacity-100"
+            >
+              <EllipsisIcon aria-hidden className="size-4" strokeWidth={1.5} />
+            </TooltipTrigger>
+          </DropdownMenuTrigger>
           <TooltipContent>{label}</TooltipContent>
         </Tooltip>
       </TooltipProvider>

@@ -322,6 +322,7 @@ describe("Appearance → Theme", () => {
 
 describe("Appearance → Zoom and Code font size", () => {
   it("shows the zoom as a slider from 80 to 200 percent, read out with its unit", async () => {
+    const user = userEvent.setup();
     startApp({ settings: settingsWith({ appearance: { zoom: 125 } }) });
     renderTab("appearance");
 
@@ -330,9 +331,13 @@ describe("Appearance → Zoom and Code font size", () => {
     await waitFor(() => {
       expect(slider).toHaveAttribute("aria-valuenow", "125");
     });
-    expect(slider).toHaveAttribute("aria-valuemin", "80");
-    expect(slider).toHaveAttribute("aria-valuemax", "200");
     expect(slider).toHaveAttribute("aria-valuetext", "125%");
+
+    slider.focus();
+    await user.keyboard("{Home}");
+    expect(slider).toHaveAttribute("aria-valuetext", "80%");
+    await user.keyboard("{End}");
+    expect(slider).toHaveAttribute("aria-valuetext", "200%");
   });
 
   it("saves the zoom when a key moves the slider", async () => {
@@ -355,16 +360,18 @@ describe("Appearance → Zoom and Code font size", () => {
     const user = userEvent.setup();
     renderTab("appearance");
     const slider = await screen.findByRole("slider", { name: "Code font size" });
-    expect(slider).toHaveAttribute("aria-valuemin", "11");
-    expect(slider).toHaveAttribute("aria-valuemax", "20");
     expect(slider).toHaveAttribute("aria-valuetext", "13 px");
 
     slider.focus();
-    await user.keyboard("{ArrowRight}{ArrowRight}");
+    await user.keyboard("{End}");
+    expect(slider).toHaveAttribute("aria-valuetext", "20 px");
+    await user.keyboard("{Home}");
+    expect(slider).toHaveAttribute("aria-valuetext", "11 px");
+    await user.keyboard("{ArrowRight}");
 
     await waitFor(() => {
       expect(calls.findLast((call) => call.command === "change_setting")?.payload).toEqual({
-        change: { appearanceCodeFontSize: 15 },
+        change: { appearanceCodeFontSize: 12 },
       });
     });
   });

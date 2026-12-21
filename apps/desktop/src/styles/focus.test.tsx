@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { cdp } from "vitest/browser";
+import { cdp, userEvent as pointer } from "vitest/browser";
 import userEvent from "@testing-library/user-event";
 
 import {
@@ -8,6 +8,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { RadioGroup, RadioGroupButton } from "@/components/ui/radio-group";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import { MessageBoxList } from "@/features/sessions/MessageBoxList";
 import { animationsDone } from "@/test/animations";
 import { contrastOn, drawn, inTheme, over, surface } from "@/test/colors";
@@ -33,6 +36,42 @@ describe("the focus outline", () => {
 
     expect(screen.getByRole("button", { name: "Plain" })).toHaveFocus();
     expect(outlineOf(screen.getByRole("button", { name: "Plain" }))).toBe("solid");
+  });
+
+  it("shows round a slider's thumb, a switch and a chosen option when the keyboard reaches them", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Slider aria-label="Zoom" defaultValue={[50]} />
+        <Switch aria-label="Sound" />
+        <RadioGroup aria-label="Theme" defaultValue="light">
+          <RadioGroupButton value="light">Light</RadioGroupButton>
+        </RadioGroup>
+      </>,
+    );
+    const thumb = document.querySelector("[data-slot=slider-thumb]");
+    if (!thumb) throw new Error("the slider has no thumb");
+    await screen.findByRole("slider", { name: "Zoom" });
+
+    await user.tab();
+    expect(screen.getByRole("slider", { name: "Zoom" })).toHaveFocus();
+    expect(outlineOf(thumb)).toBe("solid");
+    await user.tab();
+    expect(outlineOf(thumb)).toBe("none");
+    expect(outlineOf(screen.getByRole("switch", { name: "Sound" }))).toBe("solid");
+    await user.tab();
+    expect(outlineOf(screen.getByRole("radio", { name: "Light" }))).toBe("solid");
+  });
+
+  it("does not show round a slider's thumb that a click moved", async () => {
+    render(<Slider aria-label="Zoom" defaultValue={[50]} />);
+    const thumb = document.querySelector("[data-slot=slider-thumb]");
+    if (!thumb) throw new Error("the slider has no thumb");
+
+    await pointer.click(thumb);
+
+    expect(screen.getByRole("slider", { name: "Zoom" })).toHaveFocus();
+    expect(outlineOf(thumb)).toBe("none");
   });
 
   it("does not show when a click puts the focus in a text field", async () => {

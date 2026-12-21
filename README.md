@@ -40,7 +40,7 @@ See [the plan](docs/PLAN.md).
 
 ## Tech
 
-Tauri 2 (Rust) · React 19 · TypeScript 7 · TanStack Router and Query · shadcn/ui (Radix) · Tailwind CSS 4
+Tauri 2 (Rust) · React 19 · TypeScript 7 · TanStack Router and Query · shadcn/ui (Base UI) · Tailwind CSS 4
 
 ## Requirements (planned)
 

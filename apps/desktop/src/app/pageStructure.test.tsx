@@ -200,6 +200,13 @@ async function open(route: string) {
   });
 }
 
+/** A tooltip is in no landmark, and stays on the page while it fades out. */
+function tooltipsGone() {
+  return waitFor(() => {
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+}
+
 describe("each page's landmarks and headings (#400)", () => {
   beforeEach(() => {
     useLayoutStore.setState(useLayoutStore.getInitialState());
@@ -230,6 +237,8 @@ describe("each page's landmarks and headings (#400)", () => {
         name: "Changed src/slider.tsx",
       }),
     );
+    // A click from a script counts as focus from the keyboard, so the first one opened its tooltip.
+    await tooltipsGone();
 
     await expectSoundStructure();
   });
@@ -247,9 +256,7 @@ describe("each page's landmarks and headings (#400)", () => {
     await screen.findByRole("button", { name: "Close the inspector" });
     // The focus moved to the inspector's first button and opened its tooltip, which Escape closes.
     await user.keyboard("{Escape}");
-    await waitFor(() => {
-      expect(screen.queryByRole("tooltip")).toBeNull();
-    });
+    await tooltipsGone();
 
     await expectSoundStructure({ covered: true });
   });

@@ -3,7 +3,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { ErrorNote } from "@/components/ErrorNote";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { RadioGroup, RadioGroupButton } from "@/components/ui/radio-group";
 import { PluginsProblem } from "@/features/plugins/PluginsProblem";
 import { useUnavailableAgents } from "@/features/sessions/useUnavailableAgents";
@@ -111,15 +111,14 @@ function SkillRow({
           ))}
         </RadioGroup>
       ) : (
-        <Button variant="outline" size="sm" asChild>
-          <Link
-            to="/plugins/$tab"
-            params={{ tab: "installed" }}
-            aria-label={t("claudeCode.skills.openPluginLabel", { name: plugin })}
-          >
-            {t("claudeCode.skills.openPlugin")}
-          </Link>
-        </Button>
+        <Link
+          to="/plugins/$tab"
+          params={{ tab: "installed" }}
+          aria-label={t("claudeCode.skills.openPluginLabel", { name: plugin })}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          {t("claudeCode.skills.openPlugin")}
+        </Link>
       )}
     </li>
   );

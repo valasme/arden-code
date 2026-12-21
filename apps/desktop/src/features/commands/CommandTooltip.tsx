@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -19,7 +19,7 @@ export function CommandTooltip({
 }: {
   command: CommandId;
   note?: string | undefined;
-  children: ReactNode;
+  children: ReactElement;
 }) {
   const { t } = useTranslation();
   const { labelKey } = definitionOf(command);
@@ -34,9 +34,9 @@ export function CommandTooltip({
   );
 
   return (
-    <TooltipProvider delayDuration={500}>
+    <TooltipProvider delay={500}>
       <Tooltip>
-        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipTrigger render={children} />
         {note === undefined ? (
           <TooltipContent>{name}</TooltipContent>
         ) : (
