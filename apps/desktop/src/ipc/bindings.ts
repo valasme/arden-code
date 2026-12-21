@@ -2328,9 +2328,9 @@ export type Rewound = {
 
 /**  How much a session's row in the sidebar shows (#239). */
 export type RowDetail = 
-/**  Its title. */
+/**  Its title, and whether a reply is running or waits for an answer. */
 "title" | 
-/**  Its agent's icon and title, and whether a reply is running or waits for an answer. */
+/**  The same, with its agent's icon. */
 "status" | 
 /**  The same, with its model, when it was last used and how many turns it has under them. */
 "details";

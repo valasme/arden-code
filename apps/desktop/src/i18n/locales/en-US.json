@@ -5,14 +5,16 @@
       "name": "Claude",
       "placeholder": "Message Claude",
       "question": "What should Claude work on?",
-      "replying": "Claude is replying…"
+      "replying": "Claude is replying…",
+      "waiting": "Claude is waiting for your answer."
     },
     "demo": {
       "empty": "Write a message to start. The Demo agent answers with a made-up reply.",
       "name": "Demo agent",
       "placeholder": "Message the Demo agent",
       "question": "What should the Demo agent work on?",
-      "replying": "The Demo agent is replying…"
+      "replying": "The Demo agent is replying…",
+      "waiting": "The Demo agent is waiting for your answer."
     }
   },
   "brand": {
@@ -1538,7 +1540,7 @@
         "system": "Same as the system"
       },
       "rowDetail": {
-        "description": "How much a session's row in the sidebar shows. Status adds its agent and whether a reply is running or waits for your answer; Details also adds its model, when it was last used and how many turns it has.",
+        "description": "How much a session's row in the sidebar shows. Status adds its agent; Details also adds its model, when it was last used and how many turns it has.",
         "label": "Row detail"
       },
       "showStatusBar": {
