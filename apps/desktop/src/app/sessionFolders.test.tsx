@@ -309,8 +309,7 @@ describe("Added folders (ADR 0074)", () => {
     ]);
     expect(rust.sent()).toHaveLength(0);
     // The header names the new project.
-    const header = screen.getByRole("heading", { name: "Fix the build" }).closest("header");
-    if (!header) throw new Error("the session has a header");
+    const header = screen.getByRole("region", { name: "About this session" });
     expect(await within(header).findByText("shared")).toBeVisible();
   });
 

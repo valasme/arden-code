@@ -131,6 +131,14 @@
 }
 
 /*
+ * A button as tall as the bar it is in touches the window's edge, which cuts off what is drawn past
+ * it: its outline is inside it instead, 1px from its edge (#400).
+ */
+:root[data-focus-by="keyboard"] [data-fills-bar]:focus-visible {
+  outline-offset: -2px;
+}
+
+/*
  * A menu and its rows never draw the outline: a row's highlight already says where the focus is,
  * and Radix focuses each row the pointer passes over.
  */

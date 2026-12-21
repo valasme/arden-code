@@ -542,7 +542,11 @@ export function SessionView({ id }: { id: string }) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-10 shrink-0 items-center gap-3 border-b border-border px-5">
+      {/* No <header>: outside the main region it would be a second banner, after the title bar. */}
+      <section
+        aria-label={t("sessions.about")}
+        className="flex h-10 shrink-0 items-center gap-3 border-b border-border px-5"
+      >
         <h1 className="min-w-0 truncate text-sm font-semibold">
           {session.title ?? t("sessions.untitled")}
         </h1>
@@ -570,7 +574,7 @@ export function SessionView({ id }: { id: string }) {
             <EllipsisIcon aria-hidden className="size-4" strokeWidth={1.5} />
           </Button>
         </SessionMenu>
-      </header>
+      </section>
       <SessionLinks session={session} />
       <div className="relative min-h-0 flex-1">
         <main
@@ -659,89 +663,93 @@ export function SessionView({ id }: { id: string }) {
       </div>
       <ReplyAnnouncer turn={lastTurn} agent={agent} />
       <SideQuestionOverlay sessionId={id} onClose={side.close} />
-      {session.archivedAt === null ? (
-        <MessageBox
-          draft={id}
-          agent={agent}
-          busy={busy}
-          choices={choices}
-          files={{ projectId: session.projectId }}
-          figures={
-            agent === "claude" ? (
-              <>
-                <BackgroundWork
-                  sessionId={id}
-                  open={backgroundOpen}
-                  onOpenChange={setBackgroundOpen}
-                />
-                <Figures contextWindow={session.contextWindow ?? null} />
-              </>
-            ) : null
-          }
-          onStop={() => {
-            run("reply.stop");
-          }}
-          {...(agent === "claude"
-            ? {
-                stopNote: t("sessions.messageBox.stopNote"),
-                sendsWhileBusy: isSideQuestion,
-                slash: { commands: slashCommands, terminalCommands: catalog.terminalCommands },
-                ultrathink: {
-                  on: ultrathink,
-                  onTurnOff: () => {
-                    setUltrathink(false);
+      <section aria-label={t("sessions.messageBox.region")} className="shrink-0">
+        {session.archivedAt === null ? (
+          <MessageBox
+            draft={id}
+            agent={agent}
+            busy={busy}
+            choices={choices}
+            files={{ projectId: session.projectId }}
+            figures={
+              agent === "claude" ? (
+                <>
+                  <BackgroundWork
+                    sessionId={id}
+                    open={backgroundOpen}
+                    onOpenChange={setBackgroundOpen}
+                  />
+                  <Figures contextWindow={session.contextWindow ?? null} />
+                </>
+              ) : null
+            }
+            onStop={() => {
+              run("reply.stop");
+            }}
+            {...(agent === "claude"
+              ? {
+                  stopNote: t("sessions.messageBox.stopNote"),
+                  sendsWhileBusy: isSideQuestion,
+                  slash: { commands: slashCommands, terminalCommands: catalog.terminalCommands },
+                  ultrathink: {
+                    on: ultrathink,
+                    onTurnOff: () => {
+                      setUltrathink(false);
+                    },
                   },
-                },
-              }
-            : {})}
-          onSend={carrying((text) => {
-            const handled =
-              agent === "claude" &&
-              runHandled(text, {
-                catalog,
-                chooseModel,
-                chooseEffort,
-                rename: renameTo,
-                clear: () => {
-                  run("session.new");
-                },
-                plan: () => {
-                  chooseMode("plan");
-                },
-                rewind: rewind.openList,
-                restart: () => keepWork(() => commands.restartAgent(id).then(() => true)),
-                // The folder flow asks before it stops background work (ADR 0077).
-                addFolder: (typed) => askForFolder({ sessionId: id, kind: "add", typed }),
-                moveFolder: (typed) => askForFolder({ sessionId: id, kind: "move", typed }),
-                askSide: side.ask,
-                copySession: (options) => copySession(id, options),
-                showBackgroundWork: () => {
-                  const work = queryClient.getQueryData(backgroundWorkQuery(id).queryKey);
-                  if (!work || (work.running.length === 0 && work.finished.length === 0)) {
-                    return false;
-                  }
-                  setBackgroundOpen(true);
-                  return true;
-                },
-                turns: () => readEveryTurn(queryClient, id).then((held) => held?.turns ?? turns),
-                agent,
-                projectId: session.projectId,
-              });
-            if (handled === true || handled instanceof Promise) return handled;
-            // /plan leaves its task to send, as any message is (#214), and /subtask itself, with
-            // what Claude is told in its place (ADR 0077).
-            const { send: message, instruction } = handled === false ? { send: text } : handled;
-            stuck.current = true;
-            setAtEnd(true);
-            const sent = () => send(id, message, instruction);
-            // After a change of model, effort or Bypass permissions, the message starts Claude Code
-            // again, which stops its background work, so it asks first (ADR 0077).
-            return gate(agent, project, () => (agent === "claude" ? keepWork(sent, true) : sent()));
-          })}
-        />
-      ) : (
-        <ArchivedBar sessionId={id} />
-      )}
+                }
+              : {})}
+            onSend={carrying((text) => {
+              const handled =
+                agent === "claude" &&
+                runHandled(text, {
+                  catalog,
+                  chooseModel,
+                  chooseEffort,
+                  rename: renameTo,
+                  clear: () => {
+                    run("session.new");
+                  },
+                  plan: () => {
+                    chooseMode("plan");
+                  },
+                  rewind: rewind.openList,
+                  restart: () => keepWork(() => commands.restartAgent(id).then(() => true)),
+                  // The folder flow asks before it stops background work (ADR 0077).
+                  addFolder: (typed) => askForFolder({ sessionId: id, kind: "add", typed }),
+                  moveFolder: (typed) => askForFolder({ sessionId: id, kind: "move", typed }),
+                  askSide: side.ask,
+                  copySession: (options) => copySession(id, options),
+                  showBackgroundWork: () => {
+                    const work = queryClient.getQueryData(backgroundWorkQuery(id).queryKey);
+                    if (!work || (work.running.length === 0 && work.finished.length === 0)) {
+                      return false;
+                    }
+                    setBackgroundOpen(true);
+                    return true;
+                  },
+                  turns: () => readEveryTurn(queryClient, id).then((held) => held?.turns ?? turns),
+                  agent,
+                  projectId: session.projectId,
+                });
+              if (handled === true || handled instanceof Promise) return handled;
+              // /plan leaves its task to send, as any message is (#214), and /subtask itself, with
+              // what Claude is told in its place (ADR 0077).
+              const { send: message, instruction } = handled === false ? { send: text } : handled;
+              stuck.current = true;
+              setAtEnd(true);
+              const sent = () => send(id, message, instruction);
+              // After a change of model, effort or Bypass permissions, the message starts Claude Code
+              // again, which stops its background work, so it asks first (ADR 0077).
+              return gate(agent, project, () =>
+                agent === "claude" ? keepWork(sent, true) : sent(),
+              );
+            })}
+          />
+        ) : (
+          <ArchivedBar sessionId={id} />
+        )}
+      </section>
       {trustDialog}
       {rewind.dialogs}
     </div>

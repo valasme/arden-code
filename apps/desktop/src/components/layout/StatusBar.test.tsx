@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 
 import type { UpdateStatus, UsageLimits } from "@/ipc/bindings";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { expectWholeOutline, followFocusSource } from "@/test/outline";
 import { useRepliesStore } from "@/state/replies";
 import { settingsWith } from "@/test/settings";
 
@@ -85,6 +86,19 @@ describe("The status bar and updates", () => {
     await waitFor(() => {
       expect(calls).toContain("restart_to_update");
     });
+  });
+
+  it("shows the whole focus outline on the restart, at the window's bottom edge (#400)", async () => {
+    followFocusSource();
+    startApp({ state: "ready", version: "0.2.0" });
+    const user = userEvent.setup();
+    renderBar();
+    const restart = await screen.findByRole("button", { name: /Update ready/ });
+
+    await user.tab();
+
+    expect(restart).toHaveFocus();
+    expectWholeOutline(restart, screen.getByRole("contentinfo"));
   });
 
   it("has no accessibility violations with an update ready", async () => {

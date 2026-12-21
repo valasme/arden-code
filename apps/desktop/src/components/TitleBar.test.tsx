@@ -6,8 +6,10 @@ import { cdp, page } from "vitest/browser";
 import { z } from "zod";
 
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { contrastOn, drawn, inTheme, over, surface } from "@/test/colors";
+import { expectWholeOutline, followFocusSource } from "@/test/outline";
 
-import { TitleBar } from "./TitleBar";
+import { BarButton, TitleBar } from "./TitleBar";
 
 import "@/styles/global.css";
 
@@ -376,6 +378,55 @@ describe("The pointer", () => {
       expect(getComputedStyle(screen.getByRole("button", { name })).cursor).toBe("default");
     }
   });
+});
+
+describe("The focus outline (#400)", () => {
+  beforeEach(followFocusSource);
+
+  it.each(["windows", "linux"] as const)(
+    "shows whole on every button of the bar, at the window's edges too, on %s",
+    async (platform) => {
+      startWindow();
+      const user = userEvent.setup();
+      render(
+        <TitleBar
+          {...navigation}
+          platform={platform}
+          controls={<BarButton className="w-8">Sidebar</BarButton>}
+        />,
+      );
+
+      const buttons = screen.getAllByRole("button");
+      expect(buttons.at(-1)?.getBoundingClientRect().right).toBe(window.innerWidth);
+      for (const button of buttons) {
+        // The buttons are in the order of the Tab key.
+        // oxlint-disable-next-line no-await-in-loop -- one key after another, as a person presses them
+        await user.tab();
+        expect(button).toHaveFocus();
+        expectWholeOutline(button, screen.getByRole("banner"));
+      }
+    },
+  );
+
+  it.each(["light", "dark"] as const)(
+    "stands out 3:1 on the red of Windows' Close, in the %s theme",
+    async (theme) => {
+      inTheme(theme);
+      startWindow();
+      const user = userEvent.setup();
+      render(<TitleBar {...navigation} platform="windows" />);
+      const close = screen.getByRole("button", { name: "Close" });
+
+      await page.elementLocator(close).hover();
+      await user.tab({ shift: true });
+
+      expect(close).toHaveFocus();
+      const { backgroundColor, outlineColor } = getComputedStyle(close);
+      const red = over(drawn(backgroundColor), surface("background"));
+      expect(red).not.toEqual(surface("background"));
+      expect(contrastOn(outlineColor, red)).toBeGreaterThanOrEqual(3);
+    },
+  );
 });
 
 describe("The field that opens the command palette", () => {

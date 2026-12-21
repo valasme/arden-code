@@ -500,7 +500,7 @@ describe("The rewind dialog at large text sizes (#291)", () => {
       expect(button.right).toBeLessThanOrEqual(box.right);
     }
     // What it says scrolls, in a region the keyboard reaches, and nothing runs off the side.
-    const body = within(dialog).getByRole("region", { name: "Rewind to here?" });
+    const body = within(dialog).getByRole("group", { name: "Rewind to here?" });
     expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
     expect(body).toHaveAttribute("tabindex", "0");
     expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth);

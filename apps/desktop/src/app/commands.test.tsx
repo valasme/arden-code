@@ -8,12 +8,12 @@ import { z } from "zod";
 import { noSessions } from "@/ipc/queries";
 import { commandDefinitions } from "@/features/commands/registry";
 import { formatShortcut } from "@/features/commands/shortcuts";
-import { trackFocusSource } from "@/lib/focusSource";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone } from "@/test/animations";
 import { settingsWith } from "@/test/settings";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { followFocusSource } from "@/test/outline";
 
 import { App } from "./App";
 
@@ -238,12 +238,7 @@ describe("the command palette", () => {
   });
 
   it("outlines its search line while the keyboard has the focus in it (#327)", async () => {
-    // main.tsx follows what moves the focus, for the whole app.
-    const stop = trackFocusSource(document);
-    onTestFinished(() => {
-      stop();
-      delete document.documentElement.dataset["focusBy"];
-    });
+    followFocusSource();
     const user = userEvent.setup();
     renderApp();
     await screen.findByRole("main");

@@ -562,3 +562,31 @@ describe("Settings → Keyboard", () => {
     expect(within(container).getByRole("button", { name: "Use it here instead" })).toBeVisible();
   });
 });
+
+/** Where the text of a cell starts: at its left, or at its right in right to left. */
+function start(cell: Element, dir: string) {
+  const text = document.createRange();
+  text.selectNodeContents(cell);
+  const box = text.getBoundingClientRect();
+  return dir === "rtl" ? box.right : box.left;
+}
+
+describe("the columns' titles (#400)", () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute("dir");
+  });
+
+  it.each(["ltr", "rtl"])("stand where their columns start, in %s", async (dir) => {
+    document.documentElement.dir = dir;
+    startApp();
+    renderTab();
+    const [titles, first] = await screen.findAllByRole("row");
+    if (!titles || !first) throw new Error("the table has no rows");
+
+    for (const column of [0, 1]) {
+      const title = titles.children[column]!;
+      const cell = first.children[column]!;
+      expect(Math.abs(start(title, dir) - start(cell, dir)), title.textContent).toBeLessThan(1);
+    }
+  });
+});

@@ -1,10 +1,8 @@
 import axe from "axe-core";
 
-/** Fails the test with a readable list when the rendered markup has WCAG 2.2 AA violations. */
-export async function expectNoAccessibilityViolations(container: Element) {
-  const results = await axe.run(container, {
-    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
-  });
+/** Fails the test with a readable list of what the rules find in `container`. */
+async function expectNone(container: axe.ElementContext, runOnly: axe.RunOnly) {
+  const results = await axe.run(container, { runOnly });
   if (results.violations.length > 0) {
     const lines = results.violations.map((violation) => {
       const elements = violation.nodes
@@ -15,4 +13,40 @@ export async function expectNoAccessibilityViolations(container: Element) {
     });
     throw new Error(`Accessibility violations:\n${lines.join("\n")}`);
   }
+}
+
+/** Fails the test with a readable list when the rendered markup has WCAG 2.2 AA violations. */
+export function expectNoAccessibilityViolations(container: Element) {
+  return expectNone(container, {
+    type: "tag",
+    values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+  });
+}
+
+/**
+ * Fails the test when the page's landmarks or headings would mislead someone who moves by them with
+ * a screen reader: two banners, two regions of one name, a heading level left out, or content that
+ * is in no landmark. These are axe's advice, not part of WCAG. The handles that resize the side
+ * panels stand between two landmarks, and belong to neither. While the inspector covers the session,
+ * the session's own main region and title are hidden from everyone, so `covered` looks for neither.
+ */
+export function expectSoundStructure({ covered = false } = {}) {
+  const page = { include: [["html"]], exclude: [['[data-slot="resizable-handle"]']] };
+  return expectNone(page, {
+    type: "rule",
+    values: [
+      "empty-heading",
+      "heading-order",
+      "landmark-banner-is-top-level",
+      "landmark-complementary-is-top-level",
+      "landmark-contentinfo-is-top-level",
+      "landmark-main-is-top-level",
+      "landmark-no-duplicate-banner",
+      "landmark-no-duplicate-contentinfo",
+      "landmark-no-duplicate-main",
+      "landmark-unique",
+      "region",
+      ...(covered ? [] : ["landmark-one-main", "page-has-heading-one"]),
+    ],
+  });
 }

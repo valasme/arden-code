@@ -716,8 +716,8 @@ describe("The session view's layout", () => {
 
     expect(box(textBox).height).toBeGreaterThanOrEqual(lineHeight * 2);
     expect(within(area).queryByText(/Demo agent|Playground/u)).toBeNull();
-    const header = screen.getByRole("heading", { level: 1 }).closest("header");
-    if (!header) throw new Error("the title is not in a header");
+    const header = screen.getByRole("region", { name: "About this session" });
+    expect(within(header).getByRole("heading", { level: 1 })).toBeVisible();
     expect(within(header).getByText("Demo agent")).toBeVisible();
     expect(within(header).getByText("Playground")).toBeVisible();
   });

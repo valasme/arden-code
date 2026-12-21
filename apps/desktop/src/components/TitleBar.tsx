@@ -50,6 +50,7 @@ export function BarButton({ className, ...props }: ComponentProps<"button">) {
   return (
     <button
       type="button"
+      data-fills-bar
       className={cn(
         "grid h-8 place-items-center text-foreground hover:bg-muted active:bg-border disabled:pointer-events-none disabled:opacity-40 forced-colors:hover:outline forced-colors:hover:outline-1",
         className,
@@ -228,10 +229,10 @@ export function TitleBar({
           >
             {maximized ? <RestoreGlyph /> : <MaximizeGlyph />}
           </BarButton>
-          {/* Windows' Close turns red; white on #C42B1C is 5.9:1. */}
+          {/* Windows' Close turns red; white on #C42B1C is 5.9:1, the focus outline's white too. */}
           <BarButton
             aria-label={t("titleBar.close")}
-            className="w-[46px] cursor-default hover:bg-[#c42b1c] hover:text-white active:bg-[#b32b1c] active:text-white"
+            className="w-[46px] cursor-default hover:bg-[#c42b1c] hover:text-white hover:[--ring:white] active:bg-[#b32b1c] active:text-white"
             onClick={() => void windowControls.close()}
           >
             <CloseGlyph />

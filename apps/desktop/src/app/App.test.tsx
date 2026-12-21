@@ -57,9 +57,7 @@ describe("App", () => {
 
     renderApp([route]);
 
-    // A page's own header counts as a banner to Testing Library too; the title bar comes first.
-    const [banner] = await screen.findAllByRole("banner");
-    if (!banner) throw new Error("no title bar");
+    const banner = await screen.findByRole("banner");
     expect(banner).toHaveAttribute("data-area", "titlebar");
     const main = screen.getByRole("main");
     expect(banner).toBeVisible();

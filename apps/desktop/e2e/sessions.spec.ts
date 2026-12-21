@@ -300,14 +300,15 @@ test.describe("rich replies in the real app", () => {
       const session = await ask(app.page, "Show me code");
       await untilTheReplyEnds(session);
 
-      await expect(
-        // A reply's own headings sit below the turn's (F-173): its "##" is a level 5 heading.
-        session.getByRole("heading", { level: 5, name: "What a reply can show" }),
-      ).toBeVisible();
+      const heading = session.getByRole("heading", { name: "What a reply can show" });
+      await expect(heading).toBeVisible();
+      // A reply's own headings sit below the turn's (F-173): its first is a level 4 heading, whatever
+      // the agent wrote. Playwright's own `level` goes by the element, and leaves this out.
+      await expect(heading).toHaveAttribute("aria-level", "4");
       await expect(session.getByRole("cell", { name: "A card with counts" })).toBeVisible();
       // A short block fits, so it is no scroll region and no stop on the Tab key (F-290).
       const code = session.locator('[data-streamdown="code-block-body"][data-language="ts"]');
-      await expect(code).not.toHaveAttribute("role", "region");
+      await expect(code).not.toHaveAttribute("role", "group");
       // The colors arrive when the grammar has loaded.
       await expect(code.locator("code span[style]").first()).toBeVisible();
 

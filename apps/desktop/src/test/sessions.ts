@@ -165,6 +165,8 @@ interface Options {
   sessions?: Session[];
   /** Commands that fail, each with the code it fails with. */
   failing?: Partial<Record<string, ErrorCode>>;
+  /** What commands answer that this stand-in is not about, for a test that opens another page. */
+  others?: Readonly<Record<string, unknown>>;
   /**
    * Commands whose answers wait, as a busy machine's can, until `release` gives them or fails
    * them. `hold` holds another from then on.
@@ -272,6 +274,7 @@ export function startSessionsRust({
   pendingOpen = null,
   sessions: kept = [],
   failing = {},
+  others = {},
   holding: heldCommands = [],
   folders: opened = [],
   newSession: inherited = {},
@@ -394,9 +397,9 @@ export function startSessionsRust({
   const withId = z.object({ id: z.string() });
   /** The session a message was sent in, when it was sent in only one. */
   const onlyReply = (): string => {
-    const [only, ...others] = replies.keys();
+    const [only, ...more] = replies.keys();
     if (only === undefined) throw new Error("no message was sent yet");
-    if (others.length > 0) {
+    if (more.length > 0) {
       throw new Error(
         `messages were sent in ${replies.size} sessions: say which session the event is for`,
       );
@@ -1035,6 +1038,7 @@ export function startSessionsRust({
         }
         default: {
           if (infrastructure.has(command)) return null;
+          if (command in others) return others[command];
           unexpected.push(command);
           throw new Error(`the stand-in for Rust's sessions has no answer for ${command}`);
         }

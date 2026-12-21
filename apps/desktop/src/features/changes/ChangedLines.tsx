@@ -45,7 +45,8 @@ export function ChangedLines({ body, label }: { body: ChangeBody; label?: string
     // A whole pixel per line, so what follows never sits at a fraction of one.
     <div
       tabIndex={0}
-      role={label === undefined ? undefined : "region"}
+      // Not a landmark: a session can change one file many times (#400).
+      role={label === undefined ? undefined : "group"}
       aria-label={label}
       className="overflow-x-auto py-1 font-mono leading-4 [font-variant-ligatures:none]"
     >

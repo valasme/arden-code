@@ -84,9 +84,8 @@ describe("Choosing the agent of a session (ADR 0039)", () => {
     startSessionsRust({ sessions: [answeredClaudeSession()] });
     renderApp("/session/session-1");
 
-    const title = await screen.findByRole("heading", { level: 1, name: "Fix the build" });
-    const header = title.closest("header");
-    if (!header) throw new Error("the title is not in a header");
+    const header = await screen.findByRole("region", { name: "About this session" });
+    expect(within(header).getByRole("heading", { level: 1, name: "Fix the build" })).toBeVisible();
     expect(within(header).getByText("Claude")).toBeVisible();
     expect(within(header).getByText("Playground")).toBeVisible();
     expect(drawingsIn(header)).toEqual(
@@ -107,9 +106,8 @@ describe("Choosing the agent of a session (ADR 0039)", () => {
     });
     renderApp("/session/session-1");
 
-    const title = await screen.findByRole("heading", { level: 1, name: "Fix the build" });
-    const header = title.closest("header");
-    if (!header) throw new Error("the title is not in a header");
+    const header = await screen.findByRole("region", { name: "About this session" });
+    expect(within(header).getByRole("heading", { level: 1, name: "Fix the build" })).toBeVisible();
     expect(within(header).getByText("Claude")).toBeVisible();
     expect(within(header).getByText("Playground")).toBeVisible();
   });

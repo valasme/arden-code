@@ -9,9 +9,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { MessageBoxList } from "@/features/sessions/MessageBoxList";
-import { trackFocusSource } from "@/lib/focusSource";
 import { animationsDone } from "@/test/animations";
 import { contrastOn, drawn, inTheme, over, surface } from "@/test/colors";
+import { followFocusSource } from "@/test/outline";
 
 import "@/styles/global.css";
 
@@ -23,14 +23,7 @@ const outlineOf = (element: Element) => getComputedStyle(element).outlineStyle;
  * for one focused at launch, and carries that guess into a menu.
  */
 describe("the focus outline", () => {
-  let stop: () => void;
-  beforeEach(() => {
-    stop = trackFocusSource(document);
-  });
-  afterEach(() => {
-    stop();
-    delete document.documentElement.dataset["focusBy"];
-  });
+  beforeEach(followFocusSource);
 
   it("shows when the keyboard moves the focus", async () => {
     const user = userEvent.setup();

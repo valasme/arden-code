@@ -417,11 +417,11 @@ export function KeyboardTab() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-start text-xs text-muted-foreground">
-                <th scope="col" className="py-1 font-medium">
+              <tr className="text-xs text-muted-foreground">
+                <th scope="col" className="py-1 text-start font-medium">
                   {t("settings.keyboard.command")}
                 </th>
-                <th scope="col" className="py-1 font-medium">
+                <th scope="col" className="py-1 text-start font-medium">
                   {t("settings.keyboard.shortcuts")}
                 </th>
               </tr>
