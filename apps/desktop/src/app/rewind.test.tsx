@@ -652,6 +652,18 @@ describe("a message's menu, from a right click or the keyboard (#237)", () => {
     expect(button).toHaveFocus();
   });
 
+  it("opens on Rewind to here… from the keyboard when it is dimmed too, so its reason is read", async () => {
+    const { user } = await open();
+    screen.getByRole("button", { name: "Actions for “Look at the build”" }).focus();
+
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+
+    const menu = await screen.findByRole("menu");
+    await waitFor(() => {
+      expect(within(menu).getByRole("menuitem", { name: /^Rewind to here…/ })).toHaveFocus();
+    });
+  });
+
   it("leaves Copy to a right click on text selected in the message", async () => {
     await open();
     const message = screen.getByText("Write notes.txt with two");

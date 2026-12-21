@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { EyeIcon } from "lucide-react";
-import { type ReactNode, useRef } from "react";
+import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -14,6 +14,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  useWhileOpen,
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
 import { useShortcutsOf } from "@/features/commands/CommandsProvider";
@@ -70,13 +71,12 @@ function SessionMenuItem({
       {destructive ? <DropdownMenuSeparator /> : null}
       <DropdownMenuItem
         variant={destructive ? "destructive" : "default"}
-        aria-disabled={blocked ? true : undefined}
-        className={cn(blocked && "flex-col items-start gap-0.5 aria-disabled:cursor-default")}
-        onSelect={(event) => {
-          if (blocked) {
-            event.preventDefault();
-            return;
-          }
+        disabled={blocked !== null}
+        className={cn(
+          blocked &&
+            "flex-col items-start gap-0.5 data-disabled:pointer-events-auto data-disabled:opacity-100",
+        )}
+        onChoose={() => {
           onChoose(action);
         }}
       >
@@ -101,8 +101,7 @@ function SessionMenuItem({
 
 /**
  * The items of a session's menu, those that apply to it now, with the shortcut of the command that
- * does the same. Choosing one only says which: whoever drew the menu runs it once the menu has
- * closed.
+ * does the same. Whoever draws the menu runs the one that is chosen.
  */
 export function SessionMenuItems({
   session,
@@ -111,11 +110,12 @@ export function SessionMenuItems({
   session: SessionSummary | undefined;
   onChoose: (action: SessionAction) => void;
 }) {
-  if (!session) return null;
+  const shown = useWhileOpen(session);
+  if (!shown) return null;
   return (
     <>
-      {actionsFor(session).map((action) => (
-        <SessionMenuItem key={action} action={action} session={session} onChoose={onChoose} />
+      {actionsFor(shown).map((action) => (
+        <SessionMenuItem key={action} action={action} session={shown} onChoose={onChoose} />
       ))}
     </>
   );
@@ -153,10 +153,8 @@ function TranscriptViewMenu({ sessionId }: { sessionId: string }) {
 }
 
 /**
- * A session's menu, opened by the control it wraps (ADR 0036). The chosen action runs once the menu
- * has closed and the focus is back on that control, so a dialog it opens keeps the focus. The menu
- * is not modal, like the context menus (ADR 0024). `onRow` says the control is on the session's row
- * in the sidebar.
+ * A session's menu, opened by the control it wraps (ADR 0036). `onRow` says the control is on the
+ * session's row in the sidebar.
  */
 export function SessionMenu({
   sessionId,
@@ -165,30 +163,21 @@ export function SessionMenu({
 }: {
   sessionId: string;
   onRow?: boolean;
-  children: ReactNode;
+  children: ReactElement;
 }) {
   const { data: list = noSessions } = useQuery(sessionListQuery);
   const runAction = useSessionActions();
-  const chosen = useRef<SessionAction | undefined>(undefined);
 
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        className="w-auto min-w-48"
-        onCloseAutoFocus={() => {
-          const action = chosen.current;
-          chosen.current = undefined;
-          if (action) runAction(action, sessionId, onRow);
-        }}
-      >
+      <DropdownMenuTrigger render={children} />
+      <DropdownMenuContent align="end" className="min-w-48">
         <TranscriptViewMenu sessionId={sessionId} />
         <DropdownMenuSeparator />
         <SessionMenuItems
           session={findSession(list, sessionId)}
           onChoose={(action) => {
-            chosen.current = action;
+            runAction(action, sessionId, onRow);
           }}
         />
       </DropdownMenuContent>

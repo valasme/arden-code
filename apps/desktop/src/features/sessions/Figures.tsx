@@ -163,24 +163,26 @@ export function Figures({ contextWindow = null }: { contextWindow?: ContextWindo
 
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="xs"
-          className="min-w-0 font-normal text-muted-foreground tabular-nums"
-        >
-          {figures.map((figure, index) => (
-            <Fragment key={figure.key}>
-              {index > 0 ? (
-                <>
-                  {" "}
-                  <span aria-hidden>·</span>{" "}
-                </>
-              ) : null}
-              {figure}
-            </Fragment>
-          ))}
-        </Button>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="xs"
+            className="min-w-0 font-normal text-muted-foreground tabular-nums"
+          />
+        }
+      >
+        {figures.map((figure, index) => (
+          <Fragment key={figure.key}>
+            {index > 0 ? (
+              <>
+                {" "}
+                <span aria-hidden>·</span>{" "}
+              </>
+            ) : null}
+            {figure}
+          </Fragment>
+        ))}
       </PopoverTrigger>
       <PopoverContent aria-labelledby={headings.join(" ")} className="flex flex-col gap-4">
         {contextWindow === null ? null : (

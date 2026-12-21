@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 
 /** Opens an element's own menu, where that element draws it. */
-export type OpenOwnMenu = () => void;
+export type OpenOwnMenu = (viaKeyboard: boolean) => void;
 
 const owners = new WeakMap<Element, OpenOwnMenu>();
 
@@ -30,8 +30,8 @@ export function useOwnMenu(open: OpenOwnMenu | undefined) {
   return useCallback(
     (element: HTMLElement | null) => {
       if (!element || !enabled) return undefined;
-      owners.set(element, () => {
-        latest.current?.();
+      owners.set(element, (viaKeyboard) => {
+        latest.current?.(viaKeyboard);
       });
       return () => {
         owners.delete(element);

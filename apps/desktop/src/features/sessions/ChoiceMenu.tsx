@@ -79,10 +79,14 @@ export function ChoiceMenu<Value extends string>({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild disabled={disabled}>
-        <ChoiceButton icon={icon} value={name} aria-label={label(name)} />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-96 w-auto max-w-[28rem] min-w-48">
+      <DropdownMenuTrigger
+        disabled={disabled}
+        render={<ChoiceButton icon={icon} value={name} aria-label={label(name)} />}
+      />
+      <DropdownMenuContent
+        align="start"
+        className="max-h-[min(24rem,var(--available-height))] max-w-[min(28rem,var(--available-width))] min-w-48"
+      >
         <DropdownMenuRadioGroup
           value={value ?? DEFAULT}
           onValueChange={(picked) => {

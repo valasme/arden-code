@@ -90,21 +90,23 @@ export function PermissionModeMenu({
         {said}
       </output>
       <DropdownMenu open={open} onOpenChange={setOpen}>
-        <DropdownMenuTrigger asChild>
-          <ChoiceButton
-            icon={ShieldIcon}
-            value={names[mode]}
-            aria-label={label}
-            className={
-              mode === "bypassPermissions"
-                ? "border-destructive/50 text-destructive hover:text-destructive"
-                : undefined
-            }
-          />
-        </DropdownMenuTrigger>
+        <DropdownMenuTrigger
+          render={
+            <ChoiceButton
+              icon={ShieldIcon}
+              value={names[mode]}
+              aria-label={label}
+              className={
+                mode === "bypassPermissions"
+                  ? "border-destructive/50 text-destructive hover:text-destructive"
+                  : undefined
+              }
+            />
+          }
+        />
         <DropdownMenuContent
           align="start"
-          className="w-auto max-w-[28rem] min-w-48"
+          className="max-w-[min(28rem,var(--available-width))] min-w-48"
           onKeyDown={(event) => {
             // Only a digit on its own picks: with a modifier it is someone else's shortcut, and
             // while composing it is part of a character.

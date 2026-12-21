@@ -3,10 +3,11 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
+import { userEvent as pointer } from "vitest/browser";
 import { z } from "zod";
 
 import { Toaster } from "@/components/Toaster";
-import { animationsDone } from "@/test/animations";
+import { animationsDone, holdMotion, menuClosed, moveOf } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 
 import { ContextMenuHost } from "./ContextMenuHost";
@@ -192,6 +193,93 @@ describe("the context menu of a text field", () => {
     const again = await screen.findByRole("menu");
     await animationsDone(again);
     expect(again).toBeVisible();
+  });
+
+  it("opens at the pointer from a right click, and under the focused field from the keyboard, on its first item", async () => {
+    startApp();
+    const user = userEvent.setup();
+    render(
+      <div style={{ position: "fixed", left: 100, top: 100 }}>
+        <Field />
+      </div>,
+    );
+    select(0, 5);
+    rightClick(field());
+    const menu = await screen.findByRole("menu");
+    await animationsDone(menu);
+    const atPointer = menu.getBoundingClientRect();
+    expect(Math.abs(atPointer.left - 60)).toBeLessThanOrEqual(8);
+    expect(Math.abs(atPointer.top - 40)).toBeLessThanOrEqual(8);
+    await user.keyboard("{Escape}");
+    await menuClosed();
+
+    await user.keyboard("{ContextMenu}");
+
+    const again = await screen.findByRole("menu");
+    await animationsDone(again);
+    const underField = again.getBoundingClientRect();
+    const box = field().getBoundingClientRect();
+    expect(Math.abs(underField.left - box.left)).toBeLessThanOrEqual(16);
+    expect(Math.abs(underField.top - box.bottom)).toBeLessThanOrEqual(8);
+    await waitFor(() => {
+      expect(screen.getByRole("menuitem", { name: "Cut" })).toHaveFocus();
+    });
+  });
+
+  it("moves in one right click to what is right-clicked next, with that one's items", async () => {
+    startApp();
+    render(
+      <>
+        <Field />
+        <input
+          aria-label="Email"
+          type="email"
+          style={{ position: "fixed", left: 200, top: 300, width: 100, height: 20 }}
+        />
+      </>,
+    );
+    const right = { button: "right", position: { x: 10, y: 10 } } as const;
+    await pointer.click(field(), right);
+    await animationsDone(await screen.findByRole("menu"));
+    expect(screen.getByRole("menuitem", { name: "Cut" })).toBeVisible();
+
+    // A person's press goes to whatever is under the pointer, so nothing waits for the field.
+    await pointer.click(screen.getByLabelText("Email"), { ...right, force: true });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("menuitem", { name: "Cut" })).toBeNull();
+    });
+    const menu = screen.getByRole("menu");
+    await animationsDone(menu);
+    expect(screen.getByRole("menuitem", { name: "Paste" })).toBeVisible();
+    expect(Math.abs(menu.getBoundingClientRect().left - 210)).toBeLessThanOrEqual(8);
+    expect(Math.abs(menu.getBoundingClientRect().top - 310)).toBeLessThanOrEqual(8);
+  });
+
+  it("keeps its words while it fades out, and cannot be chosen from again", async () => {
+    const rust = startApp();
+    const user = userEvent.setup();
+    render(<Field />);
+    select(0, 5);
+    rightClick(field());
+    const menu = await screen.findByRole("menu");
+    await animationsDone(menu);
+    const words = menu.textContent;
+    await holdMotion();
+
+    await user.click(screen.getByRole("menuitem", { name: "Copy" }));
+
+    const closing = await moveOf(menu);
+    // Already copied, for what the person does next.
+    await waitFor(() => {
+      expect(rust.written).toEqual(["hello"]);
+    });
+    expect(menu.textContent).toBe(words);
+    expect(menu).toHaveAttribute("inert");
+    expect(field()).toHaveFocus();
+    closing.end();
+    await menuClosed();
+    expect(rust.written).toEqual(["hello"]);
   });
 
   it("moves through the items with the arrow keys and runs one with Enter, giving the field its focus back", async () => {

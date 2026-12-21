@@ -244,16 +244,18 @@ export function BackgroundWork({
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="xs"
-          className="min-w-0 font-normal text-muted-foreground tabular-nums"
-        >
-          {running.length > 0
-            ? t("sessions.backgroundWork.button", { count: running.length })
-            : t("sessions.backgroundWork.buttonFinished", { count: finished.length })}
-        </Button>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="xs"
+            className="min-w-0 font-normal text-muted-foreground tabular-nums"
+          />
+        }
+      >
+        {running.length > 0
+          ? t("sessions.backgroundWork.button", { count: running.length })
+          : t("sessions.backgroundWork.buttonFinished", { count: finished.length })}
       </PopoverTrigger>
       <PopoverContent aria-labelledby={titleId} className="flex w-80 flex-col gap-3">
         <Details running={running} finished={finished} titleId={titleId} stops={stops} />

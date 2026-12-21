@@ -41,14 +41,19 @@ export function ProjectMenu({ projectId, projects, onChoose, onOpenFolder }: Pro
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <ChoiceButton
-          icon={FolderIcon}
-          value={name}
-          aria-label={t("sessions.projectMenu.label", { project: name })}
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-auto max-w-[28rem] min-w-56">
+      <DropdownMenuTrigger
+        render={
+          <ChoiceButton
+            icon={FolderIcon}
+            value={name}
+            aria-label={t("sessions.projectMenu.label", { project: name })}
+          />
+        }
+      />
+      <DropdownMenuContent
+        align="start"
+        className="max-w-[min(28rem,var(--available-width))] min-w-56"
+      >
         <DropdownMenuRadioGroup value={projectId} onValueChange={onChoose}>
           {projects.map((project) => (
             <DropdownMenuRadioItem key={project.id} value={project.id}>
@@ -60,7 +65,7 @@ export function ProjectMenu({ projectId, projects, onChoose, onOpenFolder }: Pro
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onOpenFolder}>
+        <DropdownMenuItem onChoose={onOpenFolder}>
           <FolderOpenIcon aria-hidden strokeWidth={1.5} />
           {t("sessions.projectMenu.openFolder")}
           {openFolderShortcut ? (

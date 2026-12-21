@@ -18,6 +18,8 @@ import { followFocusSource } from "@/test/outline";
 
 import "@/styles/global.css";
 
+const nothing = () => {};
+
 const outlineOf = (element: Element) => getComputedStyle(element).outlineStyle;
 
 /**
@@ -108,8 +110,8 @@ describe("the focus outline", () => {
       <DropdownMenu>
         <DropdownMenuTrigger>Agent</DropdownMenuTrigger>
         <DropdownMenuContent>
-          <DropdownMenuItem>Claude</DropdownMenuItem>
-          <DropdownMenuItem>Demo agent</DropdownMenuItem>
+          <DropdownMenuItem onChoose={nothing}>Claude</DropdownMenuItem>
+          <DropdownMenuItem onChoose={nothing}>Demo agent</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>,
     );
@@ -136,8 +138,8 @@ describe("the focus outline", () => {
         <DropdownMenu>
           <DropdownMenuTrigger>Agent</DropdownMenuTrigger>
           <DropdownMenuContent>
-            <DropdownMenuItem>Claude</DropdownMenuItem>
-            <DropdownMenuItem>Demo agent</DropdownMenuItem>
+            <DropdownMenuItem onChoose={nothing}>Claude</DropdownMenuItem>
+            <DropdownMenuItem onChoose={nothing}>Demo agent</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>,
       );

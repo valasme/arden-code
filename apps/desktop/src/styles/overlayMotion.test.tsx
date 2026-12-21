@@ -1,5 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { DirectionProvider } from "@base-ui/react/direction-provider";
+import type { ReactNode } from "react";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -24,30 +26,18 @@ const root = document.documentElement;
 
 afterEach(() => {
   root.removeAttribute("data-motion");
+  root.removeAttribute("dir");
 });
 
-/** How long an element's animation runs, in milliseconds. */
-function animationMs(element: Element) {
-  const duration = getComputedStyle(element).animationDuration;
-  return Number.parseFloat(duration) * (duration.endsWith("ms") ? 1 : 1000);
-}
-
-/** How long an element's transitions run, in milliseconds: an overlay moves by its animation. */
+/** How long an element's transitions run, in milliseconds. */
 function transitionMs(element: Element) {
   const durations = getComputedStyle(element).transitionDuration.split(",");
   return Math.max(...durations.map((duration) => Number.parseFloat(duration) * 1000));
 }
 
-/** How an element is drawn `ms` into its animation: where it is, how large, and how opaque. */
-function frame(element: Element, ms: number) {
-  const animation = element.getAnimations().find((each) => each instanceof CSSAnimation);
-  if (!animation) throw new Error("the element is not moving");
-  animation.pause();
-  animation.currentTime = ms;
-  const style = getComputedStyle(element);
-  const matrix = new DOMMatrix(style.transform);
-  return { x: matrix.m41, y: matrix.m42, scale: matrix.a, opacity: Number(style.opacity) };
-}
+const RightToLeft = ({ children }: { children: ReactNode }) => (
+  <DirectionProvider direction="rtl">{children}</DirectionProvider>
+);
 
 /** Where an overlay starts: 0.25rem (4px) back toward what it opened from. */
 function startFor(element: Element) {
@@ -57,6 +47,7 @@ function startFor(element: Element) {
     top: { x: 0, y: 4 },
     left: { x: 4, y: 0 },
     right: { x: -4, y: 0 },
+    "inline-end": { x: root.dir === "rtl" ? 4 : -4, y: 0 },
   };
   const offset = side ? offsets[side] : undefined;
   if (!offset) throw new Error(`the overlay opened on no side (${side})`);
@@ -93,11 +84,11 @@ const menu = (open: boolean, subOpen = false) => (
   <DropdownMenu open={open}>
     <DropdownMenuTrigger>Session actions</DropdownMenuTrigger>
     <DropdownMenuContent>
-      <DropdownMenuItem>Rename</DropdownMenuItem>
+      <DropdownMenuItem onChoose={() => {}}>Rename</DropdownMenuItem>
       <DropdownMenuSub open={subOpen}>
         <DropdownMenuSubTrigger>Move to</DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
-          <DropdownMenuItem>Playground</DropdownMenuItem>
+          <DropdownMenuItem onChoose={() => {}}>Playground</DropdownMenuItem>
         </DropdownMenuSubContent>
       </DropdownMenuSub>
     </DropdownMenuContent>
@@ -135,49 +126,17 @@ describe("An overlay", () => {
     await expectNoAccessibilityViolations(document.body);
   });
 
-  it("opens in 160ms and closes in 120ms with no transition, and does not move with reduced motion: a menu, as context menus are", async () => {
-    const { rerender } = render(menu(true));
-    await screen.findByRole("menu");
-
-    expect(animationMs(slot("dropdown-menu-content"))).toBe(160);
-    expect(transitionMs(slot("dropdown-menu-content"))).toBe(0);
-
-    rerender(menu(false));
-
-    expect(animationMs(slot("dropdown-menu-content"))).toBe(120);
-
+  it.each([
+    ["a menu", "dropdown-menu-content", menu(true)],
+    ["a submenu", "dropdown-menu-sub-content", menu(true, true)],
+    ["a popover", "popover-content", popover(true)],
+  ])("does not move with reduced motion: %s", async (_, name, overlay) => {
     root.dataset["motion"] = "reduce";
-    expect(animationMs(slot("dropdown-menu-content"))).toBeLessThan(1);
-  });
+    render(overlay);
 
-  it("opens in 160ms and closes in 120ms with no transition, and does not move with reduced motion: a submenu", async () => {
-    const { rerender } = render(menu(true, true));
-    await screen.findByRole("menuitem", { name: "Playground" });
+    const content = await waitFor(() => slot(name));
 
-    expect(animationMs(slot("dropdown-menu-sub-content"))).toBe(160);
-    expect(transitionMs(slot("dropdown-menu-sub-content"))).toBe(0);
-
-    rerender(menu(true, false));
-
-    expect(animationMs(slot("dropdown-menu-sub-content"))).toBe(120);
-
-    root.dataset["motion"] = "reduce";
-    expect(animationMs(slot("dropdown-menu-sub-content"))).toBeLessThan(1);
-  });
-
-  it("opens in 160ms and closes in 120ms with no transition, and does not move with reduced motion: a popover", async () => {
-    const { rerender } = render(popover(true));
-    await screen.findByText("42% of the context window is used.");
-
-    expect(animationMs(slot("popover-content"))).toBe(160);
-    expect(transitionMs(slot("popover-content"))).toBe(0);
-
-    rerender(popover(false));
-
-    expect(animationMs(slot("popover-content"))).toBe(120);
-
-    root.dataset["motion"] = "reduce";
-    expect(animationMs(slot("popover-content"))).toBeLessThan(1);
+    expect(transitionMs(content)).toBeLessThan(1);
   });
 
   it("does not move with reduced motion: a tooltip", async () => {
@@ -188,25 +147,9 @@ describe("An overlay", () => {
     await user.hover(screen.getByRole("button", { name: "New session" }));
     await screen.findByRole("tooltip");
 
-    expect(animationMs(slot("tooltip-content"))).toBeLessThan(1);
     expect(transitionMs(slot("tooltip-content"))).toBeLessThan(1);
   });
 });
-
-/** Opening on Fluent 2's decelerate-mid curve, from transparent at `start`. */
-function expectOpening(element: Element, start: { x: number; y: number; scale: number }) {
-  expect(getComputedStyle(element).animationTimingFunction).toBe("cubic-bezier(0, 0, 0, 1)");
-  expect(frame(element, 0)).toEqual({ ...start, opacity: 0 });
-}
-
-/** Closing on Fluent 2's accelerate-min curve, as a fade: nothing moves or changes size. */
-function expectFadingOut(element: Element) {
-  expect(getComputedStyle(element).animationTimingFunction).toBe("cubic-bezier(0.8, 0, 0.78, 1)");
-  const closing = frame(element, 60);
-  expect(closing).toMatchObject({ x: 0, y: 0, scale: 1 });
-  expect(closing.opacity).toBeGreaterThan(0);
-  expect(closing.opacity).toBeLessThan(1);
-}
 
 /** An opening in 160 ms on Fluent 2's decelerate-mid curve, from transparent at `start`. */
 function expectOpens(move: OverlayMove, start: { x: number; y: number; scale: number }) {
@@ -226,34 +169,36 @@ function expectFadesOut(move: OverlayMove) {
 }
 
 describe("How an overlay moves", () => {
-  it("a menu slides in from its side as it fades in, and only fades out", async () => {
-    const { rerender } = render(menu(true));
-    await screen.findByRole("menu");
-    const content = slot("dropdown-menu-content");
+  it.each([
+    ["a menu", "dropdown-menu-content", menu(false), menu(true)],
+    ["a submenu", "dropdown-menu-sub-content", menu(true, false), menu(true, true)],
+    ["a popover", "popover-content", popover(false), popover(true)],
+  ])(
+    "%s slides in from its side as it fades in, and only fades out",
+    async (_, name, closed, open) => {
+      await holdMotion();
+      const { rerender } = render(closed);
+      rerender(open);
+      const content = await waitFor(() => slot(name));
 
-    expectOpening(content, { ...startFor(content), scale: 1 });
-    rerender(menu(false));
-    expectFadingOut(content);
-  });
+      const opening = await moveOf(content);
+      expectOpens(opening, { ...startFor(content), scale: 1 });
+      opening.end();
+      rerender(closed);
+      expectFadesOut(await moveOf(content));
+    },
+  );
 
-  it("a submenu slides in from its side as it fades in, and only fades out", async () => {
-    const { rerender } = render(menu(true, true));
-    await screen.findByRole("menuitem", { name: "Playground" });
-    const content = slot("dropdown-menu-sub-content");
+  it("a submenu slides in from the right in a language read right to left", async () => {
+    root.dir = "rtl";
+    const { rerender } = render(menu(true, false), { wrapper: RightToLeft });
+    // A menu that is not in its place yet has no side its submenu fits on.
+    await animationsDone(await screen.findByRole("menu"));
+    await holdMotion();
+    rerender(menu(true, true));
+    const content = await waitFor(() => slot("dropdown-menu-sub-content"));
 
-    expectOpening(content, { ...startFor(content), scale: 1 });
-    rerender(menu(true, false));
-    expectFadingOut(content);
-  });
-
-  it("a popover slides in from its side as it fades in, and only fades out", async () => {
-    const { rerender } = render(popover(true));
-    await screen.findByText("42% of the context window is used.");
-    const content = slot("popover-content");
-
-    expectOpening(content, { ...startFor(content), scale: 1 });
-    rerender(popover(false));
-    expectFadingOut(content);
+    expectOpens(await moveOf(content), { x: 4, y: 0, scale: 1 });
   });
 
   it("a tooltip slides in from its side as it fades in, and only fades out", async () => {
@@ -308,12 +253,19 @@ describe.each([
     rerender(overlay(false));
     for (const move of await Promise.all(parts.map(moveOf))) expectFadesOut(move);
   });
+});
 
-  it("turns around where it is when it is closed while it opens", async () => {
+describe("An overlay that is closed while it opens", () => {
+  it.each([
+    ["a dialog", ["dialog-content", "dialog-overlay"], dialog],
+    ["a confirmation", ["dialog-content", "dialog-overlay"], confirmation],
+    ["a menu", ["dropdown-menu-content"], (open: boolean) => menu(open)],
+    ["a popover", ["popover-content"], popover],
+  ])("turns around where it is: %s", async (_, names, overlay) => {
     await holdMotion();
-    const { rerender } = render(overlay(true));
-    await screen.findByRole(role);
-    const parts = [slot("dialog-content"), slot("dialog-overlay")] as const;
+    const { rerender } = render(overlay(false));
+    rerender(overlay(true));
+    const parts = await waitFor(() => names.map(slot));
     const reached = (await Promise.all(parts.map(moveOf))).map((move) => move.at(10).opacity);
     for (const opacity of reached) {
       expect(opacity).toBeGreaterThan(0);
@@ -324,7 +276,7 @@ describe.each([
 
     for (const [index, part] of parts.entries()) {
       expect(part).toHaveAttribute("data-ending-style");
-      // The dialog's size keeps settling meanwhile: only the fade turns around.
+      // It keeps settling into its place meanwhile: only the fade turns around.
       const fade = part
         .getAnimations()
         .find((each) => each instanceof CSSTransition && each.transitionProperty === "opacity");

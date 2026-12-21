@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { page } from "vitest/browser";
+import { page, userEvent as pointer } from "vitest/browser";
 
 import type { Session } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
@@ -58,8 +58,9 @@ describe("A session's transcript view (ADR 0051)", () => {
     expect(await screen.findByText("Reasoning in First")).not.toBeVisible();
 
     await user.click(await screen.findByRole("button", { name: "Session actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Transcript view" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Thinking" }));
+    // A real pointer: a submenu follows it across to its items, and closes when it jumps.
+    await pointer.click(await screen.findByRole("menuitem", { name: "Transcript view" }));
+    await pointer.click(await screen.findByRole("menuitemradio", { name: "Thinking" }));
 
     await waitFor(() => {
       expect(screen.getByText("Reasoning in First")).toBeVisible();

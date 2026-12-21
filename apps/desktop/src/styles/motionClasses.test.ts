@@ -4,12 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
  * Only overlays move (ADR 0054), so only their components may say how. A component copied from
  * shadcn often brings a transition of its own; this keeps it out without a review remembering to.
  */
-const overlays = new Set([
-  "components/ui/dialog.tsx",
-  "components/ui/dropdown-menu.tsx",
-  "components/ui/popover.tsx",
-  "components/ui/tooltip.tsx",
-]);
+const overlays = new Set(["components/ui/dialog.tsx", "components/ui/overlay.ts"]);
 
 /** Utilities that make an element move. A spinner may turn anywhere (ADR 0054). */
 const moving =

@@ -78,14 +78,7 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
 
-  /*
-   * An overlay's pace (ADR 0054): `animation-duration-open` and `ease-open` while it opens,
-   * `animation-duration-close` and `ease-close` while it closes. The durations time its animation
-   * alone: Tailwind's `duration-*` would also make every change to the overlay's own properties a
-   * transition.
-   */
-  --animation-duration-open: var(--motion-open-duration);
-  --animation-duration-close: var(--motion-close-duration);
+  /* The curves of an overlay (ADR 0054): `ease-open` while it opens, `ease-close` while it closes. */
   --ease-open: var(--motion-open-curve);
   --ease-close: var(--motion-close-curve);
 }

@@ -2,6 +2,8 @@ import * as React from "react";
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import { cn } from "cn";
 
+import { slidesFromItsSide } from "./overlay";
+
 /** The Esc presses that did nothing but close a tooltip. */
 const closedOnlyATooltip = new WeakSet<Event>();
 
@@ -76,7 +78,8 @@ function TooltipContent({
           role="tooltip"
           data-slot="tooltip-content"
           className={cn(
-            "inline-flex w-fit max-w-xs items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background transition-[translate,opacity] duration-(--motion-open-duration) ease-open data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--motion-close-duration) data-ending-style:ease-close data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1 data-[side=top]:data-starting-style:translate-y-1",
+            "inline-flex w-fit max-w-xs items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background",
+            slidesFromItsSide,
             className,
           )}
           {...props}

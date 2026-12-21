@@ -67,23 +67,26 @@ export function AddedFolders({ sessionId, folders, onRemove, blocked }: AddedFol
   const checkFailed = states.isError && !states.isFetching;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="xs"
-          className="shrink-0 font-normal text-muted-foreground tabular-nums"
-        >
-          {t("sessions.folders.count", { count: folders.length })}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        aria-labelledby={listId}
-        className="flex w-96 flex-col gap-2"
-        onInteractOutside={(event) => {
-          if (removing !== undefined) event.preventDefault();
-        }}
+    <Popover
+      open={open}
+      onOpenChange={(next, details) => {
+        const elsewhere = details.reason === "outside-press" || details.reason === "focus-out";
+        if (removing !== undefined && elsewhere) details.cancel();
+        else setOpen(next);
+      }}
+    >
+      <PopoverTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="xs"
+            className="shrink-0 font-normal text-muted-foreground tabular-nums"
+          />
+        }
       >
+        {t("sessions.folders.count", { count: folders.length })}
+      </PopoverTrigger>
+      <PopoverContent aria-labelledby={listId} className="flex w-96 flex-col gap-2">
         <h2 id={listId} className="text-xs font-semibold">
           {t("sessions.folders.list")}
         </h2>

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { FlaskConicalIcon } from "lucide-react";
 
 import type { AgentKind } from "@/ipc/bindings";
-import { animationsDone } from "@/test/animations";
+import { animationsDone, openMenu } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { drawingIn, drawingOf, drawingsIn } from "@/test/icons";
 
@@ -86,7 +86,7 @@ describe("AgentMenu", () => {
     const user = userEvent.setup();
     const { chosen } = renderMenu("claude");
 
-    await user.click(screen.getByRole("button", { name: "Agent: Claude" }));
+    await openMenu(user, "Agent: Claude");
     const items = screen.getAllByRole("menuitemradio");
     expect(items.map((item) => item.textContent)).toEqual(["Claude", "Demo agent"]);
     expect(screen.getByRole("menuitemradio", { name: "Claude" })).toHaveAttribute(
@@ -126,7 +126,7 @@ describe("AgentMenu", () => {
     await user.click(screen.getByRole("button", { name: "Agent: Claude" }));
     const menu = await screen.findByRole("menu");
     await animationsDone(menu);
-    // The menu itself: Radix hides the page behind an open menu and keeps the focus in the menu.
+    // The menu itself: the page behind it is hidden, and the focus stays in the menu.
     await expectNoAccessibilityViolations(menu);
   });
 });

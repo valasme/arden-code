@@ -86,14 +86,7 @@ export function EffortMenu({
       extra={
         <>
           <DropdownMenuSeparator />
-          <DropdownMenuCheckboxItem
-            checked={ultrathink}
-            // The menu stays open, so the switch can be seen to change.
-            onSelect={(event) => {
-              event.preventDefault();
-            }}
-            onCheckedChange={onUltrathink}
-          >
+          <DropdownMenuCheckboxItem checked={ultrathink} onCheckedChange={onUltrathink}>
             <LightbulbIcon aria-hidden strokeWidth={1.5} />
             <span className="flex flex-col">
               <span>{t("sessions.effortMenu.ultrathink")}</span>

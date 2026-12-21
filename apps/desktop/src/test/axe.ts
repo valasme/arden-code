@@ -15,12 +15,21 @@ async function expectNone(container: axe.ElementContext, runOnly: axe.RunOnly) {
   }
 }
 
+/**
+ * What keeps the focus in an open menu or popover: it is hidden from a screen reader, and sends the
+ * focus on as soon as it gets it, which WCAG allows and axe cannot see.
+ */
+const focusGuards = [["[data-base-ui-focus-guard]"]];
+
 /** Fails the test with a readable list when the rendered markup has WCAG 2.2 AA violations. */
 export function expectNoAccessibilityViolations(container: Element) {
-  return expectNone(container, {
-    type: "tag",
-    values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
-  });
+  return expectNone(
+    { include: [container], exclude: focusGuards },
+    {
+      type: "tag",
+      values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+    },
+  );
 }
 
 /**

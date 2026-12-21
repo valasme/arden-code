@@ -1,41 +1,89 @@
 import * as React from "react";
+import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { cn } from "cn";
-import { Popover as PopoverPrimitive } from "radix-ui";
 
-function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />;
+import { slidesFromItsSide, useFocusBack, useOpen } from "./overlay";
+
+const Parts = React.createContext<{
+  isOpen: boolean;
+  /** What gets the focus back. */
+  opener: React.RefObject<HTMLElement | null>;
+  setOpener: (opener: HTMLElement | null) => void;
+}>({ isOpen: false, opener: { current: null }, setOpener: () => {} });
+
+function Popover({
+  open,
+  onOpenChange,
+  children,
+}: Pick<PopoverPrimitive.Root.Props, "onOpenChange" | "open"> & { children: React.ReactNode }) {
+  const [isOpen, change] = useOpen(open, onOpenChange);
+  const opener = React.useRef<HTMLElement>(null);
+  const parts = React.useMemo(
+    () => ({
+      isOpen,
+      opener,
+      setOpener: (element: HTMLElement | null) => {
+        opener.current = element;
+      },
+    }),
+    [isOpen],
+  );
+  return (
+    <Parts value={parts}>
+      <PopoverPrimitive.Root open={isOpen} onOpenChange={change}>
+        {children}
+      </PopoverPrimitive.Root>
+    </Parts>
+  );
 }
 
-function PopoverTrigger({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
+/** The control the popover opens from: `render` is the control itself. */
+function PopoverTrigger(props: Omit<PopoverPrimitive.Trigger.Props, "ref">) {
+  const { setOpener } = React.use(Parts);
+  return <PopoverPrimitive.Trigger ref={setOpener} data-slot="popover-trigger" {...props} />;
 }
 
 /**
  * Details that open from a control and close with Esc or a press outside, on the popover's colors.
  * It opens and closes at the overlays' pace (ADR 0054); its shape comes from the classes below.
  */
-function PopoverContent({
-  className,
-  align = "end",
-  sideOffset = 4,
-  // Moved to fit, a popover stops short of the window's edges instead of touching them.
-  collisionPadding = 8,
-  ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+function PopoverContent(props: Omit<PopoverPrimitive.Popup.Props, "finalFocus">) {
+  const portal = React.useRef<HTMLDivElement>(null);
   return (
-    <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Content
-        data-slot="popover-content"
-        align={align}
-        sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
-        className={cn(
-          "z-50 w-72 max-w-(--radix-popover-content-available-width) origin-(--radix-popover-content-transform-origin) rounded-lg bg-popover p-3 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none data-open:animation-duration-open data-open:ease-open data-closed:animation-duration-close data-closed:ease-close data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
-          className,
-        )}
-        {...props}
-      />
+    <PopoverPrimitive.Portal ref={portal}>
+      <PopoverPrimitive.Positioner
+        align="end"
+        sideOffset={4}
+        // Moved to fit, a popover stops short of the window's edges instead of touching them.
+        collisionPadding={8}
+        className="isolate z-50"
+      >
+        <PopoverPopup portal={portal} {...props} />
+      </PopoverPrimitive.Positioner>
     </PopoverPrimitive.Portal>
+  );
+}
+
+/** The popover's box, there from when it opens until it has faded out. */
+function PopoverPopup({
+  portal,
+  className,
+  ...props
+}: PopoverPrimitive.Popup.Props & { portal: React.RefObject<HTMLElement | null> }) {
+  const { isOpen, opener } = React.use(Parts);
+  useFocusBack({ isOpen, overlay: portal, opener });
+  return (
+    <PopoverPrimitive.Popup
+      data-slot="popover-content"
+      inert={!isOpen}
+      finalFocus={false}
+      className={cn(
+        "w-72 max-w-(--available-width) origin-(--transform-origin) rounded-lg bg-popover p-3 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none",
+        slidesFromItsSide,
+        className,
+      )}
+      {...props}
+    />
   );
 }
 

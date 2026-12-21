@@ -9,6 +9,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { focusBack, focusIsFree } from "@/lib/focusBack";
 
+import { useLettingGo } from "./overlay";
+
 /** Whether the dialog this is in is open, not closing. */
 const DialogOpen = React.createContext(false);
 
@@ -112,15 +114,7 @@ function DialogPopup({
       if (focusIsFree()) focusBack(element);
     });
   };
-  // As it starts to close, so that the next key goes to the page, not to a dialog fading out.
-  const letGo = React.useEffectEvent(() => {
-    const focused = document.activeElement;
-    if (focused instanceof HTMLElement && popup.current?.contains(focused)) focused.blur();
-    giveFocusBack();
-  });
-  React.useEffect(() => {
-    if (!isOpen) letGo();
-  }, [isOpen]);
+  useLettingGo(isOpen, popup, giveFocusBack);
 
   return (
     <DialogPrimitive.Popup

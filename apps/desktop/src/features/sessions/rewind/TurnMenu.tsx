@@ -1,6 +1,5 @@
 import { cn } from "cn";
 import { EllipsisIcon, HistoryIcon } from "lucide-react";
-import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -16,13 +15,14 @@ import { firstLine, type RewindBlock } from "./rewindBlock";
 /**
  * The menu of one of the person's messages, with Rewind to here… (ADR 0071). When the message
  * cannot be rewound to now, the item stays in the menu, dimmed, and says why in its own words: it
- * can still be reached by keyboard, so the reason is read with it. The dialog opens once the menu has closed.
+ * can still be reached by keyboard, so the reason is read with it.
  */
 export function TurnMenu({
   prompt,
   blocked,
   onRewind,
   open,
+  onFirstItem,
   onOpenChange,
 }: {
   prompt: string;
@@ -30,10 +30,11 @@ export function TurnMenu({
   onRewind: () => void;
   /** Whether the menu is open: it also opens from a right click on the message (#237). */
   open: boolean;
+  /** Whether that was from the keyboard, so it starts on its first item. */
+  onFirstItem: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const chosen = useRef(false);
   const label = t("sessions.turnMenu.label", { message: firstLine(prompt) });
 
   return (
@@ -41,36 +42,28 @@ export function TurnMenu({
       {/* An icon-only button shows its name in a tooltip (plan §6). */}
       <TooltipProvider delay={500}>
         <Tooltip>
-          <DropdownMenuTrigger asChild>
-            <TooltipTrigger
-              aria-label={label}
-              className="grid size-6 place-items-center rounded-sm text-muted-foreground opacity-0 group-focus-within/turn:opacity-100 group-hover/turn:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 forced-colors:opacity-100"
-            >
-              <EllipsisIcon aria-hidden className="size-4" strokeWidth={1.5} />
-            </TooltipTrigger>
+          <DropdownMenuTrigger
+            render={
+              <TooltipTrigger
+                aria-label={label}
+                className="grid size-6 place-items-center rounded-sm text-muted-foreground opacity-0 group-focus-within/turn:opacity-100 group-hover/turn:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 data-popup-open:opacity-100 forced-colors:opacity-100"
+              />
+            }
+          >
+            <EllipsisIcon aria-hidden className="size-4" strokeWidth={1.5} />
           </DropdownMenuTrigger>
           <TooltipContent>{label}</TooltipContent>
         </Tooltip>
       </TooltipProvider>
       <DropdownMenuContent
         align="end"
-        className="w-auto max-w-72 min-w-48"
-        onCloseAutoFocus={() => {
-          if (!chosen.current) return;
-          chosen.current = false;
-          onRewind();
-        }}
+        onFirstItem={onFirstItem}
+        className="max-w-[min(18rem,var(--available-width))] min-w-48"
       >
         <DropdownMenuItem
-          aria-disabled={blocked ? true : undefined}
-          className="flex-col items-start gap-0.5 aria-disabled:cursor-default"
-          onSelect={(event) => {
-            if (blocked) {
-              event.preventDefault();
-              return;
-            }
-            chosen.current = true;
-          }}
+          disabled={blocked !== null}
+          className="flex-col items-start gap-0.5 data-disabled:pointer-events-auto data-disabled:opacity-100"
+          onChoose={onRewind}
         >
           <span className={cn("flex items-center gap-2", blocked && "text-muted-foreground")}>
             <HistoryIcon aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.5} />

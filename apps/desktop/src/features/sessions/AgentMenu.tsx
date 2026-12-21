@@ -35,14 +35,16 @@ export function AgentMenu({ agent, unavailable = none, onChoose }: AgentMenuProp
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <ChoiceButton
-          icon={agentIcons[agent]}
-          value={name}
-          aria-label={t("sessions.agentMenu.label", { agent: name })}
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-auto min-w-48">
+      <DropdownMenuTrigger
+        render={
+          <ChoiceButton
+            icon={agentIcons[agent]}
+            value={name}
+            aria-label={t("sessions.agentMenu.label", { agent: name })}
+          />
+        }
+      />
+      <DropdownMenuContent align="start" className="min-w-48">
         <DropdownMenuRadioGroup
           value={agent}
           onValueChange={(value) => {

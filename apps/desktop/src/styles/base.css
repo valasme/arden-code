@@ -142,7 +142,7 @@
 
 /*
  * A menu and its rows never draw the outline: a row's highlight already says where the focus is,
- * and Radix focuses each row the pointer passes over.
+ * and each row the pointer passes over takes the focus.
  */
 :root[data-focus-by] :is([role="menu"], [role^="menuitem"], [role="option"]):focus-visible {
   outline: none;
@@ -151,7 +151,7 @@
 /*
  * A Windows contrast theme draws no fills, so there the row the keyboard is on shows an outline in
  * the theme's highlight color instead (#290). It is apart from the checked row's underline: the two
- * can be on different rows. Radix marks the row with data-highlighted, the command palette (cmdk)
+ * can be on different rows. A menu marks the row with data-highlighted, the command palette (cmdk)
  * with data-selected. The second selector outweighs the rule above when data-focus-by is set.
  * Every other row draws none: Tailwind's outline-hidden leaves a transparent outline, which a
  * contrast theme would paint on every row.
@@ -235,9 +235,7 @@ details[data-disclosure="still"]::details-content {
   [aria-pressed="true"],
   [aria-selected="true"],
   [aria-current="page"],
-  [aria-checked="true"],
-  [data-state="checked"],
-  [data-state="active"] {
+  [aria-checked="true"] {
     text-decoration: underline;
     text-underline-offset: 0.25em;
   }
