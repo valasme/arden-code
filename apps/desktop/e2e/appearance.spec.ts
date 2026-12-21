@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -108,6 +108,47 @@ test.describe("appearance and general settings in the real app", () => {
       try {
         await expect(second.page.getByRole("main")).toBeVisible();
         await expect.poll(() => sidebarWidth(second.page)).toBeCloseTo(saved, 0);
+      } finally {
+        second.kill();
+      }
+    }),
+  );
+
+  test(
+    "a sidebar the inspector leaves less room keeps its width, now and after a restart (#398)",
+    withDataDir(async (dataDir) => {
+      // More than fits beside the session view, whatever the size of the screen's window.
+      const layout = { sidebarWidth: 480, inspectorWidth: 1000 };
+      mkdirSync(path.join(dataDir, "config"), { recursive: true });
+      writeFileSync(
+        path.join(dataDir, "config", "settings.json"),
+        JSON.stringify({ version: 1, layout }),
+      );
+
+      const first = await launchApp({ dataDir });
+      try {
+        const inspector = first.page.getByRole("complementary", { name: "Inspector" });
+        const toggle = first.page.getByRole("button", { name: "Inspector", exact: true });
+        await expect.poll(() => sidebarWidth(first.page)).toBeCloseTo(480, 0);
+
+        await toggle.click();
+        await expect(inspector).toBeVisible();
+        await expect.poll(() => sidebarWidth(first.page)).toBeLessThan(470);
+
+        await toggle.click();
+        await expect(inspector).toBeHidden();
+        await expect.poll(() => sidebarWidth(first.page)).toBeCloseTo(480, 0);
+        await first.close();
+      } finally {
+        first.kill();
+      }
+
+      const file = readFileSync(path.join(dataDir, "config", "settings.json"), "utf8");
+      expect(JSON.parse(file)).toMatchObject({ layout });
+      const second = await launchApp({ dataDir });
+      try {
+        await expect(second.page.getByRole("main")).toBeVisible();
+        await expect.poll(() => sidebarWidth(second.page)).toBeCloseTo(480, 0);
       } finally {
         second.kill();
       }

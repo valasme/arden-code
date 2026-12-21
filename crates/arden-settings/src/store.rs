@@ -899,7 +899,7 @@ mod tests {
             loaded.settings.layout.sidebar_width, 301,
             "rounded to the nearest"
         );
-        assert_eq!(loaded.settings.layout.inspector_width, 640);
+        assert_eq!(loaded.settings.layout.inspector_width, 4096);
     }
 
     #[test]

@@ -1,9 +1,9 @@
 import { Outlet, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { usePanelRef } from "react-resizable-panels";
 
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { cn } from "@/lib/utils";
 import { useNavigationHistory } from "@/lib/useNavigationHistory";
 import { DeleteSessionDialog } from "@/features/sessions/DeleteSessionDialog";
 import { RemoveProjectDialog } from "@/features/sessions/RemoveProjectDialog";
@@ -17,10 +17,9 @@ import { ContextMenuHost } from "@/features/contextMenu/ContextMenuHost";
 import { CommandPalette } from "@/features/commands/CommandPalette";
 import { CommandsProvider } from "@/features/commands/CommandsProvider";
 import { useMouseNavigation } from "@/lib/useMouseNavigation";
-import { useRememberedLayout } from "@/features/settings/useRememberedLayout";
 import { useSettings } from "@/features/settings/useSettings";
 import { useOverlayStore } from "@/state/overlays";
-import { useLayoutStore } from "@/state/layout";
+import { narrowest, useLayoutStore } from "@/state/layout";
 import { isClaudeCodePage } from "@/state/claudeCodePage";
 import { isPluginsPage } from "@/state/pluginsPage";
 import { isSettingsPage, useSettingsPageStore } from "@/state/settingsPage";
@@ -30,38 +29,7 @@ import { Inspector } from "./Inspector";
 import { LayoutControls } from "./LayoutControls";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
-
-/**
- * Makes a panel follow the store: it collapses or expands when `open` changes, and a drag that
- * collapses or reopens it reports back through the panel's `onResize`.
- */
-function usePanelOpen(open: boolean, remembered: number) {
-  const panel = usePanelRef();
-  // Read when the panel opens, so a new width does not re-run the effect below.
-  const width = useRef(remembered);
-  useEffect(() => {
-    width.current = remembered;
-  });
-
-  useEffect(() => {
-    const handle = panel.current;
-    if (!handle) return;
-    // Panels only accept commands once they are laid out.
-    try {
-      if (open && handle.isCollapsed()) {
-        handle.expand();
-        // A panel that started closed has no size of its own yet: open it at the remembered width.
-        handle.resize(`${width.current}px`);
-      }
-      if (!open && !handle.isCollapsed()) handle.collapse();
-    } catch {
-      // Not laid out yet. The panel starts at its default size from when the window opened, and its
-      // first size report brings the store in line with it.
-    }
-  }, [open, panel]);
-
-  return panel;
-}
+import { panelIds, useFocusUnderInspector, useSidePanels } from "./useSidePanels";
 
 /**
  * Remembers the last page outside Settings, Plugins and the Claude Code page, where Back in their
@@ -88,12 +56,11 @@ export function AppShell() {
 
   const sidebarOpen = useLayoutStore((state) => state.sidebarOpen);
   const inspectorOpen = useLayoutStore((state) => state.inspectorOpen);
-  const setSidebarOpen = useLayoutStore((state) => state.setSidebarOpen);
-  const setInspectorOpen = useLayoutStore((state) => state.setInspectorOpen);
-  const { startingWidths, remember } = useRememberedLayout();
-  const { appearance, layout } = useSettings();
-  const sidebarPanel = usePanelOpen(sidebarOpen, layout.sidebarWidth);
-  const inspectorPanel = usePanelOpen(inspectorOpen, layout.inspectorWidth);
+  const inspectorCovers = useLayoutStore((state) => state.inspectorCovers);
+  const toggleInspector = useLayoutStore((state) => state.toggleInspector);
+  const { group, row, startingWidths, measure, onLayoutChange, onLayoutChanged } = useSidePanels();
+  useFocusUnderInspector();
+  const { appearance } = useSettings();
   // The panels' sizes when the window opens, kept from then on. A panel whose default size changes
   // registers with its group again, and the group's first report of its size, from before the
   // change, would undo the toggle that changed it.
@@ -114,50 +81,65 @@ export function AppShell() {
             openPalette(true);
           }}
         />
-        <div className="min-h-0 flex-1">
-          <ResizablePanelGroup orientation="horizontal">
+        <div ref={row} className="min-h-0 flex-1">
+          <ResizablePanelGroup
+            orientation="horizontal"
+            groupRef={group}
+            onLayoutChange={onLayoutChange}
+            onLayoutChanged={onLayoutChanged}
+          >
             <ResizablePanel
-              id="sidebar"
-              panelRef={sidebarPanel}
+              id={panelIds.sidebar}
               defaultSize={defaultSizes.sidebar}
-              minSize="180px"
+              minSize={`${narrowest.sidebar}px`}
               maxSize="480px"
               collapsible
               collapsedSize="0px"
               groupResizeBehavior="preserve-pixel-size"
-              onResize={(size) => {
-                setSidebarOpen(size.inPixels > 0);
-                remember("sidebar", size.inPixels);
-              }}
             >
               <Sidebar hidden={!sidebarOpen} />
             </ResizablePanel>
-            <ResizableHandle aria-label={t("regions.resizeSidebar")} />
-            <ResizablePanel id="session-view" minSize="320px">
-              <div
-                data-area="session"
-                tabIndex={-1}
-                className="@container/session h-full overflow-auto"
-              >
-                <Outlet />
+            <ResizableHandle aria-label={t("regions.resizeSidebar")} tabStop={sidebarOpen} />
+            <ResizablePanel
+              id={panelIds.session}
+              minSize={`${narrowest.session}px`}
+              // Tells of a window that changed size with no side panel open, which changes no layout.
+              onResize={measure}
+            >
+              <div className="relative h-full">
+                {/* Under the inspector it stays as it was, scrolled where it was, out of reach. */}
+                <div
+                  data-area="session"
+                  tabIndex={-1}
+                  inert={inspectorCovers}
+                  className={cn(
+                    "@container/session h-full overflow-auto",
+                    inspectorCovers && "invisible",
+                  )}
+                >
+                  <Outlet />
+                </div>
+                {inspectorCovers ? (
+                  <div className="absolute inset-0">
+                    <Inspector onClose={toggleInspector} />
+                  </div>
+                ) : null}
               </div>
             </ResizablePanel>
-            <ResizableHandle aria-label={t("regions.resizeInspector")} />
+            <ResizableHandle
+              aria-label={t("regions.resizeInspector")}
+              tabStop={inspectorOpen && !inspectorCovers}
+            />
             <ResizablePanel
-              id="inspector"
-              panelRef={inspectorPanel}
+              id={panelIds.inspector}
               defaultSize={defaultSizes.inspector}
-              minSize="240px"
-              maxSize="640px"
+              minSize={`${narrowest.inspector}px`}
+              maxSize="50%"
               collapsible
               collapsedSize="0px"
               groupResizeBehavior="preserve-pixel-size"
-              onResize={(size) => {
-                setInspectorOpen(size.inPixels > 0);
-                remember("inspector", size.inPixels);
-              }}
             >
-              <Inspector hidden={!inspectorOpen} />
+              {inspectorCovers ? null : <Inspector hidden={!inspectorOpen} />}
             </ResizablePanel>
           </ResizablePanelGroup>
         </div>

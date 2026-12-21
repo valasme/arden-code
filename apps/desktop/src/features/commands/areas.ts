@@ -41,7 +41,10 @@ const element = (area: Area) => document.querySelector<HTMLElement>(`[data-area=
 
 /** The areas that are on screen now, in order. */
 export function presentAreas(): Area[] {
-  return areaOrder.filter((area) => element(area)?.checkVisibility() === true);
+  return areaOrder.filter(
+    // An area under the inspector is there but cannot be seen (#398).
+    (area) => element(area)?.checkVisibility({ visibilityProperty: true }) === true,
+  );
 }
 
 /** The area that has the keyboard focus, if any. */

@@ -46,7 +46,7 @@ type Options = Parameters<typeof startSessionsRust>[0];
 
 /** A session of the trusted `arden` folder open, with the inspector shown. */
 async function inSession(options: Options = {}, initial = "/session/session-1") {
-  useLayoutStore.setState({ inspectorOpen: true });
+  useLayoutStore.getState().show("inspector", true);
   const rust = startSessionsRust({
     folders: [project],
     sessions: [sessionNamed("session-1", "Fix the build", project.id)],
@@ -489,7 +489,7 @@ describe("Opening Changes, and when it is read again (ADR 0070)", () => {
       expect(reads(rust)).toBe(2);
     });
 
-    useLayoutStore.setState({ inspectorOpen: false });
+    useLayoutStore.getState().show("inspector", false);
     await waitFor(() => {
       expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull();
     });

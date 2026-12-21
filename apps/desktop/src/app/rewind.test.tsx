@@ -286,7 +286,7 @@ describe("Rewind (ADR 0071)", () => {
   });
 
   it("rewinds the turns and files: the turns go, the message comes back into the box, and Changes is read again", async () => {
-    useLayoutStore.setState({ inspectorOpen: true });
+    useLayoutStore.getState().show("inspector", true);
     useDraftsStore.getState().setText("session-1", "half a thought");
     const { rust, user, dialog } = await dialogFor({ changes });
     await waitFor(() => {
@@ -331,7 +331,7 @@ describe("Rewind (ADR 0071)", () => {
   });
 
   it("rewinds only the files: the turns stay, a notice says so, and Changes is read again", async () => {
-    useLayoutStore.setState({ inspectorOpen: true });
+    useLayoutStore.getState().show("inspector", true);
     const { rust, user, dialog } = await dialogFor({ changes });
     await waitFor(() => {
       expect(reads(rust)).toBeGreaterThan(0);
@@ -375,7 +375,7 @@ describe("Rewind (ADR 0071)", () => {
   ] as const)(
     "reads Changes again when the files may have gone back though the rewind failed (%s)",
     async (code, said) => {
-      useLayoutStore.setState({ inspectorOpen: true });
+      useLayoutStore.getState().show("inspector", true);
       const { rust, user, dialog } = await dialogFor({
         changes,
         failing: { rewind_session: code },
@@ -399,7 +399,7 @@ describe("Rewind (ADR 0071)", () => {
   );
 
   it("leaves Changes alone when nothing was rewound", async () => {
-    useLayoutStore.setState({ inspectorOpen: true });
+    useLayoutStore.getState().show("inspector", true);
     const { rust, user, dialog } = await dialogFor({
       changes,
       failing: { rewind_session: "ARD-AGT-028" },
