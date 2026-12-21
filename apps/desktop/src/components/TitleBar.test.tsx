@@ -1,8 +1,8 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { cdp, page } from "vitest/browser";
+import { cdp, page, userEvent as realInput } from "vitest/browser";
 import { z } from "zod";
 
 import { expectNoAccessibilityViolations } from "@/test/axe";
@@ -417,7 +417,7 @@ describe("The focus outline (#400)", () => {
       render(<TitleBar {...navigation} platform="windows" />);
       const close = screen.getByRole("button", { name: "Close" });
 
-      await page.elementLocator(close).hover();
+      await realInput.hover(close);
       await user.tab({ shift: true });
 
       expect(close).toHaveFocus();
@@ -430,6 +430,24 @@ describe("The focus outline (#400)", () => {
 });
 
 describe("The field that opens the command palette", () => {
+  it.each(["light", "dark"] as const)(
+    "keeps its shortcut readable while the pointer rests on it, in the %s theme",
+    async (theme) => {
+      inTheme(theme);
+      startWindow();
+      render(<TitleBar {...navigation} />);
+      const field = screen.getByRole("button", { name: /Search/u });
+      const shortcut = within(field).getByText("Ctrl+K");
+
+      // The browser's own pointer, so that :hover applies.
+      await realInput.hover(field);
+
+      const { color } = getComputedStyle(shortcut);
+      const fill = over(drawn(getComputedStyle(field).backgroundColor), surface("background"));
+      expect(contrastOn(color, fill)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
   it("is a filled strip with no border, with the palette's shortcut drawn as a key", () => {
     startWindow();
     render(<TitleBar {...navigation} />);
