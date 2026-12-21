@@ -25,8 +25,6 @@ interface TitleBarProps {
   onForward: () => void;
   /** Opens the command palette. */
   onSearch: () => void;
-  /** The system draws the title bar's frame, its window buttons and its menu, so the bar keeps only what is the app's. */
-  native?: boolean;
   /** Drawn before the window buttons: the layout controls (ADR 0033). */
   controls?: ReactNode;
   /**
@@ -72,7 +70,6 @@ export function TitleBar({
   onBack,
   onForward,
   onSearch,
-  native = false,
   controls,
   platform = currentPlatform(),
 }: TitleBarProps) {
@@ -80,12 +77,12 @@ export function TitleBar({
   const maximized = useWindowMaximized();
   const maximizeButton = useRef<HTMLButtonElement>(null);
   // Windows' caption: its window menu and Snap Layouts. Linux has neither in a bar the app draws.
-  const caption = !native && platform === "windows";
+  const caption = platform === "windows";
   const maximizeLook = useSnapLayouts(maximizeButton, caption);
   const [paletteShortcut] = useShortcutsOf("palette.open");
 
-  // Alt+Space opens the system menu, as in every Windows app. With the title bar of Windows,
-  // Windows does it, and on Linux the desktop does what it does with it.
+  // Alt+Space opens the system menu, as in every Windows app. On Linux the desktop does what it does
+  // with it.
   useEffect(() => {
     if (!caption) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -117,32 +114,28 @@ export function TitleBar({
   return (
     <header
       data-area="titlebar"
-      {...(native ? {} : { "data-tauri-drag-region": true })}
+      data-tauri-drag-region
       onContextMenu={onContextMenu}
       className="@container flex h-8 shrink-0 items-stretch gap-1 border-b border-border bg-background ps-1 text-foreground select-none"
     >
-      {native ? null : (
-        <>
-          {/* Only the logo (ADR 0034): a press on it lands on the bar, as on its empty space. */}
-          <div className="pointer-events-none grid w-8 shrink-0 place-items-center">
-            <Mark className="size-4" />
-          </div>
-          {caption ? (
-            <BarButton
-              aria-label={t("titleBar.menu")}
-              aria-haspopup="menu"
-              className="w-8"
-              onClick={(event) => {
-                // Under the button, as a menu button opens its menu.
-                const button = event.currentTarget.getBoundingClientRect();
-                showSystemMenu({ x: button.left, y: button.bottom });
-              }}
-            >
-              <MenuIcon aria-hidden className="size-5" strokeWidth={1.5} />
-            </BarButton>
-          ) : null}
-        </>
-      )}
+      {/* Only the logo (ADR 0034): a press on it lands on the bar, as on its empty space. */}
+      <div className="pointer-events-none grid w-8 shrink-0 place-items-center">
+        <Mark className="size-4" />
+      </div>
+      {caption ? (
+        <BarButton
+          aria-label={t("titleBar.menu")}
+          aria-haspopup="menu"
+          className="w-8"
+          onClick={(event) => {
+            // Under the button, as a menu button opens its menu.
+            const button = event.currentTarget.getBoundingClientRect();
+            showSystemMenu({ x: button.left, y: button.bottom });
+          }}
+        >
+          <MenuIcon aria-hidden className="size-5" strokeWidth={1.5} />
+        </BarButton>
+      ) : null}
 
       <CommandTooltip command="navigate.back">
         <BarButton
@@ -190,7 +183,7 @@ export function TitleBar({
 
       {/* The window buttons keep the arrow, as Windows' own do (ADR 0037); every other control in
           the bar shows the pointer. */}
-      {!native && platform === "linux" ? (
+      {platform === "linux" ? (
         // Linux: the desktop's usual three buttons, square as the bar's own and quiet as GTK's,
         // with no Snap Layouts and no red Close (ADR 0060).
         <div className="flex">
@@ -216,8 +209,7 @@ export function TitleBar({
             <CloseGlyph />
           </BarButton>
         </div>
-      ) : null}
-      {caption ? (
+      ) : (
         <div className="flex">
           <BarButton
             aria-label={t("titleBar.minimize")}
@@ -245,7 +237,7 @@ export function TitleBar({
             <CloseGlyph />
           </BarButton>
         </div>
-      ) : null}
+      )}
     </header>
   );
 }

@@ -51,6 +51,14 @@ fn from_version_1(settings: &mut Map<String, Value>) {
     }
 }
 
+/// Version 2 could give the window the system's title bar. Arden Code always draws its own now
+/// (ADR 0107), and a key left behind would be kept as if the person had added it.
+fn from_version_2(settings: &mut Map<String, Value>) {
+    if let Some(Value::Object(advanced)) = settings.get_mut("advanced") {
+        advanced.remove("nativeTitleBar");
+    }
+}
+
 /// Upgrades a settings file, step by step, to the current version. What the person added to the file
 /// by hand is kept.
 ///
@@ -73,6 +81,7 @@ pub fn migrate(mut file: Value) -> Result<Value, MigrateError> {
         match version {
             0 => from_version_0(settings),
             1 => from_version_1(settings),
+            2 => from_version_2(settings),
             // Every version below the current one has a step above; this cannot be reached.
             _ => return Err(MigrateError::BadVersion),
         }
@@ -95,7 +104,7 @@ mod tests {
 
         assert_eq!(
             upgraded,
-            json!({ "version": 2, "appearance": { "theme": "dark" } })
+            json!({ "version": 3, "appearance": { "theme": "dark" } })
         );
     }
 
@@ -110,7 +119,7 @@ mod tests {
         assert_eq!(
             upgraded,
             json!({
-                "version": 2,
+                "version": 3,
                 "general": { "regionalFormat": "system", "onStartup": "fresh" }
             })
         );
@@ -143,12 +152,12 @@ mod tests {
 
     #[test]
     fn an_empty_old_file_becomes_a_current_one() {
-        assert_eq!(migrate(json!({})).unwrap(), json!({ "version": 2 }));
+        assert_eq!(migrate(json!({})).unwrap(), json!({ "version": 3 }));
     }
 
     #[test]
     fn a_current_file_is_left_alone() {
-        let current = json!({ "version": 2, "appearance": { "theme": "dark" } });
+        let current = json!({ "version": 3, "appearance": { "theme": "dark" } });
 
         assert_eq!(migrate(current.clone()).unwrap(), current);
     }

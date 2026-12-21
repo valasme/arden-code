@@ -1,6 +1,7 @@
 # 0024. Areas, context menus and the browser's own features
 
-- Status: Accepted; the part on resetting Arden Code is superseded by [0031](0031-restarts-and-reset.md)
+- Status: Accepted; the part on resetting Arden Code is superseded by [0031](0031-restarts-and-reset.md), and
+  the Windows title bar as a live switch by [0107](0107-the-app-always-draws-its-title-bar.md)
 - Date: 2026-09-30
 
 ## Context

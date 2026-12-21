@@ -271,69 +271,6 @@ describe("TitleBar", () => {
   });
 });
 
-describe("TitleBar with the title bar of Windows", () => {
-  it("leaves the window buttons, the logo, the window menu and the drag area to Windows", () => {
-    startWindow();
-    render(<TitleBar {...navigation} native />);
-
-    for (const name of ["Minimize", "Maximize", "Close", "Window menu"]) {
-      expect(screen.queryByRole("button", { name })).toBeNull();
-    }
-    expect(screen.queryByRole("img", { name: "Arden Code" })).toBeNull();
-    expect(screen.getByRole("banner")).not.toHaveAttribute("data-tauri-drag-region");
-  });
-
-  it("keeps the layout controls it is given", async () => {
-    await page.viewport(1280, 800);
-    startWindow();
-    render(<TitleBar {...navigation} native controls={<button type="button">Sidebar</button>} />);
-
-    expect(screen.getByRole("button", { name: "Sidebar" })).toBeVisible();
-  });
-
-  it("keeps back, forward and the search field", async () => {
-    const onSearch = vi.fn<() => void>();
-    const onBack = vi.fn<() => void>();
-    startWindow();
-    const user = userEvent.setup();
-    render(<TitleBar {...navigation} onSearch={onSearch} onBack={onBack} native />);
-
-    await user.click(screen.getByRole("button", { name: "Back" }));
-    await user.click(screen.getByRole("button", { name: /^Search or run a command/ }));
-
-    expect(onBack).toHaveBeenCalledOnce();
-    expect(onSearch).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: "Forward" })).toBeVisible();
-  });
-
-  it("tells Rust there is no Maximize button to cover, as Windows' own has Snap Layouts", async () => {
-    const window = startWindow();
-    render(<TitleBar {...navigation} native />);
-
-    await waitFor(() => {
-      expect(window.maximizeButtonAreas).toContain(null);
-    });
-    expect(window.maximizeButtonAreas.every((area) => area === null)).toBe(true);
-  });
-
-  it("does not take Alt+Space, which Windows handles itself", async () => {
-    const window = startWindow();
-    const user = userEvent.setup();
-    render(<TitleBar {...navigation} native />);
-
-    await user.keyboard("{Alt>} {/Alt}");
-
-    expect(window.commands).not.toContain("show_system_menu");
-  });
-
-  it("has no accessibility violations", async () => {
-    startWindow();
-    const { container } = render(<TitleBar {...navigation} native />);
-
-    await expectNoAccessibilityViolations(container);
-  });
-});
-
 describe("TitleBar on Linux", () => {
   it("has the bar's own buttons and the three window buttons, and no window menu", () => {
     startWindow();
@@ -412,15 +349,6 @@ describe("TitleBar on Linux", () => {
     expect(close.getBoundingClientRect().width).toBe(back.getBoundingClientRect().width);
     expect(getComputedStyle(close).backgroundColor).not.toBe("rgb(196, 43, 28)");
     expect(getComputedStyle(close).cursor).toBe("default");
-  });
-
-  it("leaves everything of the frame to the desktop with its title bar", () => {
-    startWindow();
-    render(<TitleBar {...navigation} platform="linux" native />);
-
-    for (const name of ["Minimize", "Maximize", "Close", "Window menu"]) {
-      expect(screen.queryByRole("button", { name })).toBeNull();
-    }
   });
 });
 

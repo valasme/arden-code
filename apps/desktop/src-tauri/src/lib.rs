@@ -782,7 +782,7 @@ pub fn run() {
             let handle = app.handle().clone();
             settings.subscribe(move |settings, notice| {
                 window::apply_native_theme(&handle, settings.appearance.theme);
-                window::apply_advanced(&handle, &settings.advanced);
+                window::apply_developer_mode(&handle, settings.advanced.developer_mode);
                 logging::set_level(ui_level(settings.advanced.log_level));
                 tracing::debug!("settings changed");
                 let _ = settings::SettingsChanged {

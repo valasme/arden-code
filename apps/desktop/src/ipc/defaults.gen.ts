@@ -2,7 +2,7 @@
 import type { Settings } from "./bindings";
 
 export const defaultSettings: Settings = {
-  "version": 2,
+  "version": 3,
   "general": {
     "onStartup": "restore",
     "checkForUpdates": true,
@@ -37,7 +37,6 @@ export const defaultSettings: Settings = {
   "advanced": {
     "logLevel": "info",
     "developerMode": false,
-    "nativeTitleBar": false,
     "hardwareAcceleration": true
   }
 };

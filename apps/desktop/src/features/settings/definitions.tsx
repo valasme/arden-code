@@ -446,23 +446,6 @@ export const settingDefinitions: readonly SettingDefinition[] = [
     ),
   },
   {
-    id: "native-title-bar",
-    tab: "advanced",
-    key: "advancedNativeTitleBar",
-    labelKey: "settings.advanced.nativeTitleBar.label",
-    descriptionKey: "settings.advanced.nativeTitleBar.description",
-    isDefault: (settings) => settings.advanced.nativeTitleBar === same.advanced.nativeTitleBar,
-    Control: ({ id, settings, change }) => (
-      <ToggleControl
-        id={id}
-        checked={settings.advanced.nativeTitleBar}
-        onChange={(checked) => {
-          change.mutate({ advancedNativeTitleBar: checked });
-        }}
-      />
-    ),
-  },
-  {
     id: "hardware-acceleration",
     tab: "advanced",
     key: "advancedHardwareAcceleration",

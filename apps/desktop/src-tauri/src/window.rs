@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use arden_core::paths::AppPaths;
-use arden_settings::settings::{Advanced, Settings, Theme as ThemeSetting};
+use arden_settings::settings::{Settings, Theme as ThemeSetting};
 use serde::Serialize;
 use tauri::webview::{PageLoadEvent, PageLoadPayload};
 use tauri::window::Color;
@@ -112,21 +112,20 @@ pub fn apply_native_theme(app: &AppHandle, theme: ThemeSetting) {
     }
 }
 
-/// Applies the advanced settings that show in the window itself: the title bar of Windows instead
-/// of the one the app draws, and the browser features developer mode turns on.
-pub fn apply_advanced(app: &AppHandle, advanced: &Advanced) {
+/// Turns the browser's own features in the window on in developer mode and off otherwise.
+#[cfg(not(debug_assertions))]
+pub fn apply_developer_mode(app: &AppHandle, developer_mode: bool) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
-    if let Err(error) = window.set_decorations(advanced.native_title_bar) {
-        tracing::warn!(%error, "could not switch the title bar");
-    }
-    // A debug build keeps the browser's menu and shortcuts, which developers use.
-    #[cfg(not(debug_assertions))]
-    if let Err(error) = crate::webview::harden(&window, advanced.developer_mode) {
+    if let Err(error) = crate::webview::harden(&window, developer_mode) {
         tracing::warn!(%error, "could not set up the web engine");
     }
 }
+
+/// A debug build keeps the browser's menu and shortcuts, which developers use.
+#[cfg(debug_assertions)]
+pub fn apply_developer_mode(_app: &AppHandle, _developer_mode: bool) {}
 
 /// Puts the hidden main window where it was last time, paints it in the current Windows theme, and
 /// makes sure it appears.
@@ -145,7 +144,7 @@ pub fn prepare_main_window(
     settings: &Settings,
 ) -> tauri::Result<()> {
     let theme = settings.appearance.theme;
-    apply_advanced(app.handle(), &settings.advanced);
+    apply_developer_mode(app.handle(), settings.advanced.developer_mode);
     let window = app
         .get_webview_window("main")
         .ok_or(tauri::Error::WindowNotFound)?;

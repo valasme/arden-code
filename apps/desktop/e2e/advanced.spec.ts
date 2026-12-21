@@ -6,13 +6,12 @@ import type { Page } from "@playwright/test";
 import { z } from "zod";
 
 import { expect, launchApp, logText, test } from "./fixtures";
-import { countAppProcesses, frameHeight, webViewCommandLines } from "./windows";
+import { countAppProcesses, webViewCommandLines } from "./windows";
 
 const settingsFile = z.object({
   appearance: z.object({ zoom: z.number() }),
   advanced: z.object({
     developerMode: z.boolean(),
-    nativeTitleBar: z.boolean(),
     hardwareAcceleration: z.boolean(),
   }),
 });
@@ -44,33 +43,6 @@ function withFolder(run: (folder: string) => Promise<void>) {
 const dialogAnswer = "ARDEN_CODE_FILE_DIALOG_ANSWER";
 
 test.describe("Advanced settings in the real app", () => {
-  test(
-    "the Windows title bar replaces the app's own, and switching back brings it back",
-    withFolder(async () => {
-      const app = await launchApp();
-      try {
-        await expect.poll(() => frameHeight(app.pid), { timeout: 15_000 }).toBeLessThan(10);
-        await openAdvanced(app.page);
-        await expect(app.page.getByRole("button", { name: "Close" })).toBeVisible();
-
-        await app.page.getByRole("switch", { name: "Use the system title bar" }).click();
-
-        await expect.poll(() => frameHeight(app.pid)).toBeGreaterThan(25);
-        await expect(app.page.getByRole("button", { name: "Close" })).toBeHidden();
-        await expect(
-          app.page.getByRole("button", { name: /^Search or run a command/ }),
-        ).toBeVisible();
-
-        await app.page.getByRole("switch", { name: "Use the system title bar" }).click();
-
-        await expect.poll(() => frameHeight(app.pid)).toBeLessThan(10);
-        await expect(app.page.getByRole("button", { name: "Close" })).toBeVisible();
-      } finally {
-        app.kill();
-      }
-    }),
-  );
-
   test(
     "settings can be exported to a file and imported from it again",
     withFolder(async (folder) => {

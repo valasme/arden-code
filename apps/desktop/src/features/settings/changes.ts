@@ -206,12 +206,6 @@ export function applyChange(settings: Settings, change: SettingChange): Settings
   if (change.advancedDeveloperMode !== undefined) {
     return { ...settings, advanced: { ...advanced, developerMode: change.advancedDeveloperMode } };
   }
-  if (change.advancedNativeTitleBar !== undefined) {
-    return {
-      ...settings,
-      advanced: { ...advanced, nativeTitleBar: change.advancedNativeTitleBar },
-    };
-  }
   return {
     ...settings,
     advanced: { ...advanced, hardwareAcceleration: change.advancedHardwareAcceleration },

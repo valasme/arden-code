@@ -1,8 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import english from "../i18n/locales/en-US.json";
-
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 
 function read(file: string): string {
@@ -18,12 +16,8 @@ function uninstallerCheckbox(): string {
   return label;
 }
 
-const systemTitleBar = english.settings.advanced.nativeTitleBar.label;
-
 describe("The runbooks quote the labels the app ships (F-334)", () => {
   it.each([
-    ["docs/title-bar-checklist.md", systemTitleBar],
-    ["docs/PLAN.md", systemTitleBar],
     ["docs/PLAN.md", uninstallerCheckbox()],
     ["docs/releasing.md", uninstallerCheckbox()],
     ["PRIVACY.md", uninstallerCheckbox()],

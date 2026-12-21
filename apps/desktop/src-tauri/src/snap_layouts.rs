@@ -112,8 +112,7 @@ fn on_event(window: &WebviewWindow, event: Event) {
     }
 }
 
-/// Where the page's Maximize button is now, or `None` when the page has none, as with the title
-/// bar of Windows.
+/// Where the page's Maximize button is now, or `None` when the page has none to cover, as on Linux.
 ///
 /// # Errors
 ///

@@ -16,7 +16,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0006](0006-frontend-stack.md) | Frontend stack | Accepted; Motion added by [0054](0054-what-moves-and-how.md) |
 | [0007](0007-typescript-7-oxlint-oxfmt.md) | TypeScript 7 with Oxlint and oxfmt | Accepted; the jsx-a11y rules superseded by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
 | [0008](0008-typed-ipc-and-error-codes.md) | Typed IPC and error codes | Accepted |
-| [0009](0009-custom-title-bar-and-snap-layouts.md) | Custom title bar with our own Snap Layouts module | Accepted |
+| [0009](0009-custom-title-bar-and-snap-layouts.md) | Custom title bar with our own Snap Layouts module | Accepted; the fallback superseded by [0107](0107-the-app-always-draws-its-title-bar.md) |
 | [0010](0010-visual-design-system.md) | Visual design system | Accepted; motion superseded by [0054](0054-what-moves-and-how.md), tokens and radius by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
 | [0011](0011-brand-assets-from-code.md) | Brand assets generated from code | Accepted |
 | [0012](0012-settings-service.md) | Settings service | Accepted; an invalid file superseded by [0086](0086-settings-json-is-kept-before-anything-replaces-it.md) |
@@ -31,7 +31,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0021](0021-terminal-command.md) | The `arden-code` terminal command | Accepted |
 | [0022](0022-high-contrast-and-component-adjustments.md) | High contrast and component adjustments | Accepted; motion superseded by [0054](0054-what-moves-and-how.md), component adjustments and high contrast by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
 | [0023](0023-zoom-and-the-root-size.md) | Zoom, and the size of one rem | Accepted; reduced motion superseded by [0054](0054-what-moves-and-how.md) |
-| [0024](0024-areas-context-menus-and-browser-features.md) | Areas, context menus and the browser's own features | Accepted; resetting superseded by [0031](0031-restarts-and-reset.md) |
+| [0024](0024-areas-context-menus-and-browser-features.md) | Areas, context menus and the browser's own features | Accepted; resetting superseded by [0031](0031-restarts-and-reset.md), the Windows title bar as a live switch by [0107](0107-the-app-always-draws-its-title-bar.md) |
 | [0025](0025-diagnostics.md) | Diagnostics: logs, bundles and crash recovery | Accepted; limits added by [0088](0088-crash-and-web-engine-recovery-say-what-happened.md) |
 | [0026](0026-markdown-links-and-images.md) | Markdown, links and images in an agent's reply | Accepted; the highlighting package superseded by [0104](0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md) |
 | [0027](0027-long-sessions-and-announcements.md) | Long sessions, stopping a reply, and what screen readers hear | Accepted |
@@ -40,8 +40,8 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0030](0030-updates.md) | Updates | Accepted |
 | [0031](0031-restarts-and-reset.md) | Starting the app again, and resetting it | Accepted; which folders a reset removes, and its order, superseded by [0084](0084-the-app-owns-its-folders-before-a-reset-empties-them.md) |
 | [0032](0032-the-redesign.md) | The redesign: a calm frame, and the session in the middle | Accepted; motion superseded by [0054](0054-what-moves-and-how.md), the components' shapes by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
-| [0033](0033-layout-controls-in-the-title-bar.md) | Layout controls in the title bar | Accepted |
-| [0034](0034-the-logo-and-the-window-menu.md) | The logo and the window menu, apart | Accepted |
+| [0033](0033-layout-controls-in-the-title-bar.md) | Layout controls in the title bar | Accepted; the bar with the title bar of Windows superseded by [0107](0107-the-app-always-draws-its-title-bar.md) |
+| [0034](0034-the-logo-and-the-window-menu.md) | The logo and the window menu, apart | Accepted; the bar with the title bar of Windows superseded by [0107](0107-the-app-always-draws-its-title-bar.md) |
 | [0035](0035-saving-sessions.md) | Saving sessions | Accepted; an unreadable file superseded by [0085](0085-only-a-damaged-sessions-file-is-set-aside.md); the save when a request waits is in [0039](0039-working-with-claude.md) |
 | [0036](0036-managing-sessions.md) | Managing sessions | Accepted; Undo of archiving superseded by [0094](0094-archiving-asks-before-it-stops-background-work.md); what a name's characters are and what Rename shows set by [0097](0097-a-session-name-records-who-chose-it-and-counts-code-points.md) |
 | [0037](0037-the-window-buttons-keep-the-arrow.md) | The window buttons keep the arrow | Accepted |
@@ -67,7 +67,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0057](0057-linux-x64-as-a-second-platform.md) | Linux x64 as a second platform | Accepted; the tagline superseded by [0105](0105-the-tagline-names-what-ships.md) |
 | [0058](0058-what-replaces-the-job-object-on-linux.md) | What replaces the Job Object on Linux | Accepted |
 | [0059](0059-where-files-live-on-linux.md) | Where files live on Linux | Accepted |
-| [0060](0060-the-linux-window-frame.md) | The Linux window frame | Accepted |
+| [0060](0060-the-linux-window-frame.md) | The Linux window frame | Accepted; the fallback superseded by [0107](0107-the-app-always-draws-its-title-bar.md) |
 | [0061](0061-the-desktop-settings-linux-reads.md) | The desktop settings Linux reads | Accepted; the regional format superseded by [0103](0103-dates-and-numbers-apart-and-native-text-from-the-catalog.md) |
 | [0062](0062-linux-packages-and-updates.md) | Linux packages and updates | Accepted |
 | [0063](0063-the-linux-end-to-end-test.md) | The Linux end-to-end test | Accepted |
@@ -112,3 +112,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0104](0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md) | The page ships what it uses, and its entry chunk has a budget | Accepted |
 | [0105](0105-the-tagline-names-what-ships.md) | The tagline names what ships | Accepted |
 | [0106](0106-the-narrow-session-view.md) | The narrow session view | Accepted |
+| [0107](0107-the-app-always-draws-its-title-bar.md) | The app always draws its title bar | Accepted |

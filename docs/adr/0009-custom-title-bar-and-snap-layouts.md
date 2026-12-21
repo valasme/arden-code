@@ -1,6 +1,6 @@
 # 0009. Custom title bar with our own Snap Layouts module
 
-- Status: Accepted
+- Status: Accepted; the fallback superseded by [0107](0107-the-app-always-draws-its-title-bar.md)
 - Date: 2026-09-29
 
 ## Context
