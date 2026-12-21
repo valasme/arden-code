@@ -18,8 +18,9 @@ pub const ZOOM_RANGE: (u16, u16) = (80, 200);
 pub const CODE_FONT_SIZE_RANGE: (u8, u8) = (11, 20);
 /// How wide the sidebar may be, in pixels.
 pub const SIDEBAR_WIDTH_RANGE: (u16, u16) = (180, 480);
-/// How wide the inspector may be, in pixels.
-pub const INSPECTOR_WIDTH_RANGE: (u16, u16) = (240, 640);
+/// How wide the inspector may be, in pixels. The window keeps it to half its own width; this is half
+/// of a very wide one.
+pub const INSPECTOR_WIDTH_RANGE: (u16, u16) = (240, 4096);
 
 /// Which color scheme the window uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, Type)]

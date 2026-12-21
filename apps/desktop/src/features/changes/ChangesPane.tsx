@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCwIcon } from "lucide-react";
+import { RefreshCwIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -41,9 +41,16 @@ function useOpenProject(): { project?: Project | undefined; reading: boolean; er
 
 /**
  * Changes, the inspector's view of the open session's project as Git sees it (ADR 0070): each
- * changed file, opening to its lines, with Refresh. It only shows; nothing is staged or undone.
+ * changed file, opening to its lines, with Refresh. It only shows; nothing is staged or undone. With
+ * `onClose`, its header closes the inspector too.
  */
-export function ChangesPane({ shown }: { shown: boolean }) {
+export function ChangesPane({
+  shown,
+  onClose,
+}: {
+  shown: boolean;
+  onClose?: (() => void) | undefined;
+}) {
   const { t } = useTranslation();
   const { project, reading, error } = useOpenProject();
   const changes = useChanges(project?.id, shown);
@@ -74,6 +81,21 @@ export function ChangesPane({ shown }: { shown: boolean }) {
             </TooltipTrigger>
             <TooltipContent>{t("changes.refresh")}</TooltipContent>
           </Tooltip>
+          {onClose ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("regions.closeInspector")}
+                  onClick={onClose}
+                >
+                  <XIcon aria-hidden className="size-3.5" strokeWidth={1.5} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t("regions.closeInspector")}</TooltipContent>
+            </Tooltip>
+          ) : null}
         </TooltipProvider>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto" aria-busy={reading || changes.isFetching}>

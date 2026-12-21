@@ -363,7 +363,7 @@ describe("Discover (ADR 0053)", () => {
 
   it("puts the details in the list's place, with a way back, when the window is narrow", async () => {
     await page.viewport(500, 700);
-    useLayoutStore.setState({ sidebarOpen: false });
+    useLayoutStore.getState().show("sidebar", false);
     const { user } = await openApp({ pluginCatalog: catalog }, "/plugins/discover");
 
     await user.click(await screen.findByRole("option", { name: /^github/ }));
@@ -376,7 +376,7 @@ describe("Discover (ADR 0053)", () => {
 
   it("keeps the list when the arrow keys move in a narrow window, opens the details with Enter, and comes back to the list (#304)", async () => {
     await page.viewport(500, 700);
-    useLayoutStore.setState({ sidebarOpen: false });
+    useLayoutStore.getState().show("sidebar", false);
     const { user } = await openApp({ pluginCatalog: catalog }, "/plugins/discover");
     const list = await screen.findByRole("listbox", { name: "Plugins" });
     await screen.findAllByRole("option");

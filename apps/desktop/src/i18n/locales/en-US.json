@@ -980,6 +980,7 @@
     }
   },
   "regions": {
+    "closeInspector": "Close the inspector",
     "inspector": "Inspector",
     "resizeInspector": "Resize the inspector",
     "resizeSidebar": "Resize the sidebar",

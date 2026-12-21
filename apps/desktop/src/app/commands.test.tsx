@@ -700,7 +700,8 @@ describe("F6 and Shift+F6", () => {
   });
 
   it("include the inspector once it is open, and leave out a sidebar that is hidden", async () => {
-    useLayoutStore.setState({ inspectorOpen: true, sidebarOpen: false });
+    useLayoutStore.getState().show("inspector", true);
+    useLayoutStore.getState().show("sidebar", false);
     const user = userEvent.setup();
     renderApp();
     await screen.findByRole("main");
@@ -721,7 +722,7 @@ describe("F6 and Shift+F6", () => {
 
   it("put the focus on an area that has nothing to press, so the keyboard can still start there", async () => {
     const user = userEvent.setup();
-    useLayoutStore.setState({ inspectorOpen: true });
+    useLayoutStore.getState().show("inspector", true);
     renderApp();
     const inspector = await screen.findByRole("complementary", { name: "Inspector" });
     await startWithNoFocus();
