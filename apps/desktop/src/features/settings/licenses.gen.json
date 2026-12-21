@@ -8278,18 +8278,6 @@
     ]
   },
   {
-    "name": "tw-animate-css",
-    "version": "1.4.0",
-    "license": "MIT",
-    "kind": "npm",
-    "notices": [
-      {
-        "file": "LICENSE",
-        "text": "0757353b6817"
-      }
-    ]
-  },
-  {
     "name": "typed-path",
     "version": "0.13.0",
     "license": "MIT OR Apache-2.0",

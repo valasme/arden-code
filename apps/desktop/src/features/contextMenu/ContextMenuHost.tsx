@@ -5,16 +5,17 @@ import type { TFunction } from "i18next";
 import { toast } from "sonner";
 
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  ContextMenu,
+  ContextMenuContent,
+  type ContextMenuHandle,
+  opensContextMenu,
+} from "@/components/ui/context-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
 import { ProjectMenuItems } from "@/features/sessions/ProjectActions";
 import { SessionMenuItems } from "@/features/sessions/SessionMenu";
 import { findSession } from "@/features/sessions/sessionList";
-import { type SessionAction, useSessionActions } from "@/features/sessions/useSessionActions";
+import { useSessionActions } from "@/features/sessions/useSessionActions";
 import { useSettings } from "@/features/settings/useSettings";
 import { noSessions, sessionListQuery } from "@/ipc/queries";
 import { logger } from "@/lib/logger";
@@ -34,8 +35,6 @@ import {
 type Action = "cut" | "copy" | "paste" | "selectAll";
 
 interface OpenMenu {
-  x: number;
-  y: number;
   target: MenuTarget;
   /** The text that was selected when the menu opened: choosing an item can clear the selection. */
   text: string;
@@ -46,10 +45,8 @@ interface OpenMenu {
   viaKeyboard: boolean;
 }
 
-function openMenu(target: MenuTarget, x: number, y: number, viaKeyboard: boolean): OpenMenu {
+function menuFor(target: MenuTarget, viaKeyboard: boolean): OpenMenu {
   return {
-    x,
-    y,
     target,
     text: selectedTextIn(target),
     place: placeOf(target),
@@ -120,6 +117,74 @@ async function run(action: Action, { target, text, place }: OpenMenu, t: TFuncti
 const isInsideMenu = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[role="menu"]') !== null;
 
+/** What a menu offers, for what it is about. */
+function Items({ menu }: { menu: OpenMenu }) {
+  const { t } = useTranslation();
+  const askToRemove = useSessionDialogsStore((state) => state.askToRemove);
+  const runSessionAction = useSessionActions();
+  const { data: sessionList = noSessions } = useQuery(sessionListQuery);
+  const { target, state } = menu;
+
+  if (target.kind === "project") {
+    return (
+      <ProjectMenuItems
+        onRemove={() => {
+          askToRemove(target.projectId);
+        }}
+      />
+    );
+  }
+  if (target.kind === "session") {
+    return (
+      <SessionMenuItems
+        session={findSession(sessionList, target.sessionId)}
+        onChoose={(action) => {
+          runSessionAction(action, target.sessionId, true);
+        }}
+      />
+    );
+  }
+
+  const edits: { action: Action; words: string; shown: boolean; can: boolean }[] = [
+    {
+      action: "cut",
+      words: t("contextMenu.cut"),
+      shown: target.kind !== "selection" && state.canSelect,
+      can: state.cut,
+    },
+    { action: "copy", words: t("contextMenu.copy"), shown: state.canSelect, can: state.copy },
+    {
+      action: "paste",
+      words: t("contextMenu.paste"),
+      shown: target.kind !== "selection",
+      can: state.paste,
+    },
+    {
+      action: "selectAll",
+      words: t("contextMenu.selectAll"),
+      shown: target.kind !== "selection",
+      can: true,
+    },
+  ];
+  return edits
+    .filter(({ shown }) => shown)
+    .map(({ action, words, can }) => (
+      <DropdownMenuItem
+        key={action}
+        disabled={!can}
+        onChoose={() => {
+          run(action, menu, t).catch((error: unknown) => {
+            logger.error("contextMenu", `${action} failed: ${String(error)}`);
+            // The person is told, without anything in their way (F-454).
+            if (error instanceof ClipboardFailed) toast.error(error.words);
+          });
+        }}
+      >
+        {words}
+      </DropdownMenuItem>
+    ));
+}
+
 /**
  * The app's own context menus, opened with a right click, Shift+F10 or the Menu key: cut, copy,
  * paste and select all in text fields, copy for selected text, a session's own menu on its row
@@ -130,19 +195,9 @@ const isInsideMenu = (target: EventTarget | null) =>
  * right click does nothing.
  */
 export function ContextMenuHost() {
-  const { t } = useTranslation();
+  // The last menu opened. It stays while the menu fades out, so that it keeps its words.
   const [menu, setMenu] = useState<OpenMenu | undefined>(undefined);
-  const returnFocusTo = useRef<HTMLElement | null>(null);
-  // What the person chose, run once the menu has closed and the text has its focus back.
-  const chosen = useRef<Action | undefined>(undefined);
-  // The same for a session's menu: a dialog it opens gives the focus back to the row.
-  const chosenForSession = useRef<SessionAction | undefined>(undefined);
-  // And for a project's menu: Remove project… asks once the focus is back.
-  const removeChosen = useRef(false);
-  const askToRemove = useSessionDialogsStore((state) => state.askToRemove);
-  const runSessionAction = useSessionActions();
-  const { data: sessionList = noSessions } = useQuery(sessionListQuery);
-  const content = useRef<HTMLDivElement>(null);
+  const contextMenu = useRef<ContextMenuHandle>(null);
   // In developer mode the browser's own menu (with Inspect) stays available.
   const { developerMode } = useSettings().advanced;
   const developing = useRef(developerMode);
@@ -151,7 +206,17 @@ export function ContextMenuHost() {
   }, [developerMode]);
 
   useEffect(() => {
+    const open = (target: MenuTarget, x: number, y: number, viaKeyboard: boolean) => {
+      if (target.kind === "own") {
+        target.open(viaKeyboard);
+        return;
+      }
+      setMenu(menuFor(target, viaKeyboard));
+      contextMenu.current?.openAt({ x, y });
+    };
+
     const onContextMenu = (event: MouseEvent) => {
+      if (opensContextMenu(event)) return;
       if (isInsideMenu(event.target)) {
         event.preventDefault();
         return;
@@ -160,14 +225,7 @@ export function ContextMenuHost() {
       // The browser's own menu has "Inspect", which developers want.
       if (!target && (!import.meta.env.PROD || developing.current)) return;
       event.preventDefault();
-      if (!target) return;
-      if (target.kind === "own") {
-        target.open();
-        return;
-      }
-      returnFocusTo.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setMenu(openMenu(target, event.clientX, event.clientY, false));
+      if (target) open(target, event.clientX, event.clientY, false);
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -177,13 +235,8 @@ export function ContextMenuHost() {
       const focused = document.activeElement;
       const target = menuTargetOf(focused);
       if (!target || !(focused instanceof HTMLElement)) return;
-      if (target.kind === "own") {
-        target.open();
-        return;
-      }
-      returnFocusTo.current = focused;
       const box = focused.getBoundingClientRect();
-      setMenu(openMenu(target, box.left + 8, box.bottom, true));
+      open(target, box.left + 8, box.bottom, true);
     };
 
     document.addEventListener("contextmenu", onContextMenu, true);
@@ -194,130 +247,20 @@ export function ContextMenuHost() {
     };
   }, []);
 
-  // A menu opened from the keyboard starts on its first item, like a menu of Windows. The menu
-  // moves the focus to itself as it opens, so this waits for that.
-  const viaKeyboard = menu?.viaKeyboard === true;
-  useEffect(() => {
-    if (!viaKeyboard) return undefined;
-    const frame = requestAnimationFrame(() => {
-      content.current
-        ?.querySelector<HTMLElement>('[role="menuitem"]:not([data-disabled])')
-        ?.focus();
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-    };
-  }, [viaKeyboard]);
-
-  const choose = (action: Action) => {
-    chosen.current = action;
-  };
-
-  if (!menu) return null;
-  const { state } = menu;
-
   return (
-    <DropdownMenu
-      modal={false}
-      open
-      onOpenChange={(next) => {
-        if (!next) setMenu(undefined);
-      }}
-    >
-      <DropdownMenuTrigger asChild>
-        <span
-          aria-hidden
-          style={{ position: "fixed", left: menu.x, top: menu.y, width: 0, height: 0 }}
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        ref={content}
-        align="start"
-        className={
-          menu.target.kind === "session" || menu.target.kind === "project"
-            ? "w-auto min-w-48"
-            : undefined
-        }
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          // The text is edited where the person was, not in the menu.
-          returnFocusTo.current?.focus();
-          const forSession = chosenForSession.current;
-          chosenForSession.current = undefined;
-          if (removeChosen.current && menu.target.kind === "project") {
-            removeChosen.current = false;
-            askToRemove(menu.target.projectId);
+    <ContextMenu ref={contextMenu}>
+      {menu ? (
+        <ContextMenuContent
+          onFirstItem={menu.viaKeyboard}
+          className={
+            menu.target.kind === "session" || menu.target.kind === "project"
+              ? "min-w-48"
+              : undefined
           }
-          if (forSession && menu.target.kind === "session") {
-            runSessionAction(forSession, menu.target.sessionId, true);
-          }
-          const action = chosen.current;
-          chosen.current = undefined;
-          if (!action) return;
-          run(action, menu, t).catch((error: unknown) => {
-            logger.error("contextMenu", `${action} failed: ${String(error)}`);
-            // The person is told, without anything in their way (F-454).
-            if (error instanceof ClipboardFailed) toast.error(error.words);
-          });
-        }}
-      >
-        {menu.target.kind === "project" ? (
-          <ProjectMenuItems
-            onRemove={() => {
-              removeChosen.current = true;
-            }}
-          />
-        ) : menu.target.kind === "session" ? (
-          <SessionMenuItems
-            session={findSession(sessionList, menu.target.sessionId)}
-            onChoose={(action) => {
-              chosenForSession.current = action;
-            }}
-          />
-        ) : (
-          <>
-            {menu.target.kind !== "selection" && state.canSelect ? (
-              <DropdownMenuItem
-                disabled={!state.cut}
-                onSelect={() => {
-                  choose("cut");
-                }}
-              >
-                {t("contextMenu.cut")}
-              </DropdownMenuItem>
-            ) : null}
-            {state.canSelect ? (
-              <DropdownMenuItem
-                disabled={!state.copy}
-                onSelect={() => {
-                  choose("copy");
-                }}
-              >
-                {t("contextMenu.copy")}
-              </DropdownMenuItem>
-            ) : null}
-            {menu.target.kind !== "selection" ? (
-              <>
-                <DropdownMenuItem
-                  disabled={!state.paste}
-                  onSelect={() => {
-                    choose("paste");
-                  }}
-                >
-                  {t("contextMenu.paste")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() => {
-                    choose("selectAll");
-                  }}
-                >
-                  {t("contextMenu.selectAll")}
-                </DropdownMenuItem>
-              </>
-            ) : null}
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        >
+          <Items menu={menu} />
+        </ContextMenuContent>
+      ) : null}
+    </ContextMenu>
   );
 }

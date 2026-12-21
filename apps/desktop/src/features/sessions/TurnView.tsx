@@ -89,14 +89,14 @@ export const TurnView = memo(function TurnView({
   const formatters = useFormatters();
   const reply = replyStateOf(turn);
   const time = new Date(turn.startedAt);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menu, setMenu] = useState({ open: false, viaKeyboard: false });
   // A turn the agent started by itself has no message to go back before (ADR 0077).
   const rewindTo = turn.origin.kind === "message" ? onRewind : undefined;
   // A right click on the message, or Shift+F10 while the focus is in it, opens its menu (#237).
   const ownMenu = useOwnMenu(
     rewindTo
-      ? () => {
-          setMenuOpen(true);
+      ? (viaKeyboard) => {
+          setMenu({ open: true, viaKeyboard });
         }
       : undefined,
   );
@@ -136,8 +136,11 @@ export const TurnView = memo(function TurnView({
               <TurnMenu
                 prompt={turn.prompt}
                 blocked={rewindBlock(rewindBlocked, turn)}
-                open={menuOpen}
-                onOpenChange={setMenuOpen}
+                open={menu.open}
+                onFirstItem={menu.viaKeyboard}
+                onOpenChange={(open) => {
+                  setMenu({ open, viaKeyboard: false });
+                }}
                 onRewind={() => {
                   rewindTo(turn.id);
                 }}

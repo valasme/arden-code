@@ -1,7 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DirectionProvider } from "@base-ui/react/direction-provider";
-import { Direction } from "radix-ui";
 import type { ReactNode } from "react";
 
 import { animationsDone } from "@/test/animations";
@@ -13,6 +12,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./dropdown-menu";
 import { RadioGroup, RadioGroupButton } from "./radio-group";
@@ -35,9 +37,7 @@ afterEach(() => {
 
 /** Tells the parts the direction, for the keys that follow it: the page's `dir` only draws it. */
 const RightToLeft = ({ children }: { children: ReactNode }) => (
-  <Direction.Provider dir="rtl">
-    <DirectionProvider direction="rtl">{children}</DirectionProvider>
-  </Direction.Provider>
+  <DirectionProvider direction="rtl">{children}</DirectionProvider>
 );
 
 const middleOf = (element: Element) => {
@@ -65,16 +65,17 @@ describe("Right to left", () => {
   it("puts a menu's shortcuts and check marks at the left of its items", async () => {
     const user = userEvent.setup();
     render(
-      <DropdownMenu dir="rtl">
+      <DropdownMenu>
         <DropdownMenuTrigger>•••</DropdownMenuTrigger>
         <DropdownMenuContent className="w-64">
-          <DropdownMenuItem>
+          <DropdownMenuItem onChoose={() => {}}>
             Rename
             <DropdownMenuShortcut>F2</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuCheckboxItem checked>Pinned</DropdownMenuCheckboxItem>
         </DropdownMenuContent>
       </DropdownMenu>,
+      { wrapper: RightToLeft },
     );
 
     await user.click(screen.getByRole("button", { name: "•••" }));
@@ -87,6 +88,47 @@ describe("Right to left", () => {
     const mark = pinned.querySelector("svg");
     if (!mark) throw new Error("the check mark");
     expect(middleOf(mark)).toBeLessThan(middleOf(pinned));
+  });
+
+  it("opens a submenu to the left with Left, and goes back with Right", async () => {
+    const user = userEvent.setup();
+    render(
+      <div style={{ position: "fixed", left: 400, top: 4 }}>
+        <DropdownMenu>
+          <DropdownMenuTrigger>•••</DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>Move to</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuItem onChoose={() => {}}>Playground</DropdownMenuItem>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>,
+      { wrapper: RightToLeft },
+    );
+    await user.tab();
+    await user.keyboard("{Enter}");
+    const parent = screen.getByRole("menuitem", { name: "Move to" });
+    await waitFor(() => {
+      expect(parent).toHaveFocus();
+    });
+
+    await user.keyboard("{ArrowLeft}");
+
+    const item = await screen.findByRole("menuitem", { name: "Playground" });
+    await waitFor(() => {
+      expect(item).toHaveFocus();
+    });
+    await animationsDone(document.body);
+    expect(middleOf(item)).toBeLessThan(parent.getBoundingClientRect().left);
+
+    await user.keyboard("{ArrowRight}");
+
+    await waitFor(() => {
+      expect(parent).toHaveFocus();
+    });
   });
 
   it("puts a switch's thumb at its right when off and at its left when on", async () => {

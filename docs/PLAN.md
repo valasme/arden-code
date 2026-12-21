@@ -159,7 +159,7 @@ Versions are current at the time of writing. Renovate keeps them fresh.
 | Data from Rust | TanStack Query 5: caches reads; Rust events trigger invalidation |
 | UI state | Zustand 5 (sidebar, panels, palette) |
 | Forms | TanStack Form 1.x + Zod 4 |
-| Components | shadcn/ui CLI 4, Base UI base, **Lyra** style ([ADR 0108](adr/0108-base-ui-under-the-components.md)); Tailwind CSS 4.3. Radix and tw-animate-css stay until the last component has moved |
+| Components | shadcn/ui CLI 4, Base UI base, **Lyra** style ([ADR 0108](adr/0108-base-ui-under-the-components.md)); Tailwind CSS 4.3. Radix stays until the last component has moved |
 | Motion | CSS for overlays and disclosures; Motion 14 (`LazyMotion`, `domMax`) for what React adds, removes or moves ([ADR 0054](adr/0054-what-moves-and-how.md)) |
 | Icons and toasts | Lucide; Sonner |
 | Shortcuts | TanStack Hotkeys (alpha), wrapped by our command registry so it can be swapped |
@@ -348,7 +348,7 @@ The command palette is a wide panel high on the screen: a large search line, the
 - **Matching:** shortcuts match the typed character first. They fall back to the physical key position only when a non-Latin keyboard layout is active. A command bound to exactly the keys pressed wins over one they only stand for, such as zoom in for Ctrl and the plus sign, and a key a control already handled is left to it.
 - **No Ctrl+Alt+letter:** on Windows that combination is AltGr, which types characters on many keyboard layouts.
 - **Windows keys stay untouched:** Alt+F4, Alt+Space and Win+… keep their Windows meaning.
-- **Context menus** open with Shift+F10 and the Menu key, as well as right-click. Cut and Paste edit the field the menu was opened on, at the selection it had then, even when the clipboard answers after the focus has moved; if that text changed meanwhile, nothing is edited and a notice says so. A clipboard that cannot be read or written is said in a notice too. A field that does not say what is selected in it (an email address, a number) has Paste and Select all only.
+- **Context menus** open with Shift+F10 and the Menu key, as well as right-click. One opens at the pointer, or under what has the focus, and a right click elsewhere moves it there. An item that cannot be chosen now can still be reached with the arrow keys. Cut and Paste edit the field the menu was opened on, at the selection it had then, even when the clipboard answers after the focus has moved; if that text changed meanwhile, nothing is edited and a notice says so. A clipboard that cannot be read or written is said in a notice too. A field that does not say what is selected in it (an email address, a number) has Paste and Select all only.
 
 ### 6.5 The session view and the Demo agent
 

@@ -31,7 +31,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0021](0021-terminal-command.md) | The `arden-code` terminal command | Accepted |
 | [0022](0022-high-contrast-and-component-adjustments.md) | High contrast and component adjustments | Accepted; motion superseded by [0054](0054-what-moves-and-how.md), component adjustments and high contrast by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
 | [0023](0023-zoom-and-the-root-size.md) | Zoom, and the size of one rem | Accepted; reduced motion superseded by [0054](0054-what-moves-and-how.md) |
-| [0024](0024-areas-context-menus-and-browser-features.md) | Areas, context menus and the browser's own features | Accepted; resetting superseded by [0031](0031-restarts-and-reset.md), the Windows title bar as a live switch by [0107](0107-the-app-always-draws-its-title-bar.md) |
+| [0024](0024-areas-context-menus-and-browser-features.md) | Areas, context menus and the browser's own features | Accepted; resetting superseded by [0031](0031-restarts-and-reset.md), the Windows title bar as a live switch by [0107](0107-the-app-always-draws-its-title-bar.md), how a context menu is built by [0108](0108-base-ui-under-the-components.md) |
 | [0025](0025-diagnostics.md) | Diagnostics: logs, bundles and crash recovery | Accepted; limits added by [0088](0088-crash-and-web-engine-recovery-say-what-happened.md) |
 | [0026](0026-markdown-links-and-images.md) | Markdown, links and images in an agent's reply | Accepted; the highlighting package superseded by [0104](0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md) |
 | [0027](0027-long-sessions-and-announcements.md) | Long sessions, stopping a reply, and what screen readers hear | Accepted |

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { Project } from "@/ipc/bindings";
@@ -62,7 +62,9 @@ describe("ProjectMenu", () => {
     expect(openFolder).toHaveTextContent("Ctrl+O");
     await user.click(openFolder);
 
-    expect(opened()).toBe(1);
+    await waitFor(() => {
+      expect(opened()).toBe(1);
+    });
   });
 
   it("answers the project picked", async () => {

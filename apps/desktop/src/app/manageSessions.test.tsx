@@ -9,7 +9,13 @@ import { useDraftsStore } from "@/state/drafts";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
-import { animationsDone, expectFadesOutWithItsWords, motionDone } from "@/test/animations";
+import {
+  animationsDone,
+  holdMotion,
+  moveOf,
+  expectFadesOutWithItsWords,
+  motionDone,
+} from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 import { settled } from "@/test/settled";
@@ -37,8 +43,8 @@ async function shownItem(name: RegExp) {
   return item;
 }
 /**
- * Waits for an element to have the focus. Radix moves the focus a moment after a menu or a dialog
- * comes or goes, not as it enters or leaves the page.
+ * Waits for an element to have the focus. The focus moves a moment after a menu or a dialog comes or
+ * goes, not as it enters or leaves the page.
  */
 const focusGoesTo = (element: HTMLElement) =>
   waitFor(() => {
@@ -143,6 +149,26 @@ describe("A session's menu", () => {
 
     await user.keyboard("{ContextMenu}");
     await shownItem(/Rename/);
+  });
+
+  it("keeps its words while it fades out, though the session it pinned is pinned", async () => {
+    const { user } = await twoSessions();
+    await user.click(await screen.findByRole("button", { name: "Session actions" }));
+    await shownItem(/^Pin/);
+    const menu = screen.getByRole("menu");
+    await animationsDone(menu);
+    const words = menu.textContent;
+    await holdMotion();
+
+    await user.click(screen.getByRole("menuitem", { name: /^Pin/ }));
+
+    const closing = await moveOf(menu);
+    await waitFor(() => {
+      expect(listedUnder("Pinned")).toEqual(["Fix the build"]);
+    });
+    expect(menu.textContent).toBe(words);
+    closing.end();
+    await noMenu();
   });
 
   it("opens for the open session from the button in its header", async () => {

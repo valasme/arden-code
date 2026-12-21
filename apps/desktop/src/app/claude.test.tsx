@@ -150,7 +150,7 @@ describe("Choosing the agent of a session (ADR 0039)", () => {
       "aria-checked",
       "true",
     );
-    // The menu itself: Radix hides the page behind an open menu and keeps the focus in the menu.
+    // The menu itself: the page behind it is hidden, and the focus stays in the menu.
     await expectNoAccessibilityViolations(menu);
   });
 });

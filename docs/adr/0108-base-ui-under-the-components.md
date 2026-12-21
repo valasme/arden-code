@@ -3,7 +3,9 @@
 - Status: Accepted
 - Date: 2026-12-22
 - Supersedes the Radix base of [0006](0006-frontend-stack.md), and "overlays keep tw-animate-css" in
-  [0054](0054-what-moves-and-how.md), not their other decisions (issues #396 and #401 to #405).
+  [0054](0054-what-moves-and-how.md), not their other decisions (issues #396 and #401 to #405). Supersedes what
+  [0024](0024-areas-context-menus-and-browser-features.md) says a context menu is built on, that it is not modal, and
+  that its action waits until it has closed.
 
 ## Context
 
@@ -31,11 +33,24 @@ palette, brings Radix's dialog along with it.
   its control while it shows.
 - **An overlay opens and closes with CSS transitions** from Base UI's `data-starting-style` and to its
   `data-ending-style`, at the pace and curves of ADR 0054, so one that is closed halfway through opening goes back from
-  where it is. tw-animate-css leaves with the last overlay that uses it.
+  where it is. tw-animate-css has left: nothing uses it.
 - **Dialogs and confirmations are one design,** in `components/ui/dialog.tsx`; a confirmation is an alert dialog, which
   a click outside leaves open. A dialog lets go of the page as it starts to close: the focus goes back at once, and
   nothing in it can be pressed again while it fades. One that is drawn only while it is open goes in a
   `DialogPresence`, which keeps it until it has faded out and makes each one a new dialog.
+- **A menu does what was chosen as it starts to close,** through an item's `onChoose`: the focus goes back first, so a
+  dialog opens over what the menu opened from, and Paste comes before what the person types next. Until now each menu
+  kept the choice itself and did it once it had faded out. The menu keeps its words meanwhile (`useWhileOpen`), though
+  Pin has made the session pinned.
+- **A context menu is Base UI's own.** `ContextMenuHost` still decides what a right click, Shift+F10 or the Menu key is
+  about, and hands the point to `components/ui/context-menu.tsx`. Base UI wants the app inside the menu's trigger; ours
+  stays an empty, hidden element that is handed the click, because a trigger around the app would take over the presses
+  of every menu in it. The menu is modal, which ADR 0024 avoided because it hid the focused field from a screen reader
+  while axe counted that as an error. With the focus in the menu, axe finds none.
+- **An item that cannot be chosen now can still be reached with the arrow keys,** as in a menu of Windows and in the
+  ARIA pattern, and is read as unavailable. One that says why keeps its reason at full contrast.
+- **A menu is never larger than the room it has** (`--available-width`, `--available-height`): it scrolls instead of
+  leaving the window, down to the smallest window at 200% zoom.
 
 ## Consequences
 
@@ -47,5 +62,12 @@ palette, brings Radix's dialog along with it.
   `last-of-type`.
 - Base UI animates no dialog that is open from the start, so ours is drawn closed once, before the first paint. A test
   that looks at a page after a dialog waits until the dialog has gone.
+- Base UI keeps the focus in an open menu or popover with guards: elements hidden from a screen reader that send the
+  focus on as soon as they get it. WCAG allows that and axe cannot see it, so `test/axe.ts` leaves the guards out, and
+  a test checks that Tab never rests on one.
+- A submenu's side is `inline-end`, not `right`, so what slides from a side has a class for each side in both
+  directions.
+- A submenu follows the pointer across to its items, and closes when a test makes the pointer jump: such a test uses
+  the real pointer of `vitest/browser`.
 - Each part imported from `@base-ui/react` is listed in `optimizeDeps` in `vite.config.ts`, or a component test on a
   cold cache reloads halfway.

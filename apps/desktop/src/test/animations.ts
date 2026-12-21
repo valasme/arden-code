@@ -62,7 +62,7 @@ interface Drawn {
   readonly opacity: number;
 }
 
-/** What an element does as it opens or closes, by a CSS animation or by transitions. */
+/** What an element does as it opens or closes, by its transitions. */
 export interface OverlayMove {
   /** How long it runs, in milliseconds. */
   readonly duration: number;
@@ -78,21 +78,12 @@ export async function moveOf(element: Element): Promise<OverlayMove> {
   const parts = await waitFor(() => {
     const started = element
       .getAnimations()
-      .filter(
-        (each) =>
-          (each instanceof CSSAnimation || each instanceof CSSTransition) &&
-          each.playState !== "finished",
-      );
+      .filter((each) => each instanceof CSSTransition && each.playState !== "finished");
     if (started.length === 0) throw new Error("The element is not moving.");
     return started;
   });
   const timings = parts.map((part) => part.effect?.getComputedTiming());
-  // An animation's curve runs between its keyframes, a transition's over all of it.
-  const curves = parts.map((part, index) =>
-    part instanceof CSSAnimation
-      ? getComputedStyle(element).animationTimingFunction
-      : timings[index]?.easing,
-  );
+  const curves = timings.map((timing) => timing?.easing);
   if (new Set(curves).size > 1) throw new Error(`One move on many curves: ${curves.join(", ")}`);
   return {
     duration: Math.max(...timings.map((timing) => Number(timing?.duration))),
@@ -103,18 +94,12 @@ export async function moveOf(element: Element): Promise<OverlayMove> {
         part.currentTime = ms;
       }
       const style = getComputedStyle(element);
-      const matrix = new DOMMatrix(style.transform);
       // A share of its own size centers an element where it rests: only a length moves it.
       const [x = 0, y = 0] = style.translate
         .split(" ")
         .map((part) => (part.endsWith("px") ? Number.parseFloat(part) : 0));
       const scale = style.scale === "none" ? 1 : Number(style.scale);
-      return {
-        x: matrix.m41 + x,
-        y: matrix.m42 + y,
-        scale: matrix.a * scale,
-        opacity: Number(style.opacity),
-      };
+      return { x, y, scale, opacity: Number(style.opacity) };
     },
     end() {
       for (const part of parts) part.finish();
@@ -335,8 +320,8 @@ export async function motionDone(element: Element): Promise<void> {
 }
 
 /**
- * Waits until no menu is left, once its closing animation is over. Until then, Radix keeps the rest
- * of the page hidden from the accessibility tree; with a live region on the page, it hides the
+ * Waits until no menu is left, once its closing animation is over. Until then, the rest
+ * of the page can be hidden from the accessibility tree; with a live region on the page, it hides the
  * page's parts one by one, so a landmark can be back before the controls in it are.
  */
 export async function menuClosed(): Promise<void> {

@@ -56,7 +56,10 @@ export default defineConfig(({ mode }) => ({
     include: [
       "@base-ui/react/alert-dialog",
       "@base-ui/react/dialog",
+      "@base-ui/react/context-menu",
       "@base-ui/react/direction-provider",
+      "@base-ui/react/menu",
+      "@base-ui/react/popover",
       "@base-ui/react/radio",
       "@base-ui/react/radio-group",
       "@base-ui/react/slider",
