@@ -17,6 +17,7 @@ function ReplyMark({ state }: { state: ReplyState }) {
     return (
       <Loader2Icon
         aria-hidden
+        data-reply-mark={state}
         className={`size-3.5 shrink-0 animate-spin text-muted-foreground ${behindMenu}`}
         strokeWidth={1.5}
       />
@@ -26,6 +27,7 @@ function ReplyMark({ state }: { state: ReplyState }) {
     return (
       <span
         aria-hidden
+        data-reply-mark={state}
         className={`me-1 size-2 shrink-0 rounded-full bg-sidebar-foreground forced-colors:bg-[CanvasText] ${behindMenu}`}
       />
     );
@@ -34,9 +36,10 @@ function ReplyMark({ state }: { state: ReplyState }) {
 }
 
 /**
- * The inside of a session's row at Status or Details (#239): its agent's icon, its title and the
- * mark of its reply, and at Details its model, when it was last used and its turns under them. The
- * row is named by its title alone; the rest is its description, in the element `descriptionId`.
+ * The inside of a session's row (#239): its title and the mark of its reply, which shows at every
+ * Row detail so no session waits unseen (#397); from Status its agent's icon too, and at Details its
+ * model, when it was last used and its turns under them. The row is named by its title alone; the
+ * rest is its description, in the element `descriptionId`.
  */
 export function SessionRowContent({
   session,
@@ -46,7 +49,7 @@ export function SessionRowContent({
 }: {
   session: SessionSummary;
   title: string;
-  detail: Exclude<RowDetail, "title">;
+  detail: RowDetail;
   descriptionId: string;
 }) {
   const { t } = useTranslation();
@@ -71,7 +74,7 @@ export function SessionRowContent({
         ].filter((fact) => fact !== null)
       : [];
   const description = [
-    t(`agents.${session.agent}.name`),
+    detail === "title" ? null : t(`agents.${session.agent}.name`),
     reply === null ? null : t(`sidebar.reply.${reply}`),
     ...facts,
   ].filter((part) => part !== null);
@@ -88,12 +91,7 @@ export function SessionRowContent({
 
   return (
     <>
-      {detail === "status" ? (
-        <>
-          {icon}
-          {titleLine}
-        </>
-      ) : (
+      {detail === "details" ? (
         <>
           <span className="self-start pt-0.5">{icon}</span>
           <span className="flex min-w-0 flex-1 flex-col">
@@ -116,6 +114,11 @@ export function SessionRowContent({
               )}
             </span>
           </span>
+        </>
+      ) : (
+        <>
+          {detail === "status" ? icon : null}
+          {titleLine}
         </>
       )}
       <span id={descriptionId} hidden>

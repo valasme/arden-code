@@ -188,7 +188,7 @@ How much of a session's replies the session view shows: Normal, Thinking or Verb
 _Avoid_: display mode, detail level
 
 **Row detail**:
-How much a session's row in the sidebar shows: Title only, Status (its agent and whether a reply is running or waits for an answer) or Details (its model, when it was last used and its number of turns too). A setting.
+How much a session's row in the sidebar shows: Title only, Status (its agent too) or Details (its model, when it was last used and its number of turns too). A setting.
 _Avoid_: density, compact mode, sidebar mode, view
 
 **Inspector**:

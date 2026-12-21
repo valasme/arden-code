@@ -215,6 +215,9 @@ describe("Approval requests (ADR 0039)", () => {
     expect(within(card).queryByRole("button", { name: "Allow and add folder" })).toBeNull();
     const statusBar = screen.getByRole("contentinfo");
     expect(within(statusBar).getByText("Claude: waiting for your answer")).toBeVisible();
+    // The turn says the same as the status bar: Claude does not reply while it waits.
+    expect(screen.getByText("Claude is waiting for your answer.")).toBeVisible();
+    expect(screen.queryByText("Claude is replying…")).toBeNull();
     // The focus stays where the person put it: the card is reached with Tab when they want it.
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
 
@@ -231,6 +234,8 @@ describe("Approval requests (ADR 0039)", () => {
     expect(await screen.findByText("You always allowed")).toBeVisible();
     expect(screen.queryByRole("group", { name: "Claude wants to run a command" })).toBeNull();
     expect(within(statusBar).getByText("Claude: replying")).toBeVisible();
+    expect(screen.getByText("Claude is replying…")).toBeVisible();
+    expect(screen.queryByText("Claude is waiting for your answer.")).toBeNull();
   });
 
   it("is reached with Shift+Tab from the message box, and answered with the keyboard", async () => {

@@ -71,6 +71,49 @@ describe("Row detail (#239)", () => {
     expect(row).not.toHaveAccessibleDescription();
   });
 
+  it("marks a session that replies or waits for an answer at Title only too", async () => {
+    const user = userEvent.setup();
+    const rust = startSessionsRust({
+      sessions: [usedSession("s2", "Write the docs"), usedSession("s1", "Fix the build")],
+    });
+    const history = renderApp("/session/s1");
+    await user.type(await screen.findByRole("textbox", { name: "Message" }), "Go on{Enter}");
+    history.push("/session/s2");
+    await screen.findByRole("heading", { level: 1, name: "Write the docs" });
+    const row = () => within(sidebar()).getByRole("link", { name: "Fix the build" });
+
+    await waitFor(() => {
+      expect(row()).toHaveAccessibleDescription("Replying");
+    });
+    expect(row().querySelector('[data-reply-mark="replying"]')).toBeVisible();
+
+    rust.emit({
+      type: "itemAdded",
+      turnId: "turn-2",
+      item: {
+        type: "approval",
+        id: "s1-approval",
+        toolCallId: null,
+        action: "runCommand",
+        subject: "npm test",
+        detail: "Run the tests",
+        rule: null,
+        state: "waiting",
+      },
+    });
+    await waitFor(() => {
+      expect(row()).toHaveAccessibleDescription("Waiting for your answer");
+    });
+    expect(row().querySelector('[data-reply-mark="waiting"]')).toBeVisible();
+    await expectNoAccessibilityViolations(sidebar());
+
+    rust.emit({ type: "finished", turnId: "turn-2" });
+    await waitFor(() => {
+      expect(row()).not.toHaveAccessibleDescription();
+    });
+    expect(row().querySelector("[data-reply-mark]")).toBeNull();
+  });
+
   it("at Status, names a row by its title and describes its agent and its reply", async () => {
     const user = userEvent.setup();
     const rust = startSessionsRust({

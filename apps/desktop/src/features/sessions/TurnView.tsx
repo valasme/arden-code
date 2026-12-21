@@ -9,6 +9,7 @@ import type { AnswerHandler } from "./items/ApprovalItem";
 import { ItemView } from "./items/ItemView";
 import type { PlanHandler } from "./items/PlanItem";
 import type { QuestionsHandler } from "./items/QuestionsItem";
+import { replyStateOf } from "./replyState";
 import { firstLine, rewindBlock, type SessionBlock } from "./rewind/rewindBlock";
 import { TurnMenu } from "./rewind/TurnMenu";
 
@@ -86,6 +87,7 @@ export const TurnView = memo(function TurnView({
 }) {
   const { t } = useTranslation();
   const formatters = useFormatters();
+  const reply = replyStateOf(turn);
   const time = new Date(turn.startedAt);
   const [menuOpen, setMenuOpen] = useState(false);
   // A turn the agent started by itself has no message to go back before (ADR 0077).
@@ -167,10 +169,14 @@ export const TurnView = memo(function TurnView({
               : {})}
           />
         ))}
-        {turn.status === "running" ? (
+        {reply === "replying" ? (
           <output className="mt-2 block text-xs text-muted-foreground">
             {t(`agents.${agent}.replying`)}
           </output>
+        ) : null}
+        {/* Not a live region: the reply announcer already speaks for a request (ADR 0027). */}
+        {reply === "waiting" ? (
+          <p className="mt-2 text-xs text-muted-foreground">{t(`agents.${agent}.waiting`)}</p>
         ) : null}
         {turn.status === "failed" ? (
           <p className="mt-2 text-xs text-destructive">{t("sessions.stopped")}</p>

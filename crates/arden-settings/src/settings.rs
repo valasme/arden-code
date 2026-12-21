@@ -101,10 +101,10 @@ pub enum TranscriptView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "lowercase")]
 pub enum RowDetail {
-    /// Its title.
+    /// Its title, and whether a reply is running or waits for an answer.
     #[default]
     Title,
-    /// Its agent's icon and title, and whether a reply is running or waits for an answer.
+    /// The same, with its agent's icon.
     Status,
     /// The same, with its model, when it was last used and how many turns it has under them.
     Details,

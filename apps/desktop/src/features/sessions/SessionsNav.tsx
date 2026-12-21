@@ -76,7 +76,7 @@ function SessionRow({ session }: { session: SessionSummary }) {
         to="/session/$id"
         params={{ id: session.id }}
         className={cn(sidebarRow, "pe-8", detail === "details" && "h-auto min-h-7 py-1")}
-        aria-describedby={detail === "title" ? undefined : descriptionId}
+        aria-describedby={descriptionId}
         // Delete asks to delete the session, as it does for a file in File Explorer.
         onKeyDown={(event) => {
           const plain = !(event.ctrlKey || event.altKey || event.shiftKey || event.metaKey);
@@ -85,16 +85,12 @@ function SessionRow({ session }: { session: SessionSummary }) {
           runAction("delete", session.id, true);
         }}
       >
-        {detail === "title" ? (
-          <span className="truncate">{title}</span>
-        ) : (
-          <SessionRowContent
-            session={session}
-            title={title}
-            detail={detail}
-            descriptionId={descriptionId}
-          />
-        )}
+        <SessionRowContent
+          session={session}
+          title={title}
+          detail={detail}
+          descriptionId={descriptionId}
+        />
       </Link>
       <SessionMenu sessionId={session.id} onRow>
         <button
