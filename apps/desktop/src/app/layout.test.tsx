@@ -40,8 +40,18 @@ beforeEach(async () => {
 });
 
 const width = (element: Element) => element.getBoundingClientRect().width;
-const openSessionView = () =>
-  screen.findByRole("heading", { name: "What should the Demo agent work on?" });
+/** Waits until the app has measured its window: which side panels fit depends on it (#398). */
+const measured = () =>
+  waitFor(() => {
+    expect(useLayoutStore.getState().room).toBeLessThanOrEqual(window.innerWidth);
+  });
+const openSessionView = async () => {
+  const heading = await screen.findByRole("heading", {
+    name: "What should the Demo agent work on?",
+  });
+  await measured();
+  return heading;
+};
 const openGeneralSettings = () => screen.findByRole("heading", { level: 1, name: "General" });
 
 /** Presses and releases a mouse button on the page, and returns the event so its handling can be checked. */
@@ -253,6 +263,7 @@ describe("the side panels and the room they have (#398)", () => {
     const user = userEvent.setup();
     renderSaving();
     const messageBox = await screen.findByRole("textbox", { name: "Message" });
+    await measured();
     await user.click(messageBox);
 
     await user.keyboard("{Control>}j{/Control}");
