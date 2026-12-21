@@ -296,7 +296,7 @@ describe("The background work popover (ADR 0077)", () => {
     );
 
     const popover = await screen.findByRole("dialog", { name: "Background work" });
-    const region = within(popover).getByRole("region", { name: "Finished" });
+    const region = within(popover).getByRole("group", { name: "Finished" });
     await waitFor(() => {
       expect(region.scrollHeight).toBeGreaterThan(region.clientHeight);
     });

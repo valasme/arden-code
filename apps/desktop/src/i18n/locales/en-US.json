@@ -992,6 +992,7 @@
     "title": "Title only"
   },
   "sessions": {
+    "about": "About this session",
     "actions": {
       "addFolder": "Add folder…",
       "archive": "Archive",
@@ -1158,6 +1159,7 @@
     },
     "messageBox": {
       "label": "Message",
+      "region": "Message box",
       "send": "Send",
       "stop": "Stop the reply",
       "stopNote": "Background subagents and workflows stop too; background commands keep running.",

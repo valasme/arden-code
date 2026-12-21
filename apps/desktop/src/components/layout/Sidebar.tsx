@@ -34,7 +34,8 @@ export function Sidebar({ hidden }: { hidden: boolean }) {
       data-area="sidebar"
       aria-label={t("regions.sidebar")}
       hidden={hidden}
-      className="@container/sidebar flex h-full min-w-0 flex-col bg-sidebar text-sidebar-foreground"
+      // An icon keeps its size where a row has little room, and the row's words give way (#400).
+      className="@container/sidebar flex h-full min-w-0 flex-col bg-sidebar text-sidebar-foreground [&_svg]:shrink-0"
     >
       {inSettings || inPlugins || inClaudeCode ? (
         <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto p-2">

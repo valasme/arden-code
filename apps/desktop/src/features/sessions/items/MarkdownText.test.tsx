@@ -52,12 +52,24 @@ afterEach(() => {
 });
 
 describe("Markdown in a reply", () => {
+  it("leaves no level out of its headings, whatever levels the agent wrote (#400)", async () => {
+    startApp();
+    renderText("### First\n\n# Second\n\n#### Third\n\n## Fourth\n\n### Fifth");
+    await screen.findByRole("heading", { name: "Fifth" });
+
+    const levels = ["First", "Second", "Third", "Fourth", "Fifth"].map((name) =>
+      screen.getByRole("heading", { name }).getAttribute("aria-level"),
+    );
+    expect(levels).toEqual(["4", "4", "5", "5", "6"]);
+    expect(screen.getByRole("heading", { name: "Third" })).toHaveClass("text-lg");
+  });
+
   it("draws headings, emphasis, lists and inline code", async () => {
     startApp();
     renderText("## A heading\n\nSome **bold** and *slanted* text with `code`.\n\n- one\n- two");
 
-    // Below the turn's own heading (F-173): a reply's level 2 is the page's level 5.
-    expect(await screen.findByRole("heading", { level: 5, name: "A heading" })).toBeVisible();
+    // Below the turn's own headings (F-173): a reply's first is the page's level 4.
+    expect(await screen.findByRole("heading", { level: 4, name: "A heading" })).toBeVisible();
     expect(Number(getComputedStyle(screen.getByText("bold")).fontWeight)).toBeGreaterThanOrEqual(
       600,
     );
@@ -125,10 +137,10 @@ describe("Markdown in a reply", () => {
     // The blocks are measured again each time their size changes, as the page settles: what is
     // asserted is where they settle.
     await waitFor(() => {
-      expect(screen.getByRole("region", { name: "Code (ts)" })).toHaveAttribute("tabindex", "0");
-      expect(screen.getByRole("region", { name: "Table" })).toHaveAttribute("tabindex", "0");
+      expect(screen.getByRole("group", { name: "Code (ts)" })).toHaveAttribute("tabindex", "0");
+      expect(screen.getByRole("group", { name: "Table" })).toHaveAttribute("tabindex", "0");
       // The short code and the narrow table fit: there is nothing to scroll, and no stop.
-      expect(screen.getAllByRole("region", { name: /^(Code|Table)/ })).toHaveLength(2);
+      expect(screen.getAllByRole("group", { name: /^(Code|Table)/ })).toHaveLength(2);
       const short = screen.getByText("let").closest('[data-streamdown="code-block-body"]');
       expect(short).not.toHaveAttribute("tabindex");
     });
@@ -138,7 +150,7 @@ describe("Markdown in a reply", () => {
     startApp();
     const long = `const answer = "${"a very long line of code ".repeat(20)}";`;
     renderText(`\`\`\`ts\n${long}\n\`\`\``);
-    await screen.findByRole("region", { name: "Code (ts)" });
+    await screen.findByRole("group", { name: "Code (ts)" });
 
     i18n.addResource("en-US", "translation", "markdown.codeRegion", "Some code ({{language}})");
     await act(async () => {
@@ -148,14 +160,14 @@ describe("Markdown in a reply", () => {
       i18n.addResource("en-US", "translation", "markdown.codeRegion", "Code ({{language}})");
     });
 
-    expect(await screen.findByRole("region", { name: "Some code (ts)" })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Some code (ts)" })).toBeInTheDocument();
   });
 
   it("takes away only what it added when a region no longer scrolls (F-290)", async () => {
     startApp();
     const long = `const answer = "${"a very long line of code ".repeat(20)}";`;
     const { container } = renderText(`\`\`\`ts\n${long}\n\`\`\``);
-    const code = await screen.findByRole("region", { name: "Code (ts)" });
+    const code = await screen.findByRole("group", { name: "Code (ts)" });
     code.setAttribute("data-theirs", "kept");
     code.title = "Their title";
 

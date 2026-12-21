@@ -4,8 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { BotIcon, BrainIcon, ChartNoAxesColumnIcon, FolderIcon, ShieldIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import { trackFocusSource } from "@/lib/focusSource";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { followFocusSource } from "@/test/outline";
 
 import { ChoiceButton } from "./ChoiceButton";
 import { MessageBox } from "./MessageBox";
@@ -226,14 +226,7 @@ const focusBox = () => (
 );
 
 describe("The message box's focus (#209)", () => {
-  let stop: () => void;
-  beforeEach(() => {
-    stop = trackFocusSource(document);
-  });
-  afterEach(() => {
-    stop();
-    delete document.documentElement.dataset["focusBy"];
-  });
+  beforeEach(followFocusSource);
 
   it("draws no outline around the box when it opens focused or is clicked", async () => {
     const user = userEvent.setup();

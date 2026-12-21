@@ -7,9 +7,10 @@ const overflows = (element: HTMLElement) =>
 
 /**
  * A part of a page that scrolls by itself, such as a long plan or a list in a popover (#324). It is
- * a region named for what it holds, so a screen reader can find it, and it takes the keyboard's
- * focus while what it holds does not fit, so the arrow keys and Page Up and Down scroll it. While
- * everything fits, it is no stop for Tab. Give it `aria-label` or `aria-labelledby`.
+ * a group named for what it holds, not a landmark, as a page can hold many of the same name (#400),
+ * and it takes the keyboard's focus while what it holds does not fit, so the arrow keys and Page Up
+ * and Down scroll it. While everything fits, it is no stop for Tab. Give it `aria-label` or
+ * `aria-labelledby`.
  */
 export function ScrollRegion({
   className,
@@ -46,7 +47,7 @@ export function ScrollRegion({
   return (
     <div
       ref={region}
-      role="region"
+      role="group"
       // Only while it scrolls: the arrow keys then have something to move.
       // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={scrolls ? 0 : undefined}

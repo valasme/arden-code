@@ -309,7 +309,7 @@ describe("File changes", () => {
       </div>,
     );
 
-    const lines = screen.getByRole("region", { name: "src/main.ts" });
+    const lines = screen.getByRole("group", { name: "src/main.ts" });
     lines.focus();
     expect(lines).toHaveFocus();
     await expectNoAccessibilityViolations(container);
@@ -588,7 +588,7 @@ describe("A plan (#324)", () => {
     const steps = Array.from({ length: 60 }, (_, index) => `${index + 1}. Step ${index + 1}`);
     renderItem(planOf(steps.join("\n")));
 
-    const region = await screen.findByRole("region", { name: "Claude's plan" });
+    const region = await screen.findByRole("group", { name: "Claude's plan" });
     await waitFor(() => {
       expect(region.scrollHeight).toBeGreaterThan(region.clientHeight);
     });
@@ -605,7 +605,7 @@ describe("A plan (#324)", () => {
     const user = userEvent.setup();
     renderItem(planOf("1. Read the build script\n2. Fix the path"));
 
-    const region = await screen.findByRole("region", { name: "Claude's plan" });
+    const region = await screen.findByRole("group", { name: "Claude's plan" });
     await user.tab();
 
     expect(region).not.toHaveFocus();

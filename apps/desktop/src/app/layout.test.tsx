@@ -39,7 +39,7 @@ beforeEach(async () => {
   useLayoutStore.setState(useLayoutStore.getInitialState());
 });
 
-const width = (element: HTMLElement) => element.getBoundingClientRect().width;
+const width = (element: Element) => element.getBoundingClientRect().width;
 const openSessionView = () =>
   screen.findByRole("heading", { name: "What should the Demo agent work on?" });
 const openGeneralSettings = () => screen.findByRole("heading", { level: 1, name: "General" });
@@ -515,6 +515,24 @@ describe("the layout controls in the title bar", () => {
       });
       expect(screen.getByRole("main")).toBeVisible();
     });
+
+    it.each(["/", "/settings/general", "/plugins/installed", "/claude/memory"])(
+      "keep every sidebar icon its size at twice the zoom, on %s (#400)",
+      async (route) => {
+        renderApp([route], 0, settingsWith({ appearance: { zoom: 200 } }));
+        await screen.findByRole("main");
+        await waitFor(() => {
+          expect(document.documentElement.style.getPropertyValue("--zoom")).toBe("2");
+        });
+
+        const icons = [...(sidebar()?.querySelectorAll("svg") ?? [])].map((icon) => ({
+          beside: icon.parentElement?.textContent,
+          width: width(icon),
+        }));
+        expect(icons.length).toBeGreaterThan(0);
+        expect(icons.filter((icon) => icon.width !== 32)).toEqual([]);
+      },
+    );
 
     it("leave the search strip as an icon with its name, and the bar unspilled, at 200% zoom (#327)", async () => {
       renderApp(["/"], 0, settingsWith({ appearance: { zoom: 200 } }));

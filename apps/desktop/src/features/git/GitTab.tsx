@@ -32,7 +32,8 @@ function HowToInstall({ found, name }: { found: GitCliDetection; name: string })
   );
 }
 
-function GitCliRow({ found }: { found: GitCliDetection }) {
+/** A program Arden Code looks for, under a heading of the level that follows the one above it. */
+function GitCliRow({ found, heading: Heading }: { found: GitCliDetection; heading: "h2" | "h3" }) {
   const { t } = useTranslation();
   const name = t(`settings.git.names.${found.cli}`);
 
@@ -42,9 +43,9 @@ function GitCliRow({ found }: { found: GitCliDetection }) {
       className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0"
     >
       <div className="flex items-center justify-between gap-4">
-        <h3 id={`git-cli-${found.cli}`} className="text-sm font-medium">
+        <Heading id={`git-cli-${found.cli}`} className="text-sm font-medium">
           {name}
-        </h3>
+        </Heading>
         <span className="text-xs font-medium">
           {found.installed ? t("settings.git.installed") : t("settings.git.notInstalled")}
         </span>
@@ -123,7 +124,7 @@ export function GitTab() {
         <>
           <div className="rounded-lg border border-border">
             {git.map((found) => (
-              <GitCliRow key={found.cli} found={found} />
+              <GitCliRow key={found.cli} found={found} heading="h2" />
             ))}
           </div>
           <section aria-labelledby="code-hosts" className="mt-6">
@@ -132,7 +133,7 @@ export function GitTab() {
             </h2>
             <div className="rounded-lg border border-border">
               {hosts.map((found) => (
-                <GitCliRow key={found.cli} found={found} />
+                <GitCliRow key={found.cli} found={found} heading="h3" />
               ))}
             </div>
           </section>

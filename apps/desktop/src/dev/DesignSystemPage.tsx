@@ -96,7 +96,7 @@ export function DesignSystemPage({
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-10 p-8 narrow:p-4">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Design system</h1>
         <div className="flex flex-wrap gap-6">
           <fieldset className="flex items-center gap-1 narrow:flex-wrap">
@@ -132,7 +132,7 @@ export function DesignSystemPage({
             ))}
           </fieldset>
         </div>
-      </header>
+      </div>
 
       <section aria-labelledby="ds-colors" className="flex flex-col gap-4">
         <h2 id="ds-colors" className="text-lg font-semibold">

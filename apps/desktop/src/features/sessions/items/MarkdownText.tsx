@@ -92,14 +92,19 @@ function BlockedImage({ alt }: ComponentProps<"img">) {
 }
 
 /**
- * A reply's headings sit under its turn's h2 and the agent's h3 (F-173): its first level is an h4,
- * and the deeper ones follow down to h6, each still drawn at the size of the level it was written.
+ * A reply's headings sit under its turn's h2 and the agent's h3 (F-173), each drawn at the size of
+ * the level it was written. An agent leaves levels out, or starts at the third, so `outline` gives
+ * each the level it has among the others.
  */
-function headingAt(level: 4 | 5 | 6, size: string) {
+function headingAt(level: 4 | 5 | 6, written: number, size: string) {
   const Tag = `h${level}` as const;
   return function Heading({ children, className }: ComponentProps<"h1">) {
     return (
-      <Tag className={cn("mt-6 mb-2 font-semibold", size, className)} data-streamdown="heading">
+      <Tag
+        className={cn("mt-6 mb-2 font-semibold", size, className)}
+        data-streamdown="heading"
+        data-written={written}
+      >
         {children}
       </Tag>
     );
@@ -109,13 +114,27 @@ function headingAt(level: 4 | 5 | 6, size: string) {
 const components = {
   a: SafeLink,
   img: BlockedImage,
-  h1: headingAt(4, "text-3xl"),
-  h2: headingAt(5, "text-2xl"),
-  h3: headingAt(6, "text-xl"),
-  h4: headingAt(6, "text-lg"),
-  h5: headingAt(6, "text-base"),
-  h6: headingAt(6, "text-sm"),
+  h1: headingAt(4, 1, "text-3xl"),
+  h2: headingAt(5, 2, "text-2xl"),
+  h3: headingAt(6, 3, "text-xl"),
+  h4: headingAt(6, 4, "text-lg"),
+  h5: headingAt(6, 5, "text-base"),
+  h6: headingAt(6, 6, "text-sm"),
 };
+
+/**
+ * Gives a reply's headings the levels a screen reader says, from h4 down with none left out (#400):
+ * each is one below the nearest heading before it that was written at a higher level.
+ */
+function outline(reply: HTMLElement) {
+  const above: number[] = [];
+  for (const heading of reply.querySelectorAll<HTMLElement>("[data-written]")) {
+    const written = Number(heading.dataset["written"]);
+    while ((above.at(-1) ?? 0) >= written) above.pop();
+    above.push(written);
+    heading.setAttribute("aria-level", String(Math.min(3 + above.length, 6)));
+  }
+}
 
 /**
  * An agent's text, as Markdown. Raw HTML in it is dropped, images are not loaded, links are
@@ -149,6 +168,7 @@ export function MarkdownText({ text, streaming }: { text: string; streaming: boo
     });
     function mark() {
       if (!element) return;
+      outline(element);
       const regions = element.querySelectorAll<HTMLElement>(
         // A table scrolls in the box around it, inside the wrapper with its buttons.
         '[data-streamdown="code-block-body"], [data-streamdown="table-wrapper"] > :has(> table)',
@@ -167,7 +187,8 @@ export function MarkdownText({ text, streaming }: { text: string; streaming: boo
         const isCode = region.dataset["streamdown"] === "code-block-body";
         const wanted = {
           tabindex: "0",
-          role: "region",
+          // Not a landmark: a session's replies can hold many of the same name (#400).
+          role: "group",
           "aria-label": isCode
             ? t("markdown.codeRegion", { language: region.dataset["language"] ?? "" })
             : t("markdown.tableRegion"),

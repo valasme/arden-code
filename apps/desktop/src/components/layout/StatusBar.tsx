@@ -40,6 +40,7 @@ export function StatusBar() {
           // As tall as the bar, so it is a target of at least 24 pixels.
           <button
             type="button"
+            data-fills-bar
             className="h-6 px-1.5 font-medium text-foreground underline underline-offset-2 hover:bg-muted"
             onClick={restartToUpdate}
           >

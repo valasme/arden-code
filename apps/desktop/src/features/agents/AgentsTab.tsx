@@ -88,9 +88,9 @@ function AgentRow({ agent }: { agent: Detection }) {
       className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0"
     >
       <div className="flex items-center justify-between gap-4">
-        <h3 id={`agent-${agent.cli}`} className="text-sm font-medium">
+        <h2 id={`agent-${agent.cli}`} className="text-sm font-medium">
           {name}
-        </h3>
+        </h2>
         <span className="text-xs font-medium">
           {agent.installed ? t("settings.agents.installed") : t("settings.agents.notInstalled")}
         </span>
