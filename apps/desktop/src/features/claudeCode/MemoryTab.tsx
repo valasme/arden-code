@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
+import { DialogPresence } from "@/components/ui/dialog";
 import { useUnavailableAgents } from "@/features/sessions/useUnavailableAgents";
 import { commands, type MemoryFile } from "@/ipc/bindings";
 import { memoryFilesQuery } from "@/ipc/queries";
@@ -181,22 +182,24 @@ export function MemoryTab() {
           </Button>
         </div>
       ) : null}
-      <ConfirmDialog
-        open={creating !== null}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) setAsking(null);
-        }}
-        title={t("claudeCode.memory.agentsMd.title", {
-          name: creating ? fileName(creating.path) : "",
-        })}
-        description={t("claudeCode.memory.agentsMd.description")}
-        confirmLabel={t("claudeCode.memory.agentsMd.confirm")}
-        onConfirm={() => {
-          if (asking && creating)
-            openFile.mutate({ projectId: asking.projectId, path: creating.path });
-          setAsking(null);
-        }}
-      />
+      <DialogPresence>
+        {asking && creating ? (
+          <ConfirmDialog
+            open
+            onOpenChange={(isOpen) => {
+              if (!isOpen) setAsking(null);
+            }}
+            title={t("claudeCode.memory.agentsMd.title", {
+              name: fileName(creating.path),
+            })}
+            description={t("claudeCode.memory.agentsMd.description")}
+            confirmLabel={t("claudeCode.memory.agentsMd.confirm")}
+            onConfirm={() => {
+              openFile.mutate({ projectId: asking.projectId, path: creating.path });
+            }}
+          />
+        ) : null}
+      </DialogPresence>
     </div>
   );
 }

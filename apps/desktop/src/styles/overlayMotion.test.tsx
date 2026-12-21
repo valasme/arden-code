@@ -121,46 +121,18 @@ const tooltip = (
 );
 
 describe("An overlay", () => {
-  it("opens in 160ms and closes in 120ms with no transition, and does not move with reduced motion: a dialog and its scrim", async () => {
-    const { rerender } = render(dialog(true));
-    await screen.findByRole("dialog", { name: "Reset settings?" });
+  it.each([
+    ["a dialog", "dialog", dialog],
+    ["a confirmation", "alertdialog", confirmation],
+  ] as const)("does not move with reduced motion: %s and its scrim", async (_, role, overlay) => {
+    root.dataset["motion"] = "reduce";
+    render(overlay(true));
+    await screen.findByRole(role);
+
+    expect(transitionMs(slot("dialog-content"))).toBeLessThan(1);
+    expect(transitionMs(slot("dialog-overlay"))).toBeLessThan(1);
     await animationsDone(document.body);
     await expectNoAccessibilityViolations(document.body);
-
-    expect(animationMs(slot("dialog-content"))).toBe(160);
-    expect(transitionMs(slot("dialog-content"))).toBe(0);
-    expect(animationMs(slot("dialog-overlay"))).toBe(160);
-    expect(transitionMs(slot("dialog-overlay"))).toBe(0);
-
-    rerender(dialog(false));
-
-    expect(animationMs(slot("dialog-content"))).toBe(120);
-    expect(animationMs(slot("dialog-overlay"))).toBe(120);
-
-    root.dataset["motion"] = "reduce";
-    expect(animationMs(slot("dialog-content"))).toBeLessThan(1);
-    expect(animationMs(slot("dialog-overlay"))).toBeLessThan(1);
-  });
-
-  it("opens in 160ms and closes in 120ms with no transition, and does not move with reduced motion: a confirmation and its scrim", async () => {
-    const { rerender } = render(confirmation(true));
-    await screen.findByRole("alertdialog", { name: "Delete the session?" });
-    await animationsDone(document.body);
-    await expectNoAccessibilityViolations(document.body);
-
-    expect(animationMs(slot("confirm-dialog-content"))).toBe(160);
-    expect(transitionMs(slot("confirm-dialog-content"))).toBe(0);
-    expect(animationMs(slot("confirm-dialog-overlay"))).toBe(160);
-    expect(transitionMs(slot("confirm-dialog-overlay"))).toBe(0);
-
-    rerender(confirmation(false));
-
-    expect(animationMs(slot("confirm-dialog-content"))).toBe(120);
-    expect(animationMs(slot("confirm-dialog-overlay"))).toBe(120);
-
-    root.dataset["motion"] = "reduce";
-    expect(animationMs(slot("confirm-dialog-content"))).toBeLessThan(1);
-    expect(animationMs(slot("confirm-dialog-overlay"))).toBeLessThan(1);
   });
 
   it("opens in 160ms and closes in 120ms with no transition, and does not move with reduced motion: a menu, as context menus are", async () => {
@@ -318,30 +290,50 @@ describe("How an overlay moves", () => {
   });
 });
 
-describe("How a dialog moves", () => {
+describe.each([
+  ["a dialog", "dialog", dialog],
+  ["a confirmation", "alertdialog", confirmation],
+] as const)("How %s moves", (_, role, overlay) => {
   it("settles from 98% as it fades in over a fading scrim, and only fades out", async () => {
-    const { rerender } = render(dialog(true));
-    await screen.findByRole("dialog", { name: "Reset settings?" });
-    const content = slot("dialog-content");
-    const scrim = slot("dialog-overlay");
+    await holdMotion();
+    const { rerender } = render(overlay(true));
+    await screen.findByRole(role);
+    const parts = [slot("dialog-content"), slot("dialog-overlay")] as const;
 
-    expectOpening(content, { x: 0, y: 0, scale: 0.98 });
-    expectOpening(scrim, { x: 0, y: 0, scale: 1 });
-    rerender(dialog(false));
-    expectFadingOut(content);
-    expectFadingOut(scrim);
+    const [content, scrim] = [await moveOf(parts[0]), await moveOf(parts[1])];
+    expectOpens(content, { x: 0, y: 0, scale: 0.98 });
+    expectOpens(scrim, { x: 0, y: 0, scale: 1 });
+    content.end();
+    scrim.end();
+    rerender(overlay(false));
+    for (const move of await Promise.all(parts.map(moveOf))) expectFadesOut(move);
   });
 
-  it("a confirmation moves as a dialog does", async () => {
-    const { rerender } = render(confirmation(true));
-    await screen.findByRole("alertdialog", { name: "Delete the session?" });
-    const content = slot("confirm-dialog-content");
-    const scrim = slot("confirm-dialog-overlay");
+  it("turns around where it is when it is closed while it opens", async () => {
+    await holdMotion();
+    const { rerender } = render(overlay(true));
+    await screen.findByRole(role);
+    const parts = [slot("dialog-content"), slot("dialog-overlay")] as const;
+    const reached = (await Promise.all(parts.map(moveOf))).map((move) => move.at(10).opacity);
+    for (const opacity of reached) {
+      expect(opacity).toBeGreaterThan(0);
+      expect(opacity).toBeLessThan(1);
+    }
 
-    expectOpening(content, { x: 0, y: 0, scale: 0.98 });
-    expectOpening(scrim, { x: 0, y: 0, scale: 1 });
-    rerender(confirmation(false));
-    expectFadingOut(content);
-    expectFadingOut(scrim);
+    rerender(overlay(false));
+
+    for (const [index, part] of parts.entries()) {
+      expect(part).toHaveAttribute("data-ending-style");
+      // The dialog's size keeps settling meanwhile: only the fade turns around.
+      const fade = part
+        .getAnimations()
+        .find((each) => each instanceof CSSTransition && each.transitionProperty === "opacity");
+      if (!fade) throw new Error("it does not fade");
+      fade.pause();
+      fade.currentTime = 0;
+      expect(Number(getComputedStyle(part).opacity)).toBeCloseTo(reached[index] ?? 0, 2);
+      fade.finish();
+      expect(getComputedStyle(part).opacity).toBe("0");
+    }
   });
 });

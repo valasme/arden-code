@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { focusBack } from "@/lib/focusBack";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -10,6 +9,7 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogPresence,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -35,9 +35,6 @@ function RenameContent({
   const queryClient = useQueryClient();
   const field = useRef<HTMLInputElement>(null);
   const id = useId();
-  // What had the focus before the dialog opened gets it back, wherever the dialog was opened from:
-  // the dialog has no trigger of its own to give it to.
-  const [returnFocusTo] = useState(() => document.activeElement);
   const [name, setName] = useState(current);
   // Why the last save failed: it is about the name as it was then, so it goes once the name changes.
   const [error, setError] = useState<AppError | undefined>(undefined);
@@ -73,14 +70,9 @@ function RenameContent({
     <DialogContent
       showCloseButton={false}
       // The name starts selected, so typing replaces it, as renaming does in File Explorer.
-      onOpenAutoFocus={(event) => {
-        event.preventDefault();
-        field.current?.focus();
+      initialFocus={() => {
         field.current?.select();
-      }}
-      onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        focusBack(returnFocusTo);
+        return field.current;
       }}
     >
       <form className="grid gap-4" onSubmit={(event) => void save(event)}>
@@ -154,20 +146,18 @@ export function RenameSessionDialog() {
   const session = sessionId === undefined ? undefined : findSession(list, sessionId);
 
   return (
-    <Dialog
-      open={session !== undefined}
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-    >
+    <DialogPresence>
       {session ? (
-        <RenameContent
+        <Dialog
           key={session.id}
-          sessionId={session.id}
-          name={session.title ?? ""}
-          onDone={close}
-        />
+          open
+          onOpenChange={(open) => {
+            if (!open) close();
+          }}
+        >
+          <RenameContent sessionId={session.id} name={session.title ?? ""} onDone={close} />
+        </Dialog>
       ) : null}
-    </Dialog>
+    </DialogPresence>
   );
 }

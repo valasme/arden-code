@@ -5,7 +5,6 @@ import { readdirSync, readFileSync } from "node:fs";
  * shadcn often brings a transition of its own; this keeps it out without a review remembering to.
  */
 const overlays = new Set([
-  "components/ConfirmDialog.tsx",
   "components/ui/dialog.tsx",
   "components/ui/dropdown-menu.tsx",
   "components/ui/popover.tsx",

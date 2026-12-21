@@ -267,6 +267,9 @@ describe("The Permissions tab of the Claude Code page (ADR 0079)", () => {
       within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }),
     );
     expect(rust.callsTo("remove_claude_permission_rule")).toEqual([]);
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
 
     await user.click(
       within(await rowOf("Deny", "WebFetch")).getByRole("button", {

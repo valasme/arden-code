@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useLayoutEffect } from "react";
 
 import type { Project } from "@/ipc/bindings";
+import { expectFadesOutWithItsWords } from "@/test/animations";
 import { folderProject, startSessionsRust } from "@/test/sessions";
 import { settled } from "@/test/settled";
 
@@ -76,6 +77,14 @@ afterEach(() => {
 });
 
 describe("The trust gate (#324)", () => {
+  it("fades the question out as it closes, with what it says still in it", async () => {
+    startSessionsRust({ folders: [work, docs] });
+    const { ask } = renderGate();
+    void ask(work);
+
+    await expectFadesOutWithItsWords(userEvent.setup(), await screen.findByRole("alertdialog"));
+  });
+
   it("answers no to a question that another one replaces, and asks the new one", async () => {
     startSessionsRust({ folders: [work, docs] });
     const { ask } = renderGate();

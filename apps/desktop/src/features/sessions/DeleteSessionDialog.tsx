@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DialogPresence } from "@/components/ui/dialog";
 import type { AgentKind } from "@/ipc/bindings";
 import { noSessions, sessionListQuery } from "@/ipc/queries";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
@@ -58,15 +59,18 @@ export function DeleteSessionDialog() {
   const { data: list = noSessions } = useQuery(sessionListQuery);
   const session = deleting === undefined ? undefined : findSession(list, deleting.sessionId);
 
-  if (!session || !deleting) return null;
   return (
-    <DeleteQuestion
-      key={session.id}
-      sessionId={session.id}
-      title={session.title ?? t("sessions.untitled")}
-      agent={session.agent}
-      fromRow={deleting.fromRow}
-      onClose={close}
-    />
+    <DialogPresence>
+      {session && deleting ? (
+        <DeleteQuestion
+          key={session.id}
+          sessionId={session.id}
+          title={session.title ?? t("sessions.untitled")}
+          agent={session.agent}
+          fromRow={deleting.fromRow}
+          onClose={close}
+        />
+      ) : null}
+    </DialogPresence>
   );
 }

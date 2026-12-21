@@ -1,18 +1,22 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import i18next from "i18next";
-import { page } from "vitest/browser";
+import { useState } from "react";
+import { page, userEvent as realInput } from "vitest/browser";
 
 import { defaultNamespace } from "@/i18n";
+import { animationsDone, holdMotion, moveOf } from "@/test/animations";
+import { settled } from "@/test/settled";
 import { Button } from "./button";
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogPresence,
   DialogTitle,
 } from "./dialog";
+import { Input } from "./input";
 
 import "@/styles/global.css";
 
@@ -40,9 +44,7 @@ function LongDialog() {
           <p key={index}>A line of what the plugin does, one of many to read before choosing.</p>
         ))}
         <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
-          </DialogClose>
+          <Button variant="outline">Cancel</Button>
           <Button>Install</Button>
         </DialogFooter>
       </DialogContent>
@@ -50,7 +52,165 @@ function LongDialog() {
   );
 }
 
+/** A page with a dialog that a button opens, and that can take the button away as it closes. */
+function PageWithDialog({ buttonGoes = false }: { buttonGoes?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [wasOpen, setWasOpen] = useState(false);
+  return (
+    <main>
+      <button type="button">Before</button>
+      {buttonGoes && wasOpen ? null : (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          Rename
+        </button>
+      )}
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          setWasOpen(!next);
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>Rename the session</DialogTitle>
+          <DialogDescription>Its new name shows in the sidebar.</DialogDescription>
+          <Input aria-label="Name" />
+        </DialogContent>
+      </Dialog>
+    </main>
+  );
+}
+
+/** A page that draws its dialog only while it is asked for. */
+const drawnWhile = (shown: boolean) => (
+  <DialogPresence>
+    {shown ? (
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>Rename the session</DialogTitle>
+          <Input aria-label="Name" />
+        </DialogContent>
+      </Dialog>
+    ) : null}
+  </DialogPresence>
+);
+
+const theDialog = () => screen.findByRole("dialog", { name: "Rename the session" });
+
+/** Waits until `element` has the focus: a dialog moves it a moment after it opens or has gone. */
+async function expectFocusOn(element: Element) {
+  await waitFor(() => {
+    expect(element).toHaveFocus();
+  });
+}
+
+async function expectDialogGone() {
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+}
+
 describe("Dialog", () => {
+  it("takes the focus to its first control as it opens, and gives it back as it closes with Esc", async () => {
+    render(<PageWithDialog />);
+    const button = screen.getByRole("button", { name: "Rename" });
+    await realInput.click(button);
+    const dialog = await theDialog();
+    await expectFocusOn(within(dialog).getByRole("textbox", { name: "Name" }));
+
+    await realInput.keyboard("{Escape}");
+
+    await expectDialogGone();
+    await expectFocusOn(button);
+  });
+
+  it("closes with a click outside, and with its close button", async () => {
+    render(<PageWithDialog />);
+    const button = screen.getByRole("button", { name: "Rename" });
+    await realInput.click(button);
+    await theDialog();
+
+    const scrim = document.querySelector("[data-slot=dialog-overlay]");
+    if (!scrim) throw new Error("the dialog has no scrim");
+    await realInput.click(scrim, { position: { x: 5, y: 5 } });
+    await expectDialogGone();
+    await expectFocusOn(button);
+
+    await realInput.click(button);
+    await realInput.click(within(await theDialog()).getByRole("button", { name: "Close" }));
+    await expectDialogGone();
+    await expectFocusOn(button);
+  });
+
+  it("leaves the focus free when what opened it is gone, for the page to place", async () => {
+    render(<PageWithDialog buttonGoes />);
+    // The focus was on another button before, which must not get it instead.
+    await realInput.click(screen.getByRole("button", { name: "Before" }));
+    await realInput.click(screen.getByRole("button", { name: "Rename" }));
+    await theDialog();
+
+    await realInput.keyboard("{Escape}");
+
+    await expectDialogGone();
+    await settled();
+    expect(document.body).toHaveFocus();
+  });
+
+  it("lets go of the page as it starts to close: the focus is back, and nothing in it answers", async () => {
+    render(<PageWithDialog />);
+    const button = screen.getByRole("button", { name: "Rename" });
+    await realInput.click(button);
+    const dialog = await theDialog();
+    await expectFocusOn(within(dialog).getByRole("textbox", { name: "Name" }));
+    await animationsDone(document.body);
+    await holdMotion();
+
+    await realInput.keyboard("{Escape}");
+
+    await expectFocusOn(button);
+    // It is still drawn, on its way out.
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveAttribute("inert");
+  });
+
+  it("is a new dialog each time its page draws one, also while the last still fades out", async () => {
+    const { rerender } = render(drawnWhile(true));
+    const last = await theDialog();
+    await animationsDone(document.body);
+    await realInput.fill(within(last).getByRole("textbox", { name: "Name" }), "Fix the build");
+    await holdMotion();
+
+    rerender(drawnWhile(false));
+    expect((await moveOf(last)).at(60).opacity).toBeLessThan(1);
+    rerender(drawnWhile(true));
+
+    await waitFor(() => {
+      expect(document.activeElement).toHaveValue("");
+    });
+    expect(last).toBeInTheDocument();
+    expect(within(last).getByLabelText("Name")).toHaveValue("Fix the build");
+  });
+
+  it("keeps Tab inside it while it is open", async () => {
+    render(<PageWithDialog />);
+    await realInput.click(screen.getByRole("button", { name: "Rename" }));
+    const dialog = await theDialog();
+    const field = within(dialog).getByRole("textbox", { name: "Name" });
+    await expectFocusOn(field);
+
+    await realInput.tab();
+    await expectFocusOn(within(dialog).getByRole("button", { name: "Close" }));
+    await realInput.tab();
+    await expectFocusOn(field);
+    await realInput.tab({ shift: true });
+    await expectFocusOn(within(dialog).getByRole("button", { name: "Close" }));
+  });
+
   it("lays a flat tint over the page, with nothing behind it blurred", async () => {
     render(
       <Dialog open>
@@ -95,12 +255,12 @@ describe("Dialog", () => {
       <Dialog open>
         <DialogContent>
           <DialogTitle>Shortcuts</DialogTitle>
-          <DialogFooter showCloseButton />
         </DialogContent>
       </Dialog>,
     );
     const dialog = await screen.findByRole("dialog", { name: "Shortcuts" });
+    await animationsDone(dialog);
 
-    expect(within(dialog).getAllByRole("button", { name: "Shut" })).toHaveLength(2);
+    expect(within(dialog).getByRole("button", { name: "Shut" })).toBeVisible();
   });
 });

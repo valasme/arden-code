@@ -8,7 +8,7 @@ import { useDraftsStore } from "@/state/drafts";
 import { useFolderRequestsStore } from "@/state/folderRequests";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
-import { animationsDone, menuClosed } from "@/test/animations";
+import { animationsDone, expectFadesOutWithItsWords, menuClosed } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
@@ -105,6 +105,13 @@ afterEach(() => {
 });
 
 describe("Background work is not stopped by accident (ADR 0077)", () => {
+  it("fades the question out as it closes, with what it says still in it", async () => {
+    const { user, box } = await open();
+    await user.type(box, "/restart{Enter}");
+
+    await expectFadesOutWithItsWords(user, await stopsDialog());
+  });
+
   it("/restart asks first while background work runs; Cancel keeps the command in the box", async () => {
     const { rust, user, box } = await open();
 
@@ -112,7 +119,9 @@ describe("Background work is not stopped by accident (ADR 0077)", () => {
 
     const dialog = await stopsDialog();
     expect(dialog).toHaveAccessibleDescription("This stops 2 background tasks.");
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await waitFor(() => {
+      expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    });
     await animationsDone(dialog);
     await expectNoAccessibilityViolations(document.body);
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -266,7 +275,9 @@ describe("Background work is not stopped by accident (ADR 0077)", () => {
       await archive(user);
       const dialog = await screen.findByRole("alertdialog", { name: "Archive this session?" });
       expect(dialog).toHaveAccessibleDescription("This stops 2 background tasks.");
-      expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+      await waitFor(() => {
+        expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+      });
       await animationsDone(dialog);
       await expectNoAccessibilityViolations(document.body);
       await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -309,7 +320,9 @@ describe("Background work is not stopped by accident (ADR 0077)", () => {
     await user.click(remove);
     const dialog = await stopsDialog();
     expect(dialog).toHaveAccessibleDescription("This stops 2 background tasks.");
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await waitFor(() => {
+      expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    });
     await animationsDone(dialog);
     await expectNoAccessibilityViolations(document.body);
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -343,6 +356,10 @@ describe("Background work is not stopped by accident (ADR 0077)", () => {
   it("a rewind of the turns asks first; one of the files only does not", async () => {
     const { rust, user } = await open();
     const rewindDialog = async () => {
+      // The one before has the same name until it has faded out.
+      await waitFor(() => {
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+      });
       await user.click(await screen.findByRole("button", { name: "Actions for “Fix the build”" }));
       await user.click(
         within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Rewind to here…" }),

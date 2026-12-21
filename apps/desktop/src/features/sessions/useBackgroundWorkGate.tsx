@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DialogPresence } from "@/components/ui/dialog";
 import { commands } from "@/ipc/bindings";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
@@ -156,14 +157,17 @@ function StopsBackgroundWorkDialog({
 /** Draws the question `keepBackgroundWork` asks, once, for the whole window. */
 export function BackgroundWorkQuestion() {
   const question = useQuestionStore((state) => state.question);
-  if (!question) return null;
   return (
-    // A new question is a new dialog, with the focus it found.
-    <StopsBackgroundWorkDialog
-      key={question.id}
-      count={question.count}
-      stopping={question.stopping}
-      onAnswer={question.answer}
-    />
+    <DialogPresence>
+      {question ? (
+        // A new question is a new dialog, with the focus it found.
+        <StopsBackgroundWorkDialog
+          key={question.id}
+          count={question.count}
+          stopping={question.stopping}
+          onAnswer={question.answer}
+        />
+      ) : null}
+    </DialogPresence>
   );
 }

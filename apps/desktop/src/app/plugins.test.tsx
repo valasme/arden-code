@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { AvailablePlugin, Catalog, InstalledPlugin, Marketplace } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
-import { animationsDone } from "@/test/animations";
+import { animationsDone, expectFadesOutWithItsWords } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
@@ -1127,6 +1127,12 @@ describe("Accepting a command a marketplace declares (ADR 0053)", () => {
       .array(z.object({ acceptCommand: z.string().nullable() }))
       .parse(rust.callsTo("install_plugin"));
     expect(installs.map((call) => call.acceptCommand)).toEqual([null, sha256]);
+  });
+
+  it("fades out with the command still in it", async () => {
+    const { user, asked } = await install({ pluginChange: declaring() });
+
+    await expectFadesOutWithItsWords(user, asked);
   });
 
   it("runs nothing more when cancelled", async () => {
