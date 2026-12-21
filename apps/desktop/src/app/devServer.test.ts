@@ -1,7 +1,9 @@
 import path from "node:path";
 
-import { type ViteDevServer, createServer } from "vite";
+import { type ViteDevServer, createServer, resolveConfig } from "vite";
 import { onTestFinished } from "vitest";
+
+const configFile = path.resolve(import.meta.dirname, "../../vite.config.ts");
 
 /**
  * The dev server as `pnpm dev` starts it, not as Vitest does: pages are split out, to load when
@@ -12,7 +14,7 @@ async function startDevServer(): Promise<ViteDevServer> {
   vi.stubEnv("VITEST", undefined);
   try {
     const server = await createServer({
-      configFile: path.resolve(import.meta.dirname, "../../vite.config.ts"),
+      configFile,
       logLevel: "silent",
       server: { port: 0, strictPort: false, hmr: false, watch: null },
     });
@@ -49,6 +51,12 @@ function notCompiled(server: ViteDevServer, root: string): string[] {
   return missing;
 }
 
+/** What the dev server watches as it is started now, or `null` for nothing. */
+async function watched() {
+  const config = await resolveConfig({ configFile }, "serve");
+  return config.server.watch;
+}
+
 describe("the dev server", () => {
   // The page asks for a module's imports only once it has it, so on demand, the first new session
   // after `pnpm dev` waited for its modules to compile one level at a time: over a second (#176).
@@ -62,4 +70,17 @@ describe("the dev server", () => {
       { timeout: 30_000, interval: 100 },
     );
   }, 60_000);
+
+  // Vite restarts when it sees its config change, and a file's attributes changing can be enough.
+  // While it restarts it refuses the page, which is then missing or blank.
+  test("watches no file while it serves the screenshot tests", async () => {
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    expect(await watched()).not.toBeNull();
+
+    vi.stubEnv("ARDEN_DEV_WATCH", "false");
+
+    expect(await watched()).toBeNull();
+  });
 });
