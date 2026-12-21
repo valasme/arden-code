@@ -10,7 +10,7 @@ use crate::shortcuts::{self, MAX_SHORTCUTS_PER_COMMAND, ShortcutProblem};
 
 /// The version of the settings file this build of Arden Code writes. Whenever the file's shape
 /// changes, raise it and add a migration in [`crate::migrate`], with a test.
-pub const CURRENT_VERSION: u32 = 2;
+pub const CURRENT_VERSION: u32 = 3;
 
 /// Zoom, as a percentage.
 pub const ZOOM_RANGE: (u16, u16) = (80, 200);
@@ -256,8 +256,6 @@ pub struct Advanced {
     pub log_level: LogLevel,
     /// Turns on the web engine's developer tools (F12).
     pub developer_mode: bool,
-    /// Use the system's title bar instead of the one Arden Code draws.
-    pub native_title_bar: bool,
     /// Let the graphics card draw the window. Turning it off works around graphics problems and
     /// needs a restart.
     pub hardware_acceleration: bool,
@@ -268,7 +266,6 @@ impl Default for Advanced {
         Self {
             log_level: LogLevel::default(),
             developer_mode: false,
-            native_title_bar: false,
             hardware_acceleration: true,
         }
     }
@@ -381,7 +378,6 @@ pub enum SettingChange {
     AgentsAllowBypassPermissions(bool),
     AdvancedLogLevel(LogLevel),
     AdvancedDeveloperMode(bool),
-    AdvancedNativeTitleBar(bool),
     AdvancedHardwareAcceleration(bool),
 }
 
@@ -409,13 +405,12 @@ pub enum SettingKey {
     AgentsAllowBypassPermissions,
     AdvancedLogLevel,
     AdvancedDeveloperMode,
-    AdvancedNativeTitleBar,
     AdvancedHardwareAcceleration,
 }
 
 impl SettingKey {
     /// Every setting.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 21] = [
         Self::GeneralOnStartup,
         Self::GeneralCheckForUpdates,
         Self::GeneralRegionalFormat,
@@ -436,7 +431,6 @@ impl SettingKey {
         Self::AgentsAllowBypassPermissions,
         Self::AdvancedLogLevel,
         Self::AdvancedDeveloperMode,
-        Self::AdvancedNativeTitleBar,
         Self::AdvancedHardwareAcceleration,
     ];
 }
@@ -476,7 +470,6 @@ impl Settings {
             }
             SettingChange::AdvancedLogLevel(value) => self.advanced.log_level = value,
             SettingChange::AdvancedDeveloperMode(value) => self.advanced.developer_mode = value,
-            SettingChange::AdvancedNativeTitleBar(value) => self.advanced.native_title_bar = value,
             SettingChange::AdvancedHardwareAcceleration(value) => {
                 self.advanced.hardware_acceleration = value;
             }
@@ -731,9 +724,6 @@ impl Settings {
             SettingKey::AdvancedDeveloperMode => {
                 self.advanced.developer_mode = defaults.advanced.developer_mode;
             }
-            SettingKey::AdvancedNativeTitleBar => {
-                self.advanced.native_title_bar = defaults.advanced.native_title_bar;
-            }
             SettingKey::AdvancedHardwareAcceleration => {
                 self.advanced.hardware_acceleration = defaults.advanced.hardware_acceleration;
             }
@@ -826,7 +816,6 @@ mod tests {
         assert!(!settings.agents.allow_bypass_permissions);
         assert_eq!(settings.advanced.log_level, LogLevel::Info);
         assert!(!settings.advanced.developer_mode);
-        assert!(!settings.advanced.native_title_bar);
         assert!(settings.advanced.hardware_acceleration);
     }
 
@@ -837,7 +826,7 @@ mod tests {
         assert_eq!(
             value,
             serde_json::json!({
-                "version": 2,
+                "version": 3,
                 "general": {
                     "onStartup": "restore",
                     "checkForUpdates": true,
@@ -862,7 +851,6 @@ mod tests {
                 "advanced": {
                     "logLevel": "info",
                     "developerMode": false,
-                    "nativeTitleBar": false,
                     "hardwareAcceleration": true
                 }
             })
@@ -907,14 +895,12 @@ mod tests {
         settings.apply(SettingChange::AgentsAllowBypassPermissions(true));
         settings.apply(SettingChange::AdvancedLogLevel(LogLevel::Debug));
         settings.apply(SettingChange::AdvancedDeveloperMode(true));
-        settings.apply(SettingChange::AdvancedNativeTitleBar(true));
         settings.apply(SettingChange::AdvancedHardwareAcceleration(false));
 
         assert!(!settings.agents.show_usage_limits);
         assert!(settings.agents.allow_bypass_permissions);
         assert_eq!(settings.advanced.log_level, LogLevel::Debug);
         assert!(settings.advanced.developer_mode);
-        assert!(settings.advanced.native_title_bar);
         assert!(!settings.advanced.hardware_acceleration);
         assert_eq!(settings.general.on_startup, OnStartup::Fresh);
         assert!(!settings.general.check_for_updates);
@@ -992,7 +978,6 @@ mod tests {
         settings.apply(SettingChange::AgentsAllowBypassPermissions(true));
         settings.apply(SettingChange::AdvancedLogLevel(LogLevel::Debug));
         settings.apply(SettingChange::AdvancedDeveloperMode(true));
-        settings.apply(SettingChange::AdvancedNativeTitleBar(true));
         settings.apply(SettingChange::AdvancedHardwareAcceleration(false));
         settings
     }
@@ -1296,7 +1281,7 @@ mod tests {
     #[test]
     fn unknown_keys_are_ignored_so_a_schema_reference_or_a_future_setting_does_no_harm() {
         let settings: Settings = serde_json::from_str(
-            r#"{"$schema":"./settings.schema.json","version":1,"general":{"onStartup":"restore","checkForUpdates":true,"regionalFormat":"windows","future":1},"appearance":{"theme":"dark","zoom":100,"followTextSize":true,"codeFontSize":13,"codeLigatures":false,"reduceMotion":"system","smoothScrolling":true,"showStatusBar":true,"transcriptView":"normal","rowDetail":"title"},"layout":{"sidebarWidth":260,"inspectorWidth":320},"notifications":{"desktop":true},"agents":{"showUsageLimits":true,"allowBypassPermissions":false},"keyboard":{"shortcuts":{}},"advanced":{"logLevel":"info","developerMode":false,"nativeTitleBar":false,"hardwareAcceleration":true},"extra":1}"#,
+            r#"{"$schema":"./settings.schema.json","version":1,"general":{"onStartup":"restore","checkForUpdates":true,"regionalFormat":"windows","future":1},"appearance":{"theme":"dark","zoom":100,"followTextSize":true,"codeFontSize":13,"codeLigatures":false,"reduceMotion":"system","smoothScrolling":true,"showStatusBar":true,"transcriptView":"normal","rowDetail":"title"},"layout":{"sidebarWidth":260,"inspectorWidth":320},"notifications":{"desktop":true},"agents":{"showUsageLimits":true,"allowBypassPermissions":false},"keyboard":{"shortcuts":{}},"advanced":{"logLevel":"info","developerMode":false,"hardwareAcceleration":true},"extra":1}"#,
         )
         .unwrap();
 

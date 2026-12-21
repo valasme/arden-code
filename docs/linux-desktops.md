@@ -37,7 +37,7 @@ pkg-config --modversion webkit2gtk-4.1   # or the package manager's version of W
 
 Then check, in order:
 
-1. The AppImage starts, with no blank or white window, and its window has the desktop's frame.
+1. The AppImage starts, with no blank or white window, and its window has one title bar, the app's.
 2. The window moves, resizes, maximizes and closes like the desktop's other windows.
 3. Open a folder as a project with the folder dialog.
 4. Run a Claude session: send a message, see the reply stream, and stop one while it runs.

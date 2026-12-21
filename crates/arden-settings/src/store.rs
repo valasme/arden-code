@@ -429,7 +429,7 @@ mod tests {
     use time::macros::datetime;
 
     use super::*;
-    use crate::settings::{CURRENT_VERSION, SettingChange, Settings, Theme};
+    use crate::settings::{CURRENT_VERSION, LogLevel, SettingChange, Settings, Theme};
 
     const NOW: time::OffsetDateTime = datetime!(2026-09-30 14:05:09 UTC);
 
@@ -614,6 +614,26 @@ mod tests {
             fs::read_to_string(folder.path().join("settings.backup.json")).unwrap(),
             r#"{"theme":"dark"}"#
         );
+    }
+
+    #[test]
+    fn the_system_title_bar_setting_of_an_older_file_is_taken_out_and_the_rest_is_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(
+            folder.path().join("settings.json"),
+            r#"{"version":2,"note":"mine","advanced":{"logLevel":"debug","nativeTitleBar":true,"mine":1}}"#,
+        )
+        .unwrap();
+
+        let loaded = load_at(folder.path(), NOW);
+
+        assert!(loaded.notice.is_none(), "the person has nothing to do");
+        assert_eq!(loaded.settings.advanced.log_level, LogLevel::Debug);
+        let file = read_json(&folder.path().join("settings.json"));
+        assert!(file["advanced"].get("nativeTitleBar").is_none(), "{file}");
+        assert_eq!(file["advanced"]["logLevel"], "debug");
+        assert_eq!(file["advanced"]["mine"], 1);
+        assert_eq!(file["note"], "mine");
     }
 
     #[test]

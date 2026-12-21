@@ -28,8 +28,3 @@ System → Display → Scale.
 
 - [ ] Tab to Maximize and press Enter, then Space: the window maximizes and is restored, and the focus stays on the button.
 - [ ] Alt+Space still opens the system menu, and Win+Z still opens the picker.
-
-## The title bar of Windows
-
-- [ ] Turn on Settings → Advanced → "Use the system title bar": Windows' own Maximize shows the picker, and nothing
-      of the app's overlay is left where its button was.

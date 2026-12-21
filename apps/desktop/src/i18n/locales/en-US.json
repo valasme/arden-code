@@ -1447,10 +1447,6 @@
           "label": "View logs"
         }
       },
-      "nativeTitleBar": {
-        "description": "Lets the system draw the title bar and the window buttons. Use it if the window does not behave well on your setup.",
-        "label": "Use the system title bar"
-      },
       "openFile": {
         "button": "Open",
         "description": "Edit the settings file by hand. Changes apply while Arden Code runs.",

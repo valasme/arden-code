@@ -1,6 +1,6 @@
 # 0060. The Linux window frame
 
-- Status: Accepted
+- Status: Accepted; the fallback superseded by [0107](0107-the-app-always-draws-its-title-bar.md)
 - Date: 2026-10-27
 - Decides [#180](https://github.com/valasme/arden-code/issues/180). Changes
   [0009](0009-custom-title-bar-and-snap-layouts.md) and [0034](0034-the-logo-and-the-window-menu.md)

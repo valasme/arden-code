@@ -46,7 +46,7 @@ function watchScaling(onChange: () => void): () => void {
  * Snap Layouts on the title bar's Maximize button (ADR 0009). Tells Rust where the button is, so
  * the overlay that makes Windows offer its layouts sits exactly over it, and returns how the button
  * should look: the overlay takes the pointer, so Rust says when it is on the button or presses it.
- * Without a button, as with the title bar of Windows, Rust is told there is none to cover.
+ * Without a button to cover, as on Linux, Rust is told there is none.
  */
 export function useSnapLayouts(
   button: RefObject<HTMLElement | null>,

@@ -69,7 +69,6 @@ function startApp({
         const [key, value] = Object.entries(change)[0] ?? [];
         const advanced = { ...current.advanced };
         if (key === "advancedDeveloperMode") advanced.developerMode = Boolean(value);
-        if (key === "advancedNativeTitleBar") advanced.nativeTitleBar = Boolean(value);
         if (key === "advancedHardwareAcceleration") advanced.hardwareAcceleration = Boolean(value);
         if (key === "advancedLogLevel")
           advanced.logLevel = z.enum(["error", "warn", "info", "debug"]).parse(value);
@@ -134,27 +133,25 @@ afterEach(() => {
 });
 
 describe("Advanced → the switches", () => {
-  it("are off, off and on by default", async () => {
+  it("are developer mode, off, and hardware acceleration, on, by default", async () => {
     startApp();
     renderTab();
 
     expect(await screen.findByRole("switch", { name: "Developer mode" })).not.toBeChecked();
-    expect(screen.getByRole("switch", { name: "Use the system title bar" })).not.toBeChecked();
     expect(screen.getByRole("switch", { name: "Hardware acceleration" })).toBeChecked();
+    expect(screen.getAllByRole("switch")).toHaveLength(2);
   });
 
-  it("save developer mode and the Windows title bar", async () => {
+  it("save developer mode", async () => {
     const calls = startApp();
     const user = userEvent.setup();
     renderTab();
 
     await user.click(await screen.findByRole("switch", { name: "Developer mode" }));
-    await user.click(screen.getByRole("switch", { name: "Use the system title bar" }));
 
     await waitFor(() => {
       expect(asked(calls, "change_setting").map((call) => call.payload)).toEqual([
         { change: { advancedDeveloperMode: true } },
-        { change: { advancedNativeTitleBar: true } },
       ]);
     });
   });

@@ -1,6 +1,6 @@
 # 0033. Layout controls in the title bar
 
-- Status: Accepted
+- Status: Accepted; the bar with the title bar of Windows superseded by [0107](0107-the-app-always-draws-its-title-bar.md)
 - Date: 2026-10-02
 - Changes the status bar and title bar parts of [0032](0032-the-redesign.md), and plan sections 6.1, 6.2 and 6.4.
 

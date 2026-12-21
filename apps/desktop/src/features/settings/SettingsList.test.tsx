@@ -43,7 +43,6 @@ const places = {
   agentsAllowBypassPermissions: ["agents", "allowBypassPermissions"],
   advancedLogLevel: ["advanced", "logLevel"],
   advancedDeveloperMode: ["advanced", "developerMode"],
-  advancedNativeTitleBar: ["advanced", "nativeTitleBar"],
   advancedHardwareAcceleration: ["advanced", "hardwareAcceleration"],
 } as const satisfies Record<SettingKey, readonly [keyof Settings, string]>;
 

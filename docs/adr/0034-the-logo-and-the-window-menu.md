@@ -1,6 +1,6 @@
 # 0034. The logo and the window menu, apart
 
-- Status: Accepted
+- Status: Accepted; the bar with the title bar of Windows superseded by [0107](0107-the-app-always-draws-its-title-bar.md)
 - Date: 2026-10-02
 - Changes the title bar parts of [0009](0009-custom-title-bar-and-snap-layouts.md) and [0024](0024-areas-context-menus-and-browser-features.md), and plan sections 6.1 and 6.2.
 

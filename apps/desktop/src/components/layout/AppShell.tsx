@@ -91,7 +91,7 @@ export function AppShell() {
   const setSidebarOpen = useLayoutStore((state) => state.setSidebarOpen);
   const setInspectorOpen = useLayoutStore((state) => state.setInspectorOpen);
   const { startingWidths, remember } = useRememberedLayout();
-  const { appearance, layout, advanced } = useSettings();
+  const { appearance, layout } = useSettings();
   const sidebarPanel = usePanelOpen(sidebarOpen, layout.sidebarWidth);
   const inspectorPanel = usePanelOpen(inspectorOpen, layout.inspectorWidth);
   // The panels' sizes when the window opens, kept from then on. A panel whose default size changes
@@ -109,7 +109,6 @@ export function AppShell() {
       <div className="flex h-dvh flex-col bg-background text-foreground">
         <TitleBar
           {...navigation}
-          native={advanced.nativeTitleBar}
           controls={<LayoutControls />}
           onSearch={() => {
             openPalette(true);
