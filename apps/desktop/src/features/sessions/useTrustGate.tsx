@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
+import { DialogPresence } from "@/components/ui/dialog";
 import { type AgentKind, commands, type Project } from "@/ipc/bindings";
 import { sessionListQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
@@ -74,30 +75,34 @@ export function useTrustGate(): {
     return ask(project).then((trusted) => (trusted ? go() : false));
   };
 
-  const dialog = waiting ? (
-    <TrustDialog
-      key={waiting.project.id}
-      name={waiting.project.name}
-      path={waiting.project.path}
-      onAnswer={(trusted) => {
-        setWaiting((shown) => (shown === waiting ? null : shown));
-        if (!trusted) {
-          settle(waiting, false);
-          return;
-        }
-        commands
-          .trustProject(waiting.project.id)
-          .then(async () => {
-            await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
-            settle(waiting, true);
-          })
-          .catch((failure: unknown) => {
-            showErrorToast(toAppError(failure));
-            settle(waiting, false);
-          });
-      }}
-    />
-  ) : null;
+  const dialog = (
+    <DialogPresence>
+      {waiting ? (
+        <TrustDialog
+          key={waiting.project.id}
+          name={waiting.project.name}
+          path={waiting.project.path}
+          onAnswer={(trusted) => {
+            setWaiting((shown) => (shown === waiting ? null : shown));
+            if (!trusted) {
+              settle(waiting, false);
+              return;
+            }
+            commands
+              .trustProject(waiting.project.id)
+              .then(async () => {
+                await queryClient.invalidateQueries({ queryKey: sessionListQuery.queryKey });
+                settle(waiting, true);
+              })
+              .catch((failure: unknown) => {
+                showErrorToast(toAppError(failure));
+                settle(waiting, false);
+              });
+          }}
+        />
+      ) : null}
+    </DialogPresence>
+  );
 
   return { ask, gate, dialog };
 }

@@ -32,6 +32,10 @@ palette, brings Radix's dialog along with it.
 - **An overlay opens and closes with CSS transitions** from Base UI's `data-starting-style` and to its
   `data-ending-style`, at the pace and curves of ADR 0054, so one that is closed halfway through opening goes back from
   where it is. tw-animate-css leaves with the last overlay that uses it.
+- **Dialogs and confirmations are one design,** in `components/ui/dialog.tsx`; a confirmation is an alert dialog, which
+  a click outside leaves open. A dialog lets go of the page as it starts to close: the focus goes back at once, and
+  nothing in it can be pressed again while it fades. One that is drawn only while it is open goes in a
+  `DialogPresence`, which keeps it until it has faded out and makes each one a new dialog.
 
 ## Consequences
 
@@ -41,5 +45,7 @@ palette, brings Radix's dialog along with it.
   a rule of its own in `base.css`, and the thumb is placed once it has been measured, before the first paint.
 - A hidden input follows each radio button, so a row of joined buttons finds its ends with `first-of-type` and
   `last-of-type`.
+- Base UI animates no dialog that is open from the start, so ours is drawn closed once, before the first paint. A test
+  that looks at a page after a dialog waits until the dialog has gone.
 - Each part imported from `@base-ui/react` is listed in `optimizeDeps` in `vite.config.ts`, or a component test on a
   cold cache reloads halfway.

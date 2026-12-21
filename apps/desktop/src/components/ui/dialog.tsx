@@ -1,76 +1,155 @@
-"use client";
-
 import * as React from "react";
+import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
-import { Dialog as DialogPrimitive } from "radix-ui";
+import { XIcon } from "lucide-react";
+import { AnimatePresence, usePresence } from "motion/react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
-import { XIcon } from "lucide-react";
+import { focusBack, focusIsFree } from "@/lib/focusBack";
 
-function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
-}
+/** Whether the dialog this is in is open, not closing. */
+const DialogOpen = React.createContext(false);
 
-function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
-}
-
-function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
-}
-
-function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.Close>) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
-}
-
-function DialogOverlay({
-  className,
+/**
+ * A window over the app, for one thing at a time: Esc and a click outside close it. A `question`
+ * needs an answer first: it is an alert dialog, and a click outside leaves it open.
+ * One that is drawn only while it is open goes in a `DialogPresence`.
+ */
+function Dialog({
+  question = false,
+  open,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+}: Pick<DialogPrimitive.Root.Props, "children"> & {
+  open: boolean;
+  question?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [isPresent, safeToRemove] = usePresence();
+  // From just after it is asked to open until it has closed. Base UI does not animate a dialog that
+  // is open from the start, so it always starts closed.
+  const [drawn, setDrawn] = React.useState(false);
+  const wanted = open && isPresent;
+  React.useLayoutEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- it has to be drawn closed once, before the first paint
+    if (wanted) setDrawn(true);
+  }, [wanted]);
+  React.useEffect(() => {
+    if (!isPresent && !drawn) safeToRemove();
+  }, [isPresent, drawn, safeToRemove]);
+
+  const Root = question ? AlertDialogPrimitive.Root : DialogPrimitive.Root;
   return (
-    <DialogPrimitive.Overlay
-      data-slot="dialog-overlay"
-      className={cn(
-        "fixed inset-0 isolate z-50 bg-black/20 data-open:animation-duration-open data-open:ease-open data-closed:animation-duration-close data-closed:ease-close dark:bg-black/50 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
-        className,
-      )}
-      {...props}
-    />
+    <DialogOpen value={wanted && drawn}>
+      <Root
+        open={wanted && drawn}
+        onOpenChangeComplete={(isOpen) => {
+          if (!isOpen) setDrawn(false);
+        }}
+        {...props}
+      />
+    </DialogOpen>
   );
 }
 
-function DialogContent({
+/**
+ * Keeps the dialog it holds until it has faded out, once it is given none. Each one it is given
+ * after that is a new dialog, also while the last still fades: nothing chosen or typed before is
+ * left in it.
+ */
+function DialogPresence({ children }: { children: React.ReactElement | null }) {
+  const shown = children !== null;
+  const [opening, setOpening] = React.useState({ shown, count: 0 });
+  if (opening.shown !== shown) setOpening({ shown, count: opening.count + (shown ? 1 : 0) });
+  return (
+    <AnimatePresence>
+      {shown ? <React.Fragment key={opening.count}>{children}</React.Fragment> : null}
+    </AnimatePresence>
+  );
+}
+
+interface DialogContentProps extends Omit<DialogPrimitive.Popup.Props, "finalFocus"> {
+  showCloseButton?: boolean;
+  /**
+   * Says what gets the focus back as the dialog closes, or a promise of it, given what had the
+   * focus as it opened, which gets it otherwise. Nothing gets it when something else has taken it
+   * by then, or when it is gone from the page.
+   */
+  returnFocus?: (opener: Element | null) => Element | null | Promise<Element | null>;
+}
+
+const theOpener = (opener: Element | null) => opener;
+
+/** The dialog itself, over a scrim. */
+function DialogContent(props: DialogContentProps) {
+  return (
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Backdrop
+        data-slot="dialog-overlay"
+        className="fixed inset-0 isolate z-50 bg-black/20 transition-opacity duration-(--motion-open-duration) ease-open data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:duration-(--motion-close-duration) data-ending-style:ease-close data-starting-style:opacity-0 dark:bg-black/50"
+      />
+      <DialogPopup {...props} />
+    </DialogPrimitive.Portal>
+  );
+}
+
+/** Mounted as the dialog opens, before the focus moves into it, until it has closed. */
+function DialogPopup({
   className,
   children,
   showCloseButton = true,
+  returnFocus = theOpener,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  showCloseButton?: boolean;
-}) {
+}: DialogContentProps) {
   const { t } = useTranslation();
+  const isOpen = React.use(DialogOpen);
+  const popup = React.useRef<HTMLDivElement>(null);
+  const [opener] = React.useState(() => document.activeElement);
+
+  const giveFocusBack = () => {
+    void Promise.resolve(returnFocus(opener)).then((element) => {
+      if (focusIsFree()) focusBack(element);
+    });
+  };
+  // As it starts to close, so that the next key goes to the page, not to a dialog fading out.
+  const letGo = React.useEffectEvent(() => {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && popup.current?.contains(focused)) focused.blur();
+    giveFocusBack();
+  });
+  React.useEffect(() => {
+    if (!isOpen) letGo();
+  }, [isOpen]);
+
   return (
-    <DialogPortal>
-      <DialogOverlay />
-      <DialogPrimitive.Content
-        data-slot="dialog-content"
-        className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-5 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 data-open:animation-duration-open data-open:ease-open data-closed:animation-duration-close data-closed:ease-close outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-98 data-closed:animate-out data-closed:fade-out-0",
-          className,
-        )}
-        {...props}
-      >
-        {children}
-        {showCloseButton && (
-          <DialogPrimitive.Close data-slot="dialog-close" asChild>
-            <Button variant="ghost" className="absolute end-2 top-2" size="icon-sm">
-              <XIcon />
-              <span className="sr-only">{t("common.close")}</span>
-            </Button>
-          </DialogPrimitive.Close>
-        )}
-      </DialogPrimitive.Content>
-    </DialogPortal>
+    <DialogPrimitive.Popup
+      ref={popup}
+      data-slot="dialog-content"
+      inert={!isOpen}
+      // For a dialog that goes at once with its page. Base UI's own way would give the focus to
+      // something that had it earlier when the opener is gone, and could not wait for what the
+      // dialog started.
+      finalFocus={() => {
+        if (isOpen) giveFocusBack();
+        return false;
+      }}
+      className={cn(
+        "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-5 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 transition-[scale,opacity] duration-(--motion-open-duration) ease-open outline-none data-ending-style:opacity-0 data-ending-style:duration-(--motion-close-duration) data-ending-style:ease-close data-starting-style:scale-98 data-starting-style:opacity-0 sm:max-w-sm",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      {showCloseButton && (
+        <DialogPrimitive.Close
+          render={<Button variant="ghost" className="absolute end-2 top-2" size="icon-sm" />}
+        >
+          <XIcon />
+          <span className="sr-only">{t("common.close")}</span>
+        </DialogPrimitive.Close>
+      )}
+    </DialogPrimitive.Popup>
   );
 }
 
@@ -84,18 +163,12 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function DialogFooter({
-  className,
-  showCloseButton = false,
-  children,
-  ...props
-}: React.ComponentProps<"div"> & {
-  showCloseButton?: boolean;
-}) {
-  const { t } = useTranslation();
+/**
+ * The buttons that answer. They stay in view at the foot of a dialog whose content scrolls: held to
+ * the bottom edge across the dialog's padding, over what scrolls under them.
+ */
+function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    // The buttons stay in view at the foot of a dialog whose content scrolls: held to the bottom
-    // edge across the dialog's padding, over what scrolls under them.
     <div
       data-slot="dialog-footer"
       className={cn(
@@ -103,18 +176,11 @@ function DialogFooter({
         className,
       )}
       {...props}
-    >
-      {children}
-      {showCloseButton && (
-        <DialogPrimitive.Close asChild>
-          <Button variant="outline">{t("common.close")}</Button>
-        </DialogPrimitive.Close>
-      )}
-    </div>
+    />
   );
 }
 
-function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
+function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
@@ -124,10 +190,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   );
 }
 
-function DialogDescription({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Description>) {
+function DialogDescription({ className, ...props }: DialogPrimitive.Description.Props) {
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
@@ -142,13 +205,10 @@ function DialogDescription({
 
 export {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogOverlay,
-  DialogPortal,
+  DialogPresence,
   DialogTitle,
-  DialogTrigger,
 };

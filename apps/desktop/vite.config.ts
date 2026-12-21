@@ -54,6 +54,8 @@ export default defineConfig(({ mode }) => ({
   // reload the browser, which breaks tests on a cold cache.
   optimizeDeps: {
     include: [
+      "@base-ui/react/alert-dialog",
+      "@base-ui/react/dialog",
       "@base-ui/react/direction-provider",
       "@base-ui/react/radio",
       "@base-ui/react/radio-group",

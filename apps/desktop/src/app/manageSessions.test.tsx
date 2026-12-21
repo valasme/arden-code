@@ -9,7 +9,7 @@ import { useDraftsStore } from "@/state/drafts";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
-import { animationsDone, motionDone } from "@/test/animations";
+import { animationsDone, expectFadesOutWithItsWords, motionDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 import { settled } from "@/test/settled";
@@ -173,6 +173,12 @@ async function renameFromTheMenu(user: ReturnType<typeof userEvent.setup>, name:
 }
 
 describe("Renaming a session", () => {
+  it("fades out as it closes, with what it says still in it", async () => {
+    const { user } = await twoSessions();
+
+    await expectFadesOutWithItsWords(user, await renameFromTheMenu(user, "Fix the build"));
+  });
+
   it("opens a dialog with the name selected, and saves the new one with Enter", async () => {
     const { rust, user } = await twoSessions();
 
@@ -497,6 +503,12 @@ describe("Deleting a session", () => {
 
     expect(rust.callsTo("delete_session")).toEqual([]);
     expect(row("Write the docs")).toBeVisible();
+  });
+
+  it("fades out as it closes, with what it says still in it", async () => {
+    const { user } = await twoSessions();
+
+    await expectFadesOutWithItsWords(user, await deleteFromTheMenu(user, "Write the docs"));
   });
 
   it("asks to delete the session whose row has the focus with the Delete key, then moves the focus to the next row", async () => {

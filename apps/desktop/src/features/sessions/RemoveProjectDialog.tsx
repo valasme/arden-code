@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DialogPresence } from "@/components/ui/dialog";
 import { commands, type Project, type SessionSummary } from "@/ipc/bindings";
 import { noSessions, sessionListQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
@@ -86,13 +87,16 @@ export function RemoveProjectDialog() {
   const { data: list = noSessions } = useQuery(sessionListQuery);
   const project = list.projects.find((listing) => listing.project.id === projectId)?.project;
 
-  if (!project || project.kind === "playground") return null;
   return (
-    <RemoveQuestion
-      key={project.id}
-      project={project}
-      sessions={allSessions(list).filter((session) => session.projectId === project.id)}
-      onClose={close}
-    />
+    <DialogPresence>
+      {project && project.kind !== "playground" ? (
+        <RemoveQuestion
+          key={project.id}
+          project={project}
+          sessions={allSessions(list).filter((session) => session.projectId === project.id)}
+          onClose={close}
+        />
+      ) : null}
+    </DialogPresence>
   );
 }

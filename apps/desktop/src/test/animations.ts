@@ -6,8 +6,14 @@ import { cdp } from "vitest/browser";
 /**
  * Waits until an element and everything inside it has finished animating, so it can be measured. An
  * animation that never ends, such as a spinner's, turns until its work is done: it is not waited for.
+ * An overlay is first drawn where it starts from (`data-starting-style`), a frame before it moves.
  */
 export async function animationsDone(element: Element): Promise<void> {
+  await waitFor(() => {
+    const starting = "[data-starting-style]";
+    const aboutToMove = element.matches(starting) || element.querySelector(starting) !== null;
+    expect(aboutToMove, "about to move").toBe(false);
+  });
   await Promise.all(
     element
       .getAnimations({ subtree: true })
@@ -98,8 +104,10 @@ export async function moveOf(element: Element): Promise<OverlayMove> {
       }
       const style = getComputedStyle(element);
       const matrix = new DOMMatrix(style.transform);
-      const [x = 0, y = 0] =
-        style.translate === "none" ? [] : style.translate.split(" ").map(Number.parseFloat);
+      // A share of its own size centers an element where it rests: only a length moves it.
+      const [x = 0, y = 0] = style.translate
+        .split(" ")
+        .map((part) => (part.endsWith("px") ? Number.parseFloat(part) : 0));
       const scale = style.scale === "none" ? 1 : Number(style.scale);
       return {
         x: matrix.m41 + x,
@@ -112,6 +120,28 @@ export async function moveOf(element: Element): Promise<OverlayMove> {
       for (const part of parts) part.finish();
     },
   };
+}
+
+/**
+ * Closes a dialog with Esc, its closing held at its start, and expects it to fade out with what it
+ * says still in it, also when what opened it no longer asks for it.
+ */
+export async function expectFadesOutWithItsWords(
+  user: UserEvent,
+  dialog: HTMLElement,
+): Promise<void> {
+  await animationsDone(document.body);
+  const words = dialog.textContent;
+  await holdMotion();
+  await user.keyboard("{Escape}");
+
+  const closing = await moveOf(dialog);
+  expect(closing.at(closing.duration / 2).opacity).toBeLessThan(1);
+  expect(dialog.textContent).toBe(words);
+  closing.end();
+  await waitFor(() => {
+    expect(dialog).not.toBeInTheDocument();
+  });
 }
 
 /** A disclosure's move (ADR 0054): its content's height and visibility, which run together. */

@@ -74,6 +74,12 @@ async function dialogFor(options: Options) {
   return { ...opened, dialog };
 }
 
+/** Waits until the dialog has faded out: until then, the turns it lists are on the page too. */
+const dialogGone = () =>
+  waitFor(() => {
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
 const reads = (rust: ReturnType<typeof startSessionsRust>) =>
   rust.calls.filter(({ command }) => command === "project_changes").length;
 const changes = () => ({ state: "files" as const, files: [] });
@@ -347,6 +353,7 @@ describe("Rewind (ADR 0071)", () => {
     expect(rust.callsTo("rewind_session")).toEqual([
       { sessionId: "session-1", turnId: "turn-2", scope: "filesOnly" },
     ]);
+    await dialogGone();
     expect(screen.getByText("Write notes.txt with two")).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
     await waitFor(() => {
@@ -362,6 +369,7 @@ describe("Rewind (ADR 0071)", () => {
     expect(
       await screen.findByText(/Claude Code did not rewind the files, so nothing was rewound/),
     ).toBeInTheDocument();
+    await dialogGone();
     expect(screen.getByText("Write notes.txt with two")).toBeVisible();
     const box = screen.getByRole("textbox", { name: "Message" });
     expect(box).toHaveValue("");
@@ -393,6 +401,7 @@ describe("Rewind (ADR 0071)", () => {
         expect(reads(rust)).toBeGreaterThan(before);
       });
       expect(rust.callsTo("get_session").length).toBeGreaterThan(sessionReads);
+      await dialogGone();
       expect(screen.getByText("Write notes.txt with two")).toBeVisible();
       expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
     },

@@ -249,6 +249,10 @@ describe("Advanced → Hardware acceleration", () => {
     await user.click(await screen.findByRole("button", { name: "Later" }));
 
     expect(await screen.findByText("Restart Arden Code to apply this.")).toBeVisible();
+    // The question's own Restart now goes once it has faded out.
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
     await user.click(screen.getByRole("button", { name: "Restart now" }));
     await waitFor(() => {
       expect(asked(calls, "restart_app")).toHaveLength(1);

@@ -6,7 +6,7 @@ import { page } from "vitest/browser";
 import { useDraftsStore } from "@/state/drafts";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
-import { animationsDone } from "@/test/animations";
+import { animationsDone, expectFadesOutWithItsWords } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { archivedAt, folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
@@ -54,6 +54,12 @@ afterEach(() => {
 });
 
 describe("Removing a project", () => {
+  it("fades out as it closes, with what it says still in it", async () => {
+    const { user } = await withProject();
+
+    await expectFadesOutWithItsWords(user, await askToRemove(user));
+  });
+
   it("is offered for a folder project, and not for the Playground", async () => {
     await withProject();
 

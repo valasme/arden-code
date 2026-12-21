@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
+import { DialogPresence } from "@/components/ui/dialog";
 import { focusIsFree } from "@/lib/focusBack";
 import { useCommands } from "@/features/commands/CommandsProvider";
 import { changesQuery } from "@/features/changes/useChanges";
@@ -152,35 +153,39 @@ export function useRewind(session: Session | undefined, keepWork: BackgroundWork
 
   const dialogs = (
     <>
-      {listOpen ? (
-        <RewindList
-          turns={turns}
-          returnFocusTo={origin}
-          onChoose={(turnId) => {
-            setListOpen(false);
-            openDialog(turnId);
-          }}
-          onClose={() => {
-            setListOpen(false);
-          }}
-        />
-      ) : null}
-      {turn ? (
-        <RewindDialog
-          key={turn.id}
-          message={turn.prompt}
-          preview={preview}
-          returnFocusTo={origin}
-          nameOf={(turnId) => {
-            const going = byId.get(turnId);
-            if (going?.origin.kind === "backgroundWork")
-              return t("sessions.backgroundWork.finished");
-            return going && firstLine(going.prompt);
-          }}
-          onRewind={(scope) => rewind(turn.id, scope)}
-          onClose={closeDialog}
-        />
-      ) : null}
+      <DialogPresence>
+        {listOpen ? (
+          <RewindList
+            turns={turns}
+            returnFocusTo={origin}
+            onChoose={(turnId) => {
+              setListOpen(false);
+              openDialog(turnId);
+            }}
+            onClose={() => {
+              setListOpen(false);
+            }}
+          />
+        ) : null}
+      </DialogPresence>
+      <DialogPresence>
+        {turn ? (
+          <RewindDialog
+            key={turn.id}
+            message={turn.prompt}
+            preview={preview}
+            returnFocusTo={origin}
+            nameOf={(turnId) => {
+              const going = byId.get(turnId);
+              if (going?.origin.kind === "backgroundWork")
+                return t("sessions.backgroundWork.finished");
+              return going && firstLine(going.prompt);
+            }}
+            onRewind={(scope) => rewind(turn.id, scope)}
+            onClose={closeDialog}
+          />
+        ) : null}
+      </DialogPresence>
     </>
   );
 

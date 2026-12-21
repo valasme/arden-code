@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DialogPresence } from "@/components/ui/dialog";
 import { RewindDialog } from "@/features/sessions/rewind/RewindDialog";
 import type { RewindPreview } from "@/ipc/bindings";
 
@@ -35,17 +36,19 @@ export function RewindSample() {
       >
         Rewind dialog
       </Button>
-      {open ? (
-        <RewindDialog
-          message={prompts["turn-2"] ?? ""}
-          preview={preview}
-          nameOf={(turnId) => prompts[turnId]}
-          onRewind={() => Promise.resolve()}
-          onClose={() => {
-            setOpen(false);
-          }}
-        />
-      ) : null}
+      <DialogPresence>
+        {open ? (
+          <RewindDialog
+            message={prompts["turn-2"] ?? ""}
+            preview={preview}
+            nameOf={(turnId) => prompts[turnId]}
+            onRewind={() => Promise.resolve()}
+            onClose={() => {
+              setOpen(false);
+            }}
+          />
+        ) : null}
+      </DialogPresence>
     </div>
   );
 }
