@@ -172,7 +172,7 @@ export function TitleBar({
           {t("titleBar.search")}
         </span>
         {paletteShortcut ? (
-          <Kbd className="ms-auto h-4 border-0 bg-transparent px-0 text-muted-foreground">
+          <Kbd className="ms-auto h-4 border-0 bg-transparent px-0 text-inherit">
             {formatShortcut(paletteShortcut)}
           </Kbd>
         ) : null}

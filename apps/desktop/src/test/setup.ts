@@ -5,6 +5,7 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { cleanup, configure } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, beforeEach } from "vitest";
+import { cdp } from "vitest/browser";
 
 import { useTranscriptViewsStore } from "@/features/sessions/transcriptView";
 import { useDraftsStore } from "@/state/drafts";
@@ -18,6 +19,19 @@ configure({ asyncUtilTimeout: 5000 });
 // show in this one: each test starts with none.
 beforeEach(() => {
   toast.dismiss();
+});
+
+// The browser's own pointer stays where a test left it, in the next test and the next file, and would
+// hover what they draw there: a test that brought it onto the page ends with it off the page.
+let pointerOnPage = false;
+document.addEventListener("mouseover", (event) => {
+  // user-event's pointer is made of events a script sends, and rests nowhere.
+  if (event.isTrusted) pointerOnPage = true;
+});
+afterEach(async () => {
+  if (!pointerOnPage) return;
+  pointerOnPage = false;
+  await cdp().send("Input.dispatchMouseEvent", { type: "mouseMoved", x: -10, y: -10 });
 });
 
 afterEach(() => {

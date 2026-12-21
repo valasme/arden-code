@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -217,6 +217,20 @@ function noticesOf(name: string, kind: "npm" | "crate") {
   return (item?.notices ?? []).map(({ text }) => texts[text]);
 }
 
+/**
+ * Opens the licenses and hands over their search field, once it can take the focus: what a disclosure
+ * holds is out of reach until the first frame of its opening has been drawn.
+ */
+async function openLicenses(user: UserEvent) {
+  await user.click(await screen.findByText("Open-source licenses"));
+  const search = await screen.findByRole("searchbox", { name: "Search packages" });
+  await waitFor(() => {
+    search.focus();
+    expect(search).toHaveFocus();
+  });
+  return search;
+}
+
 describe("About → open-source licenses", () => {
   it("come with the license and notice files each package ships (F-201)", () => {
     expect(noticesOf("react", "npm").join()).toContain("Permission is hereby granted");
@@ -259,8 +273,7 @@ describe("About → open-source licenses", () => {
     startApp();
     const user = userEvent.setup();
     renderTab();
-    await user.click(await screen.findByText("Open-source licenses"));
-    const search = await screen.findByRole("searchbox", { name: "Search packages" });
+    const search = await openLicenses(user);
 
     await user.type(search, "react-dom");
     const [, firstMatch] = screen.getAllByRole("row");
@@ -276,8 +289,7 @@ describe("About → open-source licenses", () => {
     startApp();
     const user = userEvent.setup();
     renderTab();
-    await user.click(await screen.findByText("Open-source licenses"));
-    await user.type(await screen.findByRole("searchbox", { name: "Search packages" }), "react-dom");
+    await user.type(await openLicenses(user), "react-dom");
     const [, row] = screen.getAllByRole("row");
     if (!row) throw new Error("there is no row for the package");
 
@@ -291,11 +303,7 @@ describe("About → open-source licenses", () => {
     startApp();
     const user = userEvent.setup();
     renderTab();
-    await user.click(await screen.findByText("Open-source licenses"));
-    await user.type(
-      await screen.findByRole("searchbox", { name: "Search packages" }),
-      "webview2-com-sys",
-    );
+    await user.type(await openLicenses(user), "webview2-com-sys");
     const [, row] = screen.getAllByRole("row");
     if (!row) throw new Error("there is no row for the package");
 
@@ -306,9 +314,8 @@ describe("About → open-source licenses", () => {
     startApp();
     const user = userEvent.setup();
     renderTab();
-    await user.click(await screen.findByText("Open-source licenses"));
 
-    await user.type(await screen.findByRole("searchbox", { name: "Search packages" }), "zzzzzzzz");
+    await user.type(await openLicenses(user), "zzzzzzzz");
 
     expect(await screen.findByText("No package matches.")).toBeVisible();
   });
