@@ -238,6 +238,11 @@ describe("each page's landmarks and headings (#400)", () => {
     const user = userEvent.setup();
     await open("/session/session-1");
     await page.viewport(500, 560);
+    // Until the app has taken the new size, the window would shrink after the inspector opened,
+    // which closes it (#398).
+    await waitFor(() => {
+      expect(useLayoutStore.getState().room).toBeLessThanOrEqual(500);
+    });
     await user.keyboard("{Control>}j{/Control}");
     await screen.findByRole("button", { name: "Close the inspector" });
     // The focus moved to the inspector's first button and opened its tooltip, which Escape closes.
