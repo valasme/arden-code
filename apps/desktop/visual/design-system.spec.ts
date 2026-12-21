@@ -24,7 +24,8 @@ async function openDesignSystem(page: Page, search = "") {
 /**
  * What a screenshot of the window would miss, in CSS pixels: nothing, when every value is 0 or
  * less. It looks down and to both sides: a control pushed past the side of the page is cut off as
- * surely as one below the window.
+ * surely as one below the window. Base UI keeps an input of no size in the window's corner for each
+ * switch, radio and select, hidden from everyone, so those don't count: their buttons do.
  */
 const missedByTheWindow = (page: Page) =>
   page.evaluate(() => {
@@ -34,7 +35,7 @@ const missedByTheWindow = (page: Page) =>
     const bounds = region?.getBoundingClientRect();
     const controls = [
       ...(content?.querySelectorAll(
-        "button, input, [role=switch], [role=radio], [role=slider], [role=checkbox]",
+        "button, input:not([aria-hidden=true]), [role=switch], [role=radio], [role=slider], [role=checkbox]",
       ) ?? []),
     ].map((control) => control.getBoundingClientRect());
     return {

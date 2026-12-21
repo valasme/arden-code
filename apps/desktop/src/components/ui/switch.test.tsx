@@ -42,4 +42,54 @@ describe("Switch", () => {
 
     expect(getComputedStyle(track).backgroundColor).not.toBe(off);
   });
+
+  it("is named and described by the page, and its label turns it on", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <label htmlFor="sound">Sound</label>
+        <p id="sound-note">Plays when a session waits for you.</p>
+        <Switch id="sound" aria-describedby="sound-note" />
+      </>,
+    );
+    const { track } = parts();
+    expect(track).toHaveAccessibleDescription("Plays when a session waits for you.");
+
+    await user.click(screen.getByText("Sound"));
+
+    expect(track).toBeChecked();
+  });
+
+  it("turns on and off with Space and with Enter", async () => {
+    const user = userEvent.setup();
+    const changes: boolean[] = [];
+    render(<Switch aria-label="Sound" onCheckedChange={(checked) => changes.push(checked)} />);
+
+    await user.tab();
+    expect(parts().track).toHaveFocus();
+    await user.keyboard(" ");
+    expect(parts().track).toBeChecked();
+    await user.keyboard("{Enter}");
+    expect(parts().track).not.toBeChecked();
+
+    expect(changes).toEqual([true, false]);
+  });
+
+  it("does nothing when disabled, and Tab passes it", async () => {
+    const user = userEvent.setup();
+    const changes: boolean[] = [];
+    render(
+      <>
+        <Switch aria-label="Sound" disabled onCheckedChange={(checked) => changes.push(checked)} />
+        <button type="button">After</button>
+      </>,
+    );
+    expect(parts().track).toBeDisabled();
+
+    await user.click(parts().track);
+    await user.tab();
+
+    expect(screen.getByRole("button", { name: "After" })).toHaveFocus();
+    expect(changes).toEqual([]);
+  });
 });

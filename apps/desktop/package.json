@@ -21,6 +21,7 @@
     "build:web:debug": "vite build --mode debug"
   },
   "dependencies": {
+    "@base-ui/react": "catalog:",
     "@fontsource-variable/cascadia-code": "catalog:",
     "@fontsource-variable/inter": "catalog:",
     "@shikijs/langs": "catalog:",

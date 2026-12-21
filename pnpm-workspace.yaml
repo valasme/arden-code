@@ -16,6 +16,7 @@ patchedDependencies:
 
 catalog:
   "@babel/core": ^7
+  "@base-ui/react": ^1.10.0
   "@rolldown/plugin-babel": 0.2.4
   "@tanstack/react-query": ^5.104.0
   "@tanstack/react-router": ^1.171.0

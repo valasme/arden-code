@@ -112,7 +112,7 @@ arden-code/
 │     │  ├─ routes/             TanStack Router file routes
 │     │  ├─ features/           sessions, settings, commands, diagnostics, updates, …
 │     │  ├─ components/         app components (TitleBar, Sidebar, StatusBar, …)
-│     │  ├─ components/ui/      shadcn components (radix-lyra)
+│     │  ├─ components/ui/      shadcn components (base-lyra)
 │     │  ├─ ipc/                generated bindings.ts + typed helpers
 │     │  ├─ i18n/               i18next setup, locales/en-US.json
 │     │  ├─ lib/                utilities
@@ -159,7 +159,7 @@ Versions are current at the time of writing. Renovate keeps them fresh.
 | Data from Rust | TanStack Query 5: caches reads; Rust events trigger invalidation |
 | UI state | Zustand 5 (sidebar, panels, palette) |
 | Forms | TanStack Form 1.x + Zod 4 |
-| Components | shadcn/ui CLI 4, Radix base, **Lyra** style; Tailwind CSS 4.3; tw-animate-css |
+| Components | shadcn/ui CLI 4, Base UI base, **Lyra** style ([ADR 0108](adr/0108-base-ui-under-the-components.md)); Tailwind CSS 4.3. Radix and tw-animate-css stay until the last component has moved |
 | Motion | CSS for overlays and disclosures; Motion 14 (`LazyMotion`, `domMax`) for what React adds, removes or moves ([ADR 0054](adr/0054-what-moves-and-how.md)) |
 | Icons and toasts | Lucide; Sonner |
 | Shortcuts | TanStack Hotkeys (alpha), wrapped by our command registry so it can be swapped |

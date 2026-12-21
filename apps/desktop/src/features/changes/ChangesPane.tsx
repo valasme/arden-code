@@ -60,38 +60,42 @@ export function ChangesPane({
     <>
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-4">
         <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{t("changes.title")}</h2>
-        <TooltipProvider delayDuration={500}>
+        <TooltipProvider delay={500}>
           <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("changes.refresh")}
-                disabled={project === undefined}
-                onClick={() => {
-                  void changes.refetch();
-                }}
-              >
-                <RefreshCwIcon
-                  aria-hidden
-                  className={cn("size-3.5", changes.isFetching && "animate-spin")}
-                  strokeWidth={1.5}
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("changes.refresh")}
+                  disabled={project === undefined}
+                  onClick={() => {
+                    void changes.refetch();
+                  }}
                 />
-              </Button>
+              }
+            >
+              <RefreshCwIcon
+                aria-hidden
+                className={cn("size-3.5", changes.isFetching && "animate-spin")}
+                strokeWidth={1.5}
+              />
             </TooltipTrigger>
             <TooltipContent>{t("changes.refresh")}</TooltipContent>
           </Tooltip>
           {onClose ? (
             <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("regions.closeInspector")}
-                  onClick={onClose}
-                >
-                  <XIcon aria-hidden className="size-3.5" strokeWidth={1.5} />
-                </Button>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("regions.closeInspector")}
+                    onClick={onClose}
+                  />
+                }
+              >
+                <XIcon aria-hidden className="size-3.5" strokeWidth={1.5} />
               </TooltipTrigger>
               <TooltipContent>{t("regions.closeInspector")}</TooltipContent>
             </Tooltip>

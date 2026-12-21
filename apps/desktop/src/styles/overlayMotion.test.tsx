@@ -15,7 +15,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
-import { animationsDone } from "@/test/animations";
+import { animationsDone, holdMotion, moveOf, type OverlayMove } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 
 import "@/styles/global.css";
@@ -208,22 +208,16 @@ describe("An overlay", () => {
     expect(animationMs(slot("popover-content"))).toBeLessThan(1);
   });
 
-  it("opens in 160ms and closes in 120ms with no transition, and does not move with reduced motion: a tooltip", async () => {
+  it("does not move with reduced motion: a tooltip", async () => {
+    root.dataset["motion"] = "reduce";
     const user = userEvent.setup();
     render(tooltip);
 
     await user.hover(screen.getByRole("button", { name: "New session" }));
     await screen.findByRole("tooltip");
 
-    expect(animationMs(slot("tooltip-content"))).toBe(160);
-    expect(transitionMs(slot("tooltip-content"))).toBe(0);
-
-    await user.unhover(screen.getByRole("button", { name: "New session" }));
-
-    expect(animationMs(slot("tooltip-content"))).toBe(120);
-
-    root.dataset["motion"] = "reduce";
     expect(animationMs(slot("tooltip-content"))).toBeLessThan(1);
+    expect(transitionMs(slot("tooltip-content"))).toBeLessThan(1);
   });
 });
 
@@ -237,6 +231,23 @@ function expectOpening(element: Element, start: { x: number; y: number; scale: n
 function expectFadingOut(element: Element) {
   expect(getComputedStyle(element).animationTimingFunction).toBe("cubic-bezier(0.8, 0, 0.78, 1)");
   const closing = frame(element, 60);
+  expect(closing).toMatchObject({ x: 0, y: 0, scale: 1 });
+  expect(closing.opacity).toBeGreaterThan(0);
+  expect(closing.opacity).toBeLessThan(1);
+}
+
+/** An opening in 160 ms on Fluent 2's decelerate-mid curve, from transparent at `start`. */
+function expectOpens(move: OverlayMove, start: { x: number; y: number; scale: number }) {
+  expect(move.duration).toBe(160);
+  expect(move.curve).toBe("cubic-bezier(0, 0, 0, 1)");
+  expect(move.at(0)).toEqual({ ...start, opacity: 0 });
+}
+
+/** A closing in 120 ms on Fluent 2's accelerate-min curve, as a fade: nothing moves or changes size. */
+function expectFadesOut(move: OverlayMove) {
+  expect(move.duration).toBe(120);
+  expect(move.curve).toBe("cubic-bezier(0.8, 0, 0.78, 1)");
+  const closing = move.at(60);
   expect(closing).toMatchObject({ x: 0, y: 0, scale: 1 });
   expect(closing.opacity).toBeGreaterThan(0);
   expect(closing.opacity).toBeLessThan(1);
@@ -274,15 +285,18 @@ describe("How an overlay moves", () => {
   });
 
   it("a tooltip slides in from its side as it fades in, and only fades out", async () => {
+    await holdMotion();
     const user = userEvent.setup();
     render(tooltip);
     await user.hover(screen.getByRole("button", { name: "New session" }));
     await screen.findByRole("tooltip");
     const content = slot("tooltip-content");
 
-    expectOpening(content, { ...startFor(content), scale: 1 });
+    const opening = await moveOf(content);
+    expectOpens(opening, { ...startFor(content), scale: 1 });
+    opening.end();
     await user.unhover(screen.getByRole("button", { name: "New session" }));
-    expectFadingOut(content);
+    expectFadesOut(await moveOf(content));
   });
 
   it("a tooltip opened again at once, with no delay, opens as the first did", async () => {
@@ -295,15 +309,12 @@ describe("How an overlay moves", () => {
     await waitFor(() => {
       expect(screen.queryByRole("tooltip")).toBeNull();
     });
+    await holdMotion();
     await user.hover(trigger);
-    // Radix skips the delay for a tooltip opened again soon after one closed.
-    await waitFor(() => {
-      expect(slot("tooltip-content")).toHaveAttribute("data-state", "instant-open");
-    });
+    await screen.findByRole("tooltip");
     const content = slot("tooltip-content");
 
-    expect(animationMs(content)).toBe(160);
-    expectOpening(content, { ...startFor(content), scale: 1 });
+    expectOpens(await moveOf(content), { ...startFor(content), scale: 1 });
   });
 });
 

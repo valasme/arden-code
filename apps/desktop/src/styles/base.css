@@ -98,7 +98,7 @@
   [role="switch"]:not([data-disabled]),
   [role="radio"]:not([data-disabled]),
   [role="tab"],
-  [role="slider"],
+  [data-slot="slider-thumb"],
   [role="option"]:not([aria-disabled="true"]),
   [role="menuitem"]:not([data-disabled]),
   [role="menuitemcheckbox"]:not([data-disabled]),
@@ -125,7 +125,9 @@
   box-shadow: none;
 }
 
-:root[data-focus-by="keyboard"] *:focus-visible {
+:root[data-focus-by="keyboard"] *:focus-visible,
+/* A slider's focus is on the hidden input in its thumb, so the outline goes round the thumb. */
+:root[data-focus-by="keyboard"] [data-slot="slider-thumb"]:has(:focus-visible) {
   outline: 1px solid var(--ring);
   outline-offset: 1px;
 }

@@ -12,6 +12,30 @@
     ]
   },
   {
+    "name": "@base-ui/react",
+    "version": "1.10.0",
+    "license": "MIT",
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "4d7b6f2bb93f"
+      }
+    ]
+  },
+  {
+    "name": "@base-ui/utils",
+    "version": "0.6.0",
+    "license": "MIT",
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "4d7b6f2bb93f"
+      }
+    ]
+  },
+  {
     "name": "@floating-ui/core",
     "version": "1.8.0",
     "license": "MIT",
@@ -6438,6 +6462,18 @@
       {
         "file": "LICENSE-MIT",
         "text": "bde59a7e336f"
+      }
+    ]
+  },
+  {
+    "name": "reselect",
+    "version": "5.3.0",
+    "license": "MIT",
+    "kind": "npm",
+    "notices": [
+      {
+        "file": "LICENSE",
+        "text": "a8eee3fe035d"
       }
     ]
   },

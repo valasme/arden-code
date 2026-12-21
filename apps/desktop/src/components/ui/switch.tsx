@@ -1,6 +1,5 @@
-import * as React from "react";
+import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
 import { cn } from "cn";
-import { Switch as SwitchPrimitive } from "radix-ui";
 
 /**
  * On or off. Off is a muted thumb at the start of a bordered track; on fills the track and moves
@@ -11,11 +10,13 @@ function Switch({
   className,
   size = "default",
   ...props
-}: React.ComponentProps<typeof SwitchPrimitive.Root> & {
+}: SwitchPrimitive.Root.Props & {
   size?: "sm" | "default";
 }) {
   return (
     <SwitchPrimitive.Root
+      nativeButton
+      render={(button) => <button type="button" {...button} />}
       data-slot="switch"
       data-size={size}
       className={cn(

@@ -34,6 +34,86 @@ async function frameDrawn(): Promise<void> {
   await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 
+/**
+ * Stops the page's animation clock until the test ends: whatever starts to move stays at its start,
+ * so a test can look at it however slow the machine is. Await it before what moves.
+ */
+export async function holdMotion(): Promise<void> {
+  const session = cdp();
+  await session.send("Animation.enable");
+  await session.send("Animation.setPlaybackRate", { playbackRate: 0 });
+  onTestFinished(async () => {
+    await session.send("Animation.setPlaybackRate", { playbackRate: 1 });
+    await session.send("Animation.disable");
+  });
+}
+
+/** How an element is drawn at one moment of its move. */
+interface Drawn {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+  readonly opacity: number;
+}
+
+/** What an element does as it opens or closes, by a CSS animation or by transitions. */
+export interface OverlayMove {
+  /** How long it runs, in milliseconds. */
+  readonly duration: number;
+  readonly curve: string;
+  /** How the element is drawn `ms` into the move. */
+  at: (ms: number) => Drawn;
+  /** Ends the move, so the next one starts from where it leads. */
+  end: () => void;
+}
+
+/** The move an element is making, once it has started. Hold the clock first (`holdMotion`). */
+export async function moveOf(element: Element): Promise<OverlayMove> {
+  const parts = await waitFor(() => {
+    const started = element
+      .getAnimations()
+      .filter(
+        (each) =>
+          (each instanceof CSSAnimation || each instanceof CSSTransition) &&
+          each.playState !== "finished",
+      );
+    if (started.length === 0) throw new Error("The element is not moving.");
+    return started;
+  });
+  const timings = parts.map((part) => part.effect?.getComputedTiming());
+  // An animation's curve runs between its keyframes, a transition's over all of it.
+  const curves = parts.map((part, index) =>
+    part instanceof CSSAnimation
+      ? getComputedStyle(element).animationTimingFunction
+      : timings[index]?.easing,
+  );
+  if (new Set(curves).size > 1) throw new Error(`One move on many curves: ${curves.join(", ")}`);
+  return {
+    duration: Math.max(...timings.map((timing) => Number(timing?.duration))),
+    curve: curves[0] ?? "",
+    at(ms) {
+      for (const part of parts) {
+        part.pause();
+        part.currentTime = ms;
+      }
+      const style = getComputedStyle(element);
+      const matrix = new DOMMatrix(style.transform);
+      const [x = 0, y = 0] =
+        style.translate === "none" ? [] : style.translate.split(" ").map(Number.parseFloat);
+      const scale = style.scale === "none" ? 1 : Number(style.scale);
+      return {
+        x: matrix.m41 + x,
+        y: matrix.m42 + y,
+        scale: matrix.a * scale,
+        opacity: Number(style.opacity),
+      };
+    },
+    end() {
+      for (const part of parts) part.finish();
+    },
+  };
+}
+
 /** A disclosure's move (ADR 0054): its content's height and visibility, which run together. */
 export interface DisclosureMove {
   /** How long the move runs, in milliseconds. */

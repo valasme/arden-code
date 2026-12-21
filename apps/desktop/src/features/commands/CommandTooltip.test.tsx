@@ -1,7 +1,9 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { onTestFinished } from "vitest";
 import { userEvent as realInput } from "vitest/browser";
 
+import { onlyClosedATooltip } from "@/components/ui/tooltip";
 import { settled } from "@/test/settled";
 
 import { CommandTooltip } from "./CommandTooltip";
@@ -28,7 +30,7 @@ describe("CommandTooltip", () => {
     act(() => {
       screen.getByRole("button", { name: "New session" }).focus();
     });
-    // Radix opens a tooltip on focus at once, with no delay: by now it would be open.
+    // A tooltip opens on focus at once, with no delay: by now it would be open.
     await settled();
 
     expect(screen.queryByRole("tooltip")).toBeNull();
@@ -67,5 +69,53 @@ describe("CommandTooltip", () => {
     await waitFor(() => {
       expect(screen.queryByRole("tooltip")).toBeNull();
     });
+  });
+
+  it("describes its control while it shows, and leaves the control's own name alone", async () => {
+    const user = userEvent.setup();
+    renderButtons();
+    const button = screen.getByRole("button", { name: "New session" });
+    expect(button).not.toHaveAccessibleDescription();
+
+    await user.hover(button);
+    await screen.findByRole("tooltip");
+
+    expect(button).toHaveAccessibleDescription("New session Ctrl+N");
+    expect(button).toHaveAccessibleName("New session");
+  });
+
+  it("goes when its control is pressed, and stays away while the pointer rests there", async () => {
+    renderButtons();
+    const button = screen.getByRole("button", { name: "New session" });
+    await realInput.hover(button);
+    await screen.findByRole("tooltip");
+
+    await realInput.click(button);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    });
+    await settled();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("lets the Esc that closes it reach the rest of the app, marked as that and no more", async () => {
+    const presses: boolean[] = [];
+    const listen = (event: KeyboardEvent) => presses.push(onlyClosedATooltip(event));
+    window.addEventListener("keydown", listen);
+    onTestFinished(() => {
+      window.removeEventListener("keydown", listen);
+    });
+    renderButtons();
+    await realInput.hover(screen.getByRole("button", { name: "New session" }));
+    await screen.findByRole("tooltip");
+
+    await realInput.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    });
+    await realInput.keyboard("{Escape}");
+
+    expect(presses).toEqual([true, false]);
   });
 });

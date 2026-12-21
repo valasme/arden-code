@@ -586,7 +586,7 @@ describe("Deleting a session", () => {
     await deleteWithClicks("Write the docs");
     await focusGoesTo(within(sidebar()).getByRole("button", { name: "New session" }));
 
-    // Radix opens a tooltip on focus at once, with no delay: one opened by it would be open by now.
+    // A tooltip opens on focus at once, with no delay: one opened by it would be open by now.
     await settled();
     expect(screen.queryByRole("tooltip")).toBeNull();
   });

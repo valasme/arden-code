@@ -96,7 +96,7 @@ export function RangeControl({
         onValueChange={([next]) => {
           if (next !== undefined) onPreview(next);
         }}
-        onValueCommit={([next]) => {
+        onValueCommitted={([next]) => {
           if (next !== undefined) onCommit(next);
         }}
       />
