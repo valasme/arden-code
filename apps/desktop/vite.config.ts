@@ -10,6 +10,9 @@ import { entryChunkBudget } from "./src/tooling/entryChunkBudget";
 // The Tauri CLI starts this dev server and expects it at the app's `build.devUrl`: port 1420, or the
 // port of its own that `pnpm check:dev-restart` gives both (scripts/check-dev-restart.mjs).
 const devPort = Number(process.env["ARDEN_DEV_PORT"] ?? 1420);
+// The screenshot tests turn watching off for the server they start (playwright.visual.config.ts):
+// nothing changes under it, and a restart in the middle of a run fails the page being loaded.
+const watching = process.env["ARDEN_DEV_WATCH"] !== "false";
 // Vitest runs this config for its own servers too, and sets VITEST when it does.
 const underVitest = process.env["VITEST"] !== undefined;
 // The test that starts a dev server of its own: the "dev server" project below runs it.
@@ -87,15 +90,17 @@ export default defineConfig(({ mode }) => ({
     strictPort: true,
     // What the tests write is not the app: a coverage report or a test's results changing must not
     // reload the page.
-    watch: {
-      ignored: [
-        "**/src-tauri/**",
-        "**/coverage/**",
-        "**/test-results/**",
-        "**/playwright-report/**",
-        "**/.vitest/**",
-      ],
-    },
+    watch: watching
+      ? {
+          ignored: [
+            "**/src-tauri/**",
+            "**/coverage/**",
+            "**/test-results/**",
+            "**/playwright-report/**",
+            "**/.vitest/**",
+          ],
+        }
+      : null,
     // Vite compiles a module the first time the page asks for it, and finds its imports only then.
     // A page's code loads when it is first opened, so the first new session after `pnpm dev` waited
     // for its modules to compile one level of imports at a time: over a second (#176). The dev
