@@ -6,6 +6,14 @@ packages:
 minimumReleaseAge: 2880
 allowBuilds: { "@swc/core": false, lefthook: false }
 
+# A test page whose first WebSocket drops before it opens reconnects, but in Vitest 5.1.2 whatever was
+# waiting on the first attempt still timed out: "Cannot connect to the server in 60 seconds" (#381).
+# The patch is only the change of https://github.com/vitest-dev/vitest/pull/12304, which is in
+# 5.2.0-beta.3. Remove it when we move to a stable Vitest that has that change. Until then an install
+# with another version of @vitest/browser fails, as the patch no longer applies to anything.
+patchedDependencies:
+  "@vitest/browser@5.1.2": patches/@vitest__browser@5.1.2.patch
+
 catalog:
   "@babel/core": ^7
   "@rolldown/plugin-babel": 0.2.4
