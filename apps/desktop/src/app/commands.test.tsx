@@ -10,7 +10,7 @@ import { commandDefinitions } from "@/features/commands/registry";
 import { formatShortcut } from "@/features/commands/shortcuts";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
-import { animationsDone } from "@/test/animations";
+import { animationsDone, expectFadesOutWithItsWords } from "@/test/animations";
 import { settingsWith } from "@/test/settings";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { followFocusSource } from "@/test/outline";
@@ -83,6 +83,12 @@ function pressOnLayout(
 }
 
 const sidebar = () => screen.queryByRole("complementary", { name: "Sidebar" });
+
+/** The palette's row that its search line says it is on, which is the one Enter runs. */
+const currentRow = (search: HTMLElement) => {
+  // oxlint-disable-next-line unicorn/prefer-query-selector -- an id made by a library, not a selector
+  return document.getElementById(search.getAttribute("aria-activedescendant") ?? "");
+};
 
 describe("the command palette", () => {
   it.each(["{Control>}k{/Control}", "{Control>}{Shift>}p{/Shift}{/Control}"])(
@@ -302,6 +308,126 @@ describe("the command palette", () => {
     await user.keyboard("zzzzzz");
 
     expect(await screen.findByText("Nothing matches.")).toBeVisible();
+  });
+
+  it("tells a screen reader how many results there are, and which one Enter runs (#404)", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("main");
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    const search = within(palette).getByRole("combobox", {
+      name: "Type a command or a session's name",
+    });
+    const results = within(palette).getByRole("status");
+    expect(results).toHaveTextContent("");
+
+    await user.keyboard("zoom");
+
+    await waitFor(() => {
+      expect(results).toHaveTextContent("3 results, first Zoom in");
+    });
+    expect(currentRow(search)).toHaveTextContent("Zoom in");
+    expect(currentRow(search)).toHaveAttribute("aria-selected", "true");
+
+    await user.keyboard("{ArrowDown}");
+    expect(currentRow(search)).toHaveTextContent("Zoom out");
+
+    await user.keyboard(" in");
+    await waitFor(() => {
+      expect(results).toHaveTextContent("1 result: Zoom in");
+    });
+    expect(currentRow(search)).toHaveTextContent("Zoom in");
+  });
+
+  it("moves with the arrow keys, Home and End, and by group with Alt, and stops at the ends (#404)", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("main");
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    const search = within(palette).getByRole("combobox");
+    const rows = within(palette).getAllByRole("option");
+    const inGroup = (name: string) =>
+      within(within(palette).getByRole("group", { name })).getAllByRole("option");
+    await waitFor(() => {
+      expect(currentRow(search)).toBe(rows[0]);
+    });
+
+    await user.keyboard("{ArrowUp}");
+    expect(currentRow(search)).toBe(rows[0]);
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    expect(currentRow(search)).toBe(inGroup("Go to")[0]);
+    await user.keyboard("{ArrowDown}");
+    expect(currentRow(search)).toBe(inGroup("Go to")[1]);
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(currentRow(search)).toBe(inGroup("Session")[0]);
+    await user.keyboard("{End}");
+    expect(currentRow(search)).toBe(rows.at(-1));
+    await user.keyboard("{ArrowDown}");
+    expect(currentRow(search)).toBe(rows.at(-1));
+    await user.keyboard("{Home}");
+    expect(currentRow(search)).toBe(rows[0]);
+  });
+
+  it("puts the best match first, whichever group it is in (#404)", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("main");
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+
+    await user.keyboard("set");
+
+    await waitFor(() => {
+      expect(
+        within(palette)
+          .getAllByRole("option")
+          .slice(0, 2)
+          .map((row) => row.textContent),
+      ).toEqual(["SettingsCtrl+,", "Reset zoomCtrl+0"]);
+    });
+  });
+
+  it("fades out with what was found still in it (#404)", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("main");
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    await user.keyboard("zoom");
+    await waitFor(() => {
+      expect(within(palette).getAllByRole("option")).toHaveLength(3);
+    });
+
+    await expectFadesOutWithItsWords(user, palette);
+  });
+
+  it("runs nothing on the Enter that ends a word typed with an input method (#404)", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("main");
+    await user.keyboard("{Control>}k{/Control}");
+    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    const search = within(palette).getByRole("combobox");
+    await user.keyboard("side");
+    await waitFor(() => {
+      expect(within(palette).getAllByRole("option")).toHaveLength(1);
+    });
+
+    search.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        code: "Enter",
+        keyCode: 229,
+        isComposing: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+    expect(useLayoutStore.getState().sidebarOpen).toBe(true);
+    expect(useOverlayStore.getState().paletteOpen).toBe(true);
   });
 
   it("closes with Escape", async () => {

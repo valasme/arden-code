@@ -7,6 +7,9 @@ vor = "vor"
 Cpy = "Cpy"
 # Win32's TrackMouseEvent flags (TME_LEAVE, TME_NONCLIENT), in the Snap Layouts overlay.
 TME = "TME"
+# "settings" as a person mistypes it in the command palette, in the test of its order.
+settinngs = "settinngs"
+sttings = "sttings"
 
 [files]
 extend-exclude = [

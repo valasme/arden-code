@@ -14,7 +14,7 @@ describe("The palette's search line (#400)", () => {
   it.each(["light", "dark"])("has the palette's own color in %s", (theme) => {
     root.classList.add(theme);
     render(
-      <Command label="Commands">
+      <Command search="" onSearchChange={() => {}}>
         <CommandInput placeholder="Search" />
       </Command>,
     );

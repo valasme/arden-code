@@ -80,7 +80,8 @@ test.describe("diagnostics in the real app", () => {
       await app.page.getByLabel("Search the messages").fill("started");
       await expect(app.page.getByRole("row", { name: /Arden Code started/ })).toBeVisible();
 
-      await app.page.getByLabel("Level").selectOption("error");
+      await app.page.getByLabel("Level").click();
+      await app.page.getByRole("option", { name: "Error" }).click();
       await expect(app.page.getByText("No entry matches.")).toBeVisible();
     } finally {
       app.kill();

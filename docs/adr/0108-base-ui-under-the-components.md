@@ -49,6 +49,14 @@ palette, brings Radix's dialog along with it.
   while axe counted that as an error. With the focus in the menu, axe finds none.
 - **An item that cannot be chosen now can still be reached with the arrow keys,** as in a menu of Windows and in the
   ARIA pattern, and is read as unavailable. One that says why keeps its reason at full contrast.
+- **The command palette is an Autocomplete inside a dialog,** in `components/ui/command.tsx`, and `/rewind` uses it too.
+  The app's own ranking (`features/commands/ranking.ts`) is the only one: Base UI filters nothing. It ranks by the rules
+  `cmdk` had, and gave the same order on 63,686 searches before `cmdk` left. The palette keeps `cmdk`'s keys that Base
+  UI has none for: Home, End, and Alt with an arrow to go by group. New is what a screen reader hears: the search
+  line's name, how many results there are, and the row Enter would choose.
+- **A choice from a list is our `Select`,** not the browser's `<select>`: one component with its label, whose list looks
+  like the app's menus. As with the browser's, typing on the control chooses without opening it. The control has the
+  width it is given and cuts a longer name off, so choosing moves nothing beside it.
 - **A menu is never larger than the room it has** (`--available-width`, `--available-height`): it scrolls instead of
   leaving the window, down to the smallest window at 200% zoom.
 
@@ -69,5 +77,7 @@ palette, brings Radix's dialog along with it.
   directions.
 - A submenu follows the pointer across to its items, and closes when a test makes the pointer jump: such a test uses
   the real pointer of `vitest/browser`.
+- Base UI keeps a `Select`'s choices on the page, hidden, once its control has had the focus, so what is typed there can
+  find them. A test looks for its list by role, which leaves hidden ones out.
 - Each part imported from `@base-ui/react` is listed in `optimizeDeps` in `vite.config.ts`, or a component test on a
   cold cache reloads halfway.

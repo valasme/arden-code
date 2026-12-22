@@ -9,6 +9,18 @@ import { focusBack, focusIsFree } from "@/lib/focusBack";
 export const slidesFromItsSide =
   "transition-[translate,opacity] duration-(--motion-open-duration) ease-open data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--motion-close-duration) data-ending-style:ease-close data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=inline-end]:data-starting-style:-translate-x-1 data-[side=inline-start]:data-starting-style:translate-x-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1 data-[side=top]:data-starting-style:translate-y-1 rtl:data-[side=inline-end]:data-starting-style:translate-x-1 rtl:data-[side=inline-start]:data-starting-style:-translate-x-1";
 
+const menuItem =
+  "relative flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-inset:ps-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+
+/** How a menu looks, and a list of choices with it. */
+export const menuLook = {
+  popup: `max-h-(--available-height) max-w-(--available-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none ${slidesFromItsSide}`,
+  item: menuItem,
+  /** An item with a mark at its end while it is on. */
+  checkable: `${menuItem} pe-8 data-highlighted:**:text-accent-foreground`,
+  mark: "pointer-events-none absolute end-2 flex items-center justify-center",
+};
+
 /** Whether an overlay is open, followed here when whoever draws it does not say. */
 export function useOpen<Details extends { readonly isCanceled: boolean }>(
   open?: boolean,

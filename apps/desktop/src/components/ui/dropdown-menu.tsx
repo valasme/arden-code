@@ -3,7 +3,7 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "cn";
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 
-import { slidesFromItsSide, useFocusBack, useOpen } from "./overlay";
+import { menuLook, useFocusBack, useOpen } from "./overlay";
 
 /** What the parts of a menu share. */
 interface MenuParts {
@@ -116,11 +116,6 @@ interface MenuPopupProps extends PopupProps {
   onFirstItem?: boolean;
 }
 
-const popupClasses = cn(
-  "max-h-(--available-height) max-w-(--available-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none",
-  slidesFromItsSide,
-);
-
 /** A menu's box, there from when it opens until it has faded out. */
 export function MenuPopup({
   portal,
@@ -147,14 +142,11 @@ export function MenuPopup({
     <MenuPrimitive.Popup
       inert={!isOpen}
       finalFocus={false}
-      className={cn(popupClasses, className)}
+      className={cn(menuLook.popup, className)}
       {...props}
     />
   );
 }
-
-const itemClasses =
-  "relative flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-inset:ps-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 
 /**
  * Something to do. `onChoose` does it as the menu starts to close, with the focus back on what the
@@ -183,7 +175,7 @@ function DropdownMenuItem({
       }}
       className={cn(
         "group/dropdown-menu-item",
-        itemClasses,
+        menuLook.item,
         "not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:bg-destructive/10 data-[variant=destructive]:data-highlighted:text-destructive dark:data-[variant=destructive]:data-highlighted:bg-destructive/20 data-[variant=destructive]:*:[svg]:text-destructive",
         className,
       )}
@@ -191,9 +183,6 @@ function DropdownMenuItem({
     />
   );
 }
-
-const checkableClasses = cn(itemClasses, "pe-8 data-highlighted:**:text-accent-foreground");
-const markClasses = "pointer-events-none absolute end-2 flex items-center justify-center";
 
 /** A switch in a menu. The menu stays open, so the switch can be seen to change. */
 function DropdownMenuCheckboxItem({
@@ -204,10 +193,10 @@ function DropdownMenuCheckboxItem({
   return (
     <MenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
-      className={cn(checkableClasses, className)}
+      className={cn(menuLook.checkable, className)}
       {...props}
     >
-      <MenuPrimitive.CheckboxItemIndicator className={markClasses}>
+      <MenuPrimitive.CheckboxItemIndicator className={menuLook.mark}>
         <CheckIcon />
       </MenuPrimitive.CheckboxItemIndicator>
       {children}
@@ -224,10 +213,10 @@ function DropdownMenuRadioItem({ className, children, ...props }: MenuPrimitive.
     <MenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
       closeOnClick
-      className={cn(checkableClasses, className)}
+      className={cn(menuLook.checkable, className)}
       {...props}
     >
-      <MenuPrimitive.RadioItemIndicator className={markClasses}>
+      <MenuPrimitive.RadioItemIndicator className={menuLook.mark}>
         <CheckIcon />
       </MenuPrimitive.RadioItemIndicator>
       {children}
@@ -282,7 +271,7 @@ function DropdownMenuSubTrigger({
     <MenuPrimitive.SubmenuTrigger
       data-slot="dropdown-menu-sub-trigger"
       className={cn(
-        itemClasses,
+        menuLook.item,
         "data-highlighted:**:text-accent-foreground data-popup-open:bg-accent data-popup-open:text-accent-foreground",
         className,
       )}
@@ -307,7 +296,7 @@ function DropdownMenuSubContent({ className, ...props }: PopupProps) {
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-sub-content"
           inert={!isOpen}
-          className={cn(popupClasses, "shadow-lg", className)}
+          className={cn(menuLook.popup, "shadow-lg", className)}
           {...props}
         />
       </MenuPrimitive.Positioner>

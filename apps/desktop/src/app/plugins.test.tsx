@@ -9,6 +9,7 @@ import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone, expectFadesOutWithItsWords } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { choicesClosed, choose, openChoices } from "@/test/choices";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
 import { App } from "./App";
@@ -930,11 +931,14 @@ describe("Installing a plugin for a project (ADR 0053)", () => {
 
     await user.click(within(dialog).getByRole("radio", { name: /For you, in this project/ }));
     const menu = within(dialog).getByRole("combobox", { name: "Project" });
-    expect(
-      within(menu)
-        .getAllByRole("option")
-        .map((option) => option.textContent),
-    ).toEqual(["website", "billing-api"]);
+    expect(menu).toHaveTextContent("website");
+    await openChoices(user, menu);
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "website",
+      "billing-api",
+    ]);
+    await user.keyboard("{Escape}");
+    await choicesClosed();
     await user.click(within(dialog).getByRole("button", { name: "Install" }));
 
     await waitFor(() => {
@@ -950,10 +954,7 @@ describe("Installing a plugin for a project (ADR 0053)", () => {
   it("starts afresh each time it opens, not with the choices of an install that was cancelled", async () => {
     const { user, dialog } = await fromSession();
     await user.click(within(dialog).getByRole("radio", { name: /For everyone in this project/ }));
-    await user.selectOptions(
-      within(dialog).getByRole("combobox", { name: "Project" }),
-      "billing-api",
-    );
+    await choose(user, within(dialog).getByRole("combobox", { name: "Project" }), "billing-api");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
@@ -964,7 +965,7 @@ describe("Installing a plugin for a project (ADR 0053)", () => {
 
     expect(within(again).getByRole("radio", { name: /For you, in every project/ })).toBeChecked();
     await user.click(within(again).getByRole("radio", { name: /For you, in this project/ }));
-    expect(within(again).getByRole("combobox", { name: "Project" })).toHaveDisplayValue("website");
+    expect(within(again).getByRole("combobox", { name: "Project" })).toHaveTextContent("website");
   });
 
   it("tells apart projects whose folders share a name, and shows the chosen one's full path", async () => {
@@ -977,12 +978,12 @@ describe("Installing a plugin for a project (ADR 0053)", () => {
 
     await user.click(within(dialog).getByRole("radio", { name: /For you, in this project/ }));
     const menu = within(dialog).getByRole("combobox", { name: "Project" });
-    expect(
-      within(menu)
-        .getAllByRole("option")
-        .map((option) => option.textContent),
-    ).toEqual(["app — C:\\Work\\website\\app", "app — C:\\Work\\billing\\app"]);
-    await user.selectOptions(menu, "app — C:\\Work\\billing\\app");
+    await openChoices(user, menu);
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "app — C:\\Work\\website\\app",
+      "app — C:\\Work\\billing\\app",
+    ]);
+    await user.click(screen.getByRole("option", { name: "app — C:\\Work\\billing\\app" }));
     expect(dialog).toHaveTextContent("Installs in C:\\Work\\billing\\app");
     await user.click(within(dialog).getByRole("button", { name: "Install" }));
 
@@ -1000,10 +1001,7 @@ describe("Installing a plugin for a project (ADR 0053)", () => {
     const { rust, user, dialog } = await fromSession();
 
     await user.click(within(dialog).getByRole("radio", { name: /For everyone in this project/ }));
-    await user.selectOptions(
-      within(dialog).getByRole("combobox", { name: "Project" }),
-      "billing-api",
-    );
+    await choose(user, within(dialog).getByRole("combobox", { name: "Project" }), "billing-api");
     await user.click(within(dialog).getByRole("button", { name: "Install" }));
 
     await waitFor(() => {

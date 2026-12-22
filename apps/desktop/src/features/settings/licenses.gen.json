@@ -1986,18 +1986,6 @@
     ]
   },
   {
-    "name": "cmdk",
-    "version": "1.1.1",
-    "license": "MIT",
-    "kind": "npm",
-    "notices": [
-      {
-        "file": "LICENSE.md",
-        "text": "99139a74daf9"
-      }
-    ]
-  },
-  {
     "name": "cn",
     "version": "0.4.0",
     "license": "MIT",
