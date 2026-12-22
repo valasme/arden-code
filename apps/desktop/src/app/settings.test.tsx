@@ -488,6 +488,16 @@ describe("searching the settings", () => {
     expect(await foundSettings()).toEqual(["Smooth scrolling"]);
   });
 
+  it("finds Keep awake while agents work by what it is called and by what it prevents (#423)", async () => {
+    startApp();
+    const user = await search("awake");
+
+    expect(await foundSettings()).toEqual(["Keep awake while agents work"]);
+    await user.clear(screen.getByRole("searchbox", { name: "Search settings" }));
+    await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "sleep");
+    expect(await foundSettings()).toEqual(["Keep awake while agents work"]);
+  });
+
   it("says when nothing matches, and goes back to the tab when the search is cleared", async () => {
     startApp();
     const user = await search("qqqq");
