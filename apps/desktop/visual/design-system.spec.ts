@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const themes = [
-  { name: "light", colorScheme: "light", forcedColors: "none" },
-  { name: "dark", colorScheme: "dark", forcedColors: "none" },
+  { name: "light", colorScheme: "light", forcedColors: "none", search: "" },
+  { name: "dark", colorScheme: "dark", forcedColors: "none", search: "" },
+  // Following the system never gives Black, so the page is asked for it, on a light system.
+  { name: "black", colorScheme: "light", forcedColors: "none", search: "?theme=black" },
   // Windows contrast themes report forced colors; dark is the more common high contrast palette.
-  { name: "high-contrast", colorScheme: "dark", forcedColors: "active" },
+  { name: "high-contrast", colorScheme: "dark", forcedColors: "active", search: "" },
 ] as const;
 
 async function openDesignSystem(page: Page, search = "") {
@@ -105,13 +107,13 @@ async function showWholePage(page: Page, search = "") {
   expect(Math.max(...Object.values(missed)), JSON.stringify(missed)).toBeLessThanOrEqual(0);
 }
 
-for (const { name, colorScheme, forcedColors } of themes) {
+for (const { name, colorScheme, forcedColors, search } of themes) {
   test(
     `the design system page looks right in ${name}`,
     { tag: "@screenshot" },
     async ({ page }) => {
       await page.emulateMedia({ colorScheme, forcedColors });
-      await showWholePage(page);
+      await showWholePage(page, search);
 
       // The window is the whole page now; the document itself never scrolls.
       await expect(page).toHaveScreenshot(`${name}.png`);
@@ -119,10 +121,10 @@ for (const { name, colorScheme, forcedColors } of themes) {
   );
 }
 
-for (const { name, colorScheme, forcedColors } of themes) {
+for (const { name, colorScheme, forcedColors, search } of themes) {
   test(`a toast looks right in ${name}`, { tag: "@screenshot" }, async ({ page }) => {
     await page.emulateMedia({ colorScheme, forcedColors });
-    await openDesignSystem(page);
+    await openDesignSystem(page, search);
 
     // The error toast has every part: icon, title, description, action and close button.
     await page.getByRole("button", { name: "Error", exact: true }).click();
@@ -131,13 +133,13 @@ for (const { name, colorScheme, forcedColors } of themes) {
   });
 }
 
-for (const { name, colorScheme, forcedColors } of themes) {
+for (const { name, colorScheme, forcedColors, search } of themes) {
   test(
     `the message box's choices look right in ${name}`,
     { tag: "@screenshot" },
     async ({ page }) => {
       await page.emulateMedia({ colorScheme, forcedColors });
-      await openDesignSystem(page);
+      await openDesignSystem(page, search);
 
       // The whole page's screenshot is 1% tolerant: this one is of the four menus alone.
       await expect(page.locator("[data-message-choices-sample]")).toHaveScreenshot(
@@ -147,13 +149,13 @@ for (const { name, colorScheme, forcedColors } of themes) {
   );
 }
 
-for (const { name, colorScheme, forcedColors } of themes) {
+for (const { name, colorScheme, forcedColors, search } of themes) {
   test(
     `an open menu, the keyboard on a row that is not checked, looks right in ${name} (#290)`,
     { tag: "@screenshot" },
     async ({ page }) => {
       await page.emulateMedia({ colorScheme, forcedColors });
-      await openDesignSystem(page);
+      await openDesignSystem(page, search);
 
       await page.getByRole("button", { name: "Model: Opus" }).focus();
       await page.keyboard.press("Enter");
@@ -167,20 +169,20 @@ for (const { name, colorScheme, forcedColors } of themes) {
   );
 }
 
-for (const { name, colorScheme, forcedColors } of themes) {
+for (const { name, colorScheme, forcedColors, search } of themes) {
   test(`Changes looks right in ${name}`, { tag: "@screenshot" }, async ({ page }) => {
     await page.emulateMedia({ colorScheme, forcedColors });
-    await openDesignSystem(page);
+    await openDesignSystem(page, search);
 
     // Each kind of file, one opened to its tinted, marked lines (ADR 0070).
     await expect(page.locator("[data-changes-sample]")).toHaveScreenshot(`changes-${name}.png`);
   });
 }
 
-for (const { name, colorScheme, forcedColors } of themes) {
+for (const { name, colorScheme, forcedColors, search } of themes) {
   test(`the rewind dialog looks right in ${name}`, { tag: "@screenshot" }, async ({ page }) => {
     await page.emulateMedia({ colorScheme, forcedColors });
-    await openDesignSystem(page);
+    await openDesignSystem(page, search);
 
     // The three choices, the turns and files that go, and the two warnings (ADR 0071).
     await page.getByRole("button", { name: "Rewind dialog" }).click();

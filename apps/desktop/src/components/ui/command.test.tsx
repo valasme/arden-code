@@ -1,18 +1,14 @@
 import { render, screen } from "@testing-library/react";
 
+import { everyTheme, inTheme } from "@/test/colors";
+
 import { Command, CommandInput } from "./command";
 
 import "@/styles/global.css";
 
-const root = document.documentElement;
-
-afterEach(() => {
-  root.classList.remove("dark", "light");
-});
-
 describe("The palette's search line (#400)", () => {
-  it.each(["light", "dark"])("has the palette's own color in %s", (theme) => {
-    root.classList.add(theme);
+  it.each(everyTheme)("has the palette's own color in %s", (theme) => {
+    inTheme(theme);
     render(
       <Command search="" onSearchChange={() => {}}>
         <CommandInput placeholder="Search" />

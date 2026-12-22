@@ -31,6 +31,8 @@ pub enum Theme {
     System,
     Light,
     Dark,
+    /// Dark on pure black surfaces, for OLED screens. Following the system never picks it.
+    Black,
 }
 
 /// What the app does when it starts.

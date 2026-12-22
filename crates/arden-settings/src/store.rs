@@ -466,15 +466,17 @@ mod tests {
 
     #[test]
     fn a_saved_setting_survives_a_restart() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut settings = Settings::default();
-        settings.apply(SettingChange::AppearanceTheme(Theme::Dark));
+        for theme in [Theme::Dark, Theme::Black] {
+            let folder = tempfile::tempdir().unwrap();
+            let mut settings = Settings::default();
+            settings.apply(SettingChange::AppearanceTheme(theme));
 
-        save(folder.path(), &settings).unwrap();
-        let loaded = load_at(folder.path(), NOW);
+            save(folder.path(), &settings).unwrap();
+            let loaded = load_at(folder.path(), NOW);
 
-        assert_eq!(loaded.settings.appearance.theme, Theme::Dark);
-        assert!(loaded.notice.is_none());
+            assert_eq!(loaded.settings.appearance.theme, theme);
+            assert!(loaded.notice.is_none());
+        }
     }
 
     #[test]
@@ -504,7 +506,7 @@ mod tests {
 
         assert_eq!(schema["type"], "object");
         let text = schema.to_string();
-        for theme in ["system", "light", "dark"] {
+        for theme in ["system", "light", "dark", "black"] {
             assert!(
                 text.contains(&format!("\"{theme}\"")),
                 "{theme} is missing from the schema"

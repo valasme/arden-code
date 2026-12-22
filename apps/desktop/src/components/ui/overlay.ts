@@ -14,7 +14,7 @@ const menuItem =
 
 /** How a menu looks, and a list of choices with it. */
 export const menuLook = {
-  popup: `max-h-(--available-height) max-w-(--available-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none ${slidesFromItsSide}`,
+  popup: `max-h-(--available-height) max-w-(--available-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-border outline-none ${slidesFromItsSide}`,
   item: menuItem,
   /** An item with a mark at its end while it is on. */
   checkable: `${menuItem} pe-8 data-highlighted:**:text-accent-foreground`,

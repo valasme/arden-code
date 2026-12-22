@@ -121,6 +121,13 @@
  */
 *:focus-visible {
   outline: none;
+}
+
+/*
+ * A menu, popover, dialog or list of choices that has the focus itself keeps its shadow and its edge,
+ * which is all that parts it from the page in the Black theme (#406).
+ */
+*:focus-visible:where(:not([data-slot$="-content"])) {
   box-shadow: none;
 }
 

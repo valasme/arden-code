@@ -95,6 +95,25 @@
 }
 
 /*
+ * The Black theme, for OLED screens: a layer over Dark, so the page has both classes. Every surface
+ * is pure black, whose pixels are off. Nothing is told apart by its surface any more, so borders are
+ * a little stronger than Dark's, and a hovered or selected row is a very dark grey.
+ */
+.black {
+  --background: oklch(0 0 0);
+  --card: oklch(0 0 0);
+  --popover: oklch(0 0 0);
+  --secondary: oklch(0.235 0 0);
+  --muted: oklch(0.235 0 0);
+  --accent: oklch(0.235 0 0);
+  --border: oklch(1 0 0 / 18%);
+  --input: oklch(1 0 0 / 38%); /* 34%, as in Dark, is under 3:1 on black */
+  --sidebar: oklch(0 0 0);
+  --sidebar-accent: oklch(0.235 0 0);
+  --sidebar-border: oklch(1 0 0 / 18%);
+}
+
+/*
  * Windows contrast themes. The browser swaps text, background and border colors for the user's
  * palette. These rules make the tokens that components read follow that palette, so borders and
  * focus outlines stay visible.

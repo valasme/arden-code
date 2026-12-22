@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { cdp } from "vitest/browser";
 
-import { contrastOn, inTheme, surface } from "@/test/colors";
+import { contrastOn, everyTheme, inTheme, surface } from "@/test/colors";
 
 import "@/styles/global.css";
 
@@ -31,7 +31,7 @@ describe("scrollbars", () => {
   // muted block such as a code sample.
   const surfaces = ["background", "sidebar", "popover", "card", "muted"] as const;
 
-  it.each(["light", "dark"] as const)(
+  it.each(everyTheme)(
     "have a thumb that stands out 3:1 from every surface at rest, in the %s theme (#290)",
     (theme) => {
       inTheme(theme);
@@ -51,7 +51,7 @@ describe("scrollbars", () => {
     },
   );
 
-  it.each(["light", "dark"] as const)(
+  it.each(everyTheme)(
     "have a thumb that stands out 3:1 from every surface under the pointer, in the %s theme (#290)",
     (theme) => {
       inTheme(theme);

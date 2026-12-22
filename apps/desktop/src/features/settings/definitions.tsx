@@ -10,10 +10,10 @@ import type {
   RegionalFormat,
   SettingKey,
   Settings,
-  Theme,
 } from "@/ipc/bindings";
 import { rowDetails } from "@/features/sessions/rowDetail";
 import { defaultSettings, zoomRange } from "@/ipc/defaults.gen";
+import { themeModes } from "@/lib/theme";
 
 import { ChoiceControl, RangeControl, ToggleControl } from "./controls";
 import { RegionalPreview } from "./RegionalPreview";
@@ -50,7 +50,6 @@ export interface SettingDefinition {
 const same = defaultSettings;
 
 const startupChoices = ["restore", "fresh"] as const satisfies readonly OnStartup[];
-const themeChoices = ["system", "light", "dark"] as const satisfies readonly Theme[];
 const regionChoices = ["system", "english"] as const satisfies readonly RegionalFormat[];
 const logLevelChoices = ["error", "warn", "info", "debug"] as const satisfies readonly LogLevel[];
 const motionChoices = ["system", "on", "off"] as const satisfies readonly ReduceMotion[];
@@ -142,7 +141,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
         <ChoiceControl
           id={id}
           value={settings.appearance.theme}
-          options={themeChoices.map((value) => ({
+          options={themeModes.map((value) => ({
             value,
             label: t(`settings.appearance.theme.${value}`),
           }))}

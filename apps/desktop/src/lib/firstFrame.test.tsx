@@ -4,6 +4,7 @@ import { defaultSettings } from "@/ipc/defaults.gen";
 import type { Settings, SystemPreferences } from "@/ipc/bindings";
 
 import { FIRST_FRAME_GLOBAL, readFirstFrame } from "./firstFrame";
+import { themeModes } from "./theme";
 
 const darkSettings: Settings = {
   ...defaultSettings,
@@ -42,6 +43,23 @@ describe("readFirstFrame", () => {
     });
     expect(commands).toEqual([]);
   });
+
+  it.each(themeModes)(
+    "draws the first frame in the theme handed over, %s, without asking Rust (#406)",
+    async (theme) => {
+      const commands = runInTauri();
+      const settings = {
+        ...defaultSettings,
+        appearance: { ...defaultSettings.appearance, theme },
+      };
+      Object.assign(globalThis, {
+        [FIRST_FRAME_GLOBAL]: { settings, systemPreferences: greek },
+      });
+
+      await expect(readFirstFrame()).resolves.toEqual({ settings, systemPreferences: greek });
+      expect(commands).toEqual([]);
+    },
+  );
 
   it("takes what was handed over once, so nothing later reads it after it is out of date", async () => {
     runInTauri();

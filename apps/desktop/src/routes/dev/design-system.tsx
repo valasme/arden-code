@@ -2,12 +2,13 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { devPagesEnabled } from "@/lib/devPages";
+import { themeModes } from "@/lib/theme";
 
 import { DesignSystemPage } from "@/dev/DesignSystemPage";
 import { useSettings } from "@/features/settings/useSettings";
 
 const searchSchema = z.object({
-  theme: z.enum(["system", "light", "dark"]).catch("system"),
+  theme: z.enum(themeModes).catch("system"),
   zoom: z.union([z.literal(1), z.literal(1.5), z.literal(2)]).catch(1),
 });
 

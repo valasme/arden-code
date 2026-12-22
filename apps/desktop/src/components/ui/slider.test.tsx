@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { contrastOn, inTheme, surface } from "@/test/colors";
+import { contrastOn, everyTheme, inTheme, surface } from "@/test/colors";
 
 import { Slider } from "./slider";
 
@@ -57,7 +57,7 @@ describe("Slider", () => {
     expect(ends().filled).toBeLessThanOrEqual(1);
   });
 
-  it.each(["light", "dark"] as const)(
+  it.each(everyTheme)(
     "has a track that stands out 3:1 from the page and the cards it sits on, in the %s theme (#290)",
     (theme) => {
       inTheme(theme);

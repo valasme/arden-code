@@ -41,16 +41,18 @@ function fakeSystemTheme(initiallyDark: boolean) {
 const root = document.documentElement;
 const isDark = () => root.classList.contains("dark");
 const isLight = () => root.classList.contains("light");
+const isBlack = () => root.classList.contains("black");
 
 afterEach(() => {
   vi.restoreAllMocks();
-  root.classList.remove("dark", "light");
+  root.classList.remove("dark", "light", "black");
 });
 
 describe("resolveTheme", () => {
   it("uses the chosen theme, or the system's when the mode is system", () => {
     expect(resolveTheme("light", true)).toBe("light");
     expect(resolveTheme("dark", false)).toBe("dark");
+    expect(resolveTheme("black", false)).toBe("black");
     expect(resolveTheme("system", true)).toBe("dark");
     expect(resolveTheme("system", false)).toBe("light");
   });
@@ -65,6 +67,27 @@ describe("applyTheme", () => {
 
     applyTheme("light");
     expect([isDark(), isLight()]).toEqual([false, true]);
+  });
+
+  it("paints Black over Dark, and takes only the black away on the way back to Dark (#406)", () => {
+    fakeSystemTheme(false);
+
+    applyTheme("black");
+    expect([isDark(), isBlack(), isLight()]).toEqual([true, true, false]);
+
+    applyTheme("dark");
+    expect([isDark(), isBlack(), isLight()]).toEqual([true, false, false]);
+  });
+
+  it("never picks Black for a system that is dark (#406)", () => {
+    const system = fakeSystemTheme(true);
+
+    applyTheme("system");
+    expect([isDark(), isBlack()]).toEqual([true, false]);
+
+    system.setDark(false);
+    system.setDark(true);
+    expect([isDark(), isBlack()]).toEqual([true, false]);
   });
 
   it("follows the Windows setting, and switches live when it changes", () => {

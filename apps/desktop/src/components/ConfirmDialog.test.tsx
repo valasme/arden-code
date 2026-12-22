@@ -4,7 +4,7 @@ import { userEvent as realInput } from "vitest/browser";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { animationsDone, holdMotion } from "@/test/animations";
-import { inTheme } from "@/test/colors";
+import { everyTheme, inTheme } from "@/test/colors";
 import { settled } from "@/test/settled";
 
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -80,7 +80,7 @@ function look(name: string) {
 }
 
 describe("ConfirmDialog", () => {
-  it.each(["light", "dark"] as const)("looks like any other dialog in %s", async (theme) => {
+  it.each(everyTheme)("looks like any other dialog in %s", async (theme) => {
     inTheme(theme);
     const dialog = render(
       <Dialog open>

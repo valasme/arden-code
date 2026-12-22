@@ -27,8 +27,8 @@ function declaredIn(css: string, selector: string): Map<string, string> {
 const seesThrough = (value: string | undefined) =>
   value !== undefined && /\/\s*(?:0?\.\d+|\d{1,2}(?:\.\d+)?%)\s*\)/u.test(value);
 
-/** Of `tokens`, the ones whose color lets what is under it show through in the light or dark theme. */
+/** Of `tokens`, the ones whose color lets what is under it show through in any theme. */
 export function translucentIn(tokensCss: string, tokens: readonly string[]): string[] {
-  const themes = [declaredIn(tokensCss, ":root"), declaredIn(tokensCss, ".dark")];
+  const themes = [":root", ".dark", ".black"].map((rule) => declaredIn(tokensCss, rule));
   return tokens.filter((token) => themes.some((theme) => seesThrough(theme.get(token))));
 }

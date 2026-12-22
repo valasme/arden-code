@@ -78,7 +78,7 @@ function PopoverPopup({
       inert={!isOpen}
       finalFocus={false}
       className={cn(
-        "w-72 max-w-(--available-width) origin-(--transform-origin) rounded-lg bg-popover p-3 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none",
+        "w-72 max-w-(--available-width) origin-(--transform-origin) rounded-lg bg-popover p-3 text-popover-foreground shadow-md ring-1 ring-border outline-none",
         slidesFromItsSide,
         className,
       )}

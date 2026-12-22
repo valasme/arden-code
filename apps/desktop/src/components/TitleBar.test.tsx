@@ -6,7 +6,7 @@ import { cdp, page, userEvent as realInput } from "vitest/browser";
 import { z } from "zod";
 
 import { expectNoAccessibilityViolations } from "@/test/axe";
-import { contrastOn, drawn, inTheme, over, surface } from "@/test/colors";
+import { contrastOn, drawn, everyTheme, inTheme, over, surface } from "@/test/colors";
 import { expectWholeOutline, followFocusSource } from "@/test/outline";
 
 import { BarButton, TitleBar } from "./TitleBar";
@@ -408,7 +408,7 @@ describe("The focus outline (#400)", () => {
     },
   );
 
-  it.each(["light", "dark"] as const)(
+  it.each(everyTheme)(
     "stands out 3:1 on the red of Windows' Close, in the %s theme",
     async (theme) => {
       inTheme(theme);
@@ -430,7 +430,7 @@ describe("The focus outline (#400)", () => {
 });
 
 describe("The field that opens the command palette", () => {
-  it.each(["light", "dark"] as const)(
+  it.each(everyTheme)(
     "keeps its shortcut readable while the pointer rests on it, in the %s theme",
     async (theme) => {
       inTheme(theme);

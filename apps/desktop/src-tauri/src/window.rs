@@ -71,27 +71,19 @@ pub fn show_when_first_loaded() -> impl Fn(WebviewWindow, PageLoadPayload<'_>) +
     }
 }
 
-/// The color behind the web page, as red, green, blue and alpha.
+/// The color behind the web page, as red, green, blue and alpha, for the chosen theme. The system's
+/// own light or dark counts only when the setting follows it.
 ///
 /// It must equal the theme's `--background` token (`tokens.css`), so the window is already the
 /// right color before the UI has drawn anything. A contract test compares the two.
 #[must_use]
-pub fn startup_background(dark: bool) -> (u8, u8, u8, u8) {
-    if dark {
-        (10, 10, 10, 255)
-    } else {
-        (255, 255, 255, 255)
-    }
-}
-
-/// Whether the window should start dark: the chosen theme, or Windows' own when it follows Windows.
-#[must_use]
-pub fn starts_dark(theme: ThemeSetting, windows_is_dark: bool) -> bool {
-    match theme {
-        ThemeSetting::Dark => true,
-        ThemeSetting::Light => false,
-        ThemeSetting::System => windows_is_dark,
-    }
+pub fn startup_background(theme: ThemeSetting, system_is_dark: bool) -> (u8, u8, u8, u8) {
+    let gray = match (theme, system_is_dark) {
+        (ThemeSetting::Light, _) | (ThemeSetting::System, false) => 255,
+        (ThemeSetting::Dark, _) | (ThemeSetting::System, true) => 10,
+        (ThemeSetting::Black, _) => 0,
+    };
+    (gray, gray, gray, 255)
 }
 
 /// The theme to give the window itself, so that Windows' menus and title bar buttons match the app.
@@ -101,7 +93,7 @@ pub fn native_theme(theme: ThemeSetting) -> Option<Theme> {
     match theme {
         ThemeSetting::System => None,
         ThemeSetting::Light => Some(Theme::Light),
-        ThemeSetting::Dark => Some(Theme::Dark),
+        ThemeSetting::Dark | ThemeSetting::Black => Some(Theme::Dark),
     }
 }
 
@@ -158,7 +150,7 @@ pub fn prepare_main_window(
     )?;
 
     window.set_theme(native_theme(theme))?;
-    let (r, g, b, a) = startup_background(starts_dark(theme, window.theme()? == Theme::Dark));
+    let (r, g, b, a) = startup_background(theme, window.theme()? == Theme::Dark);
     window.set_background_color(Some(Color(r, g, b, a)))?;
 
     let state_file = paths.window_state_file();
@@ -208,14 +200,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_window_starts_in_the_chosen_theme_or_in_windows_when_it_follows_windows() {
-        assert!(starts_dark(ThemeSetting::Dark, false));
-        assert!(!starts_dark(ThemeSetting::Light, true));
-        assert!(starts_dark(ThemeSetting::System, true));
-        assert!(!starts_dark(ThemeSetting::System, false));
-    }
-
-    #[test]
     fn the_first_frame_script_hands_the_page_the_settings_and_windows_preferences() {
         let mut settings = Settings::default();
         settings.appearance.theme = ThemeSetting::Dark;
@@ -259,5 +243,7 @@ mod tests {
         assert_eq!(native_theme(ThemeSetting::System), None);
         assert_eq!(native_theme(ThemeSetting::Light), Some(Theme::Light));
         assert_eq!(native_theme(ThemeSetting::Dark), Some(Theme::Dark));
+        // Windows and Linux have no black theme of their own: a dark window is the nearest.
+        assert_eq!(native_theme(ThemeSetting::Black), Some(Theme::Dark));
     }
 }

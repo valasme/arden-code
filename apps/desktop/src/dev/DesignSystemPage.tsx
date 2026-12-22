@@ -10,7 +10,7 @@ import { RadioGroup, RadioGroupButton, RadioGroupItem } from "@/components/ui/ra
 import { Select } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { applyTheme, paintTheme, type ThemeMode } from "@/lib/theme";
+import { applyTheme, paintTheme, themeModes, type ThemeMode } from "@/lib/theme";
 
 import { MessageBoxChoicesSample } from "./MessageBoxChoicesSample";
 import { ChangesSample } from "./ChangesSample";
@@ -18,7 +18,6 @@ import { RewindSample } from "./RewindSample";
 import { SessionItemsSample } from "./SessionItemsSample";
 import { colorTokens, textSamples, translucentTokens, typeScale } from "./tokens";
 
-export const themeChoices = ["system", "light", "dark"] as const satisfies readonly ThemeMode[];
 export const zoomChoices = [1, 1.5, 2] as const;
 export type Zoom = (typeof zoomChoices)[number];
 
@@ -121,9 +120,9 @@ export function DesignSystemPage({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Design system</h1>
         <div className="flex flex-wrap gap-6">
-          <fieldset className="flex items-center gap-1 narrow:flex-wrap">
+          <fieldset className="flex flex-wrap items-center gap-1">
             <legend className="sr-only">Theme</legend>
-            {themeChoices.map((choice) => (
+            {themeModes.map((choice) => (
               <Button
                 key={choice}
                 size="sm"
@@ -137,7 +136,7 @@ export function DesignSystemPage({
               </Button>
             ))}
           </fieldset>
-          <fieldset className="flex items-center gap-1 narrow:flex-wrap">
+          <fieldset className="flex flex-wrap items-center gap-1">
             <legend className="sr-only">Zoom</legend>
             {zoomChoices.map((choice) => (
               <Button
