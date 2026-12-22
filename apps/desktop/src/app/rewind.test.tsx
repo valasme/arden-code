@@ -749,6 +749,7 @@ describe("/rewind (ADR 0071)", () => {
     expect(search).toHaveAttribute("aria-activedescendant", dimmed?.id);
     await user.keyboard("{Enter}");
 
+    await animationsDone(list);
     expect(list).toBeVisible();
     expect(rust.callsTo("preview_rewind")).toEqual([]);
   });
