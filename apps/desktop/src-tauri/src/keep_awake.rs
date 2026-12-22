@@ -51,9 +51,10 @@ impl<H, F: Fn(KeepAwake) -> Result<H, String>> Keeper<H, F> {
             // sleep in between.
             let next = wanted.map(|what| (what, self.ask(what)));
             self.held = next;
-        }
-        if self.held.is_none() {
-            self.let_go_at = None;
+            if self.held.is_none() {
+                self.let_go_at = None;
+                tracing::info!("not kept awake any more");
+            }
         }
         self.let_go_at.map(|at| at.saturating_duration_since(now))
     }
