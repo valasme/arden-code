@@ -1,6 +1,6 @@
 [package]
 name = "arden-linux"
-description = "Linux integration for Arden Code: processes, the desktop's settings, the system's name and the desktop entry"
+description = "Linux integration for Arden Code: processes, the desktop's settings, staying awake, the system's name and the desktop entry"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,6 +14,7 @@ arden-core.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
+tracing = "0.1"
 zbus = "5"
 
 [dev-dependencies]

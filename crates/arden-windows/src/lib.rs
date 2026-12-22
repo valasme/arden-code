@@ -1,5 +1,7 @@
 //! Windows integration for Arden Code.
 
+#[cfg(windows)]
+pub mod awake;
 pub mod placement;
 pub mod preferences;
 #[cfg(windows)]

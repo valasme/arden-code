@@ -2,9 +2,9 @@
 //! own for what only it does; the rest of the app asks through here.
 
 #[cfg(target_os = "linux")]
-pub use arden_linux::{preferences, process};
+pub use arden_linux::{awake, preferences, process};
 #[cfg(windows)]
-pub use arden_windows::{preferences, process};
+pub use arden_windows::{awake, preferences, process};
 
 /// Where the page finds which platform it runs on. `src/lib/platform.ts` reads the same name; a
 /// contract test checks that they agree.

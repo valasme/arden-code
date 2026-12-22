@@ -805,6 +805,9 @@
       "settings": "Settings",
       "turn": "Turn"
     },
+    "keepAwake": {
+      "reason": "An agent is working"
+    },
     "notifications": {
       "agents": {
         "claude": "Claude",
