@@ -46,6 +46,10 @@ _Avoid_: exchange, round
 What an agent keeps running in a session while its replies move on, such as a command, a subagent or a workflow, until it finishes or is stopped.
 _Avoid_: task (Claude Code's word for one piece of it), job, bashes, background session (Claude Code's detached sessions, which Arden Code does not have)
 
+**Working**:
+What an agent does while its reply runs without waiting for the user's answer, or while a subagent, a workflow or an MCP call of its background work runs. A command in the background does not count.
+_Avoid_: busy, active, running (which a reply that waits for an answer still is)
+
 **Item**:
 One piece of an agent's reply within a turn: text, thinking, a tool call, a file change, an approval request, a question, an error or a status marker.
 _Avoid_: event, chunk, block
