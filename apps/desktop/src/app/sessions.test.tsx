@@ -9,7 +9,7 @@ import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone, motionDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
-import { sessionNamed, startSessionsRust } from "@/test/sessions";
+import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
 import { App } from "./App";
 
@@ -80,13 +80,15 @@ describe("With no session open", () => {
     ]);
   });
 
-  it("lists the Playground in the sidebar, with no sessions yet", async () => {
+  it("lists the Playground in the sidebar: only its name, and a button for a session there (#410)", async () => {
     startSessionsRust();
     renderApp();
 
-    const playgroundName = await screen.findByRole("heading", { name: "Playground" });
-    expect(playgroundName).toBeVisible();
-    expect(within(sidebar()).getByText("No sessions yet.")).toBeVisible();
+    const section = await screen.findByRole("region", { name: "Playground" });
+    expect(section.textContent).toBe("Playground");
+    expect(
+      within(section).getByRole("button", { name: "New session in the Playground" }),
+    ).toBeVisible();
   });
 
   it("says so when the saved sessions could not be read, with the code", async () => {
@@ -133,6 +135,46 @@ describe("With no session open", () => {
     await screen.findByRole("heading", { name: "What should the Demo agent work on?" });
 
     await expectNoAccessibilityViolations(container);
+  });
+});
+
+const newInPlayground = () =>
+  within(sidebar()).findByRole("button", { name: "New session in the Playground" });
+
+describe("New session in the Playground (#410)", () => {
+  const inFolder = sessionNamed("session-1", "In the folder", "folder-1");
+  const folder = folderProject("folder-1", "my-app", true);
+
+  it("starts a session there from anywhere, and is gone once the Playground has one", async () => {
+    const rust = startSessionsRust({ folders: [folder], sessions: [inFolder] });
+    const user = userEvent.setup();
+    render(<App history={createMemoryHistory({ initialEntries: ["/session/session-1"] })} />);
+    await screen.findByRole("heading", { level: 1, name: "In the folder" });
+
+    await user.click(await newInPlayground());
+
+    await waitFor(() => {
+      expect(rust.callsTo("create_session")).toEqual([{ projectId: "playground", start: null }]);
+    });
+    expect(await screen.findByRole("heading", { level: 1, name: "New session" })).toBeVisible();
+    await waitFor(() => {
+      expect(
+        within(sidebar()).queryByRole("button", { name: "New session in the Playground" }),
+      ).toBeNull();
+    });
+  });
+
+  it("goes to the welcome state's message box, for the Playground, and starts nothing (#210)", async () => {
+    const rust = startSessionsRust({ folders: [folder], sessions: [inFolder] });
+    const user = userEvent.setup();
+    renderApp();
+    expect(await screen.findByRole("button", { name: "Project: my-app" })).toBeVisible();
+
+    await user.click(await newInPlayground());
+
+    expect(await screen.findByRole("button", { name: "Project: Playground" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+    expect(rust.callsTo("create_session")).toHaveLength(0);
   });
 });
 

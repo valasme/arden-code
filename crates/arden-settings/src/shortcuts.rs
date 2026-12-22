@@ -29,6 +29,7 @@ pub const DEFAULT_SHORTCUTS: &[(&str, &[&str])] = &[
     ("session.archive", &[]),
     ("session.unarchive", &[]),
     ("session.delete", &[]),
+    ("session.nextWaiting", &[]),
     ("archived.open", &[]),
     ("plugins.open", &[]),
     ("claudeCode.open", &[]),

@@ -321,6 +321,8 @@ A single **command registry** drives the command palette, menus, tooltips, the c
 
 The command palette is a wide panel high on the screen: a large search line, the commands in their groups with their shortcuts drawn as keys, and the keys that drive it written along the bottom. After the commands, it lists the five sessions used last, and while typing every session whose name or project matches, with matching archived sessions apart ([ADR 0040](adr/0040-finding-sessions-and-removing-projects.md)). A screen reader hears how many results there are and the first of them, then each row the arrow keys go to (#404).
 
+The cheat sheet lists the commands that have a shortcut, in the same groups, with a search that finds one by its name or by its keys ("ctrl+b", "alt left"). A link leads to Keyboard settings, where any other command can be given one (#410).
+
 | Action | Default |
 |---|---|
 | Command palette | Ctrl+K (also Ctrl+Shift+P) |
@@ -330,6 +332,7 @@ The command palette is a wide panel high on the screen: a large search line, the
 | Rename session | F2 |
 | Next permission mode (Claude sessions) | Ctrl+Shift+M |
 | Pin, unpin, archive, unarchive or delete the session | none (menus, command palette) |
+| Go to the next session that waits for an answer | none (command palette) |
 | Settings | Ctrl+, |
 | Plugins | none (sidebar, command palette) |
 | Toggle sidebar / inspector | Ctrl+B / Ctrl+J |
@@ -429,7 +432,7 @@ The decisions and the options turned down are in [ADR 0036](adr/0036-managing-se
 - **New linked session** (Ctrl+Shift+N) starts an empty session in the same project, with the same agent and the same added folders, linked to the open one. Each shows the link to the other.
 - **Copy to linked session** (`/branch`) starts a linked session with a copy of the open one's turns so far and opens it; `/fork` copies it and stays ([ADR 0076](adr/0076-copying-a-session.md), §6.12).
 - **Move to folder…** moves a Claude session to another project, as `/cd` does (§6.12). Its row moves under that project, keeping its pin and links.
-- **Order:** each project's sessions with the most recently used first. A folder project with no sessions in its list is not shown; the Playground always is.
+- **Order:** each project's sessions with the most recently used first. A folder project with no sessions in its list is not shown; the Playground always is, and with none it is only its name and a button that starts a session there (#410).
 - **Remove project** (a folder project's … button or right click) deletes the project and all its sessions, archived ones too, after a confirmation that says how many. The folder on disk stays; the Playground cannot be removed ([ADR 0040](adr/0040-finding-sessions-and-removing-projects.md)).
 - **On startup,** "Restore the last session" opens the session that was opened last, unless it was archived or deleted. A folder opened from the terminal wins.
 - **Focus:** when a row leaves a list, the focus moves to the next row, else the previous one, else New session.

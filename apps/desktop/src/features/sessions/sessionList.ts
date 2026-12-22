@@ -6,11 +6,26 @@ export const PLAYGROUND_ID = "playground";
 
 /** Every session in the list, whichever part of the sidebar lists it. */
 export function allSessions(list: SessionList): SessionSummary[] {
-  return [
-    ...list.pinned,
-    ...list.projects.flatMap((listing) => listing.sessions),
-    ...list.archived,
-  ];
+  return [...sidebarSessions(list), ...list.archived];
+}
+
+/** The sessions the sidebar lists, in its order: the pinned ones, then each project's others. */
+export function sidebarSessions(list: SessionList): SessionSummary[] {
+  return [...list.pinned, ...list.projects.flatMap((listing) => listing.sessions)];
+}
+
+/**
+ * The first session after the one with the id `from` that is `wanted`, in the sidebar's order and
+ * around to those before it. Never `from` itself; with no such session listed, the first of all.
+ */
+export function nextSession(
+  list: SessionList,
+  from: string | undefined,
+  wanted: (session: SessionSummary) => boolean,
+): SessionSummary | undefined {
+  const sessions = sidebarSessions(list);
+  const at = sessions.findIndex((session) => session.id === from);
+  return [...sessions.slice(at + 1), ...sessions.slice(0, Math.max(at, 0))].find(wanted);
 }
 
 /** The session with this id, if the list has it. */
@@ -65,7 +80,7 @@ export function paletteIndex(list: SessionList, untitled: string): PaletteIndex 
         project: projects.get(session.projectId) ?? "",
       }));
   return {
-    current: entries([...list.pinned, ...list.projects.flatMap(({ sessions }) => sessions)]),
+    current: entries(sidebarSessions(list)),
     archived: entries(list.archived),
   };
 }
@@ -110,7 +125,7 @@ export function projectsByUse(list: SessionList): Project[] {
 /** The project of the session used last, archived ones aside, if there is one. */
 export function latestProjectId(list: SessionList): string | undefined {
   let latest: SessionSummary | undefined;
-  for (const session of [...list.pinned, ...list.projects.flatMap(({ sessions }) => sessions)]) {
+  for (const session of sidebarSessions(list)) {
     if (latest === undefined || session.updatedAt > latest.updatedAt) latest = session;
   }
   return latest?.projectId;

@@ -11,7 +11,7 @@ import { noSessions, sessionListQuery, sessionQuery } from "@/ipc/queries";
 import { defaultSettings } from "@/ipc/defaults.gen";
 import { reportFailure, showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
-import { findSession, focusedSessionId } from "@/features/sessions/sessionList";
+import { findSession, focusedSessionId, nextSession } from "@/features/sessions/sessionList";
 import {
   actionsFor,
   type SessionAction,
@@ -185,6 +185,12 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         return foldersBlocked(session.archivedAt !== null, replyStateOf(last)) === null;
       },
     });
+    // What the page knows of each reply is what the sidebar marks (`useReplyState`).
+    const nextWaiting = () =>
+      nextSession(sessionList, openSession, ({ id }) => {
+        const last = queryClient.getQueryData(sessionQuery(id).queryKey)?.turns.at(-1);
+        return replyStateOf(last) === "waiting";
+      });
     const actions: Record<CommandId, Action> = {
       "palette.open": { run: () => setPaletteOpen(true) },
       // A new session works where the open one does, or in the Playground (ADR 0039). The welcome
@@ -255,6 +261,14 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       "session.archive": sessionCommand("archive"),
       "session.unarchive": sessionCommand("unarchive"),
       "session.delete": sessionCommand("delete"),
+      // From the session on screen on, in the sidebar's order, and around (#410).
+      "session.nextWaiting": {
+        run: () => {
+          const next = nextWaiting();
+          if (next) void navigate({ to: "/session/$id", params: { id: next.id } });
+        },
+        enabled: () => nextWaiting() !== undefined,
+      },
       "archived.open": { run: () => void navigate({ to: "/archived" }) },
       "plugins.open": {
         run: () => void navigate({ to: "/plugins/$tab", params: { tab: firstPluginsTab } }),

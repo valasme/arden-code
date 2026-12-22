@@ -30,7 +30,9 @@ test.describe("sessions in the real app", () => {
       expect(existsSync(path.join(app.dataDir, "local", "playground"))).toBe(true);
       const sidebar = app.page.getByRole("complementary", { name: "Sidebar" });
       await expect(sidebar.getByRole("heading", { name: "Playground" })).toBeVisible();
-      await expect(sidebar.getByText("No sessions yet.")).toBeVisible();
+      await expect(
+        sidebar.getByRole("button", { name: "New session in the Playground" }),
+      ).toBeVisible();
     } finally {
       app.kill();
     }

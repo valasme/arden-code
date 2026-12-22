@@ -138,11 +138,13 @@ describe("A sidebar row", () => {
     });
   });
 
-  it("fades out of the Playground before the Playground says it has no sessions", async () => {
+  it("fades out of the Playground, which stays with a button for a new session", async () => {
     const user = await showSidebar([sessionNamed("session-1", "Fix the build")]);
 
     await expectFadesOut("session-1", () => actOn(user, "Fix the build", /^Archive/));
-    expect(within(sidebar()).getByText("No sessions yet.")).toBeVisible();
+    expect(
+      within(sidebar()).getByRole("button", { name: "New session in the Playground" }),
+    ).toBeVisible();
   });
 
   it("fades out with its project's name when it was the project's last session", async () => {

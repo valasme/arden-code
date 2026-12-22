@@ -68,8 +68,13 @@
   "cheatSheet": {
     "command": "Command",
     "description": "Every shortcut, and the command it runs.",
-    "none": "None",
+    "empty": "No shortcut matches.",
+    "keyboardSettings": "Keyboard settings",
+    "more": "Any other command can have a shortcut too.",
+    "search": "Search shortcuts",
+    "searchPlaceholder": "Search by name or keys",
     "shortcut": "Shortcut",
+    "shortcuts": "Shortcuts",
     "title": "Keyboard shortcuts"
   },
   "claudeCode": {
@@ -268,6 +273,7 @@
     "sessionMoveFolder": "Move to folder…",
     "sessionNew": "New session",
     "sessionNewLinked": "New linked session",
+    "sessionNextWaiting": "Go to the next waiting session",
     "sessionPin": "Pin session",
     "sessionRename": "Rename session",
     "sessionUnarchive": "Unarchive session",
@@ -1710,7 +1716,7 @@
     "archived": "Archived",
     "claudeCode": "Claude Code",
     "navigation": "Main navigation",
-    "noSessions": "No sessions yet.",
+    "newInPlayground": "New session in the Playground",
     "pinned": "Pinned",
     "plugins": "Plugins",
     "projects": "Projects",

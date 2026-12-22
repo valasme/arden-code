@@ -1,6 +1,6 @@
 import type { SessionList, SessionSummary } from "@/ipc/bindings";
 
-import { latestProjectId, paletteIndex, paletteSessions } from "./sessionList";
+import { latestProjectId, nextSession, paletteIndex, paletteSessions } from "./sessionList";
 
 const playground = {
   id: "playground",
@@ -68,6 +68,29 @@ const list: SessionList = {
 const ids = (sessions: readonly { id: string }[]) => sessions.map((session) => session.id);
 
 const index = paletteIndex(list, "New session");
+
+const next = (from: string | undefined, ...wanted: string[]) =>
+  nextSession(list, from, ({ id }) => wanted.includes(id))?.id;
+
+describe("nextSession (#410)", () => {
+  it("goes down the sidebar, from Pinned through the projects, and around", () => {
+    const wanted = ["a2", "p1", "pinned"];
+
+    expect(next("pinned", ...wanted)).toBe("p1");
+    expect(next("p1", ...wanted)).toBe("a2");
+    expect(next("a2", ...wanted)).toBe("pinned");
+  });
+
+  it("starts at the top with no session on screen, or an archived one", () => {
+    expect(next(undefined, "p1", "a2")).toBe("p1");
+    expect(next("x1", "p1", "a2")).toBe("p1");
+  });
+
+  it("is never the one it starts from, nor an archived one", () => {
+    expect(next("p1", "p1")).toBeUndefined();
+    expect(next("p1", "x1")).toBeUndefined();
+  });
+});
 
 describe("paletteSessions", () => {
   it("lists the five sessions used last when nothing is typed, pinned ones too, and no archived one", () => {
