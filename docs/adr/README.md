@@ -39,7 +39,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0029](0029-notifications.md) | Notifications | Accepted |
 | [0030](0030-updates.md) | Updates | Accepted |
 | [0031](0031-restarts-and-reset.md) | Starting the app again, and resetting it | Accepted; which folders a reset removes, and its order, superseded by [0084](0084-the-app-owns-its-folders-before-a-reset-empties-them.md) |
-| [0032](0032-the-redesign.md) | The redesign: a calm frame, and the session in the middle | Accepted; motion superseded by [0054](0054-what-moves-and-how.md), the components' shapes by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
+| [0032](0032-the-redesign.md) | The redesign: a calm frame, and the session in the middle | Accepted; motion superseded by [0054](0054-what-moves-and-how.md), the components' shapes by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md), a settings page's width by [0109](0109-black-the-corner-radius-and-one-page-layout.md) |
 | [0033](0033-layout-controls-in-the-title-bar.md) | Layout controls in the title bar | Accepted; the bar with the title bar of Windows superseded by [0107](0107-the-app-always-draws-its-title-bar.md) |
 | [0034](0034-the-logo-and-the-window-menu.md) | The logo and the window menu, apart | Accepted; the bar with the title bar of Windows superseded by [0107](0107-the-app-always-draws-its-title-bar.md) |
 | [0035](0035-saving-sessions.md) | Saving sessions | Accepted; an unreadable file superseded by [0085](0085-only-a-damaged-sessions-file-is-set-aside.md); the save when a request waits is in [0039](0039-working-with-claude.md) |
@@ -63,7 +63,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0053](0053-plugins-through-the-agent-cli.md) | Plugins through the agent CLI | Accepted; its line "Arden Code writes none of them" is superseded by [0079](0079-claude-codes-configuration-on-a-page-of-its-own.md) |
 | [0054](0054-what-moves-and-how.md) | What moves, and how | Accepted; the overlays' tw-animate-css superseded by [0108](0108-base-ui-under-the-components.md) |
 | [0055](0055-the-warm-start-gate-is-on-the-pages-share.md) | The warm start's gate is on the page's share | Accepted; the best of the rounds superseded by [0082](0082-the-start-up-gates-take-the-median-round.md) |
-| [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) | The stock theme and a lighter accessibility bar | Accepted, accessibility superseded by 0067 |
+| [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) | The stock theme and a lighter accessibility bar | Accepted, accessibility superseded by 0067, the radii by [0109](0109-black-the-corner-radius-and-one-page-layout.md) |
 | [0057](0057-linux-x64-as-a-second-platform.md) | Linux x64 as a second platform | Accepted; the tagline superseded by [0105](0105-the-tagline-names-what-ships.md) |
 | [0058](0058-what-replaces-the-job-object-on-linux.md) | What replaces the Job Object on Linux | Accepted |
 | [0059](0059-where-files-live-on-linux.md) | Where files live on Linux | Accepted |
@@ -75,7 +75,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0067](0067-accessibility-comes-back.md) | Accessibility comes back | Accepted |
 | [0068](0068-the-app-icon-on-a-dark-tile.md) | The app icon on a dark tile | Accepted |
 | [0069](0069-slash-commands-claude-code-keeps-to-its-terminal.md) | Slash commands Claude Code keeps to its terminal | Accepted |
-| [0070](0070-changes-in-the-inspector.md) | Changes in the inspector | Accepted |
+| [0070](0070-changes-in-the-inspector.md) | Changes in the inspector | Accepted; the inspector without a session superseded by [0109](0109-black-the-corner-radius-and-one-page-layout.md) |
 | [0071](0071-rewinding-a-claude-session.md) | Rewinding a Claude session | Accepted |
 | [0072](0072-the-rest-of-claude-codes-terminal-only-commands.md) | The rest of Claude Code's terminal-only commands | Accepted |
 | [0073](0073-each-file-change-keeps-its-lines.md) | Each file change keeps its lines | Accepted |
@@ -114,3 +114,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0106](0106-the-narrow-session-view.md) | The narrow session view | Accepted |
 | [0107](0107-the-app-always-draws-its-title-bar.md) | The app always draws its title bar | Accepted |
 | [0108](0108-base-ui-under-the-components.md) | Base UI under the components | Accepted |
+| [0109](0109-black-the-corner-radius-and-one-page-layout.md) | Black, the corner radius, and one page layout | Accepted |

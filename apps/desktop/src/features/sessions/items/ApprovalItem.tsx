@@ -27,7 +27,7 @@ interface ApprovalItemProps {
   onAnswer: AnswerHandler;
 }
 
-/** What the agent's own words say about: the rest of the details is what it would write, as code. */
+/** The actions whose details are the agent's own words. The others' are what it would write: code. */
 const described: ReadonlySet<ApprovalAction> = new Set(["runCommand", "openPage"]);
 
 const answeredIcons = {
