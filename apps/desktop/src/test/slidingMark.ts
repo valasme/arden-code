@@ -12,13 +12,12 @@ export function mark(part: Element = document.body) {
 }
 
 /**
- * Where the mark is drawn on each frame, until it rests on an element or 3s have gone. Motion moves it
- * frame by frame, at most 40ms of its move each, so a move is drawn on a few frames however slowly
- * they come.
+ * Where the mark is drawn on each frame, until it rests on an element or 5s have gone. To see it on
+ * its way, move Motion by the frame first (`motionByTheFrame`).
  */
 export async function markUntilOn(element: () => Element, part?: Element) {
   const drawn: ReturnType<typeof boxOf>[] = [];
-  const end = performance.now() + 3000;
+  const end = performance.now() + 5000;
   while (performance.now() < end) {
     // oxlint-disable-next-line no-await-in-loop -- one look on each frame
     await new Promise((resolve) => requestAnimationFrame(resolve));

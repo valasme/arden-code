@@ -1,7 +1,6 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { page } from "vitest/browser";
 
 import type { ChangedFile, InstalledPlugin, PermissionRule, Skill } from "@/ipc/bindings";
 import { closing } from "@/lib/motion";
@@ -9,7 +8,9 @@ import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone, catchFadeOut, frameDrawn } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { motionByTheFrame } from "@/test/motionByTheFrame";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
+import { sizeWindow } from "@/test/windowSize";
 
 import { App } from "./App";
 
@@ -42,7 +43,7 @@ const topOf = (row: HTMLElement) =>
   row.getBoundingClientRect().top - (row.parentElement?.getBoundingClientRect().top ?? 0);
 
 /** What `look` sees on each frame until `done`, for `most` milliseconds at most. */
-async function eachFrame<T>(look: () => T, done: (seen: T) => boolean, most = 3000): Promise<T[]> {
+async function eachFrame<T>(look: () => T, done: (seen: T) => boolean, most = 5000): Promise<T[]> {
   const seen: T[] = [];
   const end = performance.now() + most;
   while (performance.now() < end) {
@@ -89,7 +90,7 @@ const namesIn = (rows: HTMLElement, name = "h2, code") =>
   );
 
 beforeEach(async () => {
-  await page.viewport(1280, 800);
+  await sizeWindow(1280, 800);
   useLayoutStore.setState(useLayoutStore.getInitialState());
   useOverlayStore.setState(useOverlayStore.getInitialState());
 });
@@ -126,6 +127,7 @@ describe("A row that leaves its list (ADR 0110)", () => {
     const under = rowOf(rows, "First try");
     const [from, to] = [topOf(under), topOf(leaving)];
     const fades = catchFadeOut(() => (leaving.isConnected ? leaving : null));
+    motionByTheFrame();
 
     await user.click(within(leaving).getByRole("button", { name: "Unarchive" }));
 
@@ -318,6 +320,7 @@ describe("A row of each list on a page (ADR 0110)", () => {
       },
     });
     await screen.findByText("No allow rules.", { exact: false });
+    motionByTheFrame();
 
     await user.type(screen.getByRole("textbox", { name: /Rule/ }), "Read{Enter}");
 
@@ -354,6 +357,7 @@ describe("A row of each list on a page (ADR 0110)", () => {
     await animationsDone(document.body);
     const moving = rowOf(rows, "tidy");
     skills = [skill("tidy", null), skill("deploy", 50), skill("greet", 10)];
+    motionByTheFrame();
 
     await user.click(within(moving).getByRole("radio", { name: "Off" }));
 
@@ -406,6 +410,7 @@ describe("A changed file (ADR 0110)", () => {
     within(leaving).getByRole("button").focus();
     const fades = catchFadeOut(() => (leaving.isConnected ? leaving : null));
     files = ["a.rs", "c.rs", "d.rs"].map(file);
+    motionByTheFrame();
 
     // As when the person comes back to the window: a click on Refresh would take the focus.
     globalThis.dispatchEvent(new Event("focus"));

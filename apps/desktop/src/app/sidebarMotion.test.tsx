@@ -1,7 +1,6 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { page } from "vitest/browser";
 
 import type { ReduceMotion, Session } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
@@ -10,8 +9,10 @@ import { useSessionDialogsStore } from "@/state/sessionDialogs";
 import { closing } from "@/lib/motion";
 import { animationsDone, catchDisclosureMoves, catchFadeOut, motionDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { motionByTheFrame } from "@/test/motionByTheFrame";
 import { boxOf, mark, markUntilOn } from "@/test/slidingMark";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
+import { sizeWindow } from "@/test/windowSize";
 
 import { App } from "./App";
 
@@ -44,12 +45,12 @@ const restingInPinned = (row: HTMLElement | null) =>
 /**
  * Where a row is drawn on each frame until it has `arrived`, moved from its place in the list. A
  * session's action lands some frames after its menu item is clicked, later when the machine is
- * busy, so the frames run until then, for 3s at most. Motion moves a row frame by frame, at most
- * 40ms of its move each, so a move is drawn on a few frames however slowly they come.
+ * busy, so the frames run until then, for 5s at most. Move Motion by the frame first
+ * (`motionByTheFrame`), or a busy machine can draw none of the move.
  */
 async function framesOf(id: string, arrived: (row: HTMLElement | null) => boolean) {
   const frames: { y: number }[] = [];
-  const end = performance.now() + 3000;
+  const end = performance.now() + 5000;
   while (performance.now() < end) {
     // oxlint-disable-next-line no-await-in-loop -- one look at the row on each frame
     await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -103,7 +104,7 @@ async function actOn(user: ReturnType<typeof userEvent.setup>, title: string, ac
 }
 
 beforeEach(async () => {
-  await page.viewport(1280, 800);
+  await sizeWindow(1280, 800);
   useLayoutStore.setState(useLayoutStore.getInitialState());
   useOverlayStore.setState(useOverlayStore.getInitialState());
   useSessionDialogsStore.setState(useSessionDialogsStore.getInitialState());
@@ -117,6 +118,7 @@ afterEach(() => {
 describe("A sidebar row", () => {
   it("moves up to Pinned from where it was when its session is pinned", async () => {
     const user = await twoSessions();
+    motionByTheFrame();
     await actOn(user, "Fix the build", /^Pin/);
 
     const frames = await framesOf("session-1", restingInPinned);
@@ -275,6 +277,7 @@ describe("The open tab's mark", () => {
     expect(mark(sidebar()), "it rests at first").toEqual(boxOf(appearance));
     const keyboard = await tab("Keyboard");
 
+    motionByTheFrame();
     await user.click(keyboard);
     const drawn = await markUntilOn(() => keyboard, sidebar());
 
