@@ -4,6 +4,8 @@
 - Date: 2026-12-10
 - Supersedes the parts of [0031](0031-restarts-and-reset.md) on which folders a reset removes and in what order (issue
   #283).
+- When a start takes the lock, and what a start that cannot take it does, superseded by
+  [0112](0112-a-start-gives-d-bus-a-limit-and-never-shares-the-folders.md).
 
 ## Context
 

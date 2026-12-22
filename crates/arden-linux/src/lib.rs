@@ -5,4 +5,8 @@
 
 pub mod preferences;
 pub mod process;
+#[cfg(target_os = "linux")]
+pub mod session_bus;
+#[cfg(target_os = "linux")]
+pub mod single_instance;
 pub mod system;

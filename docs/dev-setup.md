@@ -174,6 +174,8 @@ The root scripts work the same. A few things differ:
 - **Files** follow the XDG base directories (ADR 0059): settings in `~/.config/io.github.valasme.arden`, and
   sessions, logs and crash reports in `~/.local/share/io.github.valasme.arden`.
 - **The terminal command** is the app itself: `target/debug/arden-code .` opens this folder in the running copy.
+- **The Rust tests** start a D-Bus daemon of their own, so they need the `dbus-daemon` program. Most systems have
+  it; where they do not, it is in the package of that name.
 - **The end-to-end test** drives the real window through WebDriver (ADR 0063). Install WebKitGTK's driver and
   Tauri's, then run it; without a desktop, wrap it in a virtual X server:
 

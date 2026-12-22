@@ -89,7 +89,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0081](0081-a-permission-rules-tool-name-may-have-a-hyphen.md) | A permission rule's tool name may have a hyphen | Accepted |
 | [0082](0082-the-start-up-gates-take-the-median-round.md) | The start-up gates take the median round | Accepted |
 | [0083](0083-test-coverage-is-not-measured.md) | Test coverage is not measured | Accepted |
-| [0084](0084-the-app-owns-its-folders-before-a-reset-empties-them.md) | The app owns its folders before a reset empties them | Accepted |
+| [0084](0084-the-app-owns-its-folders-before-a-reset-empties-them.md) | The app owns its folders before a reset empties them | Accepted; when the lock is taken superseded by [0112](0112-a-start-gives-d-bus-a-limit-and-never-shares-the-folders.md) |
 | [0085](0085-only-a-damaged-sessions-file-is-set-aside.md) | Only a damaged sessions file is set aside | Accepted |
 | [0086](0086-settings-json-is-kept-before-anything-replaces-it.md) | `settings.json` is kept before anything replaces it | Accepted |
 | [0087](0087-settings-changes-are-made-one-at-a-time.md) | Settings changes are made one at a time | Accepted |
@@ -116,3 +116,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0108](0108-base-ui-under-the-components.md) | Base UI under the components | Accepted |
 | [0109](0109-black-the-corner-radius-and-one-page-layout.md) | Black, the corner radius, and one page layout | Accepted |
 | [0110](0110-motion-where-it-says-something.md) | Motion wherever it says something | Accepted |
+| [0112](0112-a-start-gives-d-bus-a-limit-and-never-shares-the-folders.md) | A start gives D-Bus a limit, and never shares the folders | Accepted |

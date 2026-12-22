@@ -205,6 +205,7 @@ dependencies = [
  "arden-core",
  "gtk",
  "tempfile",
+ "zbus",
 ]
 
 [[package]]

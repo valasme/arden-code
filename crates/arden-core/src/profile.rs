@@ -8,6 +8,8 @@
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
 use std::path::Path;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use crate::APP_IDENTIFIER;
 use crate::paths::AppPaths;
@@ -45,6 +47,9 @@ pub fn claim(folder: &Path) -> io::Result<bool> {
     Ok(true)
 }
 
+/// How often a start that waits for the folders tries to take hold of them.
+const POLL: Duration = Duration::from_millis(50);
+
 /// The app's folders, held by this start of the app: no other start can hold them until this one
 /// lets go, or ends. Only the start that holds them may reset them.
 #[derive(Debug)]
@@ -71,6 +76,24 @@ impl ProfileLock {
             Ok(()) => Ok(Some(Self { paths, _file: file })),
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Error(error)) => Err(error),
+        }
+    }
+
+    /// Takes hold of the folders as [`Self::acquire`] does, and tries again for as long as
+    /// `patience` while another start holds them: one that is ending holds them until its process
+    /// is gone. Returns `None` when the other start still holds them after that.
+    ///
+    /// # Errors
+    ///
+    /// Returns the problem when the lock file cannot be made or locked.
+    pub fn acquire_within(paths: &AppPaths, patience: Duration) -> io::Result<Option<Self>> {
+        let deadline = Instant::now() + patience;
+        loop {
+            let held = Self::acquire(paths.clone())?;
+            if held.is_some() || Instant::now() >= deadline {
+                return Ok(held);
+            }
+            thread::sleep(POLL);
         }
     }
 
@@ -160,6 +183,35 @@ mod tests {
 
         drop(first);
         assert!(ProfileLock::acquire(paths(&data)).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_start_waits_for_the_folders_of_one_that_is_ending() {
+        let data = tempfile::tempdir().unwrap();
+        let ending = ProfileLock::acquire(paths(&data)).unwrap().unwrap();
+
+        let held = thread::scope(|scope| {
+            let next =
+                scope.spawn(|| ProfileLock::acquire_within(&paths(&data), Duration::from_secs(10)));
+            thread::sleep(Duration::from_millis(150));
+            assert!(!next.is_finished(), "the folders are still held");
+            drop(ending);
+            next.join().unwrap()
+        });
+
+        assert!(held.unwrap().is_some());
+    }
+
+    #[test]
+    fn a_start_gives_up_on_folders_that_stay_held() {
+        let data = tempfile::tempdir().unwrap();
+        let _running = ProfileLock::acquire(paths(&data)).unwrap().unwrap();
+        let asked = Instant::now();
+
+        let held = ProfileLock::acquire_within(&paths(&data), Duration::from_millis(150)).unwrap();
+
+        assert!(held.is_none());
+        assert!(asked.elapsed() >= Duration::from_millis(150));
     }
 
     #[test]

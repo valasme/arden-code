@@ -17,6 +17,7 @@ mod restarter;
 mod saves;
 mod sessions;
 mod settings;
+mod single_instance;
 mod snap_layouts;
 mod updates;
 mod webview;
@@ -641,14 +642,17 @@ fn refuse_arguments_that_are_not_text() {
 /// How long a reset keeps trying a file that another program has open for a moment.
 const RESET_PATIENCE: std::time::Duration = std::time::Duration::from_secs(3);
 
+/// How long a start waits for the app's folders while another copy, one that is ending, holds them.
+const FOLDERS_PATIENCE: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// What happened before the window was made, kept for the logs, which start later.
 struct BeforeStart {
     /// When this start replaces another: whether that one, and all it started, ended in time, or
     /// why the platform could not say.
     previous_ended: Option<std::io::Result<bool>>,
-    /// The app's folders, held by this start for as long as it runs. `None` when another start
-    /// holds them, and then this one, a second launch, leaves them alone.
-    lock: std::io::Result<Option<ProfileLock>>,
+    /// The app's folders, held by this start for as long as it runs, or why they could not be. A
+    /// start that finds another holding them ends, and never gets here.
+    lock: std::io::Result<ProfileLock>,
     /// Whether a reset that was asked for was done.
     reset: Result<bool, arden_core::reset::Unfinished>,
 }
@@ -663,10 +667,8 @@ impl BeforeStart {
             ),
             Some(Ok(true)) | None => {}
         }
-        match &self.lock {
-            Ok(Some(_)) => {}
-            Ok(None) => tracing::info!("another start is using the app's folders"),
-            Err(error) => tracing::warn!(%error, "the app's folders could not be held"),
+        if let Err(error) = &self.lock {
+            tracing::warn!(%error, "the app's folders could not be held");
         }
         match &self.reset {
             Ok(true) => tracing::info!("Arden Code reset itself"),
@@ -685,15 +687,40 @@ impl BeforeStart {
     }
 }
 
-/// What has to happen before the window is made: when this start replaces another, waiting for it
-/// to end; then taking hold of the app's folders; and then, only for the start that holds them, a
-/// reset that was asked for. A second launch never resets the folders of the start it hands over to.
-fn prepare_before_start() -> BeforeStart {
-    let previous_ended = restart::wait_for_previous();
-    let lock = ProfileLock::acquire(early_paths());
+/// Takes hold of the app's folders, or ends this start, saying why: two copies that write the same
+/// files would each undo what the other saved. `alone` says whether this is known to be the one
+/// copy in the desktop session. Only then does it go on with folders that cannot be held at all,
+/// such as on a disk that has no locks.
+fn hold_the_folders_or_end(alone: bool) -> std::io::Result<ProfileLock> {
+    let paths = early_paths();
+    let folders = format!("{} and {}", paths.config.display(), paths.local.display());
+    match ProfileLock::acquire_within(&paths, FOLDERS_PATIENCE) {
+        Ok(Some(lock)) => return Ok(lock),
+        Ok(None) => eprintln!(
+            "Another copy of Arden Code is using its folders, {folders}, and did not end within {} \
+             seconds. Close it, or end its process, and start Arden Code again.",
+            FOLDERS_PATIENCE.as_secs()
+        ),
+        Err(error) if alone => return Err(error),
+        Err(error) => eprintln!(
+            "Arden Code could not hold its folders, {folders}, and cannot tell whether another \
+             copy is using them: {error}"
+        ),
+    }
+    std::process::exit(1)
+}
+
+/// What has to happen before the window is made, once this is the one copy of the app: taking hold
+/// of the app's folders, and then a reset that was asked for. A second launch never gets here, so
+/// it never resets the folders of the copy it hands over to.
+fn prepare_before_window(
+    previous_ended: Option<std::io::Result<bool>>,
+    alone: bool,
+) -> BeforeStart {
+    let lock = hold_the_folders_or_end(alone);
     let reset = match &lock {
-        Ok(Some(lock)) => arden_core::reset::apply_pending(lock, RESET_PATIENCE),
-        _ => Ok(false),
+        Ok(lock) => arden_core::reset::apply_pending(lock, RESET_PATIENCE),
+        Err(_) => Ok(false),
     };
     BeforeStart {
         previous_ended,
@@ -737,24 +764,18 @@ pub fn run() {
     if restarter::wanted() {
         restarter::run();
     }
-    let before_start = prepare_before_start();
+    let previous_ended = restart::wait_for_previous();
+    // A second launch ends here, or on Windows as the first plugin starts, and brings the first
+    // window forward.
+    #[cfg(target_os = "linux")]
+    let copy = single_instance::RunningCopy::claim_or_end();
+    let tauri = tauri::Builder::default();
+    #[cfg(windows)]
+    let tauri = tauri.plugin(single_instance::plugin());
     let builder = specta_builder();
     let saves = saves::Saves::start();
 
-    let app = tauri::Builder::default()
-        // This plugin must come first. A second launch ends here and brings the first window forward.
-        .plugin(tauri_plugin_single_instance::init(
-            |app, arguments, working_directory| {
-                let arguments: Vec<std::ffi::OsString> =
-                    arguments.into_iter().map(Into::into).collect();
-                open_folder_asked_for(
-                    app,
-                    &arguments,
-                    Some(std::path::Path::new(&working_directory)),
-                );
-                window::focus_main_window(app);
-            },
-        ))
+    let app = tauri
         .plugin(navigation::guard())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
@@ -766,6 +787,12 @@ pub fn run() {
         })
         .invoke_handler(on_the_saving_worker(&saves, builder.invoke_handler()))
         .setup(move |app| {
+            #[cfg(target_os = "linux")]
+            let alone = copy.is_known_to_be_alone();
+            // The plugin ended this launch if another copy runs.
+            #[cfg(windows)]
+            let alone = true;
+            let before_start = prepare_before_window(previous_ended, alone);
             builder.mount_events(app);
             app.manage(saves);
             let paths = resolve_paths(app)?;
@@ -775,7 +802,7 @@ pub fn run() {
             app.manage(start_diagnostics(app, &paths, ui_level(log_level)));
             before_start.log();
             app.manage(commands::ResetNotice::after(&before_start.reset));
-            if let Ok(Some(lock)) = before_start.lock {
+            if let Ok(lock) = before_start.lock {
                 app.manage(lock);
             }
             let settings = SettingsService::start(&paths.config);
@@ -817,6 +844,8 @@ pub fn run() {
                 &arguments,
                 std::env::current_dir().ok().as_deref(),
             );
+            #[cfg(target_os = "linux")]
+            copy.receive(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())
