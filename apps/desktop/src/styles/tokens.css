@@ -30,7 +30,7 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.45rem;
+  --radius: 0.45rem; /* the Corner radius setting at Default; its other choices are below */
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -111,6 +111,23 @@
   --sidebar: oklch(0 0 0);
   --sidebar-accent: oklch(0.235 0 0);
   --sidebar-border: oklch(1 0 0 / 18%);
+}
+
+/*
+ * The Corner radius setting (#407), which lib/appearance.ts puts on the root. Every corner follows
+ * --radius (theme.css), except what is round by its meaning: a switch, a radio button, a slider and
+ * a status dot.
+ */
+:root[data-corner-radius="none"] {
+  --radius: 0rem;
+}
+
+:root[data-corner-radius="small"] {
+  --radius: 0.25rem;
+}
+
+:root[data-corner-radius="large"] {
+  --radius: 0.75rem;
 }
 
 /*

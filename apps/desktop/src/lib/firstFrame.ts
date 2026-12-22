@@ -5,6 +5,7 @@ import { fallbackSystemPreferences } from "@/features/settings/systemPreferences
 import { commands, type Settings, type SystemPreferences } from "@/ipc/bindings";
 import { defaultSettings } from "@/ipc/defaults.gen";
 
+import { cornerRadii } from "./appearance";
 import { themeModes } from "./theme";
 
 /**
@@ -29,6 +30,7 @@ const firstFrameShape = z.object({
     general: z.object({}),
     appearance: z.object({
       theme: z.enum(themeModes),
+      cornerRadius: z.enum(cornerRadii),
       zoom: z.number(),
       followTextSize: z.boolean(),
       codeFontSize: z.number(),

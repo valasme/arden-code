@@ -6,7 +6,7 @@ import { App } from "@/app/App";
 import { claudeCodeTabs } from "@/features/claudeCode/tabs";
 import { pluginsTabs } from "@/features/plugins/tabs";
 import { settingsTabs } from "@/features/settings/tabs";
-import type { ChangeBody, Detection, Item, Session, Theme, Turn } from "@/ipc/bindings";
+import type { ChangeBody, Detection, Item, Session, Settings, Turn } from "@/ipc/bindings";
 
 import { folderProject, sessionNamed, startSessionsRust } from "./sessions";
 
@@ -111,10 +111,17 @@ export const everyPage = [
 ];
 
 /** The app with something on every page, opened at `route`. */
-export async function openPage(route: string, theme: Theme = "system") {
+export async function openPage(
+  route: string,
+  {
+    theme = "system",
+    cornerRadius = "default",
+  }: Partial<Pick<Settings["appearance"], "theme" | "cornerRadius">> = {},
+) {
   await page.viewport(1280, 800);
   startSessionsRust({
     theme,
+    cornerRadius,
     transcriptView: "verbose",
     others: {
       read_logs: { entries: [], unreadable: 0, limited: false },

@@ -65,6 +65,7 @@ afterEach(() => {
   root.classList.remove("dark", "light", "black");
   root.removeAttribute("style");
   root.removeAttribute("data-motion");
+  root.removeAttribute("data-corner-radius");
 });
 
 function renderApp(path = "/") {
@@ -314,6 +315,30 @@ describe("the appearance settings", () => {
 
     await waitFor(() => {
       expect(getComputedStyle(root).fontSize).toBe("12.8px");
+    });
+  });
+
+  it("round the corners of the whole app as the Corner radius setting says, as it is chosen (#407)", async () => {
+    const user = userEvent.setup();
+    startApp({
+      settings: settingsWith({ appearance: { cornerRadius: "large" } }),
+      savedAs: settingsWith({ appearance: { cornerRadius: "none" } }),
+    });
+    renderApp("/settings/appearance");
+    const list = await screen.findByRole("list", { name: "Appearance" });
+    const corner = () => getComputedStyle(list).borderTopLeftRadius;
+    await waitFor(() => {
+      expect(corner()).toBe("12px");
+    });
+
+    await user.click(
+      within(screen.getByRole("radiogroup", { name: "Corner radius" })).getByRole("radio", {
+        name: "None",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(corner()).toBe("0px");
     });
   });
 

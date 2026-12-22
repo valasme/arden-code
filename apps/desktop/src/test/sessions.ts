@@ -10,6 +10,7 @@ import type {
   BackgroundWork,
   Catalog,
   Changes,
+  CornerRadius,
   Detection,
   ErrorCode,
   FileMatch,
@@ -199,6 +200,8 @@ interface Options {
    * `startSessionsRust` takes it off again as the test ends.
    */
   theme?: Theme;
+  /** The Corner radius setting (#407): Default by default, and again as the test ends. */
+  cornerRadius?: CornerRadius;
   /** The Reduce motion setting (ADR 0023). Same as the system by default. */
   reduceMotion?: ReduceMotion;
   /** How much a session's row in the sidebar shows (#239). Title only by default. */
@@ -290,6 +293,7 @@ export function startSessionsRust({
   usageLimits = { report: "unknown", windows: [] },
   transcriptView = "normal",
   theme = "system",
+  cornerRadius = "default",
   reduceMotion = "system",
   zoom = 100,
   rowDetail = "title",
@@ -353,6 +357,11 @@ export function startSessionsRust({
     // The page leaves the zoom on the root element: the next test starts at 100% again.
     onTestFinished(() => {
       document.documentElement.style.removeProperty("--zoom");
+    });
+  }
+  if (cornerRadius !== "default") {
+    onTestFinished(() => {
+      delete document.documentElement.dataset.cornerRadius;
     });
   }
   if (theme !== "system") {
@@ -464,7 +473,7 @@ export function startSessionsRust({
         case "get_settings": {
           return settingsWith({
             general: { regionalFormat },
-            appearance: { theme, transcriptView, reduceMotion, rowDetail, zoom },
+            appearance: { theme, cornerRadius, transcriptView, reduceMotion, rowDetail, zoom },
             agents: { allowBypassPermissions },
           });
         }

@@ -18,7 +18,10 @@ import { expect, launchApp, test } from "./fixtures";
 const settingsFile = z.object({
   $schema: z.string(),
   version: z.number(),
-  appearance: z.object({ theme: z.enum(["system", "light", "dark", "black"]) }),
+  appearance: z.object({
+    theme: z.enum(["system", "light", "dark", "black"]),
+    cornerRadius: z.enum(["none", "small", "default", "large"]),
+  }),
 });
 
 const configFolder = (dataDir: string) => path.join(dataDir, "config");
@@ -48,6 +51,15 @@ async function openAppearance(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
 }
 
+/** The corner of the list the Appearance settings are in, as the window draws it. */
+const corner = (page: Page) =>
+  page
+    .getByRole("list", { name: "Appearance" })
+    .evaluate((list) => getComputedStyle(list).borderTopLeftRadius);
+
+const cornerRadius = (page: Page, name: string) =>
+  page.getByRole("radiogroup", { name: "Corner radius" }).getByRole("radio", { name });
+
 test.describe("settings in the real app", () => {
   test("creates the settings file and its schema on the first launch", async () => {
     const app = await launchApp();
@@ -61,6 +73,7 @@ test.describe("settings in the real app", () => {
         general: { onStartup: "restore", checkForUpdates: true, regionalFormat: "system" },
         appearance: {
           theme: "system",
+          cornerRadius: "default",
           zoom: 100,
           followTextSize: true,
           codeFontSize: 13,
@@ -91,6 +104,35 @@ test.describe("settings in the real app", () => {
       expect(schema.type).toBe("object");
     } finally {
       app.kill();
+    }
+  });
+
+  test("rounds the corners as chosen at once, and still does after a restart (#407)", async () => {
+    const dataDir = newDataDir();
+    try {
+      const first = await launchApp({ dataDir });
+      try {
+        await openAppearance(first.page);
+
+        await cornerRadius(first.page, "None").click();
+
+        await expect.poll(() => corner(first.page)).toBe("0px");
+        await expect.poll(() => readSettings(dataDir).appearance.cornerRadius).toBe("none");
+        await first.close();
+      } finally {
+        first.kill();
+      }
+
+      const second = await launchApp({ dataDir });
+      try {
+        await openAppearance(second.page);
+        await expect(cornerRadius(second.page, "None")).toBeChecked();
+        expect(await corner(second.page)).toBe("0px");
+      } finally {
+        second.kill();
+      }
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
     }
   });
 

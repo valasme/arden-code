@@ -35,6 +35,18 @@ pub enum Theme {
     Black,
 }
 
+/// How round corners are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum CornerRadius {
+    /// Square corners. What is a circle by its meaning, such as a radio button, stays one.
+    None,
+    Small,
+    #[default]
+    Default,
+    Large,
+}
+
 /// What the app does when it starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "lowercase")]
@@ -144,6 +156,8 @@ impl Default for General {
 pub struct Appearance {
     /// Light, dark, or follow the system.
     pub theme: Theme,
+    /// How round corners are.
+    pub corner_radius: CornerRadius,
     /// How large everything is, from 80 to 200 percent.
     pub zoom: u16,
     /// Make the app larger or smaller with the system's text size setting, on top of the zoom.
@@ -168,6 +182,7 @@ impl Default for Appearance {
     fn default() -> Self {
         Self {
             theme: Theme::default(),
+            corner_radius: CornerRadius::default(),
             zoom: 100,
             follow_text_size: true,
             code_font_size: 13,
@@ -365,6 +380,7 @@ pub enum SettingChange {
     GeneralCheckForUpdates(bool),
     GeneralRegionalFormat(RegionalFormat),
     AppearanceTheme(Theme),
+    AppearanceCornerRadius(CornerRadius),
     AppearanceZoom(u16),
     AppearanceFollowTextSize(bool),
     AppearanceCodeFontSize(u8),
@@ -392,6 +408,7 @@ pub enum SettingKey {
     GeneralCheckForUpdates,
     GeneralRegionalFormat,
     AppearanceTheme,
+    AppearanceCornerRadius,
     AppearanceZoom,
     AppearanceFollowTextSize,
     AppearanceCodeFontSize,
@@ -413,11 +430,12 @@ pub enum SettingKey {
 
 impl SettingKey {
     /// Every setting.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::GeneralOnStartup,
         Self::GeneralCheckForUpdates,
         Self::GeneralRegionalFormat,
         Self::AppearanceTheme,
+        Self::AppearanceCornerRadius,
         Self::AppearanceZoom,
         Self::AppearanceFollowTextSize,
         Self::AppearanceCodeFontSize,
@@ -447,6 +465,7 @@ impl Settings {
             SettingChange::GeneralCheckForUpdates(value) => self.general.check_for_updates = value,
             SettingChange::GeneralRegionalFormat(value) => self.general.regional_format = value,
             SettingChange::AppearanceTheme(value) => self.appearance.theme = value,
+            SettingChange::AppearanceCornerRadius(value) => self.appearance.corner_radius = value,
             SettingChange::AppearanceZoom(value) => self.appearance.zoom = value,
             SettingChange::AppearanceFollowTextSize(value) => {
                 self.appearance.follow_text_size = value;
@@ -683,6 +702,9 @@ impl Settings {
                 self.general.regional_format = defaults.general.regional_format;
             }
             SettingKey::AppearanceTheme => self.appearance.theme = defaults.appearance.theme,
+            SettingKey::AppearanceCornerRadius => {
+                self.appearance.corner_radius = defaults.appearance.corner_radius;
+            }
             SettingKey::AppearanceZoom => self.appearance.zoom = defaults.appearance.zoom,
             SettingKey::AppearanceFollowTextSize => {
                 self.appearance.follow_text_size = defaults.appearance.follow_text_size;
@@ -805,6 +827,7 @@ mod tests {
         assert!(settings.general.check_for_updates);
         assert_eq!(settings.general.regional_format, RegionalFormat::System);
         assert_eq!(settings.appearance.theme, Theme::System);
+        assert_eq!(settings.appearance.corner_radius, CornerRadius::Default);
         assert_eq!(settings.appearance.zoom, 100);
         assert!(settings.appearance.follow_text_size);
         assert_eq!(settings.appearance.code_font_size, 13);
@@ -837,6 +860,7 @@ mod tests {
                 },
                 "appearance": {
                     "theme": "system",
+                    "cornerRadius": "default",
                     "zoom": 100,
                     "followTextSize": true,
                     "codeFontSize": 13,
@@ -880,6 +904,7 @@ mod tests {
         settings.apply(SettingChange::GeneralRegionalFormat(
             RegionalFormat::English,
         ));
+        settings.apply(SettingChange::AppearanceCornerRadius(CornerRadius::None));
         settings.apply(SettingChange::AppearanceZoom(150));
         settings.apply(SettingChange::AppearanceFollowTextSize(false));
         settings.apply(SettingChange::AppearanceCodeFontSize(16));
@@ -909,6 +934,7 @@ mod tests {
         assert!(!settings.general.check_for_updates);
         assert_eq!(settings.general.regional_format, RegionalFormat::English);
         assert!(!settings.appearance.follow_text_size);
+        assert_eq!(settings.appearance.corner_radius, CornerRadius::None);
         assert_eq!(settings.appearance.zoom, 150);
         assert_eq!(settings.appearance.code_font_size, 16);
         assert!(settings.appearance.code_ligatures);
@@ -963,6 +989,7 @@ mod tests {
             RegionalFormat::English,
         ));
         settings.apply(SettingChange::AppearanceTheme(Theme::Dark));
+        settings.apply(SettingChange::AppearanceCornerRadius(CornerRadius::None));
         settings.apply(SettingChange::AppearanceZoom(150));
         settings.apply(SettingChange::AppearanceFollowTextSize(false));
         settings.apply(SettingChange::AppearanceCodeFontSize(16));
@@ -1284,7 +1311,7 @@ mod tests {
     #[test]
     fn unknown_keys_are_ignored_so_a_schema_reference_or_a_future_setting_does_no_harm() {
         let settings: Settings = serde_json::from_str(
-            r#"{"$schema":"./settings.schema.json","version":1,"general":{"onStartup":"restore","checkForUpdates":true,"regionalFormat":"windows","future":1},"appearance":{"theme":"dark","zoom":100,"followTextSize":true,"codeFontSize":13,"codeLigatures":false,"reduceMotion":"system","smoothScrolling":true,"showStatusBar":true,"transcriptView":"normal","rowDetail":"title"},"layout":{"sidebarWidth":260,"inspectorWidth":320},"notifications":{"desktop":true},"agents":{"showUsageLimits":true,"allowBypassPermissions":false},"keyboard":{"shortcuts":{}},"advanced":{"logLevel":"info","developerMode":false,"hardwareAcceleration":true},"extra":1}"#,
+            r#"{"$schema":"./settings.schema.json","version":1,"general":{"onStartup":"restore","checkForUpdates":true,"regionalFormat":"windows","future":1},"appearance":{"theme":"dark","cornerRadius":"default","zoom":100,"followTextSize":true,"codeFontSize":13,"codeLigatures":false,"reduceMotion":"system","smoothScrolling":true,"showStatusBar":true,"transcriptView":"normal","rowDetail":"title"},"layout":{"sidebarWidth":260,"inspectorWidth":320},"notifications":{"desktop":true},"agents":{"showUsageLimits":true,"allowBypassPermissions":false},"keyboard":{"shortcuts":{}},"advanced":{"logLevel":"info","developerMode":false,"hardwareAcceleration":true},"extra":1}"#,
         )
         .unwrap();
 
@@ -1308,6 +1335,7 @@ mod tests {
             |group: &str, key: &str, value: &str| format!(r#"{{"{group}":{{"{key}":{value}}}}}"#);
         for bad in [
             text("appearance", "theme", r#""purple""#),
+            text("appearance", "cornerRadius", r#""round""#),
             text("general", "onStartup", r#""sometimes""#),
             text("appearance", "reduceMotion", r#""maybe""#),
             text("general", "regionalFormat", r#""klingon""#),

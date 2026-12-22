@@ -1534,6 +1534,14 @@
         "label": "Code ligatures"
       },
       "codePreview": "Code preview",
+      "cornerRadius": {
+        "default": "Default",
+        "description": "How round the corners of buttons, messages, lists and dialogs are. Switches and radio buttons stay round.",
+        "label": "Corner radius",
+        "large": "Large",
+        "none": "None",
+        "small": "Small"
+      },
       "followTextSize": {
         "description": "Make everything larger when the system's text size is larger.",
         "label": "Follow the system text size"

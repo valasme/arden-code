@@ -193,6 +193,19 @@ for (const { name, colorScheme, forcedColors, search } of themes) {
   });
 }
 
+for (const cornerRadius of ["none", "large"]) {
+  test(
+    `the design system page looks right with a corner radius of ${cornerRadius} (#407)`,
+    { tag: "@screenshot" },
+    async ({ page }) => {
+      await page.emulateMedia({ colorScheme: "light" });
+      await showWholePage(page, `?cornerRadius=${cornerRadius}`);
+
+      await expect(page).toHaveScreenshot(`corners-${cornerRadius}.png`);
+    },
+  );
+}
+
 test(
   "the design system page looks right at 200% zoom",
   { tag: "@screenshot" },

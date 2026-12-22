@@ -3,6 +3,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { defaultSettings } from "@/ipc/defaults.gen";
 import type { Settings, SystemPreferences } from "@/ipc/bindings";
 
+import { cornerRadii } from "./appearance";
 import { FIRST_FRAME_GLOBAL, readFirstFrame } from "./firstFrame";
 import { themeModes } from "./theme";
 
@@ -60,6 +61,40 @@ describe("readFirstFrame", () => {
       expect(commands).toEqual([]);
     },
   );
+
+  it.each(cornerRadii)(
+    "draws the first frame with the corner radius handed over, %s, without asking Rust (#407)",
+    async (cornerRadius) => {
+      const commands = runInTauri();
+      const settings = {
+        ...defaultSettings,
+        appearance: { ...defaultSettings.appearance, cornerRadius },
+      };
+      Object.assign(globalThis, {
+        [FIRST_FRAME_GLOBAL]: { settings, systemPreferences: greek },
+      });
+
+      await expect(readFirstFrame()).resolves.toEqual({ settings, systemPreferences: greek });
+      expect(commands).toEqual([]);
+    },
+  );
+
+  it("asks Rust when the corner radius handed over is none it can draw", async () => {
+    const commands = runInTauri();
+    const appearance = { ...defaultSettings.appearance, cornerRadius: "round" };
+    Object.assign(globalThis, {
+      [FIRST_FRAME_GLOBAL]: {
+        settings: { ...defaultSettings, appearance },
+        systemPreferences: greek,
+      },
+    });
+
+    await expect(readFirstFrame()).resolves.toEqual({
+      settings: darkSettings,
+      systemPreferences: greek,
+    });
+    expect(commands).toContain("get_settings");
+  });
 
   it("takes what was handed over once, so nothing later reads it after it is out of date", async () => {
     runInTauri();

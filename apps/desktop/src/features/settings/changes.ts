@@ -131,6 +131,12 @@ export function applyChange(settings: Settings, change: SettingChange): Settings
   if (change.appearanceTheme !== undefined) {
     return { ...settings, appearance: { ...appearance, theme: change.appearanceTheme } };
   }
+  if (change.appearanceCornerRadius !== undefined) {
+    return {
+      ...settings,
+      appearance: { ...appearance, cornerRadius: change.appearanceCornerRadius },
+    };
+  }
   if (change.appearanceZoom !== undefined) {
     return { ...settings, appearance: { ...appearance, zoom: change.appearanceZoom } };
   }

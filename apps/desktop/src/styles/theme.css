@@ -69,14 +69,21 @@
   --color-line-added: var(--line-added);
   --color-line-removed: var(--line-removed);
 
-  /* The corner radii, from the theme's one radius as in shadcn (ADR 0056). */
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  /*
+   * The corner radii, each a part of the one radius (--radius), so that a radius of 0 makes every one
+   * of them square. At the usual radius, 7.2px, they are 2, 3.2, 5.2, 7.2, 11.2, 15.2, 19.2 and
+   * 23.2px. The one with no name is what Streamdown rounds inline code with, 4px:
+   * Tailwind reads it for `rounded`, and the page's own --radius, in tokens.css, wins over it.
+   */
+  --radius: calc(var(--radius) * 4 / 7.2);
+  --radius-xs: calc(var(--radius) * 2 / 7.2);
+  --radius-sm: calc(var(--radius) * 3.2 / 7.2);
+  --radius-md: calc(var(--radius) * 5.2 / 7.2);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --radius-xl: calc(var(--radius) * 11.2 / 7.2);
+  --radius-2xl: calc(var(--radius) * 15.2 / 7.2);
+  --radius-3xl: calc(var(--radius) * 19.2 / 7.2);
+  --radius-4xl: calc(var(--radius) * 23.2 / 7.2);
 
   /* The curves of an overlay (ADR 0054): `ease-open` while it opens, `ease-close` while it closes. */
   --ease-open: var(--motion-open-curve);

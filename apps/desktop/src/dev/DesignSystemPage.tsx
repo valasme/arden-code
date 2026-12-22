@@ -10,6 +10,8 @@ import { RadioGroup, RadioGroupButton, RadioGroupItem } from "@/components/ui/ra
 import { Select } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import type { CornerRadius } from "@/ipc/bindings";
+import { cornerRadii, paintCornerRadius } from "@/lib/appearance";
 import { applyTheme, paintTheme, themeModes, type ThemeMode } from "@/lib/theme";
 
 import { MessageBoxChoicesSample } from "./MessageBoxChoicesSample";
@@ -71,12 +73,49 @@ const toastSamples = [
   },
 ] as const;
 
+/** A few choices of how the page looks, one of them pressed. */
+function LookChoices<Choice extends string | number>({
+  name,
+  choices,
+  chosen,
+  label = String,
+  onChoose,
+}: {
+  name: string;
+  choices: readonly Choice[];
+  chosen: Choice;
+  label?: (choice: Choice) => string;
+  onChoose: (choice: Choice) => void;
+}) {
+  return (
+    <fieldset className="flex flex-wrap items-center gap-1">
+      <legend className="sr-only">{name}</legend>
+      {choices.map((choice) => (
+        <Button
+          key={choice}
+          size="sm"
+          variant={chosen === choice ? "default" : "outline"}
+          aria-pressed={chosen === choice}
+          onClick={() => {
+            onChoose(choice);
+          }}
+        >
+          {label(choice)}
+        </Button>
+      ))}
+    </fieldset>
+  );
+}
+
 interface DesignSystemPageProps {
   theme: ThemeMode;
+  cornerRadius: CornerRadius;
   zoom: Zoom;
-  /** The app's own theme, put back when the page is left: the preview is the page's alone. */
+  /** The app's own theme and corner radius, put back when the page is left: the preview is the page's alone. */
   appTheme?: ThemeMode;
+  appCornerRadius?: CornerRadius;
   onThemeChange: (theme: ThemeMode) => void;
+  onCornerRadiusChange: (cornerRadius: CornerRadius) => void;
   onZoomChange: (zoom: Zoom) => void;
 }
 
@@ -87,8 +126,11 @@ interface DesignSystemPageProps {
 export function DesignSystemPage({
   theme,
   appTheme = "system",
+  cornerRadius,
+  appCornerRadius = "default",
   zoom,
   onThemeChange,
+  onCornerRadiusChange,
   onZoomChange,
 }: DesignSystemPageProps) {
   const restoreAppTheme = useEffectEvent(() => {
@@ -101,6 +143,15 @@ export function DesignSystemPage({
       restoreAppTheme();
     };
   }, [theme]);
+  const restoreAppCornerRadius = useEffectEvent(() => {
+    paintCornerRadius(document.documentElement, appCornerRadius);
+  });
+  useEffect(() => {
+    paintCornerRadius(document.documentElement, cornerRadius);
+    return () => {
+      restoreAppCornerRadius();
+    };
+  }, [cornerRadius]);
   // The zoom the Zoom setting gives: every rem grows, as in the app. CSS zoom would also grow the
   // window's own sizes, which the app never does, and push its frame out of the window. At 100% the
   // page leaves the app's own zoom alone.
@@ -120,38 +171,20 @@ export function DesignSystemPage({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Design system</h1>
         <div className="flex flex-wrap gap-6">
-          <fieldset className="flex flex-wrap items-center gap-1">
-            <legend className="sr-only">Theme</legend>
-            {themeModes.map((choice) => (
-              <Button
-                key={choice}
-                size="sm"
-                variant={theme === choice ? "default" : "outline"}
-                aria-pressed={theme === choice}
-                onClick={() => {
-                  onThemeChange(choice);
-                }}
-              >
-                {choice}
-              </Button>
-            ))}
-          </fieldset>
-          <fieldset className="flex flex-wrap items-center gap-1">
-            <legend className="sr-only">Zoom</legend>
-            {zoomChoices.map((choice) => (
-              <Button
-                key={choice}
-                size="sm"
-                variant={zoom === choice ? "default" : "outline"}
-                aria-pressed={zoom === choice}
-                onClick={() => {
-                  onZoomChange(choice);
-                }}
-              >
-                {choice * 100}%
-              </Button>
-            ))}
-          </fieldset>
+          <LookChoices name="Theme" choices={themeModes} chosen={theme} onChoose={onThemeChange} />
+          <LookChoices
+            name="Corner radius"
+            choices={cornerRadii}
+            chosen={cornerRadius}
+            onChoose={onCornerRadiusChange}
+          />
+          <LookChoices
+            name="Zoom"
+            choices={zoomChoices}
+            chosen={zoom}
+            label={(choice) => `${choice * 100}%`}
+            onChoose={onZoomChange}
+          />
         </div>
       </div>
 

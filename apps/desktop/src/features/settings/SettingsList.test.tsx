@@ -27,6 +27,7 @@ const places = {
   generalCheckForUpdates: ["general", "checkForUpdates"],
   generalRegionalFormat: ["general", "regionalFormat"],
   appearanceTheme: ["appearance", "theme"],
+  appearanceCornerRadius: ["appearance", "cornerRadius"],
   appearanceZoom: ["appearance", "zoom"],
   appearanceFollowTextSize: ["appearance", "followTextSize"],
   appearanceCodeFontSize: ["appearance", "codeFontSize"],
@@ -332,6 +333,30 @@ describe("Appearance → Theme", () => {
     await waitFor(() => {
       expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
     });
+  });
+});
+
+describe("Appearance → Corner radius (#407)", () => {
+  it("offers None, Small, Default and Large, and saves the one chosen", async () => {
+    const calls = startApp();
+    const user = userEvent.setup();
+    renderTab("appearance");
+    const group = await screen.findByRole("radiogroup", { name: "Corner radius" });
+    const choices = within(group).getAllByRole("radio");
+    expect(choices.map((choice) => choice.textContent)).toEqual([
+      "None",
+      "Small",
+      "Default",
+      "Large",
+    ]);
+    expect(within(group).getByRole("radio", { name: "Default" })).toBeChecked();
+
+    await user.click(within(group).getByRole("radio", { name: "None" }));
+
+    await waitFor(() => {
+      expect(savedChange(calls)).toEqual({ change: { appearanceCornerRadius: "none" } });
+    });
+    expect(within(group).getByRole("radio", { name: "None" })).toBeChecked();
   });
 });
 
