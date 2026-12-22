@@ -38,7 +38,6 @@ tauri-plugin-clipboard-manager = "2.4"
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
-tauri-plugin-single-instance = "2.5"
 tauri-plugin-updater = { version = "2", default-features = false, features = [
   "rustls-tls",
   "system-proxy",
@@ -54,6 +53,7 @@ libc = "0.2"
 webkit2gtk = { version = "2.0", features = ["v2_40"] }
 
 [target.'cfg(windows)'.dependencies]
+tauri-plugin-single-instance = "2.5"
 webview2-com = "0.39"
 windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse"] }
 

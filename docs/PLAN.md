@@ -144,7 +144,7 @@ A shared `packages/ui` gets split out only once a second consumer, such as a web
 - **The Rust side owns** settings, logging, diagnostics, child processes, OS integration and updates, and later the agents.
 - **The web UI owns** presentation. It talks to Rust only through generated, typed commands, events and channels.
 - **Saves run on one worker of their own.** The session and settings commands run off the main thread, one at a time, in the order the page sent them ([ADR 0101](adr/0101-saves-run-in-order-off-the-main-thread-and-a-long-session-comes-by-page.md)).
-- **There is one main window.** A second launch, or running `arden-code <folder>`, forwards its arguments to the running instance and focuses it.
+- **There is one main window.** A second launch, or running `arden-code <folder>`, forwards its arguments to the running instance and focuses it. On Linux, a start gives D-Bus 5 seconds to answer. A start that finds another copy using the app's folders ends, saying so ([ADR 0112](adr/0112-a-start-gives-d-bus-a-limit-and-never-shares-the-folders.md)).
 
 ### 5.3 Frontend stack
 
@@ -173,7 +173,7 @@ Versions are current at the time of writing. Renovate keeps them fresh.
 | Concern | Choice |
 |---|---|
 | App framework | Tauri 2.12; Rust stable (pinned), edition 2024 |
-| Official plugins | single-instance, window-state, updater, process, dialog, opener, os, notification, clipboard-manager |
+| Official plugins | single-instance (Windows; Linux has its own, [ADR 0112](adr/0112-a-start-gives-d-bus-a-limit-and-never-shares-the-folders.md)), window-state, updater, process, dialog, opener, os, notification, clipboard-manager |
 | Community plugins | tauri-plugin-prevent-default, which disables browser shortcuts and the default context menu in release builds |
 | Typed IPC | tauri-specta 2 (release candidate) |
 | Errors | thiserror 2; `anyhow` only at the binary's outer edge |
