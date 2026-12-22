@@ -1496,6 +1496,13 @@
       "install": "How to install",
       "installed": "Installed",
       "installLabel": "How to install {{name}}",
+      "keepAwake": {
+        "computer": "Computer",
+        "computerAndScreen": "Computer and screen",
+        "description": "Stops this computer from going to sleep by itself during a reply, or while a subagent, workflow or MCP call runs in the background. With Computer, the screen may still turn off. On battery, the computer may still go to sleep.",
+        "label": "Keep awake while agents work",
+        "off": "Off"
+      },
       "lookAgain": "Look again",
       "looking": "Looking for agents…",
       "minimum": "Needs",

@@ -473,6 +473,31 @@ export const settingDefinitions: readonly SettingDefinition[] = [
     ),
   },
   {
+    id: "keep-awake",
+    tab: "agents",
+    key: "agentsKeepAwake",
+    labelKey: "settings.agents.keepAwake.label",
+    descriptionKey: "settings.agents.keepAwake.description",
+    isDefault: (settings) => settings.agents.keepAwake === same.agents.keepAwake,
+    Control: function KeepAwakeControl({ id, settings, change }) {
+      const { t } = useTranslation();
+      return (
+        <ChoiceControl
+          id={id}
+          value={settings.agents.keepAwake}
+          options={[
+            { value: "off", label: t("settings.agents.keepAwake.off") },
+            { value: "computer", label: t("settings.agents.keepAwake.computer") },
+            { value: "computerAndScreen", label: t("settings.agents.keepAwake.computerAndScreen") },
+          ]}
+          onChange={(value) => {
+            change.mutate({ agentsKeepAwake: value });
+          }}
+        />
+      );
+    },
+  },
+  {
     id: "developer-mode",
     tab: "advanced",
     key: "advancedDeveloperMode",

@@ -206,6 +206,9 @@ export function applyChange(settings: Settings, change: SettingChange): Settings
       agents: { ...settings.agents, allowBypassPermissions: change.agentsAllowBypassPermissions },
     };
   }
+  if (change.agentsKeepAwake !== undefined) {
+    return { ...settings, agents: { ...settings.agents, keepAwake: change.agentsKeepAwake } };
+  }
   if (change.advancedLogLevel !== undefined) {
     return { ...settings, advanced: { ...advanced, logLevel: change.advancedLogLevel } };
   }

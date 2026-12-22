@@ -30,7 +30,8 @@ export const defaultSettings: Settings = {
   },
   "agents": {
     "showUsageLimits": true,
-    "allowBypassPermissions": false
+    "allowBypassPermissions": false,
+    "keepAwake": "off"
   },
   "keyboard": {
     "shortcuts": {}

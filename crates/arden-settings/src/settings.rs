@@ -125,6 +125,19 @@ pub enum RowDetail {
     Details,
 }
 
+/// What is kept awake while an agent works (#423, ADR 0111).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum KeepAwake {
+    /// Nothing: the computer sleeps when its own settings say so.
+    #[default]
+    Off,
+    /// The computer doesn't go to sleep by itself. Its screen may still turn off.
+    Computer,
+    /// Neither the computer goes to sleep nor its screen turns off by itself.
+    ComputerAndScreen,
+}
+
 /// How the app behaves in general.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase")]
@@ -221,6 +234,8 @@ pub struct Agents {
     /// asking (ADR 0044). Off, the mode cannot be chosen, and Claude Code is not started so that it
     /// can be.
     pub allow_bypass_permissions: bool,
+    /// What is kept awake while an agent works (ADR 0111).
+    pub keep_awake: KeepAwake,
 }
 
 impl Default for Agents {
@@ -228,6 +243,7 @@ impl Default for Agents {
         Self {
             show_usage_limits: true,
             allow_bypass_permissions: false,
+            keep_awake: KeepAwake::default(),
         }
     }
 }
@@ -395,6 +411,7 @@ pub enum SettingChange {
     NotificationsDesktop(bool),
     AgentsShowUsageLimits(bool),
     AgentsAllowBypassPermissions(bool),
+    AgentsKeepAwake(KeepAwake),
     AdvancedLogLevel(LogLevel),
     AdvancedDeveloperMode(bool),
     AdvancedHardwareAcceleration(bool),
@@ -423,6 +440,7 @@ pub enum SettingKey {
     NotificationsDesktop,
     AgentsShowUsageLimits,
     AgentsAllowBypassPermissions,
+    AgentsKeepAwake,
     AdvancedLogLevel,
     AdvancedDeveloperMode,
     AdvancedHardwareAcceleration,
@@ -430,7 +448,7 @@ pub enum SettingKey {
 
 impl SettingKey {
     /// Every setting.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::GeneralOnStartup,
         Self::GeneralCheckForUpdates,
         Self::GeneralRegionalFormat,
@@ -450,6 +468,7 @@ impl SettingKey {
         Self::NotificationsDesktop,
         Self::AgentsShowUsageLimits,
         Self::AgentsAllowBypassPermissions,
+        Self::AgentsKeepAwake,
         Self::AdvancedLogLevel,
         Self::AdvancedDeveloperMode,
         Self::AdvancedHardwareAcceleration,
@@ -490,6 +509,7 @@ impl Settings {
             SettingChange::AgentsAllowBypassPermissions(value) => {
                 self.agents.allow_bypass_permissions = value;
             }
+            SettingChange::AgentsKeepAwake(value) => self.agents.keep_awake = value,
             SettingChange::AdvancedLogLevel(value) => self.advanced.log_level = value,
             SettingChange::AdvancedDeveloperMode(value) => self.advanced.developer_mode = value,
             SettingChange::AdvancedHardwareAcceleration(value) => {
@@ -745,6 +765,7 @@ impl Settings {
             SettingKey::AgentsAllowBypassPermissions => {
                 self.agents.allow_bypass_permissions = defaults.agents.allow_bypass_permissions;
             }
+            SettingKey::AgentsKeepAwake => self.agents.keep_awake = defaults.agents.keep_awake,
             SettingKey::AdvancedLogLevel => self.advanced.log_level = defaults.advanced.log_level,
             SettingKey::AdvancedDeveloperMode => {
                 self.advanced.developer_mode = defaults.advanced.developer_mode;
@@ -840,6 +861,7 @@ mod tests {
         assert!(settings.notifications.desktop);
         assert!(settings.agents.show_usage_limits);
         assert!(!settings.agents.allow_bypass_permissions);
+        assert_eq!(settings.agents.keep_awake, KeepAwake::Off);
         assert_eq!(settings.advanced.log_level, LogLevel::Info);
         assert!(!settings.advanced.developer_mode);
         assert!(settings.advanced.hardware_acceleration);
@@ -873,7 +895,11 @@ mod tests {
                 },
                 "layout": { "sidebarWidth": 260, "inspectorWidth": 320 },
                 "notifications": { "desktop": true },
-                "agents": { "showUsageLimits": true, "allowBypassPermissions": false },
+                "agents": {
+                    "showUsageLimits": true,
+                    "allowBypassPermissions": false,
+                    "keepAwake": "off"
+                },
                 "keyboard": { "shortcuts": {} },
                 "advanced": {
                     "logLevel": "info",
@@ -921,12 +947,14 @@ mod tests {
         settings.apply(SettingChange::NotificationsDesktop(false));
         settings.apply(SettingChange::AgentsShowUsageLimits(false));
         settings.apply(SettingChange::AgentsAllowBypassPermissions(true));
+        settings.apply(SettingChange::AgentsKeepAwake(KeepAwake::ComputerAndScreen));
         settings.apply(SettingChange::AdvancedLogLevel(LogLevel::Debug));
         settings.apply(SettingChange::AdvancedDeveloperMode(true));
         settings.apply(SettingChange::AdvancedHardwareAcceleration(false));
 
         assert!(!settings.agents.show_usage_limits);
         assert!(settings.agents.allow_bypass_permissions);
+        assert_eq!(settings.agents.keep_awake, KeepAwake::ComputerAndScreen);
         assert_eq!(settings.advanced.log_level, LogLevel::Debug);
         assert!(settings.advanced.developer_mode);
         assert!(!settings.advanced.hardware_acceleration);
@@ -1006,6 +1034,7 @@ mod tests {
         settings.apply(SettingChange::NotificationsDesktop(false));
         settings.apply(SettingChange::AgentsShowUsageLimits(false));
         settings.apply(SettingChange::AgentsAllowBypassPermissions(true));
+        settings.apply(SettingChange::AgentsKeepAwake(KeepAwake::ComputerAndScreen));
         settings.apply(SettingChange::AdvancedLogLevel(LogLevel::Debug));
         settings.apply(SettingChange::AdvancedDeveloperMode(true));
         settings.apply(SettingChange::AdvancedHardwareAcceleration(false));
@@ -1311,7 +1340,7 @@ mod tests {
     #[test]
     fn unknown_keys_are_ignored_so_a_schema_reference_or_a_future_setting_does_no_harm() {
         let settings: Settings = serde_json::from_str(
-            r#"{"$schema":"./settings.schema.json","version":1,"general":{"onStartup":"restore","checkForUpdates":true,"regionalFormat":"windows","future":1},"appearance":{"theme":"dark","cornerRadius":"default","zoom":100,"followTextSize":true,"codeFontSize":13,"codeLigatures":false,"reduceMotion":"system","smoothScrolling":true,"showStatusBar":true,"transcriptView":"normal","rowDetail":"title"},"layout":{"sidebarWidth":260,"inspectorWidth":320},"notifications":{"desktop":true},"agents":{"showUsageLimits":true,"allowBypassPermissions":false},"keyboard":{"shortcuts":{}},"advanced":{"logLevel":"info","developerMode":false,"hardwareAcceleration":true},"extra":1}"#,
+            r#"{"$schema":"./settings.schema.json","version":1,"general":{"onStartup":"restore","checkForUpdates":true,"regionalFormat":"windows","future":1},"appearance":{"theme":"dark","cornerRadius":"default","zoom":100,"followTextSize":true,"codeFontSize":13,"codeLigatures":false,"reduceMotion":"system","smoothScrolling":true,"showStatusBar":true,"transcriptView":"normal","rowDetail":"title"},"layout":{"sidebarWidth":260,"inspectorWidth":320},"notifications":{"desktop":true},"agents":{"showUsageLimits":true,"allowBypassPermissions":false,"keepAwake":"off"},"keyboard":{"shortcuts":{}},"advanced":{"logLevel":"info","developerMode":false,"hardwareAcceleration":true},"extra":1}"#,
         )
         .unwrap();
 

@@ -42,6 +42,7 @@ const places = {
   notificationsDesktop: ["notifications", "desktop"],
   agentsShowUsageLimits: ["agents", "showUsageLimits"],
   agentsAllowBypassPermissions: ["agents", "allowBypassPermissions"],
+  agentsKeepAwake: ["agents", "keepAwake"],
   advancedLogLevel: ["advanced", "logLevel"],
   advancedDeveloperMode: ["advanced", "developerMode"],
   advancedHardwareAcceleration: ["advanced", "hardwareAcceleration"],
@@ -575,6 +576,38 @@ describe("Appearance → Smooth scrolling", () => {
     expect(note.getBoundingClientRect().left).toBeLessThan(label.getBoundingClientRect().left + 40);
     expect(rightEdge(restart)).toBeGreaterThanOrEqual(rightEdge(smooth) - 16);
     expect(Math.abs(middle(note) - middle(restart))).toBeLessThan(2);
+  });
+});
+
+describe("Agents → Keep awake while agents work (#423)", () => {
+  it("is Off by default, and saves Computer or Computer and screen", async () => {
+    const calls = startApp();
+    const user = userEvent.setup();
+    renderTab("agents");
+    const group = await screen.findByRole("radiogroup", { name: "Keep awake while agents work" });
+    expect(within(group).getByRole("radio", { name: "Off" })).toBeChecked();
+
+    await user.click(within(group).getByRole("radio", { name: "Computer" }));
+    await user.click(within(group).getByRole("radio", { name: "Computer and screen" }));
+
+    await waitFor(() => {
+      expect(
+        calls.filter((call) => call.command === "change_setting").map((call) => call.payload),
+      ).toEqual([
+        { change: { agentsKeepAwake: "computer" } },
+        { change: { agentsKeepAwake: "computerAndScreen" } },
+      ]);
+    });
+    expect(within(group).getByRole("radio", { name: "Computer and screen" })).toBeChecked();
+  });
+
+  it("says what it cannot prevent on battery", async () => {
+    startApp();
+    renderTab("agents");
+
+    expect(
+      await screen.findByRole("radiogroup", { name: "Keep awake while agents work" }),
+    ).toHaveAccessibleDescription(/On battery, the computer may still go to sleep/);
   });
 });
 

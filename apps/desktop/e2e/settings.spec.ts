@@ -86,7 +86,7 @@ test.describe("settings in the real app", () => {
         },
         layout: { sidebarWidth: 260, inspectorWidth: 320 },
         notifications: { desktop: true },
-        agents: { showUsageLimits: true, allowBypassPermissions: false },
+        agents: { showUsageLimits: true, allowBypassPermissions: false, keepAwake: "off" },
         keyboard: { shortcuts: {} },
         advanced: {
           developerMode: false,
