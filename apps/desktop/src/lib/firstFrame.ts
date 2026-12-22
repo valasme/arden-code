@@ -5,6 +5,8 @@ import { fallbackSystemPreferences } from "@/features/settings/systemPreferences
 import { commands, type Settings, type SystemPreferences } from "@/ipc/bindings";
 import { defaultSettings } from "@/ipc/defaults.gen";
 
+import { themeModes } from "./theme";
+
 /**
  * Where Rust puts what the first frame needs, in a script that runs before the page's own code
  * (`first_frame_script` in `window.rs`). Both sides must use the same name; a contract test checks.
@@ -26,7 +28,7 @@ const firstFrameShape = z.object({
   settings: z.object({
     general: z.object({}),
     appearance: z.object({
-      theme: z.enum(["system", "light", "dark"]),
+      theme: z.enum(themeModes),
       zoom: z.number(),
       followTextSize: z.boolean(),
       codeFontSize: z.number(),

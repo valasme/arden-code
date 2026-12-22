@@ -31,6 +31,7 @@ import type {
   SessionSummary,
   SideAnswerEvent,
   Skills,
+  Theme,
   TranscriptView,
   Turn,
   TurnEvent,
@@ -193,6 +194,11 @@ interface Options {
   usageLimits?: UsageLimits;
   /** The default transcript view in the settings (ADR 0051). */
   transcriptView?: TranscriptView;
+  /**
+   * The Theme setting: the same as the system by default. The page puts it on the root element, and
+   * `startSessionsRust` takes it off again as the test ends.
+   */
+  theme?: Theme;
   /** The Reduce motion setting (ADR 0023). Same as the system by default. */
   reduceMotion?: ReduceMotion;
   /** How much a session's row in the sidebar shows (#239). Title only by default. */
@@ -283,6 +289,7 @@ export function startSessionsRust({
   pickedFolder = null,
   usageLimits = { report: "unknown", windows: [] },
   transcriptView = "normal",
+  theme = "system",
   reduceMotion = "system",
   zoom = 100,
   rowDetail = "title",
@@ -346,6 +353,13 @@ export function startSessionsRust({
     // The page leaves the zoom on the root element: the next test starts at 100% again.
     onTestFinished(() => {
       document.documentElement.style.removeProperty("--zoom");
+    });
+  }
+  if (theme !== "system") {
+    const root = document.documentElement;
+    const before = root.className;
+    onTestFinished(() => {
+      root.className = before;
     });
   }
   const sessions: Session[] = structuredClone(kept);
@@ -450,7 +464,7 @@ export function startSessionsRust({
         case "get_settings": {
           return settingsWith({
             general: { regionalFormat },
-            appearance: { transcriptView, reduceMotion, rowDetail, zoom },
+            appearance: { theme, transcriptView, reduceMotion, rowDetail, zoom },
             agents: { allowBypassPermissions },
           });
         }

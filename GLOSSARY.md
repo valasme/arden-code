@@ -211,6 +211,14 @@ _Avoid_: settings page, Claude page, configuration dialog
 What the session view shows when no session is open.
 _Avoid_: splash screen, empty page
 
+**Theme**:
+The colors the window is drawn in: Light, Dark or Black. A setting; by default the same as the system, which is Light or Dark.
+_Avoid_: color scheme, mode, skin
+
+**Black theme**:
+The theme that is Dark on pure black surfaces, for OLED screens, where a black pixel is off. Only ever chosen by the user: following the system never gives it. Not the same as a contrast theme, which is the system's own and replaces any of the three.
+_Avoid_: OLED theme, AMOLED, true black, midnight
+
 **Overlay**:
 Something drawn over the window for a short time, which then closes: a dialog, a menu, a popover, a tooltip or a notice. The command palette is one; the sidebar and the inspector are not.
 _Avoid_: modal (only some overlays hold the focus), flyout, popup

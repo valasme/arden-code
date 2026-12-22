@@ -261,7 +261,7 @@ describe("Appearance → Follow the system text size", () => {
 });
 
 describe("Appearance → Theme", () => {
-  it("offers the three themes, with the current one chosen", async () => {
+  it("offers the four themes, with the current one chosen", async () => {
     startApp({ settings: settingsWith({ appearance: { theme: "dark" } }) });
     renderTab("appearance");
 
@@ -272,6 +272,21 @@ describe("Appearance → Theme", () => {
     expect(screen.getByRole("radio", { name: "Light" })).not.toBeChecked();
     const group = screen.getByRole("radiogroup", { name: "Theme" });
     expect(within(group).getByRole("radio", { name: "Same as the system" })).not.toBeChecked();
+    expect(within(group).getByRole("radio", { name: "Black" })).not.toBeChecked();
+    expect(within(group).getAllByRole("radio")).toHaveLength(4);
+  });
+
+  it("saves Black when it is chosen (#406)", async () => {
+    const calls = startApp();
+    const user = userEvent.setup();
+    renderTab("appearance");
+
+    await user.click(await screen.findByRole("radio", { name: "Black" }));
+
+    await waitFor(() => {
+      expect(savedChange(calls)).toEqual({ change: { appearanceTheme: "black" } });
+    });
+    expect(screen.getByRole("radio", { name: "Black" })).toBeChecked();
   });
 
   it("applies a choice at once, before the save has finished, and then saves it", async () => {

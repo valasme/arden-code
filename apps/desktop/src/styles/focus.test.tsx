@@ -16,7 +16,7 @@ import { Select } from "@/components/ui/select";
 import { MessageBoxList } from "@/features/sessions/MessageBoxList";
 import { animationsDone } from "@/test/animations";
 import { openChoices } from "@/test/choices";
-import { contrastOn, drawn, inTheme, over, surface } from "@/test/colors";
+import { contrastOn, drawn, everyTheme, inTheme, over, surface } from "@/test/colors";
 import { followFocusSource } from "@/test/outline";
 
 import "@/styles/global.css";
@@ -142,7 +142,7 @@ describe("the focus outline", () => {
     expect(outlineOf(menu)).toBe("none");
   });
 
-  it.each(["light", "dark"] as const)(
+  it.each(everyTheme)(
     "stands out 3:1 from the page, and a highlighted menu row's text 4.5:1 from its fill, in the %s theme (#290)",
     async (theme) => {
       inTheme(theme);

@@ -2665,7 +2665,9 @@ export type TaskKind =
 /**  Which color scheme the window uses. */
 export type Theme = 
 /**  Follow the system's light or dark setting. */
-"system" | "light" | "dark";
+"system" | "light" | "dark" | 
+/**  Dark on pure black surfaces, for OLED screens. Following the system never picks it. */
+"black";
 
 /**  How a tool call ended. */
 export type ToolStatus = 

@@ -1,4 +1,5 @@
 import { contrastRatio, type Rgb } from "@/lib/contrast";
+import { paintTheme, themeModes, type ResolvedTheme } from "@/lib/theme";
 
 /** Red, green, blue from 0 to 1, and how opaque, as the browser draws a CSS color. */
 type Rgba = readonly [number, number, number, number];
@@ -29,7 +30,7 @@ export function over(color: Rgba, below: Rgb): Rgb {
   ];
 }
 
-/** What a theme token draws as, on the page as it is now (light, or dark under `.dark`). */
+/** What a theme token draws as, on the page as it is now. */
 export function tokenColor(token: string): Rgba {
   const probe = document.createElement("span");
   probe.style.color = `var(--${token})`;
@@ -49,12 +50,15 @@ export function contrastOn(color: string | Rgba, on: Rgb): number {
   return contrastRatio(over(typeof color === "string" ? drawn(color) : color, on), on);
 }
 
-/** Puts the page in the dark theme, as the app does, until the test ends. */
-export function inTheme(theme: "light" | "dark") {
+/** Every theme the page can be painted in, for a test of the colors each one draws. */
+export const everyTheme = themeModes.filter((mode) => mode !== "system");
+
+/** Paints the page in a theme, as the app does, until the test ends. */
+export function inTheme(theme: ResolvedTheme) {
   const root = document.documentElement;
-  const wasDark = root.classList.contains("dark");
-  root.classList.toggle("dark", theme === "dark");
+  const before = root.className;
+  paintTheme(theme);
   onTestFinished(() => {
-    root.classList.toggle("dark", wasDark);
+    root.className = before;
   });
 }

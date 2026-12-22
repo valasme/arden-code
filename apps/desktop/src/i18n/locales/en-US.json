@@ -1559,8 +1559,9 @@
         "restartPrompt": "Smooth scrolling changes the next time Arden Code starts."
       },
       "theme": {
+        "black": "Black",
         "dark": "Dark",
-        "description": "Light or dark, or the same as the system.",
+        "description": "Light or dark, or the same as the system. Black is dark with pure black surfaces, for OLED screens.",
         "label": "Theme",
         "light": "Light",
         "system": "Same as the system"

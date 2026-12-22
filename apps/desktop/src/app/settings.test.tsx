@@ -32,7 +32,7 @@ function startApp({
   savedAs = settings,
   system = { textScalePercent: 100, locale: "en-US", numberLocale: "en-US" },
 }: {
-  theme?: "system" | "light" | "dark";
+  theme?: Settings["appearance"]["theme"];
   notice?: AppError | null;
   settings?: Settings;
   /** What saving a change answers with. */
@@ -62,7 +62,7 @@ afterEach(() => {
   // Toasts live in a global store, so one test's notice would otherwise show up in the next.
   toast.dismiss();
   Reflect.deleteProperty(globalThis, "isTauri");
-  root.classList.remove("dark", "light");
+  root.classList.remove("dark", "light", "black");
   root.removeAttribute("style");
   root.removeAttribute("data-motion");
 });
@@ -80,6 +80,19 @@ describe("the theme setting", () => {
     await waitFor(() => {
       expect(root).toHaveClass("dark");
     });
+  });
+
+  it("is black all over in Black (#406)", async () => {
+    startApp({ theme: "black" });
+
+    renderApp();
+
+    await waitFor(() => {
+      expect(root).toHaveClass("dark", "black");
+    });
+    expect(getComputedStyle(root).backgroundColor).toBe("oklch(0 0 0)");
+    const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
+    expect(getComputedStyle(sidebar).backgroundColor).toBe("oklch(0 0 0)");
   });
 
   it("changes the theme as soon as the setting changes, without a restart", async () => {

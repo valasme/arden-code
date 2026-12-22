@@ -3,6 +3,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use arden_settings::settings::Theme;
+
 fn crate_dir() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
@@ -172,7 +174,7 @@ fn committed_defaults_match_the_settings_defaults() {
     );
 }
 
-/// The value of a token in the first rule that starts with `selector`, such as `:root` or `.dark`.
+/// The value of a token in the first rule that starts with `selector`, such as `:root`, `.dark` or `.black`.
 fn token(css: &str, selector: &str, name: &str) -> String {
     let rule = &css[css.find(&format!("{selector} {{")).expect("rule exists")..];
     let rule = &rule[..rule.find("\n}").expect("rule ends")];
@@ -214,26 +216,31 @@ fn startup_background_matches_the_theme_background_token() {
     // If these drift apart, the window flashes the wrong color before the UI has drawn.
     let css = fs::read_to_string(crate_dir().join("../src/styles/tokens.css"))
         .expect("tokens.css exists");
-    for (dark, selector) in [(false, ":root"), (true, ".dark")] {
+    for (theme, system_is_dark, selector) in [
+        (Theme::Light, true, ":root"),
+        (Theme::Dark, false, ".dark"),
+        (Theme::Black, false, ".black"),
+        (Theme::System, false, ":root"),
+        (Theme::System, true, ".dark"),
+    ] {
         let gray = neutral_oklch_to_gray(&token(&css, selector, "--background"));
         assert_eq!(
-            arden_desktop_lib::startup_background(dark),
+            arden_desktop_lib::startup_background(theme, system_is_dark),
             (gray, gray, gray, 255),
-            "{selector}"
+            "{theme:?} on a system that is dark: {system_is_dark}"
         );
     }
 }
 
 #[test]
-fn startup_background_is_white_in_light_and_near_black_in_dark() {
-    assert_eq!(
-        arden_desktop_lib::startup_background(false),
-        (255, 255, 255, 255)
-    );
-    assert_eq!(
-        arden_desktop_lib::startup_background(true),
-        (10, 10, 10, 255)
-    );
+fn startup_background_is_white_in_light_near_black_in_dark_and_black_in_black() {
+    for (theme, gray) in [(Theme::Light, 255), (Theme::Dark, 10), (Theme::Black, 0)] {
+        assert_eq!(
+            arden_desktop_lib::startup_background(theme, false),
+            (gray, gray, gray, 255),
+            "{theme:?}"
+        );
+    }
 }
 
 #[test]

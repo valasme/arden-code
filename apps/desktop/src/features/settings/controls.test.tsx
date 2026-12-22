@@ -4,6 +4,7 @@ import { useState } from "react";
 import { userEvent as pointer } from "vitest/browser";
 
 import { contrastRatio, oklchToSrgb, parseColor } from "@/lib/contrast";
+import { everyTheme, inTheme } from "@/test/colors";
 
 import { ChoiceControl, RangeControl } from "./controls";
 
@@ -51,12 +52,9 @@ describe("ChoiceControl", () => {
     expect(chosen).toEqual(["dark"]);
   });
 
-  describe.each(["light", "dark"])("in the %s theme", (theme) => {
+  describe.each(everyTheme)("in the %s theme", (theme) => {
     beforeEach(() => {
-      document.documentElement.classList.add(theme);
-    });
-    afterEach(() => {
-      document.documentElement.classList.remove(theme);
+      inTheme(theme);
     });
 
     it("keeps the chosen option's label readable under the pointer", async () => {

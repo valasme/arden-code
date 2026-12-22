@@ -293,7 +293,7 @@ On a settings page the sidebar shows Back, the settings search and the tabs inst
 | Tab | Settings and actions (default in brackets) |
 |---|---|
 | General | On startup: restore last session [default] or start fresh · Regional format: follow the system [default] or English (US) · Check for updates automatically [on] |
-| Appearance | Theme: system [default], light or dark · Zoom 80–200% [100%] · Follow the system text size [on] · Code font size 11–20 px [13] · Code ligatures [off] · Reduce motion: follow the system [default], on or off · Smooth scrolling [on], after a restart · Show status bar [on] · Default transcript view: Normal [default], Thinking or Verbose ([ADR 0051](adr/0051-transcript-views.md)) · Row detail: Title only [default], Status or Details (§6.11) |
+| Appearance | Theme: system [default], light, dark or black (§7.1) · Zoom 80–200% [100%] · Follow the system text size [on] · Code font size 11–20 px [13] · Code ligatures [off] · Reduce motion: follow the system [default], on or off · Smooth scrolling [on], after a restart · Show status bar [on] · Default transcript view: Normal [default], Thinking or Verbose ([ADR 0051](adr/0051-transcript-views.md)) · Row detail: Title only [default], Status or Details (§6.11) |
 | Keyboard | Every command with its shortcut · click to record a new shortcut, with the keys pressed while it has the focus · conflict warnings, and Use it here instead, which moves the shortcut in one change · reset one or all, asking first when another command has a default now ([ADR 0102](adr/0102-one-shortcut-grammar-and-a-shortcut-changes-in-one-go.md)) |
 | Notifications | Desktop notifications [on] · Send a test notification |
 | Agents | Install status, path and version for Claude Code and Codex, with an install link · for Claude Code, the minimum version, whether it is signed in, and its usage limits with their reset times · Show usage limits [on] · Allow Bypass permissions [off] · Look again |
@@ -378,7 +378,7 @@ There is no setup wizard. The session view shows the welcome state:
 - the message box, with the agent and project menus: sending from it starts a session and sends the message. The agent is Claude when Claude Code is installed, else the Demo agent (§6.12)
 - three shortcut hints under it: Ctrl+K, Ctrl+N and Ctrl+,
 
-The theme follows Windows.
+The theme follows the system.
 
 ### 6.7 Updates
 
@@ -565,7 +565,23 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
   --brand-wordmark: oklch(0.937 0.014 57.6); /* warm off-white, #F2E8E1 */
   --selection: oklch(0.737 0.126 47.7 / 35%);
 }
+
+.black {
+  --background: oklch(0 0 0);
+  --card: oklch(0 0 0);
+  --popover: oklch(0 0 0);
+  --secondary: oklch(0.235 0 0);
+  --muted: oklch(0.235 0 0);
+  --accent: oklch(0.235 0 0);
+  --border: oklch(1 0 0 / 18%);
+  --input: oklch(1 0 0 / 38%);
+  --sidebar: oklch(0 0 0);
+  --sidebar-accent: oklch(0.235 0 0);
+  --sidebar-border: oklch(1 0 0 / 18%);
+}
 ```
+
+- **The Black theme** (#406), for OLED screens, is a layer over Dark: the page has both classes. Every surface is pure black, so borders, a little stronger than Dark's, are what parts one from the next, and an overlay's edge is drawn in the border color too. A hovered or selected row is a very dark grey. Following the system never gives it, and to the system the window is a dark one.
 
 - **Form controls** (inputs, selects, checkboxes, switches) use `--input`. Cards and dividers use `--border`.
 - **Buttons** take shadcn's rounded shapes, with two adjustments for contrast (ADR 0067): the destructive button is outlined in red at rest and filled on hover, and the link button is underlined at rest.
@@ -777,7 +793,7 @@ Nothing measures the release build on Linux.
 | UI flows with a mocked backend | The same Vitest browser mode, with the calls to Rust answered by `mockIPC` |
 | End to end (the real app, Linux) | WebDriver through `tauri-driver` and `WebKitWebDriver`, under a virtual X server, with Playwright as the runner (debug builds only, [ADR 0063](adr/0063-the-linux-end-to-end-test.md)) |
 | End to end (the real app) | Playwright attached to the app's WebView2 over CDP (debug builds only). Input that must take the real path goes through Windows instead: key presses for the web engine's own shortcuts, and clicks, with Playwright detached, where timing matters (clicks while CDP is attached hid a bug that real clicks hit) |
-| Visual regression | Playwright screenshots of the design system page in light, dark, high contrast and 200% zoom |
+| Visual regression | Playwright screenshots of the design system page in light, dark, black, high contrast and 200% zoom |
 | Contracts | Bindings drift check; hard-coded-text lint; brand outputs up to date |
 
 Every change must pass formatting, linting, type-checking and tests. Test coverage is not measured ([ADR 0083](adr/0083-test-coverage-is-not-measured.md)).

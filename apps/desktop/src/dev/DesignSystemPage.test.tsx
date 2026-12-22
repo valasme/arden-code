@@ -1,31 +1,47 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
+import type { ThemeMode } from "@/lib/theme";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { everyTheme } from "@/test/colors";
 
 import { DesignSystemPage } from "./DesignSystemPage";
 
 import "@/styles/global.css";
 
 afterEach(() => {
-  document.documentElement.classList.remove("dark", "light");
+  document.documentElement.classList.remove("dark", "light", "black");
 });
 
 describe("the design system page", () => {
-  it.each(["light", "dark"] as const)(
-    "has no accessibility violations in the %s theme",
-    async (theme) => {
-      const { container } = render(
-        <DesignSystemPage
-          theme={theme}
-          zoom={1}
-          onThemeChange={() => {}}
-          onZoomChange={() => {}}
-        />,
-      );
+  it.each(everyTheme)("has no accessibility violations in the %s theme", async (theme) => {
+    const { container } = render(
+      <DesignSystemPage theme={theme} zoom={1} onThemeChange={() => {}} onZoomChange={() => {}} />,
+    );
 
-      await expectNoAccessibilityViolations(container);
-    },
-  );
+    await expectNoAccessibilityViolations(container);
+  });
+
+  it("offers every theme, Black too (#406)", async () => {
+    const user = userEvent.setup();
+    const chosen: ThemeMode[] = [];
+    render(
+      <DesignSystemPage
+        theme="system"
+        zoom={1}
+        onThemeChange={(theme) => chosen.push(theme)}
+        onZoomChange={() => {}}
+      />,
+    );
+    const themes = within(screen.getByRole("group", { name: "Theme" }));
+
+    for (const button of themes.getAllByRole("button")) {
+      // oxlint-disable-next-line no-await-in-loop -- one press after another, as a person does it
+      await user.click(button);
+    }
+
+    expect(chosen).toEqual(["system", "light", "dark", "black"]);
+  });
 
   it("shows every control in every state: switches on, off and disabled, a choice, a slider and keys", async () => {
     render(

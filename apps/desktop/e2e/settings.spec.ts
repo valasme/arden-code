@@ -18,7 +18,7 @@ import { expect, launchApp, test } from "./fixtures";
 const settingsFile = z.object({
   $schema: z.string(),
   version: z.number(),
-  appearance: z.object({ theme: z.enum(["system", "light", "dark"]) }),
+  appearance: z.object({ theme: z.enum(["system", "light", "dark", "black"]) }),
 });
 
 const configFolder = (dataDir: string) => path.join(dataDir, "config");
@@ -101,10 +101,10 @@ test.describe("settings in the real app", () => {
       try {
         await openAppearance(first.page);
 
-        await first.page.getByRole("radio", { name: "Dark" }).click();
+        await first.page.getByRole("radio", { name: "Black" }).click();
 
-        await expect(first.page.locator("html")).toHaveClass(/dark/);
-        await expect.poll(() => readSettings(dataDir).appearance.theme).toBe("dark");
+        await expect(first.page.locator("html")).toHaveClass(/black/);
+        await expect.poll(() => readSettings(dataDir).appearance.theme).toBe("black");
         await first.close();
       } finally {
         first.kill();
@@ -113,13 +113,14 @@ test.describe("settings in the real app", () => {
       const second = await launchApp({ dataDir });
       try {
         await expect(second.page.getByRole("main")).toBeVisible();
-        await expect(second.page.locator("html")).toHaveClass(/dark/);
+        // Black is a layer over Dark (#406).
+        await expect(second.page.locator("html")).toHaveClass(/dark black/);
         await openAppearance(second.page);
-        await expect(second.page.getByRole("radio", { name: "Dark" })).toBeChecked();
+        await expect(second.page.getByRole("radio", { name: "Black" })).toBeChecked();
 
         await second.page.getByRole("radio", { name: "Light" }).click();
         await expect(second.page.locator("html")).toHaveClass(/light/);
-        await expect(second.page.locator("html")).not.toHaveClass(/dark/);
+        await expect(second.page.locator("html")).not.toHaveClass(/dark|black/);
       } finally {
         second.kill();
       }

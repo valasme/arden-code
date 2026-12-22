@@ -16,7 +16,10 @@ function readTokens(css: string, selector: string): Record<string, string> {
 }
 
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
-const themes = { light: readTokens(css, ":root"), dark: readTokens(css, ".dark") } as const;
+const dark = readTokens(css, ".dark");
+const black = readTokens(css, ".black");
+// Black is a layer over Dark: the page has both classes.
+const themes = { light: readTokens(css, ":root"), dark, black: { ...dark, ...black } } as const;
 
 /** A token as an opaque color: translucent tokens are drawn over `background`. */
 function color(theme: keyof typeof themes, token: string, background: Rgb): Rgb {
@@ -55,7 +58,7 @@ const controlPairs = [
   ["sidebar-ring", "sidebar"],
 ] as const;
 
-describe.each(["light", "dark"] as const)("the %s theme", (theme) => {
+describe.each(["light", "dark", "black"] as const)("the %s theme", (theme) => {
   it.each(textPairs)("keeps %s readable on %s (4.5:1)", (foreground, background) => {
     const surface = opaque(theme, background);
     const ratio = contrastRatio(color(theme, foreground, surface), surface);
@@ -77,6 +80,45 @@ describe.each(["light", "dark"] as const)("the %s theme", (theme) => {
     const ratio = contrastRatio(color(theme, control, background), background);
 
     expect(ratio, `${control} on ${surface}`).toBeGreaterThanOrEqual(3);
+  });
+});
+
+/** How a token's color stands out from black, from 1 (black itself) to 21 (white). */
+const onBlack = (theme: "dark" | "black", token: string) =>
+  contrastRatio(opaque(theme, token), [0, 0, 0]);
+
+describe("the Black theme (#406)", () => {
+  it.each(["background", "card", "popover", "sidebar"])("has pure black as its %s", (surface) => {
+    expect(opaque("black", surface)).toEqual([0, 0, 0]);
+  });
+
+  it.each(["accent", "muted", "secondary", "sidebar-accent"])(
+    "fills a hovered or selected row (%s) with a grey darker than Dark's that is not black",
+    (fill) => {
+      expect(onBlack("black", fill)).toBeGreaterThan(1.1);
+      expect(onBlack("black", fill)).toBeLessThan(onBlack("dark", fill));
+    },
+  );
+
+  it.each(["border", "sidebar-border"])("draws %s a little stronger than Dark's", (border) => {
+    expect(onBlack("black", border)).toBeGreaterThan(onBlack("dark", border));
+    expect(onBlack("black", border)).toBeLessThan(onBlack("black", "input"));
+  });
+
+  it("changes surfaces, fills and edges only: the rest is Dark's", () => {
+    expect(Object.keys(black).toSorted()).toEqual([
+      "--accent",
+      "--background",
+      "--border",
+      "--card",
+      "--input",
+      "--muted",
+      "--popover",
+      "--secondary",
+      "--sidebar",
+      "--sidebar-accent",
+      "--sidebar-border",
+    ]);
   });
 });
 
