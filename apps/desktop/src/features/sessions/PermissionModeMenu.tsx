@@ -1,5 +1,5 @@
 import { ShieldIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -83,6 +83,17 @@ export function PermissionModeMenu({
   const choose = (value: PermissionMode) => {
     if (value !== mode && available(value)) onChoose(value);
   };
+  const pickByDigit = (event: KeyboardEvent) => {
+    // Only a digit on its own picks: with a modifier it is someone else's shortcut, and while
+    // composing it is part of a character.
+    const modified = event.ctrlKey || event.altKey || event.shiftKey || event.metaKey;
+    if (modified || event.nativeEvent.isComposing || !/^[1-9]$/.test(event.key)) return;
+    const picked = permissionModes[Number(event.key) - 1];
+    if (picked === undefined || !available(picked)) return;
+    event.preventDefault();
+    setOpen(false);
+    choose(picked);
+  };
 
   return (
     <>
@@ -91,6 +102,8 @@ export function PermissionModeMenu({
       </output>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger
+          // The menu takes the focus a frame after it opens: a digit typed before that comes here.
+          onKeyDown={open ? pickByDigit : undefined}
           render={
             <ChoiceButton
               icon={ShieldIcon}
@@ -107,17 +120,7 @@ export function PermissionModeMenu({
         <DropdownMenuContent
           align="start"
           className="max-w-[min(28rem,var(--available-width))] min-w-48"
-          onKeyDown={(event) => {
-            // Only a digit on its own picks: with a modifier it is someone else's shortcut, and
-            // while composing it is part of a character.
-            const modified = event.ctrlKey || event.altKey || event.shiftKey || event.metaKey;
-            if (modified || event.nativeEvent.isComposing || !/^[1-9]$/.test(event.key)) return;
-            const picked = permissionModes[Number(event.key) - 1];
-            if (picked === undefined || !available(picked)) return;
-            event.preventDefault();
-            setOpen(false);
-            choose(picked);
-          }}
+          onKeyDown={pickByDigit}
         >
           <DropdownMenuLabel className="text-xs text-muted-foreground">
             {t("sessions.permissionModeMenu.heading")}

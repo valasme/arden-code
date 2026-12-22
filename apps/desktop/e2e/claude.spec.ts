@@ -276,6 +276,7 @@ test.describe("Claude in the real app", () => {
 
       // The running Claude Code takes the new mode without starting again (ADR 0044).
       await page.getByRole("button", { name: "Permission mode: Plan" }).click();
+      await expect(page.getByRole("menu")).toBeVisible();
       await page.keyboard.press("2");
       await expect(
         page.getByRole("button", { name: "Permission mode: Accept edits" }),
