@@ -13,3 +13,5 @@ pub mod session_bus;
 #[cfg(target_os = "linux")]
 pub mod single_instance;
 pub mod system;
+#[cfg(all(test, target_os = "linux"))]
+mod test_bus;

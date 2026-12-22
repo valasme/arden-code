@@ -162,56 +162,20 @@ impl OnlyCopy {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead, BufReader};
-    use std::process::{Child, Command, Stdio};
-
-    use tempfile::TempDir;
     use zbus::blocking::connection::Builder;
 
     use super::*;
-
-    /// A session bus of a test's own.
-    struct Bus {
-        daemon: Child,
-        address: String,
-        _folder: TempDir,
-    }
+    use crate::test_bus::Bus;
 
     impl Bus {
-        fn start() -> Self {
-            let folder = tempfile::tempdir().unwrap();
-            let mut daemon = Command::new("dbus-daemon")
-                .args(["--session", "--nofork", "--nopidfile", "--print-address"])
-                .arg(format!("--address=unix:dir={}", folder.path().display()))
-                .stdout(Stdio::piped())
-                .spawn()
-                .expect("dbus-daemon, which the tests need");
-            let mut address = String::new();
-            BufReader::new(daemon.stdout.take().unwrap())
-                .read_line(&mut address)
-                .unwrap();
-            Self {
-                daemon,
-                address: address.trim().to_owned(),
-                _folder: folder,
-            }
-        }
-
         /// Launches the app, whose calls are given up on after `limit`.
         fn launch(&self, arguments: &[&str], limit: Duration) -> Claim {
-            let bus = Builder::address(self.address.as_str())
+            let bus = Builder::address(self.address())
                 .unwrap()
                 .method_timeout(limit)
                 .build()
                 .unwrap();
             claim_on(bus, &launch(arguments), limit).unwrap()
-        }
-    }
-
-    impl Drop for Bus {
-        fn drop(&mut self) {
-            let _ = self.daemon.kill();
-            let _ = self.daemon.wait();
         }
     }
 
