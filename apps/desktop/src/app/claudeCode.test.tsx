@@ -9,6 +9,7 @@ import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { openPalette } from "@/test/palette";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
 import { App } from "./App";
@@ -133,8 +134,7 @@ describe("The Claude Code page (ADR 0079)", () => {
     i18n.addResource("en-US", "translation", "commands.claudeCodeOpen", "Plugins");
     try {
       const { user } = await openApp();
-      await user.keyboard("{Control>}k{/Control}");
-      const palette = await screen.findByRole("dialog", { name: "Command palette" });
+      const palette = await openPalette(user);
       await user.keyboard("Plugins");
       await waitFor(() => {
         expect(within(palette).getAllByRole("option", { name: /^Plugins/ })).toHaveLength(2);

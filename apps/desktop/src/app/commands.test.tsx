@@ -11,6 +11,7 @@ import { formatShortcut } from "@/features/commands/shortcuts";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone, expectFadesOutWithItsWords } from "@/test/animations";
+import { openPalette } from "@/test/palette";
 import { sessionNamed, startSessionsRust } from "@/test/sessions";
 import { settingsWith } from "@/test/settings";
 import { expectNoAccessibilityViolations } from "@/test/axe";
@@ -219,7 +220,7 @@ describe("the command palette", () => {
     await screen.findByRole("main");
     expect(sidebar()).toBeVisible();
 
-    await user.keyboard("{Control>}k{/Control}");
+    await openPalette(user);
     await user.keyboard("side");
     const options = await screen.findAllByRole("option");
     expect(options).toHaveLength(1);
@@ -237,7 +238,7 @@ describe("the command palette", () => {
     renderApp();
     await screen.findByRole("main");
 
-    await user.keyboard("{Control>}k{/Control}");
+    await openPalette(user);
     await user.keyboard("side");
     await user.keyboard("{Enter}");
     await waitFor(() => {
@@ -311,7 +312,7 @@ describe("the command palette", () => {
     renderApp();
     await screen.findByRole("main");
 
-    await user.keyboard("{Control>}k{/Control}");
+    await openPalette(user);
     await user.keyboard("zzzzzz");
 
     expect(await screen.findByText("Nothing matches.")).toBeVisible();
@@ -321,8 +322,7 @@ describe("the command palette", () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByRole("main");
-    await user.keyboard("{Control>}k{/Control}");
-    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    const palette = await openPalette(user);
     const search = within(palette).getByRole("combobox", {
       name: "Type a command or a session's name",
     });
@@ -351,8 +351,7 @@ describe("the command palette", () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByRole("main");
-    await user.keyboard("{Control>}k{/Control}");
-    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    const palette = await openPalette(user);
     const search = within(palette).getByRole("combobox");
     const rows = within(palette).getAllByRole("option");
     const inGroup = (name: string) =>
@@ -381,8 +380,7 @@ describe("the command palette", () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByRole("main");
-    await user.keyboard("{Control>}k{/Control}");
-    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    const palette = await openPalette(user);
 
     await user.keyboard("set");
 
@@ -400,8 +398,7 @@ describe("the command palette", () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByRole("main");
-    await user.keyboard("{Control>}k{/Control}");
-    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    const palette = await openPalette(user);
     await user.keyboard("zoom");
     await waitFor(() => {
       expect(within(palette).getAllByRole("option")).toHaveLength(3);
@@ -414,8 +411,7 @@ describe("the command palette", () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByRole("main");
-    await user.keyboard("{Control>}k{/Control}");
-    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    const palette = await openPalette(user);
     const search = within(palette).getByRole("combobox");
     await user.keyboard("side");
     await waitFor(() => {
@@ -702,7 +698,7 @@ describe("Toggle status bar", () => {
     renderApp();
     await screen.findByRole("contentinfo");
 
-    await user.keyboard("{Control>}k{/Control}");
+    await openPalette(user);
     await user.keyboard("status bar");
     const options = await screen.findAllByRole("option");
     expect(options).toHaveLength(1);
@@ -713,7 +709,7 @@ describe("Toggle status bar", () => {
       expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
     });
 
-    await user.keyboard("{Control>}k{/Control}");
+    await openPalette(user);
     await user.keyboard("status bar");
     expect(await screen.findByRole("option", { name: /Toggle status bar/ })).toBeVisible();
     await user.keyboard("{Enter}");
@@ -913,8 +909,7 @@ describe("matching a key press to a command (#307)", () => {
     // the app's (#307, F-126).
     const user = userEvent.setup();
     await openSession();
-    await user.keyboard("{Control>}k{/Control}");
-    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    const palette = await openPalette(user);
     expect(within(palette).getByRole("combobox")).toHaveFocus();
 
     await user.keyboard("{Control>}j{/Control}");

@@ -6,6 +6,7 @@ import { page } from "vitest/browser";
 import type { Item } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
+import { openPalette } from "@/test/palette";
 import { sessionNamed, startSessionsRust } from "@/test/sessions";
 
 import { App } from "./App";
@@ -112,8 +113,7 @@ describe("Go to the next waiting session (#410)", () => {
   it("is in the command palette while another session waits", async () => {
     const { user } = await fourSessions("session-3");
 
-    await user.keyboard("{Control>}k{/Control}");
-    const palette = await screen.findByRole("dialog", { name: "Command palette" });
+    const palette = await openPalette(user);
     await user.keyboard("waiting");
     await user.click(await within(palette).findByRole("option", { name: new RegExp(command) }));
 
