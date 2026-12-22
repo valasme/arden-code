@@ -65,6 +65,10 @@ test.describe("keeping the computer awake in the real app (#423)", () => {
 
       const second = await launchApp({ dataDir, env: { [awakeFile]: file } });
       try {
+        // The app opens the last session again, which would take the page away from Settings.
+        await expect(
+          second.page.getByRole("heading", { level: 1, name: "Work for a while" }),
+        ).toBeVisible();
         await openAgents(second.page);
         await expect(keepAwake(second.page, "Computer and screen")).toBeChecked();
       } finally {
