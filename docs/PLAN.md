@@ -159,7 +159,7 @@ Versions are current at the time of writing. Renovate keeps them fresh.
 | Data from Rust | TanStack Query 5: caches reads; Rust events trigger invalidation |
 | UI state | Zustand 5 (sidebar, panels, palette) |
 | Forms | TanStack Form 1.x + Zod 4 |
-| Components | shadcn/ui CLI 4, Base UI base, **Lyra** style ([ADR 0108](adr/0108-base-ui-under-the-components.md)); Tailwind CSS 4.3. Radix stays until the last component has moved |
+| Components | shadcn/ui CLI 4, Base UI base, **Lyra** style ([ADR 0108](adr/0108-base-ui-under-the-components.md)); Tailwind CSS 4.3. No package may bring Radix or cmdk back in |
 | Motion | CSS for overlays and disclosures; Motion 14 (`LazyMotion`, `domMax`) for what React adds, removes or moves ([ADR 0054](adr/0054-what-moves-and-how.md)) |
 | Icons and toasts | Lucide; Sonner |
 | Shortcuts | TanStack Hotkeys (alpha), wrapped by our command registry so it can be swapped |

@@ -39,7 +39,6 @@
     "mdast-util-gfm": "catalog:",
     "micromark-extension-gfm": "catalog:",
     "motion": "catalog:",
-    "radix-ui": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-i18next": "catalog:",

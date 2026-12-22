@@ -22,8 +22,8 @@ palette, brings Radix's dialog along with it.
   library: a button is a `<button>` and a label is a `<label>`.
 - **Radix leaves by groups of components, and the app works after each one.** Tests of what a group does (names, roles,
   keys, right to left, disabled, focus) are written and passed on Radix first, and pass unchanged after. Both libraries
-  are in the app until the last group has moved; then `radix-ui` and `cmdk` go, and CI fails if either comes back,
-  directly or through another package.
+  are in the app until the last group has moved; then `radix-ui` and `cmdk` go. A test that reads the lockfile
+  (`src/tooling/componentLibraries.test.ts`) fails if either comes back, directly or through another package.
 - **A part takes the element it is drawn as in `render`,** where Radix had `asChild`. A link that looks like a button
   takes `buttonVariants` as its class: it stays a link, with a link's keys and role.
 - **A switch and a radio button stay native buttons** (`nativeButton`). Base UI draws a `<span>` by default, which has
@@ -79,5 +79,7 @@ palette, brings Radix's dialog along with it.
   the real pointer of `vitest/browser`.
 - Base UI keeps a `Select`'s choices on the page, hidden, once its control has had the focus, so what is typed there can
   find them. A test looks for its list by role, which leaves hidden ones out.
+- The entry chunk went from 552 kB to 551 kB of minified code, under its budget of 600 kB (ADR 0104). All that the
+  first window loads at once went from 1,170 kB to 1,257 kB: Base UI's parts bring more code of their own.
 - Each part imported from `@base-ui/react` is listed in `optimizeDeps` in `vite.config.ts`, or a component test on a
   cold cache reloads halfway.

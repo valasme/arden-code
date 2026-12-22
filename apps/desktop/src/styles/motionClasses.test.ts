@@ -10,7 +10,7 @@ const overlays = new Set(["components/ui/dialog.tsx", "components/ui/overlay.ts"
 const moving =
   /^-?!?(?:transition(?:-[^!]+)?|(?:animation-)?(?:duration|delay)-[^!]+|ease-[^!]+|animate-(?!spin!?$)[^!]+)!?$/;
 
-/** The utility a class names, without its variants: `data-[state=open]:animate-in` is `animate-in`. */
+/** The utility a class names, without its variants: `data-open:animate-in` is `animate-in`. */
 function utility(name: string) {
   let depth = 0;
   let start = 0;
@@ -65,11 +65,11 @@ describe("Motion classes", () => {
   it("are found behind their variants, and a spinner is let through", () => {
     expect(
       movingClasses(
-        'className="flex hover:transition-colors data-[state=open]:animate-in animate-spin duration-150 ease-out! data-open:animation-duration-open delay-75"',
+        'className="flex hover:transition-colors data-open:animate-in animate-spin duration-150 ease-out! data-open:animation-duration-open delay-75"',
       ),
     ).toEqual([
       "hover:transition-colors",
-      "data-[state=open]:animate-in",
+      "data-open:animate-in",
       "duration-150",
       "ease-out!",
       "data-open:animation-duration-open",
