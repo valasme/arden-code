@@ -65,7 +65,7 @@ test.describe("sessions in the real app", () => {
     const app = await launchApp();
     try {
       await expect(app.page.getByRole("main")).toBeVisible();
-      await app.page.getByRole("button", { name: "New session" }).click();
+      await app.page.getByRole("button", { name: "New session", exact: true }).click();
       const box = app.page.getByRole("textbox", { name: "Message" });
       await expect(box).toBeFocused();
 
