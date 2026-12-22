@@ -473,7 +473,8 @@ pub fn follow_bypass_setting(settings: &SettingsService, sessions: &Sessions) {
 }
 
 /// Starts an empty session in a project, the Playground when none is given, as `start` says, or as
-/// a new session there starts (ADR 0039, 0041 and 0044).
+/// a new session there starts (ADR 0039, 0041 and 0044). Answers all of it, so the page opens it
+/// with nothing left to read.
 ///
 /// # Errors
 ///
@@ -486,14 +487,14 @@ pub fn create_session(
     start: Option<NewSession>,
     sessions: State<'_, Sessions>,
     detections: State<'_, crate::agents::Detections>,
-) -> Result<SessionSummary, AppError> {
+) -> Result<Session, AppError> {
     let project = project_id.as_deref().unwrap_or(PLAYGROUND_ID);
     let start =
         start.unwrap_or_else(|| sessions.new_session(project, None, detections.claude_installed()));
     let agent = start.agent;
-    let session = sessions.create_session(project, start).map_err(app_error)?;
-    tracing::info!(session = %session.id, ?agent, "session created");
-    Ok(session)
+    let made = sessions.create_session(project, start).map_err(app_error)?;
+    tracing::info!(session = %made.id, ?agent, "session created");
+    sessions.session(&made.id).map_err(app_error)
 }
 
 /// Changes the agent of a session that has had no message yet (ADR 0039).

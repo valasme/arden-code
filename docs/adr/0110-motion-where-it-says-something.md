@@ -43,7 +43,13 @@ one this record changes.
   window would blink if it started clear. The sidebar's content slides in beside it the same way: from the right going
   into a page, from the left coming back to the sessions. A session, and the welcome state, show at once.
 - **In a session, what arrives while it is open comes in:** a turn, an item, a question, an approval, a plan. What was
-  there when it opened does not.
+  there when it opened does not, nor do earlier turns read at the top. A card that was answered folds into its line.
+  Text never comes in this way: it streams.
+- **The message box travels** from the welcome state to its place in the session started there. They are two boxes, so
+  the second starts where the first one was, with its focus, its cursor and its words. For that the session must open
+  whole in one step: `create_session` answers all of the session rather than its row in the list, and what was written
+  on the welcome state goes along with the session, which narrows
+  [0046](0046-the-message-box-keeps-its-draft.md): it stays there when the person opens anything else.
 - **A list shows what changed in it:** a row that comes, moves or leaves. One that leaves is `inert` at once. Searching,
   filtering and a refresh that changes nothing move no row.
 - **What never moves:** the focus outline; the highlight the arrow keys move in a menu, a list of choices or the

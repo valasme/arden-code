@@ -7,7 +7,7 @@ import { page } from "vitest/browser";
 import type { Item, Session, TurnEvent } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
-import { animationsDone, motionDone } from "@/test/animations";
+import { animationsDone, menuClosed, motionDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
@@ -200,27 +200,33 @@ describe("Starting a session", () => {
     ).toBeVisible();
   });
 
-  it("shows the first message and its reply when the new session's first read answers after the message was sent", async () => {
-    const rust = startSessionsRust({ holdSessionReads: true });
+  it("shows the first message and its reply when a read of the empty session answers after the message was sent", async () => {
+    const rust = startSessionsRust({
+      folders: [folderProject("folder-1", "my-app", true)],
+      sessions: [sessionNamed("session-1", null)],
+    });
     const user = userEvent.setup();
-    renderApp();
-    await screen.findByRole("heading", { name: "What should the Demo agent work on?" });
+    renderApp("/session/session-1");
+    await screen.findByRole("heading", { level: 1, name: "New session" });
+    rust.holdSessionReads();
+    const reads = rust.callsTo("get_session").length;
+    // The session is read again, while it is still empty, once its project has changed.
+    await user.click(screen.getByRole("button", { name: "Project: Playground" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /^my-app/ }));
+    await waitFor(() => {
+      expect(rust.callsTo("get_session")).toHaveLength(reads + 1);
+    });
+    await menuClosed();
 
-    await user.keyboard("Hello from the welcome state{Enter}");
+    await user.type(await messageBox(), "Hello from my-app{Enter}");
     await waitFor(() => {
       expect(rust.sent()).toHaveLength(1);
     });
-    // The session was read while it was still empty, before the message was sent.
-    const commands = rust.calls.map((call) => call.command);
-    expect(commands.indexOf("get_session")).toBeGreaterThan(-1);
-    expect(commands.indexOf("get_session")).toBeLessThan(commands.indexOf("send_message"));
     rust.answerSessionReads();
     rust.emit(delta("This is the reply."));
     rust.emit({ type: "finished", turnId: "turn-1" });
 
-    expect(
-      await screen.findByText("Hello from the welcome state", { selector: "p" }),
-    ).toBeVisible();
+    expect(await screen.findByText("Hello from my-app", { selector: "p" })).toBeVisible();
     expect(await screen.findByText("This is the reply.")).toBeVisible();
   });
 

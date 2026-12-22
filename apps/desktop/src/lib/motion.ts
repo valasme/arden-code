@@ -39,6 +39,17 @@ export const listRow = {
 } as const;
 
 /**
+ * Words that come and go where they are, such as what the status bar says of a reply. They start a
+ * little drawn, so they can be read from their first frame. Spread on an `m.span` inside
+ * `AnimatePresence`.
+ */
+export const passingWords = {
+  initial: { opacity: 0.2 },
+  animate: { opacity: 1, transition: opening },
+  exit: { opacity: 0, transition: closing },
+} as const;
+
+/**
  * What takes the place of the sidebar's content: it slides in from its side, `from` away, and is
  * there to read before it stops. The old content is gone at once, so the new is never quite clear.
  * Spread on an `m.div` or `m.nav`, with `false` for what is there at first.

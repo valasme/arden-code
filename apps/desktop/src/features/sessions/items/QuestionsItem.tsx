@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import type { AgentKind, Question, QuestionAnswer, QuestionState } from "@/ipc/bindings";
 
 import { itemLine } from "./itemLine";
-import { useFocusAfterFold } from "./useFocusAfterFold";
+import { useFold } from "./useFold";
 import { type AnswerOutcome, useAnswering } from "./useAnswering";
 
 /** Hands the person's answers to an agent's questions back to it, and says what became of them. */
@@ -64,7 +64,7 @@ export function QuestionsItem({
   const [choices, setChoices] = useState<Choice[]>(() => questions.map(() => nothingChosen));
   const { answerButton, failure, hand } = useAnswering();
 
-  const fold = useFocusAfterFold(state !== "waiting");
+  const fold = useFold(state !== "waiting");
 
   if (state !== "waiting") {
     return (

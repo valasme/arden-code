@@ -8,7 +8,7 @@ import type { AgentKind, Answer, ApprovalAction, ApprovalState } from "@/ipc/bin
 import { cn } from "@/lib/utils";
 
 import { itemLine } from "./itemLine";
-import { useFocusAfterFold } from "./useFocusAfterFold";
+import { useFold } from "./useFold";
 import { type AnswerOutcome, useAnswering } from "./useAnswering";
 
 /** Hands the person's answer to an approval request back to the agent, and says what became of it. */
@@ -63,7 +63,7 @@ export function ApprovalItem({
   const folderId = useId();
   const { answerButton, failure, hand } = useAnswering();
 
-  const fold = useFocusAfterFold(state !== "waiting");
+  const fold = useFold(state !== "waiting");
 
   if (state !== "waiting") {
     const Icon = answeredIcons[state];

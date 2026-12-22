@@ -555,7 +555,8 @@ export function startSessionsRust({
             permissionMode,
           };
           sessions.push(session);
-          return summaryOf(session);
+          // All of it, so the page opens it with nothing left to read (#413).
+          return { ...structuredClone(session), earlierTurns: 0 };
         }
         case "create_linked_session": {
           const { fromId } = z.object({ fromId: z.string() }).parse(payload);
@@ -1112,6 +1113,10 @@ export function startSessionsRust({
       const giving = held.filter((answer) => answer.command === command);
       held = held.filter((answer) => answer.command !== command);
       for (const answer of giving) answer.give(failWith);
+    },
+    /** Holds the answers to `get_session` from now on, as the option of this name does. */
+    holdSessionReads() {
+      holdSessionReads = true;
     },
     /** Gives the answers to `get_session` that were held (`holdSessionReads`), and holds no more. */
     answerSessionReads() {

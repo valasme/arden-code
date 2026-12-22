@@ -26,7 +26,7 @@ export function Page({
     <main ref={ref} className="h-full overflow-y-auto [scrollbar-gutter:stable]">
       <div
         className={cn(
-          "in-data-navigated:page-arrives",
+          "in-data-navigated:comes-in",
           "mx-auto px-6 pt-8 pb-12 narrow:px-3",
           wide ? "max-w-[64rem]" : "max-w-[48rem]",
         )}
@@ -42,7 +42,7 @@ export function PageTab({ children }: { children: ReactNode }) {
   const { tab } = useParams({ strict: false });
   const changed = useHasChanged(tab);
   return (
-    <div key={tab} className={cn(changed && "page-arrives")}>
+    <div key={tab} className={cn(changed && "comes-in")}>
       {children}
     </div>
   );

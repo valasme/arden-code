@@ -24,6 +24,7 @@ import { toAppError } from "@/lib/errors";
 import { errorWords } from "@/lib/errorWords";
 import { logger } from "@/lib/logger";
 import { cn } from "@/lib/utils";
+import { useDraftsStore } from "@/state/drafts";
 import { useFolderRequestsStore } from "@/state/folderRequests";
 import { useRepliesStore } from "@/state/replies";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
@@ -48,6 +49,7 @@ import { useClaudeCatalog } from "./useClaudeCatalog";
 import { useHandledSlashCommands, useSlashCommands } from "./useHandledSlashCommands";
 import { TranscriptViewContext, useTranscriptView } from "./transcriptView";
 import { useUltrathink } from "./ultrathink";
+import { useArrivingTurn } from "./useArrivingTurn";
 import { useUnavailableAgents } from "./useUnavailableAgents";
 import { ReplyAnnouncer } from "./ReplyAnnouncer";
 import { SessionLinks } from "./SessionLinks";
@@ -79,6 +81,10 @@ const EARLIER_DISTANCE = 400;
 const endFade = "pointer-events-none -mt-5 h-5 bg-linear-to-t from-background to-transparent";
 /** The same over a band of the page's color, as high as Jump to latest and what is around it. */
 const jumpBand = "-mt-19 h-19 bg-linear-to-t from-background from-[3.5rem] to-transparent";
+/** Jump to latest and its band, fading in when the end is out of view, and out when it is back. */
+const fadesIn = "transition-opacity duration-(--motion-open-duration) ease-open";
+const fadesOut =
+  "invisible opacity-0 transition-[opacity,visibility] duration-(--motion-close-duration) ease-close";
 /** The height of that band and its fade in pixels: 19 of Tailwind's steps, a quarter of a rem each. */
 const jumpBandHeight = () =>
   (19 / 4) * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -155,7 +161,9 @@ export function SessionView({ id }: { id: string }) {
   const turns = session?.turns ?? [];
   const count = turns.length;
   const lastTurn = turns.at(-1);
+  const { arriving, drawn } = useArrivingTurn(session?.turns);
   const busy = turns.some((turn) => turn.status === "running");
+  const firstOnItsWay = useDraftsStore((state) => state.firstMessageFor === id);
   const agent = session?.agent ?? "demo";
   const catalog = useClaudeCatalog(agent === "claude", session?.projectId ?? PLAYGROUND_ID);
   const modelName = useModelName();
@@ -593,7 +601,7 @@ export function SessionView({ id }: { id: string }) {
         <main
           ref={transcript}
           aria-label={t("sessions.transcript")}
-          aria-busy={busy}
+          aria-busy={busy || firstOnItsWay}
           // A region that scrolls must be reachable by keyboard, to scroll it with the arrow keys.
           // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
           tabIndex={0}
@@ -612,9 +620,12 @@ export function SessionView({ id }: { id: string }) {
           }}
         >
           {count === 0 ? (
-            <p className="mx-auto max-w-[45rem] py-6 text-sm text-muted-foreground">
-              {t(`agents.${agent}.empty`)}
-            </p>
+            // Asking for a message is out of place while the first one is on its way.
+            firstOnItsWay ? null : (
+              <p className="mx-auto max-w-[45rem] py-6 text-sm text-muted-foreground">
+                {t(`agents.${agent}.empty`)}
+              </p>
+            )
           ) : (
             <TranscriptViewContext value={transcriptView}>
               {/* A feed takes Page Up and Page Down for its articles (APG feed pattern, F-038). */}
@@ -649,6 +660,8 @@ export function SessionView({ id }: { id: string }) {
                       <TurnView
                         turn={turn}
                         agent={agent}
+                        arriving={turn.id === arriving}
+                        onDrawn={drawn}
                         onAnswer={answer}
                         onAnswerQuestions={answerQuestions}
                         onAnswerPlan={answerPlan}
@@ -662,26 +675,31 @@ export function SessionView({ id }: { id: string }) {
                 })}
               </div>
               {/* What scrolls under the message box fades out, and words end over Jump to latest,
-                  not behind it (#409). It is in the transcript so the wheel scrolls over it, and
-                  takes no room there. */}
+                  not behind it (#409). Both are in the transcript so the wheel scrolls over them,
+                  and take no room there. */}
+              <div aria-hidden data-fade className={cn("sticky bottom-0 -mx-6", endFade)} />
               <div
                 aria-hidden
-                data-fade
-                className={cn("sticky bottom-0 -mx-6", atEnd ? endFade : jumpBand)}
+                data-band
+                className={cn(
+                  "sticky bottom-0 -mx-6",
+                  jumpBand,
+                  atEnd ? cn(fadesOut, "pointer-events-none") : fadesIn,
+                )}
               />
             </TranscriptViewContext>
           )}
         </main>
-        {atEnd ? null : (
-          <Button
-            variant="outline"
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-background shadow-sm"
-            onClick={scrollToEnd}
-          >
+        <div
+          inert={atEnd}
+          aria-hidden={atEnd || undefined}
+          className={cn("absolute bottom-3 left-1/2 -translate-x-1/2", atEnd ? fadesOut : fadesIn)}
+        >
+          <Button variant="outline" className="bg-background shadow-sm" onClick={scrollToEnd}>
             <ArrowDownIcon aria-hidden className="size-4" strokeWidth={1.5} />
             {t("sessions.jumpToLatest")}
           </Button>
-        )}
+        </div>
       </div>
       <ReplyAnnouncer turn={lastTurn} agent={agent} />
       <SideQuestionOverlay sessionId={id} onClose={side.close} />
@@ -691,6 +709,7 @@ export function SessionView({ id }: { id: string }) {
             draft={id}
             agent={agent}
             busy={busy}
+            waits={firstOnItsWay}
             choices={choices}
             files={{ projectId: session.projectId }}
             figures={

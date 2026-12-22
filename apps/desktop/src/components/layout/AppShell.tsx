@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { overFromTheRight } from "@/lib/motion";
+import { slides } from "@/lib/slide";
 import { useHasChanged } from "@/lib/useHasChanged";
 import { cn } from "@/lib/utils";
 import { useNavigationHistory } from "@/lib/useNavigationHistory";
@@ -32,7 +33,6 @@ import { TitleBar } from "../TitleBar";
 import { Inspector } from "./Inspector";
 import { LayoutControls } from "./LayoutControls";
 import { Sidebar } from "./Sidebar";
-import { slides } from "./slide";
 import { StatusBar } from "./StatusBar";
 import { panelIds, useFocusUnderInspector, useSidePanels } from "./useSidePanels";
 

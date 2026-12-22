@@ -124,7 +124,7 @@ describe("Choosing the agent of a session (ADR 0039)", () => {
 
     expect(await screen.findByText("Claude is replying…")).toBeVisible();
     const statusBar = screen.getByRole("contentinfo");
-    expect(within(statusBar).getByText("Claude: replying")).toBeVisible();
+    expect(await within(statusBar).findByText("Claude: replying")).toBeVisible();
   });
 
   it("has no accessibility violations with the agent menu in the message box, closed or open", async () => {
@@ -212,7 +212,7 @@ describe("Approval requests (ADR 0039)", () => {
     // A request about the session's own folders offers no folder to add (ADR 0078).
     expect(within(card).queryByRole("button", { name: "Allow and add folder" })).toBeNull();
     const statusBar = screen.getByRole("contentinfo");
-    expect(within(statusBar).getByText("Claude: waiting for your answer")).toBeVisible();
+    expect(await within(statusBar).findByText("Claude: waiting for your answer")).toBeVisible();
     // The turn says the same as the status bar: Claude does not reply while it waits.
     expect(screen.getByText("Claude is waiting for your answer.")).toBeVisible();
     expect(screen.queryByText("Claude is replying…")).toBeNull();
@@ -231,7 +231,7 @@ describe("Approval requests (ADR 0039)", () => {
     });
     expect(await screen.findByText("You always allowed")).toBeVisible();
     expect(screen.queryByRole("group", { name: "Claude wants to run a command" })).toBeNull();
-    expect(within(statusBar).getByText("Claude: replying")).toBeVisible();
+    expect(await within(statusBar).findByText("Claude: replying")).toBeVisible();
     expect(screen.getByText("Claude is replying…")).toBeVisible();
     expect(screen.queryByText("Claude is waiting for your answer.")).toBeNull();
   });
@@ -381,7 +381,7 @@ describe("Claude's plan (ADR 0044)", () => {
     const card = await screen.findByRole("group", { name: "Claude has a plan" });
     expect(within(card).getByText("Fix the path")).toBeVisible();
     const statusBar = screen.getByRole("contentinfo");
-    expect(within(statusBar).getByText("Claude: waiting for your answer")).toBeVisible();
+    expect(await within(statusBar).findByText("Claude: waiting for your answer")).toBeVisible();
     await user.click(within(card).getByRole("button", { name: "Start, accepting edits" }));
 
     expect(rust.callsTo("answer_plan")).toEqual([
@@ -398,7 +398,7 @@ describe("Claude's plan (ADR 0044)", () => {
       item: { ...plan, state: "startedAcceptingEdits" },
     });
     expect(await screen.findByText("You started the plan, accepting edits")).toBeVisible();
-    expect(within(statusBar).getByText("Claude: replying")).toBeVisible();
+    expect(await within(statusBar).findByText("Claude: replying")).toBeVisible();
   });
 
   it("is given up on when the person stops the reply", async () => {
@@ -451,7 +451,7 @@ describe("Claude's questions (ADR 0039)", () => {
 
     const card = await screen.findByRole("form", { name: "Claude asks you" });
     const statusBar = screen.getByRole("contentinfo");
-    expect(within(statusBar).getByText("Claude: waiting for your answer")).toBeVisible();
+    expect(await within(statusBar).findByText("Claude: waiting for your answer")).toBeVisible();
     await user.click(within(card).getByRole("radio", { name: "Vue" }));
     await user.click(within(card).getByRole("button", { name: "Send answers" }));
 
@@ -468,7 +468,7 @@ describe("Claude's questions (ADR 0039)", () => {
       expect(screen.queryByRole("form", { name: "Claude asks you" })).toBeNull();
     });
     expect(screen.getByText("Vue")).toBeVisible();
-    expect(within(statusBar).getByText("Claude: replying")).toBeVisible();
+    expect(await within(statusBar).findByText("Claude: replying")).toBeVisible();
   });
 });
 

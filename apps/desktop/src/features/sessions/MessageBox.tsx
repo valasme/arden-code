@@ -2,7 +2,6 @@ import { ArrowUpIcon, LightbulbIcon, SquareIcon, XIcon } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
-  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -14,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { CommandTooltip } from "@/features/commands/CommandTooltip";
 import type { AgentKind, FileMatch, SlashCommand } from "@/ipc/bindings";
+import { slides } from "@/lib/slide";
 import { useHasChanged } from "@/lib/useHasChanged";
 import { cn } from "@/lib/utils";
 import { useDraftsStore } from "@/state/drafts";
@@ -23,6 +23,7 @@ import { type CursorWord, wordAt } from "./cursorWord";
 import { filterSlashCommands, skillsOf } from "./slashCommands";
 import { holdsUltrathink } from "./ultrathink";
 import { useFileMatches } from "./useFileMatches";
+import { useMessageBoxTravel } from "./useMessageBoxTravel";
 import { whenSent } from "./whenSent";
 
 /** The key code some browsers report for a key that is part of an input method's composition. */
@@ -69,6 +70,8 @@ interface MessageBoxProps {
    * other waits for the reply to end.
    */
   sendsWhileBusy?: (text: string) => boolean;
+  /** Whether a message is on its way from elsewhere, so another waits for it. */
+  waits?: boolean;
   onStop: () => void;
   /**
    * What the Stop button's tooltip says besides stopping the reply, such as what happens to the
@@ -128,6 +131,7 @@ export function MessageBox({
   figures,
   onSend,
   sendsWhileBusy = never,
+  waits = false,
   onStop,
   stopNote,
   ownArea = true,
@@ -143,22 +147,17 @@ export function MessageBox({
     setDraftText(draft, value);
   };
   const giveBack = useDraftsStore((state) => state.giveBack);
+  const area = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   // A message on its way, until it is sent or comes back: another waits for it, so one Enter
   // pressed twice, or a second message written fast, never starts two sessions or two replies.
   const [sending, setSending] = useState(false);
   const onItsWay = useRef(false);
 
-  // A session opens ready to be written in, at the end of its draft.
-  useEffect(() => {
-    const element = box.current;
-    if (!element) return;
-    element.focus();
-    element.setSelectionRange(element.value.length, element.value.length);
-  }, []);
+  useMessageBoxTravel(draft, !ownArea, area, box);
   // Send and Stop come in where the other was, but the one a session opens with is there at once.
   const swapped = useHasChanged(busy);
-  const canSend = !busy && !sending && text.trim() !== "";
+  const canSend = !busy && !waits && !sending && text.trim() !== "";
   const hasFigures = figures !== undefined && figures !== null;
   // The next message will carry the word: the switch is on, or the word is in it. A slash command
   // never does.
@@ -170,7 +169,7 @@ export function MessageBox({
     // A message sent even while a reply runs, such as a side question, does not wait for one on
     // its way either (ADR 0075).
     const alongside = sendsWhileBusy(message);
-    if ((busy || onItsWay.current) && !alongside) return;
+    if ((busy || waits || onItsWay.current) && !alongside) return;
     setText("");
     // A message that was not sent comes back, before whatever was written since (#289).
     const sent = whenSent(
@@ -327,8 +326,9 @@ export function MessageBox({
 
   return (
     <div
+      ref={area}
       {...(ownArea ? { "data-area": "messagebox" } : {})}
-      className={cn("shrink-0 px-6", hasFigures ? "pb-2" : "pb-4", className)}
+      className={cn("shrink-0 px-6", hasFigures ? "pb-2" : "pb-4", slides, className)}
     >
       <div
         data-message-frame

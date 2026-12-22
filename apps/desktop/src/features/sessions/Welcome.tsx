@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Mark } from "@/components/brand/Logo";
@@ -87,7 +88,11 @@ export function Welcome() {
     chooseOnWelcome({ permissionMode });
   };
   const { gate, dialog: trustDialog } = useTrustGate();
-  const { ultrathink, setUltrathink, carrying } = useUltrathink(WELCOME_DRAFT);
+  // Once this page has started a session, its message box is that session's already.
+  const starting = useDraftsStore((state) => state.starting);
+  const [startedBefore] = useState(starting);
+  const draft = starting === null || starting === startedBefore ? WELCOME_DRAFT : starting;
+  const { ultrathink, setUltrathink, carrying } = useUltrathink(draft);
   const bypassAllowed = useSettings().agents.allowBypassPermissions;
 
   // A chosen project that was removed while the person was away is chosen no longer.
@@ -121,13 +126,14 @@ export function Welcome() {
     const id = await startSession(
       projectId,
       agent === "claude" ? { agent, model, effort, permissionMode } : { ...inherited, agent },
+      async (sessionId) => {
+        // The next session starts from what it inherits again.
+        forgetWelcomeChoices();
+        // A message the session could not take stays with it, in its message box (#289).
+        if (!(await send(sessionId, text, instruction))) giveBack(sessionId, text);
+      },
     );
-    if (id === undefined) return false;
-    // The next session starts from what it inherits again.
-    forgetWelcomeChoices();
-    // A message the session could not take stays with it, in its message box (#289).
-    if (!(await send(id, text, instruction))) giveBack(id, text);
-    return true;
+    return id !== undefined;
   };
 
   return (
@@ -137,7 +143,7 @@ export function Welcome() {
         <h1 className="text-xl font-semibold text-balance">{t(`agents.${agent}.question`)}</h1>
       </div>
       <MessageBox
-        draft={WELCOME_DRAFT}
+        draft={draft}
         // As wide as a session's message box, so its lower line fits on one row (#127).
         className="w-full max-w-[45rem] px-0 pb-0"
         ownArea={false}

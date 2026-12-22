@@ -1,8 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 
+import { slide, stopSliding } from "@/lib/slide";
 import type { SidePanel } from "@/state/layout";
-
-import { slide, stopSliding } from "./slide";
 
 /** How wide each side panel is, 0 when it is closed, in pixels. */
 export type Widths = Readonly<Record<SidePanel, number>>;
@@ -47,21 +46,21 @@ export function usePanelSlides(open: Open) {
     for (const panel of sidePanels) {
       const [{ current: content }, { current: handle }] = parts[panel];
       const closing = after[panel] === 0;
-      const shift = inward[panel] * (after[panel] - before[panel]);
-      middle += shift / 2;
+      const x = inward[panel] * (after[panel] - before[panel]);
+      middle += x / 2;
       if (!content || (before[panel] === 0) === closing) {
         // A handle has shut it already, or it was on its way out when the other one was toggled.
         if (closing) setLeft((now) => (now[panel] === "all" ? { ...now, [panel]: 0 } : now));
         continue;
       }
       setLeft((now) => ({ ...now, [panel]: closing ? before[panel] : "all" }));
-      if (handle) void slide(handle, shift);
-      void slide(content, shift).then((arrived) => {
+      if (handle) void slide(handle, { x });
+      void slide(content, { x }).then((arrived) => {
         if (arrived && closing) setLeft((now) => ({ ...now, [panel]: 0 }));
       });
     }
     // The session view's words are in its middle: they go along with it, and do not jump first.
-    if (sessionSlide.current && middle !== 0) void slide(sessionSlide.current, middle);
+    if (sessionSlide.current && middle !== 0) void slide(sessionSlide.current, { x: middle });
   }, []);
 
   /** Puts everything in its place at once, as when a handle that is dragged takes over. */
