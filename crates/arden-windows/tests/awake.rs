@@ -39,14 +39,15 @@ fn requests(heading: &str) -> Option<String> {
     )
 }
 
-/// Whether Windows lists `reason` under `heading`, or `else_` when it does not say.
+/// Whether Windows lists `reason` under `heading`, or `else_` when it does not say. The tests run at
+/// the same time and Windows lists the requests of both, so no test's reason is part of another's.
 fn lists(heading: &str, reason: &str, else_: bool) -> bool {
     requests(heading).map_or(else_, |listed| listed.contains(reason))
 }
 
 #[test]
 fn the_computer_is_held_awake_and_not_its_screen_until_the_hold_is_dropped() {
-    let reason = "Arden Code test: the computer";
+    let reason = "Arden Code test: only the computer";
 
     let hold = awake::hold(false, reason).expect("held");
     assert!(lists("SYSTEM:", reason, true));
@@ -58,7 +59,7 @@ fn the_computer_is_held_awake_and_not_its_screen_until_the_hold_is_dropped() {
 
 #[test]
 fn the_screen_is_held_on_with_the_computer_when_asked() {
-    let reason = "Arden Code test: the computer and its screen";
+    let reason = "Arden Code test: the screen too";
 
     let hold = awake::hold(true, reason).expect("held");
     assert!(lists("SYSTEM:", reason, true));
