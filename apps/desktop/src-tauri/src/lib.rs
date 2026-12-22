@@ -9,6 +9,7 @@ mod claude_code;
 mod commands;
 mod diagnostics;
 mod git_clis;
+mod keep_awake;
 mod launch;
 mod navigation;
 mod notifications;
@@ -407,6 +408,7 @@ fn manage_sessions(app: &tauri::App, paths: &AppPaths, on_startup: OnStartup, ag
     let store: sessions::Sessions = Arc::new(opened.store);
     sessions::report_events_to(app.handle(), &store);
     sessions::follow_bypass_setting(&app.state::<SettingsService>(), &store);
+    keep_awake::follow(app.handle(), &store);
     app.manage(store);
     app.manage(sessions::Files::default());
 }
