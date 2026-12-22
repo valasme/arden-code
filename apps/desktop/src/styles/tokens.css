@@ -37,6 +37,9 @@
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
+  /* The selected row: its fill stands out from the sidebar 1.2:1, and its quiet text 4.5:1 from it. */
+  --sidebar-selected: oklch(0.92 0 0);
+  --sidebar-selected-muted: oklch(0.5 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.646 0 0); /* corrected from 0.708 */
   --brand: oklch(0.737 0.126 47.7); /* the logo's orange: graphics only, never text */
@@ -85,6 +88,8 @@
   --sidebar-primary-foreground: oklch(0.205 0 0);
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-selected: oklch(0.285 0 0);
+  --sidebar-selected-muted: oklch(0.708 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
   --brand: oklch(0.737 0.126 47.7);
@@ -110,6 +115,7 @@
   --input: oklch(1 0 0 / 38%); /* 34%, as in Dark, is under 3:1 on black */
   --sidebar: oklch(0 0 0);
   --sidebar-accent: oklch(0.235 0 0);
+  --sidebar-selected: oklch(0.25 0 0);
   --sidebar-border: oklch(1 0 0 / 18%);
 }
 
@@ -166,6 +172,8 @@
     --sidebar-primary-foreground: CanvasText;
     --sidebar-accent: Canvas;
     --sidebar-accent-foreground: CanvasText;
+    --sidebar-selected: Canvas;
+    --sidebar-selected-muted: CanvasText;
     --sidebar-border: CanvasText;
     --sidebar-ring: Highlight;
     --brand: CanvasText;

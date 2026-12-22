@@ -6,9 +6,11 @@ import { useFormatters } from "@/features/settings/useFormatters";
 import type { AgentKind, Turn } from "@/ipc/bindings";
 
 import type { AnswerHandler } from "./items/ApprovalItem";
+import { replyItems } from "./items/itemLine";
 import { ItemView } from "./items/ItemView";
 import type { PlanHandler } from "./items/PlanItem";
 import type { QuestionsHandler } from "./items/QuestionsItem";
+import { MessageTime } from "./MessageTime";
 import { replyStateOf } from "./replyState";
 import { firstLine, rewindBlock, type SessionBlock } from "./rewind/rewindBlock";
 import { TurnMenu } from "./rewind/TurnMenu";
@@ -101,11 +103,7 @@ export const TurnView = memo(function TurnView({
       : undefined,
   );
   // A turn that could not be read has no time (ADR 0085): it is left out, not shown as an error.
-  const startTime = Number.isNaN(time.getTime()) ? null : (
-    <time dateTime={turn.startedAt} className="text-2xs text-muted-foreground">
-      {formatters.dateTime(time)}
-    </time>
-  );
+  const startTime = Number.isNaN(time.getTime()) ? null : <MessageTime sentAt={turn.startedAt} />;
 
   // Each turn is a section of the page under its h1, the session's name, and its article is named
   // by its message and its time (F-309); "You" and the agent's name are headings under it.
@@ -154,24 +152,26 @@ export const TurnView = memo(function TurnView({
         <h3 className="mb-1 text-xs font-medium text-muted-foreground">
           {t(`agents.${agent}.name`)}
         </h3>
-        {turn.items.map((item) => (
-          <ItemView
-            key={item.id}
-            item={item}
-            streaming={turn.status === "running"}
-            agent={agent}
-            onAnswer={onAnswer}
-            onAnswerQuestions={onAnswerQuestions}
-            onAnswerPlan={onAnswerPlan}
-            {...(onSaveUnreadable
-              ? {
-                  onSaveTurn: () => {
-                    onSaveUnreadable(turn.id);
-                  },
-                }
-              : {})}
-          />
-        ))}
+        <div className={replyItems}>
+          {turn.items.map((item) => (
+            <ItemView
+              key={item.id}
+              item={item}
+              streaming={turn.status === "running"}
+              agent={agent}
+              onAnswer={onAnswer}
+              onAnswerQuestions={onAnswerQuestions}
+              onAnswerPlan={onAnswerPlan}
+              {...(onSaveUnreadable
+                ? {
+                    onSaveTurn: () => {
+                      onSaveUnreadable(turn.id);
+                    },
+                  }
+                : {})}
+            />
+          ))}
+        </div>
         {reply === "replying" ? (
           <output className="mt-2 block text-xs text-muted-foreground">
             {t(`agents.${agent}.replying`)}

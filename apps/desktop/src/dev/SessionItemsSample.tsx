@@ -1,6 +1,8 @@
 import type { Item } from "@/ipc/bindings";
 import { ItemView } from "@/features/sessions/items/ItemView";
+import { replyItems } from "@/features/sessions/items/itemLine";
 import { TranscriptViewContext } from "@/features/sessions/transcriptView";
+import { cn } from "@/lib/utils";
 
 const markdown = `## Markdown in a reply
 
@@ -124,7 +126,7 @@ const items: readonly Item[] = [
  */
 export function SessionItemsSample() {
   return (
-    <div className="max-w-2xl rounded-lg border border-border p-4 narrow:p-2">
+    <div className={cn(replyItems, "max-w-2xl rounded-lg border border-border p-4 narrow:p-2")}>
       {items.map((item) => (
         // The Verbose view opens a file change, as the person's click would.
         <TranscriptViewContext key={item.id} value={item.id === OPENED ? "verbose" : "normal"}>

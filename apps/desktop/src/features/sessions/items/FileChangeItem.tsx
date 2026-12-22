@@ -53,14 +53,14 @@ export function FileChangeItem({ path, change, added, removed, body }: FileChang
 
   if (!body) {
     return (
-      <div data-item="fileChange" className={cn(itemLine, "flex min-h-8 items-center gap-2")}>
-        {line}
+      <div data-item="fileChange" className={itemLine}>
+        <div className="flex min-h-6 items-center gap-2">{line}</div>
       </div>
     );
   }
   return (
     <details {...disclosure} data-item="fileChange" className={cn(itemLine, "group")}>
-      <summary className="flex min-h-8 list-none items-center gap-2 select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-6 list-none items-center gap-2 select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
         <DisclosureChevron />
         {line}
       </summary>

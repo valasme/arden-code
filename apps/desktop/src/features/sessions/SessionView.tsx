@@ -23,6 +23,7 @@ import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
 import { errorWords } from "@/lib/errorWords";
 import { logger } from "@/lib/logger";
+import { cn } from "@/lib/utils";
 import { useFolderRequestsStore } from "@/state/folderRequests";
 import { useRepliesStore } from "@/state/replies";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
@@ -73,6 +74,14 @@ const ESTIMATED_HEIGHT = 180;
 const OVERSCAN = 6;
 /** How close to the top the person must scroll for the earlier turns to be read (ADR 0101). */
 const EARLIER_DISTANCE = 400;
+
+/** The end of the transcript fading out, no higher than the space under the last turn. */
+const endFade = "pointer-events-none -mt-5 h-5 bg-linear-to-t from-background to-transparent";
+/** The same over a band of the page's color, as high as Jump to latest and what is around it. */
+const jumpBand = "-mt-19 h-19 bg-linear-to-t from-background from-[3.5rem] to-transparent";
+/** The height of that band and its fade in pixels: 19 of Tailwind's steps, a quarter of a rem each. */
+const jumpBandHeight = () =>
+  (19 / 4) * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
 
 /** The most frames the view follows a turn whose place it keeps. */
 const HOLD_FRAMES = 60;
@@ -164,6 +173,8 @@ export function SessionView({ id }: { id: string }) {
     getScrollElement: () => transcript.current,
     estimateSize: () => ESTIMATED_HEIGHT,
     overscan: OVERSCAN,
+    // A turn the keyboard moves to ends over the band, not behind it (#409).
+    scrollPaddingEnd: atEnd ? 0 : jumpBandHeight(),
     getItemKey: (index) => turns[index]?.id ?? index,
     // The turn with the focus stays drawn when it scrolls away, so the focus is never lost (F-038).
     rangeExtractor: (range) => {
@@ -545,7 +556,7 @@ export function SessionView({ id }: { id: string }) {
       {/* No <header>: outside the main region it would be a second banner, after the title bar. */}
       <section
         aria-label={t("sessions.about")}
-        className="flex h-10 shrink-0 items-center gap-3 border-b border-border px-5"
+        className="@container/about flex h-10 shrink-0 items-center gap-3 border-b border-border px-5"
       >
         <h1 className="min-w-0 truncate text-sm font-semibold">
           {session.title ?? t("sessions.untitled")}
@@ -554,7 +565,9 @@ export function SessionView({ id }: { id: string }) {
           <AgentIcon aria-hidden className="size-4" strokeWidth={1.5} />
           {agentName}
         </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {/* In a narrow header the session's own name has the room (#409): the project's is only read
+            out, rather than cut to a letter. */}
+        <span className="sr-only shrink-0 items-center gap-1.5 text-xs text-muted-foreground @min-[32rem]/about:not-sr-only @min-[32rem]/about:flex @min-[32rem]/about:max-w-1/4">
           <FolderIcon aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
           <span className="truncate">{projectName}</span>
         </span>
@@ -584,7 +597,7 @@ export function SessionView({ id }: { id: string }) {
           // A region that scrolls must be reachable by keyboard, to scroll it with the arrow keys.
           // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
           tabIndex={0}
-          className="absolute inset-0 overflow-auto px-6"
+          className={cn("absolute inset-0 overflow-auto px-6", atEnd ? null : "scroll-pb-19")}
           onScroll={(event) => {
             const element = event.currentTarget;
             const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
@@ -629,8 +642,9 @@ export function SessionView({ id }: { id: string }) {
                       // A feed's articles take the focus, one of them on the Tab key (F-038).
                       // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
                       tabIndex={turn.id === (current ?? lastTurn?.id) ? 0 : -1}
-                      className="absolute top-0 left-0 w-full"
-                      style={{ transform: `translateY(${row.start}px)` }}
+                      className="absolute left-0 w-full"
+                      // By its place, not a transform: what sticks in it, code's Copy, knows no other.
+                      style={{ top: row.start }}
                     >
                       <TurnView
                         turn={turn}
@@ -647,6 +661,14 @@ export function SessionView({ id }: { id: string }) {
                   );
                 })}
               </div>
+              {/* What scrolls under the message box fades out, and words end over Jump to latest,
+                  not behind it (#409). It is in the transcript so the wheel scrolls over it, and
+                  takes no room there. */}
+              <div
+                aria-hidden
+                data-fade
+                className={cn("sticky bottom-0 -mx-6", atEnd ? endFade : jumpBand)}
+              />
             </TranscriptViewContext>
           )}
         </main>

@@ -46,6 +46,8 @@ const textPairs = [
   ["sidebar-foreground", "sidebar"],
   ["sidebar-primary-foreground", "sidebar-primary"],
   ["sidebar-accent-foreground", "sidebar-accent"],
+  ["sidebar-foreground", "sidebar-selected"],
+  ["sidebar-selected-muted", "sidebar-selected"],
 ] as const;
 
 /** Control borders and focus outlines against the surface they sit on. WCAG AA asks for 3:1. */
@@ -75,6 +77,12 @@ describe.each(["light", "dark", "black"] as const)("the %s theme", (theme) => {
     expect(ratio, `sidebar-foreground on ${tint}`).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("fills the selected row of the sidebar so that it can be seen (1.2:1, #409)", () => {
+    const ratio = contrastRatio(opaque(theme, "sidebar-selected"), opaque(theme, "sidebar"));
+
+    expect(ratio).toBeGreaterThanOrEqual(1.2);
+  });
+
   it.each(controlPairs)("keeps %s visible on %s (3:1)", (control, surface) => {
     const background = opaque(theme, surface);
     const ratio = contrastRatio(color(theme, control, background), background);
@@ -92,7 +100,7 @@ describe("the Black theme (#406)", () => {
     expect(opaque("black", surface)).toEqual([0, 0, 0]);
   });
 
-  it.each(["accent", "muted", "secondary", "sidebar-accent"])(
+  it.each(["accent", "muted", "secondary", "sidebar-accent", "sidebar-selected"])(
     "fills a hovered or selected row (%s) with a grey darker than Dark's that is not black",
     (fill) => {
       expect(onBlack("black", fill)).toBeGreaterThan(1.1);
@@ -118,6 +126,7 @@ describe("the Black theme (#406)", () => {
       "--sidebar",
       "--sidebar-accent",
       "--sidebar-border",
+      "--sidebar-selected",
     ]);
   });
 });
