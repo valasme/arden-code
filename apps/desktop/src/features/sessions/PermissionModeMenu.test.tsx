@@ -100,6 +100,30 @@ describe("PermissionModeMenu", () => {
     });
   });
 
+  it("takes a digit typed before the menu has the focus", async () => {
+    const { chosen } = renderMenu("plan");
+    const button = screen.getByRole("button", { name: "Permission mode: Plan" });
+    fireEvent.mouseDown(button);
+    await waitFor(() => {
+      expect(button).toHaveAttribute("aria-expanded", "true");
+    });
+    // The menu takes the focus a frame after it opens: until then, the button has the keys.
+    fireEvent.keyDown(button, { key: "2", code: "Digit2" });
+
+    expect(chosen).toEqual(["acceptEdits"]);
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    });
+  });
+
+  it("does nothing with a digit on the button while the menu is closed", () => {
+    const { chosen } = renderMenu("plan");
+    const button = screen.getByRole("button", { name: "Permission mode: Plan" });
+    fireEvent.keyDown(button, { key: "2", code: "Digit2" });
+
+    expect(chosen).toEqual([]);
+  });
+
   it.each([["{Control>}2{/Control}"], ["{Alt>}2{/Alt}"], ["{Shift>}2{/Shift}"]])(
     "leaves the mode alone when a digit comes with a modifier: %s (#307)",
     async (keys) => {
