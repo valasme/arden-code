@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { ErrorNote } from "@/components/ErrorNote";
+import { OpensInPlace } from "@/components/OpensInPlace";
 import { Button } from "@/components/ui/button";
 import { commands, type BrokenSettingsFile } from "@/ipc/bindings";
 import { showErrorToast } from "@/lib/errorToasts";
@@ -51,27 +52,29 @@ export function BrokenSettingsFiles({
   const { t } = useTranslation();
 
   return (
-    <ul
-      aria-label={t("claudeCode.settingsFiles.broken")}
-      className="divide-y divide-border rounded-lg border border-destructive/40"
-    >
-      {files.map((file) => (
-        <li key={file.path} className="flex items-start gap-3 px-4 py-3">
-          <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
-            <p className="font-medium">{t(`claudeCode.scopes.${file.scope}`)}</p>
-            <p className="font-mono text-xs break-all text-muted-foreground">{file.path}</p>
-            <ErrorNote
-              error={{
-                code: "ARD-AGT-036",
-                messageKey: "errors.ARD-AGT-036",
-                details: file.why,
-              }}
-              ownWords={file.why}
-            />
-          </div>
-          <OpenFile path={file.path} onOpen={onOpen} />
-        </li>
-      ))}
-    </ul>
+    <OpensInPlace>
+      <ul
+        aria-label={t("claudeCode.settingsFiles.broken")}
+        className="divide-y divide-border rounded-lg border border-destructive/40"
+      >
+        {files.map((file) => (
+          <li key={file.path} className="flex items-start gap-3 px-4 py-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+              <p className="font-medium">{t(`claudeCode.scopes.${file.scope}`)}</p>
+              <p className="font-mono text-xs break-all text-muted-foreground">{file.path}</p>
+              <ErrorNote
+                error={{
+                  code: "ARD-AGT-036",
+                  messageKey: "errors.ARD-AGT-036",
+                  details: file.why,
+                }}
+                ownWords={file.why}
+              />
+            </div>
+            <OpenFile path={file.path} onOpen={onOpen} />
+          </li>
+        ))}
+      </ul>
+    </OpensInPlace>
   );
 }

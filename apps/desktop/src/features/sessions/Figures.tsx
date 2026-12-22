@@ -8,6 +8,7 @@ import { useShownUsage } from "@/features/agents/useUsageLimits";
 import { useFormatters } from "@/features/settings/useFormatters";
 import { useSettings } from "@/features/settings/useSettings";
 import type { ContextWindow, UsageWindow } from "@/ipc/bindings";
+import { useMovingNumber } from "@/lib/useMovingNumber";
 import { cn } from "@/lib/utils";
 
 /** From this share of the point where the agent CLI compacts the conversation, it is near. */
@@ -34,6 +35,15 @@ function Figure({ level, children }: { level: UsageLevel; children: ReactNode })
   );
 }
 
+/** How full the session's context window is, in the button. */
+function ContextFigure({ window }: { window: ContextWindow }) {
+  const { t } = useTranslation();
+  const percent = useMovingNumber(window.percent);
+  return (
+    <Figure level={contextLevelOf(window)}>{t("sessions.figures.context", { percent })}</Figure>
+  );
+}
+
 /**
  * One usage limit in the button: its percentage, emphasized from 80% or Claude Code's warning, and,
  * at its limit, when it resets (ADR 0043).
@@ -42,10 +52,11 @@ function UsageFigure({ window, now }: { window: UsageWindow; now: Date }) {
   const { t } = useTranslation();
   const formatters = useFormatters();
   const level = levelOf(window);
+  const percent = useMovingNumber(window.percent);
   return (
     <Figure level={level}>
       {level !== "reached"
-        ? t(`sessions.figures.${window.kind}`, { percent: window.percent })
+        ? t(`sessions.figures.${window.kind}`, { percent })
         : window.resetsAt === null
           ? t(`sessions.figures.${window.kind}Reached`)
           : t(`sessions.figures.${window.kind}ReachedResets`, {
@@ -59,6 +70,7 @@ function UsageFigure({ window, now }: { window: UsageWindow; now: Date }) {
 function ContextDetails({ window, headingId }: { window: ContextWindow; headingId: string }) {
   const { t } = useTranslation();
   const formatters = useFormatters();
+  const percent = useMovingNumber(window.percent);
   return (
     <section>
       <h2 id={headingId} className="text-xs font-medium">
@@ -66,7 +78,7 @@ function ContextDetails({ window, headingId }: { window: ContextWindow; headingI
       </h2>
       <p className="mt-1 text-xs tabular-nums">
         {t("sessions.figures.contextUsed", {
-          percent: window.percent,
+          percent,
           used: formatters.tokens(window.used),
           size: formatters.tokens(window.size),
         })}
@@ -104,7 +116,6 @@ function UsageDetails({
   headingId: string;
 }) {
   const { t } = useTranslation();
-  const formatters = useFormatters();
   return (
     <section>
       <h2 id={headingId} className="text-xs font-medium">
@@ -117,12 +128,7 @@ function UsageDetails({
               {t(`sessions.figures.windows.${window.kind}`)}
             </dt>
             <dd className="text-end tabular-nums">
-              {window.resetsAt === null
-                ? t("sessions.figures.used", { percent: window.percent })
-                : t("sessions.figures.usedAndReset", {
-                    percent: window.percent,
-                    time: formatters.resetTime(new Date(window.resetsAt), now),
-                  })}
+              <UsageDetail window={window} now={now} />
             </dd>
           </Fragment>
         ))}
@@ -131,13 +137,23 @@ function UsageDetails({
   );
 }
 
+/** One usage limit's percentage and when it resets. */
+function UsageDetail({ window, now }: { window: UsageWindow; now: Date }) {
+  const { t } = useTranslation();
+  const formatters = useFormatters();
+  const percent = useMovingNumber(window.percent);
+  if (window.resetsAt === null) return t("sessions.figures.used", { percent });
+  const time = formatters.resetTime(new Date(window.resetsAt), now);
+  return t("sessions.figures.usedAndReset", { percent, time });
+}
+
 /**
  * The figures under the message box (ADR 0044, ADR 0045): how full the session's context window is, when its agent has
  * reported it, and the usage limits Claude Code reports, whatever session is open, in one quiet
- * button that opens their details. Nothing when there is nothing to show.
+ * button that opens their details. Nothing when there is nothing to show. A percentage that changes
+ * counts to its new value (ADR 0110).
  */
 export function Figures({ contextWindow = null }: { contextWindow?: ContextWindow | null }) {
-  const { t } = useTranslation();
   const id = useId();
   const usage = useShownUsage();
   const { now } = usage;
@@ -145,13 +161,7 @@ export function Figures({ contextWindow = null }: { contextWindow?: ContextWindo
   if (contextWindow === null && windows.length === 0) return null;
 
   const figures = [
-    ...(contextWindow === null
-      ? []
-      : [
-          <Figure key="context" level={contextLevelOf(contextWindow)}>
-            {t("sessions.figures.context", { percent: contextWindow.percent })}
-          </Figure>,
-        ]),
+    ...(contextWindow === null ? [] : [<ContextFigure key="context" window={contextWindow} />]),
     ...windows.map((window) => <UsageFigure key={window.kind} window={window} now={now} />),
   ];
   const contextHeading = `${id}-context`;

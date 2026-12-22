@@ -3,6 +3,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { ErrorNote } from "@/components/ErrorNote";
+import { RowList } from "@/components/RowList";
 import { buttonVariants } from "@/components/ui/button";
 import { RadioGroup, RadioGroupButton } from "@/components/ui/radio-group";
 import { PluginsProblem } from "@/features/plugins/PluginsProblem";
@@ -75,7 +76,7 @@ function SkillRow({
       : t("claudeCode.skills.tokens", { tokens: formatters.tokens(skill.tokens) });
 
   return (
-    <li className="flex items-center gap-3 px-4 py-3">
+    <div className="flex items-center gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <code className="font-mono text-sm break-all">{skill.name}</code>
         <p className="text-xs text-muted-foreground">{`${sourceName(skill)} · ${cost}`}</p>
@@ -120,7 +121,7 @@ function SkillRow({
           {t("claudeCode.skills.openPlugin")}
         </Link>
       )}
-    </li>
+    </div>
   );
 }
 
@@ -186,10 +187,9 @@ function ProjectSkills() {
   const listing = data?.listing ?? null;
   // Claude Code is started in a project only once it is trusted, since it runs its hooks.
   const untrusted = project?.kind === "folder" && !project.trusted;
-  const matching = (data?.skills ?? []).filter((skill) =>
-    matchesSearch({ label: skill.name, description: sourceName(skill) }, search),
-  );
-  const shown = sort === "tokens" ? byTokens(matching) : matching;
+  const listed = data?.skills ?? [];
+  const shows = (skill: Skill) =>
+    matchesSearch({ label: skill.name, description: sourceName(skill) }, search);
 
   return (
     <>
@@ -221,25 +221,32 @@ function ProjectSkills() {
         <p className="text-sm text-muted-foreground">
           {untrusted ? t("claudeCode.skills.untrusted") : t("claudeCode.skills.notCounted")}
         </p>
-      ) : shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {data.skills.length === 0 ? t("claudeCode.skills.empty") : t("claudeCode.skills.noMatch")}
-        </p>
       ) : (
-        <ul
-          aria-label={t("claudeCode.skills.label")}
-          className="divide-y divide-border rounded-lg border border-border"
-        >
-          {shown.map((skill) => (
-            <SkillRow
-              key={skill.name}
-              skill={skill}
-              onChoose={(chosen, state) => {
-                choose.mutate({ name: chosen.name, state });
-              }}
-            />
-          ))}
-        </ul>
+        <>
+          <RowList
+            // Another project's skills are another list, not a change in this one.
+            key={projectId}
+            label={t("claudeCode.skills.label")}
+            rows={sort === "tokens" ? byTokens(listed) : listed}
+            keyOf={(skill) => skill.name}
+            shows={shows}
+            sort={sort}
+          >
+            {(skill) => (
+              <SkillRow
+                skill={skill}
+                onChoose={(chosen, state) => {
+                  choose.mutate({ name: chosen.name, state });
+                }}
+              />
+            )}
+          </RowList>
+          {listed.some(shows) ? null : (
+            <p className="text-sm text-muted-foreground peer-not-empty:hidden">
+              {listed.length === 0 ? t("claudeCode.skills.empty") : t("claudeCode.skills.noMatch")}
+            </p>
+          )}
+        </>
       )}
     </>
   );

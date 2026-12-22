@@ -4,6 +4,8 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ErrorNote } from "@/components/ErrorNote";
+import { ArrivesWhole } from "@/components/OpensInPlace";
+import { RowList } from "@/components/RowList";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTrustGate } from "@/features/sessions/useTrustGate";
@@ -55,6 +57,7 @@ export function ChangesPane({
   const { project, reading, error } = useOpenProject();
   const changes = useChanges(project?.id, shown);
   useReadAgain(changes.refetch, shown && project !== undefined);
+  const refresh = useRef<HTMLButtonElement>(null);
 
   return (
     <>
@@ -65,6 +68,7 @@ export function ChangesPane({
             <TooltipTrigger
               render={
                 <Button
+                  ref={refresh}
                   variant="ghost"
                   size="icon-sm"
                   aria-label={t("changes.refresh")}
@@ -104,20 +108,26 @@ export function ChangesPane({
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto" aria-busy={reading || changes.isFetching}>
         {error ? (
-          <ErrorNote error={toAppError(error)} className="p-4 text-xs" />
+          <PaneError error={error} />
         ) : project === undefined ? null : changes.error ? (
-          <ErrorNote error={toAppError(changes.error)} className="p-4 text-xs" />
+          <PaneError error={changes.error} />
         ) : changes.data === undefined ? null : changes.data.state === "files" ? (
-          changes.data.files.length === 0 ? (
-            <Quiet>{t("changes.empty.none")}</Quiet>
-          ) : (
-            // Keyed by its project, so that a row open in one project is not open in another.
-            <ul key={project.id} aria-label={t("changes.list")} className="py-1">
-              {changes.data.files.map((file) => (
-                <ChangedFileRow key={file.path} file={file} />
-              ))}
-            </ul>
-          )
+          <>
+            <RowList
+              // Another project's files are another list, where a row open in this one is not open.
+              key={project.id}
+              label={t("changes.list")}
+              rows={changes.data.files}
+              keyOf={(file) => file.path}
+              whenGone={() => refresh.current}
+              inPane
+            >
+              {(file) => <ChangedFileRow file={file} />}
+            </RowList>
+            {changes.data.files.length === 0 ? (
+              <Quiet className="peer-not-empty:hidden">{t("changes.empty.none")}</Quiet>
+            ) : null}
+          </>
         ) : changes.data.state === "notARepository" ? (
           <Quiet>{t("changes.empty.notARepository")}</Quiet>
         ) : changes.data.state === "gitMissing" ? (
@@ -153,8 +163,17 @@ function useReadAgain(refetch: () => Promise<unknown>, active: boolean) {
   }, [active, refetch]);
 }
 
-function Quiet({ children }: { children: ReactNode }) {
-  return <p className="p-4 text-xs text-muted-foreground">{children}</p>;
+/** Why there is nothing to show. It is all there is in the pane, so it is there at once. */
+function PaneError({ error }: { error: unknown }) {
+  return (
+    <ArrivesWhole>
+      <ErrorNote error={toAppError(error)} className="p-4 text-xs" />
+    </ArrivesWhole>
+  );
+}
+
+function Quiet({ className, children }: { className?: string; children: ReactNode }) {
+  return <p className={cn("p-4 text-xs text-muted-foreground", className)}>{children}</p>;
 }
 
 /** Says Git isn't installed, with a button to `installUrl`, the page Settings → Git links to. */

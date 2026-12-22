@@ -235,3 +235,58 @@ describe("Figures, with the context window (ADR 0044)", () => {
     expect(await screen.findByText("Context 13%")).toHaveAttribute("data-level", "normal");
   });
 });
+
+/** The figures with `client`, to draw again with another `contextWindow`. */
+const figuresWith = (client: QueryClient, contextWindow: ContextWindow) => (
+  <QueryClientProvider client={client}>
+    <Figures contextWindow={contextWindow} />
+  </QueryClientProvider>
+);
+
+/** The percentage the context figure says now. */
+const figure = () => Number(/Context (\d+)%/u.exec(document.body.textContent ?? "")?.[1]);
+
+/** What the figure says on each frame until it says `last`, for 3s at most. */
+async function counted(last: number): Promise<number[]> {
+  const seen = [figure()];
+  const end = performance.now() + 3000;
+  while (seen.at(-1) !== last && performance.now() < end) {
+    // oxlint-disable-next-line no-await-in-loop -- one look on each frame
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    seen.push(figure());
+  }
+  return seen;
+}
+
+describe("A figure that changes (ADR 0110)", () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute("data-motion");
+  });
+
+  it("counts to its new value, and starts at its first at once", async () => {
+    startApp({ report: "unknown", windows: [] });
+    const client = new QueryClient();
+    const { rerender } = render(figuresWith(client, window13()));
+    expect(figure()).toBe(13);
+
+    rerender(figuresWith(client, window13({ percent: 40 })));
+
+    const seen = await counted(40);
+    expect(
+      seen.some((percent) => percent > 13 && percent < 40),
+      seen.join(", "),
+    ).toBe(true);
+    expect(seen).toEqual(seen.toSorted((a, b) => a - b));
+  });
+
+  it("says its new value at once with reduced motion", () => {
+    document.documentElement.dataset["motion"] = "reduce";
+    startApp({ report: "unknown", windows: [] });
+    const client = new QueryClient();
+    const { rerender } = render(figuresWith(client, window13()));
+
+    rerender(figuresWith(client, window13({ percent: 40 })));
+
+    expect(figure()).toBe(40);
+  });
+});

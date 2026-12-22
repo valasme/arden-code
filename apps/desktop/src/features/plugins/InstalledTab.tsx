@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { RowList } from "@/components/RowList";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useTrustGate } from "@/features/sessions/useTrustGate";
@@ -97,7 +98,7 @@ function InstalledRow({
   };
 
   return (
-    <li className="flex flex-col gap-1 px-4 py-3">
+    <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h2 className="text-sm font-medium">{plugin.name}</h2>
         {plugin.marketplace ? (
@@ -202,7 +203,7 @@ function InstalledRow({
         }}
       />
       {dialog}
-    </li>
+    </div>
   );
 }
 
@@ -218,12 +219,25 @@ export function InstalledTab() {
     useQuery(sessionListQuery).data?.projects.map((listing) => listing.project) ?? [];
 
   if (installed.isError) return <PluginsProblem error={toAppError(installed.error)} />;
-  const shown = installed.data?.filter((plugin) => matches(plugin, query)) ?? [];
+  const plugins = installed.data ?? [];
+  const shows = (plugin: InstalledPlugin) => matches(plugin, query);
   return (
     <div className="flex flex-col gap-3">
+      {installed.data ? (
+        <RowList
+          label={t("plugins.installed.label")}
+          rows={plugins}
+          keyOf={(plugin) =>
+            `${plugin.agent}:${plugin.id}:${plugin.scope}:${plugin.projectPath ?? ""}`
+          }
+          shows={shows}
+        >
+          {(plugin) => <InstalledRow plugin={plugin} projects={projects} />}
+        </RowList>
+      ) : null}
       <ListStatus
         total={installed.data?.length}
-        shown={shown.length}
+        shown={plugins.filter(shows).length}
         words={{
           reading: t("plugins.installed.reading"),
           none: t("plugins.installed.none"),
@@ -231,20 +245,6 @@ export function InstalledTab() {
           count: (count) => t("plugins.installed.count", { count }),
         }}
       />
-      {shown.length > 0 ? (
-        <ul
-          aria-label={t("plugins.installed.label")}
-          className="divide-y divide-border rounded-lg border border-border"
-        >
-          {shown.map((plugin) => (
-            <InstalledRow
-              key={`${plugin.agent}:${plugin.id}:${plugin.scope}:${plugin.projectPath ?? ""}`}
-              plugin={plugin}
-              projects={projects}
-            />
-          ))}
-        </ul>
-      ) : null}
     </div>
   );
 }

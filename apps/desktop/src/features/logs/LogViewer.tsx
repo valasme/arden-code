@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ErrorNote } from "@/components/ErrorNote";
+import { OpensInPlace } from "@/components/OpensInPlace";
 import { Page } from "@/components/Page";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -161,7 +162,7 @@ export function LogViewer() {
       </search>
 
       {error && !isFetching ? (
-        <div className="mb-4 flex flex-col items-start gap-2 text-sm">
+        <OpensInPlace className="mb-4 flex flex-col items-start gap-2 text-sm">
           {data === undefined ? null : <p>{t("logs.stale")}</p>}
           <ErrorNote error={toAppError(error)} />
           {data === undefined ? (
@@ -174,7 +175,7 @@ export function LogViewer() {
               {t("logs.readAgain")}
             </Button>
           ) : null}
-        </div>
+        </OpensInPlace>
       ) : null}
       {data && data.unreadable > 0 ? (
         <p className="mb-4 text-sm">

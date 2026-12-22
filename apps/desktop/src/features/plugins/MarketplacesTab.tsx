@@ -3,6 +3,7 @@ import { type FormEvent, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { RowList } from "@/components/RowList";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { commands, type Marketplace, type MarketplaceAction } from "@/ipc/bindings";
@@ -39,7 +40,7 @@ function MarketplaceRow({
   });
 
   return (
-    <li className="flex flex-col gap-1 px-4 py-3">
+    <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h2 className="text-sm font-medium">{marketplace.name}</h2>
         <span className="ms-auto flex flex-wrap gap-2">
@@ -88,7 +89,7 @@ function MarketplaceRow({
           change.mutate("remove");
         }}
       />
-    </li>
+    </div>
   );
 }
 
@@ -156,16 +157,34 @@ export function MarketplacesTab() {
     return ids;
   }, [installed]);
   const wanted = query.trim().toLowerCase();
-  const shown =
-    known.data?.filter((marketplace) => marketplace.name.toLowerCase().includes(wanted)) ?? [];
+  const shows = (marketplace: Marketplace) => marketplace.name.toLowerCase().includes(wanted);
+  const marketplaces = known.data ?? [];
   return (
     <div className="flex flex-col gap-6">
       <AddMarketplace />
       {known.isError ? <PluginsProblem error={toAppError(known.error)} /> : null}
+      {known.data ? (
+        <RowList
+          label={t("plugins.marketplaces.label")}
+          rows={marketplaces}
+          keyOf={(marketplace) => marketplaceKey(marketplace.agent, marketplace.name)}
+          shows={shows}
+        >
+          {(marketplace) => (
+            <MarketplaceRow
+              marketplace={marketplace}
+              installedFrom={
+                installedFrom?.get(marketplaceKey(marketplace.agent, marketplace.name))?.size ??
+                (installedFrom ? 0 : undefined)
+              }
+            />
+          )}
+        </RowList>
+      ) : null}
       {known.isError ? null : (
         <ListStatus
           total={known.data?.length}
-          shown={shown.length}
+          shown={marketplaces.filter(shows).length}
           words={{
             reading: t("plugins.marketplaces.reading"),
             none: t("plugins.marketplaces.none"),
@@ -173,23 +192,6 @@ export function MarketplacesTab() {
             count: (count) => t("plugins.marketplaces.count", { count }),
           }}
         />
-      )}
-      {shown.length === 0 ? null : (
-        <ul
-          aria-label={t("plugins.marketplaces.label")}
-          className="divide-y divide-border rounded-lg border border-border"
-        >
-          {shown.map((marketplace) => (
-            <MarketplaceRow
-              key={marketplaceKey(marketplace.agent, marketplace.name)}
-              marketplace={marketplace}
-              installedFrom={
-                installedFrom?.get(marketplaceKey(marketplace.agent, marketplace.name))?.size ??
-                (installedFrom ? 0 : undefined)
-              }
-            />
-          ))}
-        </ul>
       )}
     </div>
   );

@@ -50,15 +50,22 @@ one this record changes.
   whole in one step: `create_session` answers all of the session rather than its row in the list, and what was written
   on the welcome state goes along with the session, which narrows
   [0046](0046-the-message-box-keeps-its-draft.md): it stays there when the person opens anything else.
-- **A list shows what changed in it:** a row that comes, moves or leaves. One that leaves is `inert` at once. Searching,
-  filtering and a refresh that changes nothing move no row.
+- **A list shows what changed in it:** a row that comes, moves or leaves. In the lists of the pages and of the Changes
+  pane a row opens to its height and closes again, so what is under it does not jump. One that leaves is `inert` at once,
+  and gives the focus to the row that takes its place. Searching, filtering, sorting and a refresh that changes nothing
+  move no row. A list that is shown with more than 200 rows moves none: Motion would measure each of them whenever the
+  list is read again.
+- **An error note opens in place** and pushes what is under it down as it does. It is an alert with all its words from
+  its first frame, so it is announced at once. One that comes with its page is there with it.
+- **A percentage that changes counts to its new value:** how full the context window is, and the usage limits.
 - **What never moves:** the focus outline; the highlight the arrow keys move in a menu, a list of choices or the
   palette; text as it is typed or streamed
   ([0049](0049-a-reply-streams-at-a-steady-pace.md)); the window buttons, which are the system's by habit; a drag; the first paint
   of the app or of a session; and a change of theme, zoom or corners, which `lib/atOnce.ts` holds still.
 - **Two tools, as before.** CSS moves what has its states in the page; Motion moves what React adds, removes or
   rearranges. The rules are in one place each, `styles/motion.css` and `lib/motion.ts`, with the same values, which a
-  test compares.
+  test compares. What must be measured first is started from code at those same paces: `lib/slide.ts` slides a panel
+  and the message box from where they were, and `lib/settle.ts` opens a note and folds an answered card.
 - **Reduced motion ends all of it at once but a spinner,** as in ADR 0054: in CSS through `data-motion="reduce"`. In
   Motion it is now the switch for the whole page, `MotionGlobalConfig.skipAnimations`, and no longer `MotionConfig`: an
   element keeps what that said when it was first drawn, so a row drawn before the setting changed went on moving.

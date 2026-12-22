@@ -1,8 +1,10 @@
 import { useParams } from "@tanstack/react-router";
-import type { ReactNode, Ref } from "react";
+import type { ReactNode } from "react";
 
 import { useHasChanged } from "@/lib/useHasChanged";
 import { cn } from "@/lib/utils";
+
+import { ArrivesWhole } from "./OpensInPlace";
 
 /**
  * A page beside the session view, such as Settings or Plugins: a centered column that scrolls by
@@ -13,17 +15,9 @@ import { cn } from "@/lib/utils";
  *
  * It fades in and rises to its place (ADR 0110), but for the app's first page (AppShell).
  */
-export function Page({
-  wide = false,
-  ref,
-  children,
-}: {
-  wide?: boolean;
-  ref?: Ref<HTMLElement>;
-  children: ReactNode;
-}) {
+export function Page({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
   return (
-    <main ref={ref} className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+    <main className="h-full overflow-y-auto [scrollbar-gutter:stable]">
       <div
         className={cn(
           "in-data-navigated:comes-in",
@@ -31,7 +25,7 @@ export function Page({
           wide ? "max-w-[64rem]" : "max-w-[48rem]",
         )}
       >
-        {children}
+        <ArrivesWhole>{children}</ArrivesWhole>
       </div>
     </main>
   );
@@ -43,7 +37,7 @@ export function PageTab({ children }: { children: ReactNode }) {
   const changed = useHasChanged(tab);
   return (
     <div key={tab} className={cn(changed && "comes-in")}>
-      {children}
+      <ArrivesWhole>{children}</ArrivesWhole>
     </div>
   );
 }

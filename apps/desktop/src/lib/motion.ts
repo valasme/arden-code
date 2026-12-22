@@ -4,6 +4,8 @@
  * transition comes from here.
  */
 
+import { animate } from "motion/react";
+
 /** A control's answer to the person: Fluent 2's easy ease curve. */
 export const answering = { duration: 0.1, ease: [0.33, 0, 0.67, 1] } as const;
 
@@ -39,6 +41,20 @@ export const listRow = {
 } as const;
 
 /**
+ * A row of a list on a page, such as an installed plugin. It opens in place as it comes and closes
+ * as it leaves, so what is under it follows, and slides when it changes places. It is cut off at its
+ * edge only on the way, or it would cut the focus outline too. Spread on an `m.li` inside
+ * `AnimatePresence`.
+ */
+export const pageRow = {
+  layout: "position",
+  initial: { opacity: 0, height: 0, overflow: "clip" },
+  animate: { opacity: 1, height: "auto", transitionEnd: { overflow: "visible" } },
+  exit: { opacity: 0, height: 0, overflow: "clip", transition: closing },
+  transition: opening,
+} as const;
+
+/**
  * Words that come and go where they are, such as what the status bar says of a reply. They start a
  * little drawn, so they can be read from their first frame. Spread on an `m.span` inside
  * `AnimatePresence`.
@@ -71,3 +87,11 @@ export const overFromTheRight = {
   exit: { transform: "translateX(100%)" },
   transition: travelling,
 } as const;
+
+/** Counts from one number to another, saying each on its way to `show`. Call what it answers to stop. */
+export function count(from: number, to: number, show: (now: number) => void): () => void {
+  const move = animate(from, to, { ...travelling, onUpdate: show });
+  return () => {
+    move.stop();
+  };
+}

@@ -9,10 +9,11 @@ import { SettingsList } from "@/features/settings/SettingsList";
 import { useFormatters } from "@/features/settings/useFormatters";
 import { Fact } from "@/features/settings/Fact";
 import { useSettings } from "@/features/settings/useSettings";
-import { commands, type Detection } from "@/ipc/bindings";
+import { commands, type Detection, type UsageWindow } from "@/ipc/bindings";
 import { agentsQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
 import { toAppError } from "@/lib/errors";
+import { useMovingNumber } from "@/lib/useMovingNumber";
 
 import { useShownUsage } from "./useUsageLimits";
 
@@ -49,7 +50,6 @@ function NextStep({ agent, name }: { agent: Detection; name: string }) {
  */
 function UsageRows() {
   const { t } = useTranslation();
-  const formatters = useFormatters();
   const { limits, windows, now } = useShownUsage();
   const shown = useSettings().agents.showUsageLimits;
 
@@ -63,14 +63,19 @@ function UsageRows() {
   }
   return windows.map((window) => (
     <Fact key={window.kind} name={t(`settings.agents.usage.${window.kind}`)}>
-      {window.resetsAt === null
-        ? t("settings.agents.usage.percent", { percent: window.percent })
-        : t("settings.agents.usage.percentAndReset", {
-            percent: window.percent,
-            time: formatters.resetTime(new Date(window.resetsAt), now),
-          })}
+      <UsageFigure window={window} now={now} />
     </Fact>
   ));
+}
+
+/** What is used of one limit, which counts to its new value (ADR 0110), and when it resets. */
+function UsageFigure({ window, now }: { window: UsageWindow; now: Date }) {
+  const { t } = useTranslation();
+  const formatters = useFormatters();
+  const percent = useMovingNumber(window.percent);
+  if (window.resetsAt === null) return t("settings.agents.usage.percent", { percent });
+  const time = formatters.resetTime(new Date(window.resetsAt), now);
+  return t("settings.agents.usage.percentAndReset", { percent, time });
 }
 
 function AgentRow({ agent }: { agent: Detection }) {

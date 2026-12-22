@@ -3,6 +3,7 @@ import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ErrorNote } from "@/components/ErrorNote";
+import { RowList } from "@/components/RowList";
 import { Button } from "@/components/ui/button";
 import { useTrustGate } from "@/features/sessions/useTrustGate";
 import {
@@ -37,7 +38,7 @@ function RuleRow({
   const scope = t(`claudeCode.scopes.${rule.scope}`);
 
   return (
-    <li className="flex items-center gap-3 px-4 py-3">
+    <div className="flex items-center gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <code className="font-mono text-sm break-all">{rule.rule}</code>
         <p className="text-xs break-all text-muted-foreground">{`${scope} · ${rule.path}`}</p>
@@ -59,7 +60,7 @@ function RuleRow({
           {t("claudeCode.permissions.remove")}
         </Button>
       )}
-    </li>
+    </div>
   );
 }
 
@@ -67,13 +68,13 @@ function RuleRow({
 function BehaviorRules({
   behavior,
   rules,
-  searched,
+  shows,
   onRemove,
 }: {
   behavior: PermissionBehavior;
   rules: PermissionRule[];
-  /** Whether the search hides some of its rules. */
-  searched: boolean;
+  /** Whether the search lets a rule show. */
+  shows: (rule: PermissionRule) => boolean;
   onRemove: (rule: PermissionRule) => void;
 }) {
   const { t } = useTranslation();
@@ -89,22 +90,21 @@ function BehaviorRules({
           {t(`claudeCode.permissions.behaviors.${behavior}.description`)}
         </p>
       </div>
-      {rules.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {searched
-            ? t("claudeCode.permissions.noMatch")
-            : t(`claudeCode.permissions.behaviors.${behavior}.empty`)}
+      {/* Each rule is listed once for its file and list, so these keys are unique. */}
+      <RowList
+        label={t(`claudeCode.permissions.behaviors.${behavior}.label`)}
+        rows={rules}
+        keyOf={(rule) => `${rule.path}#${rule.rule}`}
+        shows={shows}
+      >
+        {(rule) => <RuleRow rule={rule} onRemove={onRemove} />}
+      </RowList>
+      {rules.some(shows) ? null : (
+        <p className="text-sm text-muted-foreground peer-not-empty:hidden">
+          {rules.length === 0
+            ? t(`claudeCode.permissions.behaviors.${behavior}.empty`)
+            : t("claudeCode.permissions.noMatch")}
         </p>
-      ) : (
-        <ul
-          aria-label={t(`claudeCode.permissions.behaviors.${behavior}.label`)}
-          className="divide-y divide-border rounded-lg border border-border"
-        >
-          {/* Each rule is listed once for its file and list, so these keys are unique. */}
-          {rules.map((rule) => (
-            <RuleRow key={`${rule.path}#${rule.rule}`} rule={rule} onRemove={onRemove} />
-          ))}
-        </ul>
       )}
     </section>
   );
@@ -145,15 +145,14 @@ export function PermissionsTab() {
   };
 
   const data = rules.data;
-  const shown = (data?.rules ?? []).filter((rule) =>
+  const shows = (rule: PermissionRule) =>
     matchesSearch(
       {
         label: rule.rule,
         description: `${t(`claudeCode.scopes.${rule.scope}`)} ${rule.path}`,
       },
       search,
-    ),
-  );
+    );
 
   return (
     <div className="flex flex-col gap-6">
@@ -175,10 +174,11 @@ export function PermissionsTab() {
           )
         : ruleBehaviors.map((behavior) => (
             <BehaviorRules
-              key={behavior}
+              // Another project's rules are another list, not a change in this one.
+              key={`${projectId} ${behavior}`}
               behavior={behavior}
-              rules={shown.filter((rule) => rule.behavior === behavior)}
-              searched={data.rules.some((rule) => rule.behavior === behavior)}
+              rules={data.rules.filter((rule) => rule.behavior === behavior)}
+              shows={shows}
               onRemove={removeRule}
             />
           ))}

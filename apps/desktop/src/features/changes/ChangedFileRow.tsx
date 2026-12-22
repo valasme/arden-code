@@ -35,7 +35,7 @@ export function ChangedFileRow({
   const Icon = icons[file.kind];
 
   return (
-    <li>
+    <>
       <button
         type="button"
         aria-expanded={open}
@@ -117,7 +117,7 @@ export function ChangedFileRow({
           <ChangedLines body={file.body} />
         </div>
       ) : null}
-    </li>
+    </>
   );
 }
 

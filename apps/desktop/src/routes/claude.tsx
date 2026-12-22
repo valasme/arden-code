@@ -28,7 +28,11 @@ function ClaudeCodeLayout() {
 
   return (
     <Page>
-      <PageHeader title={t("claudeCode.title")} description={t("claudeCode.description")} />
+      <PageHeader
+        title={t("claudeCode.title")}
+        description={t("claudeCode.description")}
+        focusable
+      />
       <div className="-mt-2 mb-6 flex">
         <ClaudeCodeProjectMenu />
       </div>

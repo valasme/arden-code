@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { OpensInPlace } from "@/components/OpensInPlace";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -97,12 +98,12 @@ function RenameContent({
             }}
           />
           {error ? (
-            <p id={ids.error} role="alert" className="text-xs text-destructive">
+            <OpensInPlace id={ids.error} role="alert" className="text-xs text-destructive">
               {t("sessions.rename.failed", {
                 what: t(`errors.${error.code}.what`),
                 code: error.code,
               })}
-            </p>
+            </OpensInPlace>
           ) : null}
           <div className="flex justify-between gap-2 text-xs">
             {/* Always there, so a screen reader says the limit once, as the name goes over it. */}

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { Logo } from "@/components/brand/Logo";
 import { ErrorNote } from "@/components/ErrorNote";
+import { OpensInPlace } from "@/components/OpensInPlace";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { writeClipboard } from "@/lib/clipboard";
@@ -298,12 +299,12 @@ export function AboutTab() {
         </p>
       ) : null}
       {failure ? (
-        <div className="flex flex-col items-start gap-2 border-b border-border py-4 text-sm">
+        <OpensInPlace className="flex flex-col items-start gap-2 border-b border-border py-4 text-sm">
           <ErrorNote error={toAppError(failure)} />
           <Button variant="outline" onClick={readAgain}>
             {t("settings.about.readAgain")}
           </Button>
-        </div>
+        </OpensInPlace>
       ) : null}
 
       <div className="flex flex-wrap gap-2 border-b border-border py-4">

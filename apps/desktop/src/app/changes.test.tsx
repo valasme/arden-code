@@ -214,7 +214,11 @@ describe("Changes in the inspector (ADR 0070)", () => {
 
     await user.click(within(inspector).getByRole("button", { name: "Refresh" }));
 
-    expect(await within(inspector).findByText("No uncommitted changes.")).toBeVisible();
+    const none = await within(inspector).findByText("No uncommitted changes.");
+    // Seen once the last row has closed (ADR 0110).
+    await waitFor(() => {
+      expect(none).toBeVisible();
+    });
     expect(reads(rust)).toBe(before + 1);
   });
 
