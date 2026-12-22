@@ -44,7 +44,9 @@ Then check, in order:
 4. Run a Claude session: send a message, see the reply stream, and stop one while it runs.
 5. Copy a reply's code and paste it in another program; open a link in a reply in the browser.
 6. Open Settings, change the theme and the text size, and see the window follow.
-7. Close Arden Code, and see in the process list that no `claude` it started is left running.
+7. Set Settings → Agents → Keep awake while agents work to Computer, send a message, and see the desktop list Arden
+   Code as keeping the computer awake while Claude replies: on Hyprland `systemd-inhibit --list` does (ADR 0111).
+8. Close Arden Code, and see in the process list that no `claude` it started is left running.
 
 ## Record
 

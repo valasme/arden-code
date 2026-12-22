@@ -116,5 +116,6 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0108](0108-base-ui-under-the-components.md) | Base UI under the components | Accepted |
 | [0109](0109-black-the-corner-radius-and-one-page-layout.md) | Black, the corner radius, and one page layout | Accepted |
 | [0110](0110-motion-where-it-says-something.md) | Motion wherever it says something | Accepted |
+| [0111](0111-keeping-the-computer-awake-while-agents-work.md) | Keeping the computer awake while agents work | Accepted |
 | [0112](0112-a-start-gives-d-bus-a-limit-and-never-shares-the-folders.md) | A start gives D-Bus a limit, and never shares the folders | Accepted |
 | [0113](0113-the-window-is-named-after-a-desktop-entry.md) | The window is named after a desktop entry | Accepted |
