@@ -1,5 +1,9 @@
-import type { AgentKind, Item } from "@/ipc/bindings";
+import { use, useState } from "react";
 
+import type { AgentKind, Item } from "@/ipc/bindings";
+import { cn } from "@/lib/utils";
+
+import { TranscriptViewContext } from "../transcriptView";
 import { ApprovalItem, type AnswerHandler } from "./ApprovalItem";
 import { ErrorItem } from "./ErrorItem";
 import { FileChangeItem } from "./FileChangeItem";
@@ -16,6 +20,8 @@ interface ItemViewProps {
   item: Item;
   /** Whether the item may still grow. */
   streaming: boolean;
+  /** Whether it was added to a turn that is already on the page: then it comes in (ADR 0110). */
+  isNew?: boolean;
   /** The agent that replied. */
   agent: AgentKind;
   /** Hands the person's answer to an approval request back to the agent. */
@@ -35,8 +41,8 @@ function TextItem({ text, streaming }: { text: string; streaming: boolean }) {
   return <MarkdownText text={shown} streaming={streaming || shown.length < text.length} />;
 }
 
-/** One part of an agent's reply, drawn as what it is. */
-export function ItemView({
+/** An item, drawn as what it is. */
+function ItemContent({
   item,
   streaming,
   agent,
@@ -44,7 +50,7 @@ export function ItemView({
   onAnswerQuestions,
   onAnswerPlan,
   onSaveTurn,
-}: ItemViewProps) {
+}: Omit<ItemViewProps, "isNew">) {
   switch (item.type) {
     case "text":
       return <TextItem text={item.text} streaming={streaming} />;
@@ -117,4 +123,22 @@ export function ItemView({
       return <FoldersItem change={item.change} />;
   }
   return <StatusItem kind={item.kind} />;
+}
+
+/**
+ * One part of an agent's reply. Text stays steady as it streams in (ADR 0049), so it is there at
+ * once; so is thinking that shows its text.
+ */
+export function ItemView({ isNew = false, ...props }: ItemViewProps) {
+  const view = use(TranscriptViewContext);
+  const streams =
+    props.item.type === "text" || (props.item.type === "thinking" && view !== "normal");
+  // An item keeps the box it came in, whatever is drawn in it later, so it comes in once.
+  const [comes] = useState(isNew && !streams);
+
+  return (
+    <div className={cn(comes && "comes-in")}>
+      <ItemContent {...props} />
+    </div>
+  );
 }

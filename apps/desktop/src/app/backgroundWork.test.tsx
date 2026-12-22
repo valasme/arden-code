@@ -90,7 +90,7 @@ describe("A turn Claude Code starts by itself (ADR 0077)", () => {
     expect(within(turn).queryByRole("heading", { name: "You" })).toBeNull();
     expect(within(turn).getByText("Claude is replying…")).toBeVisible();
     const statusBar = screen.getByRole("contentinfo");
-    expect(within(statusBar).getByText("Claude: replying")).toBeVisible();
+    expect(await within(statusBar).findByText("Claude: replying")).toBeVisible();
 
     await rust.emitByItself("session-1", {
       type: "textDelta",
@@ -166,7 +166,7 @@ describe("A turn Claude Code starts by itself (ADR 0077)", () => {
 
     const card = await screen.findByRole("group", { name: "Claude wants to run a command" });
     const statusBar = screen.getByRole("contentinfo");
-    expect(within(statusBar).getByText("Claude: waiting for your answer")).toBeVisible();
+    expect(await within(statusBar).findByText("Claude: waiting for your answer")).toBeVisible();
     await user.click(within(card).getByRole("button", { name: "Allow" }));
     expect(rust.callsTo("answer_approval")).toEqual([
       { sessionId: "session-1", itemId: `${turnId}-approval-1`, answer: "allow" },

@@ -436,7 +436,8 @@ export const commands = {
 	deleteSession: (id: string) => __TAURI_INVOKE<null>("delete_session", { id }),
 	/**
 	 *  Starts an empty session in a project, the Playground when none is given, as `start` says, or as
-	 *  a new session there starts (ADR 0039, 0041 and 0044).
+	 *  a new session there starts (ADR 0039, 0041 and 0044). Answers all of it, so the page opens it
+	 *  with nothing left to read.
 	 * 
 	 *  # Errors
 	 * 
@@ -450,7 +451,7 @@ export const commands = {
 	/**  None for the agent's own setting. */
 	effort: Effort | null,
 	permissionMode: PermissionMode,
-} | null) => __TAURI_INVOKE<SessionSummary>("create_session", { projectId, start }),
+} | null) => __TAURI_INVOKE<Session>("create_session", { projectId, start }),
 	/**
 	 *  Starts an empty session linked to another one, in its project and with its agent (ADR 0036).
 	 * 

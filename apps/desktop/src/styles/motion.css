@@ -34,11 +34,12 @@
 }
 
 /*
- * A page, or what a page's tab shows, that takes another's place: it fades in and rises to where it
- * is, and takes clicks and keys all the while. The old page is gone at once, so the new one is
- * never quite clear: the window would blink. Only for what comes later, as `arrives`.
+ * What comes into the page, such as a page that takes another's place or an item added to a reply: it
+ * fades in and rises to its place, which it has from its first frame, and takes clicks and keys all
+ * the while. It is never quite clear, as the window would blink between two pages. Only for what
+ * comes later, as `arrives`.
  */
-@utility page-arrives {
+@utility comes-in {
   transition-property: opacity, translate;
   transition-duration: var(--motion-open-duration);
   transition-timing-function: var(--motion-open-curve);

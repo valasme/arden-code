@@ -350,6 +350,15 @@ export async function motionDone(element: Element): Promise<void> {
   });
 }
 
+/** The same for what only fades: everything Motion fades inside an element is fully drawn. */
+export async function fadesDone(element: Element): Promise<void> {
+  await waitFor(() => {
+    for (const faded of element.querySelectorAll("[style*=opacity]")) {
+      expect(getComputedStyle(faded).opacity, "still fading").toBe("1");
+    }
+  });
+}
+
 /**
  * Waits until no menu is left, once its closing animation is over. Until then, the rest
  * of the page can be hidden from the accessibility tree; with a live region on the page, it hides the

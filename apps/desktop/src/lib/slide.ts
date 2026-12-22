@@ -8,16 +8,21 @@ export function stopSliding(element: HTMLElement) {
 }
 
 /**
- * Slides an element to the place it has just been given, `shift` pixels to the right of its last
- * one, from where it is drawn, so one on its way turns around there (ADR 0110). Only `translate`
- * moves, which lays nothing out. Says whether it arrived: another slide can take over.
+ * Slides an element to the place it has just been given, `x` pixels to the right of its last one and
+ * `y` under it, from where it is drawn, so one on its way turns around there (ADR 0110). Only
+ * `translate` moves, which lays nothing out. Says whether it arrived: another slide can take over.
  */
-export async function slide(element: HTMLElement, shift: number): Promise<boolean> {
-  const from = (Number.parseFloat(getComputedStyle(element).translate) || 0) - shift;
+export async function slide(
+  element: HTMLElement,
+  { x = 0, y = 0 }: { x?: number; y?: number },
+): Promise<boolean> {
+  const [drawnX = 0, drawnY = 0] = getComputedStyle(element)
+    .translate.split(" ")
+    .map((length) => Number.parseFloat(length) || 0);
   stopSliding(element);
   // With reduced motion there is not even a frame of where it was.
   if (document.documentElement.dataset["motion"] === "reduce") return true;
-  element.style.translate = `${from}px`;
+  element.style.translate = `${drawnX - x}px ${drawnY - y}px`;
   // Read, so the browser has a place to start from.
   void getComputedStyle(element).translate;
   element.style.transitionProperty = "";

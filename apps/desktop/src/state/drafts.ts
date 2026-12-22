@@ -24,6 +24,14 @@ interface DraftsState {
   /** The message boxes whose Ultrathink switch is on. */
   ultrathink: Partial<Record<string, boolean>>;
   welcomeChoices: WelcomeChoices;
+  /**
+   * The session just started from the welcome state, until its message box takes over from the one
+   * there. That one holds the session's draft from then on, so what is written while the session
+   * opens goes along.
+   */
+  starting: string | null;
+  /** The session whose first message is on its way, from the welcome state that started it. */
+  firstMessageFor: string | null;
   setText: (draft: string, text: string) => void;
   /**
    * Puts a message that was not sent back in its message box, before anything written since, so
@@ -34,6 +42,11 @@ interface DraftsState {
   chooseOnWelcome: (choices: WelcomeChoices) => void;
   /** Forgets the welcome state's choices, once its message has started a session. */
   forgetWelcomeChoices: () => void;
+  /** A session starts from the welcome state: what is written there is in its message box now. */
+  startFromWelcome: (sessionId: string) => void;
+  /** A session's message box is there, and took over from the welcome state's if it started there. */
+  taken: (sessionId: string) => void;
+  setFirstMessageFor: (sessionId: string | null) => void;
   /** Forgets the drafts of sessions that are gone for good, such as deleted ones. */
   forget: (drafts: readonly string[]) => void;
 }
@@ -58,6 +71,8 @@ export const useDraftsStore = create<DraftsState>()((set) => ({
   texts: {},
   ultrathink: {},
   welcomeChoices: {},
+  starting: null,
+  firstMessageFor: null,
   setText: (draft, text) => {
     set((state) => ({ texts: keeping(state.texts, draft, text === "" ? undefined : text) }));
   },
@@ -76,6 +91,21 @@ export const useDraftsStore = create<DraftsState>()((set) => ({
   },
   forgetWelcomeChoices: () => {
     set({ welcomeChoices: {} });
+  },
+  startFromWelcome: (sessionId) => {
+    const handOver = <T>(entries: Partial<Record<string, T>>) =>
+      keeping(keeping(entries, WELCOME_DRAFT, undefined), sessionId, entries[WELCOME_DRAFT]);
+    set((state) => ({
+      starting: sessionId,
+      texts: handOver(state.texts),
+      ultrathink: handOver(state.ultrathink),
+    }));
+  },
+  taken: (sessionId) => {
+    set((state) => (state.starting === sessionId ? { starting: null } : state));
+  },
+  setFirstMessageFor: (sessionId) => {
+    set({ firstMessageFor: sessionId });
   },
   forget: (drafts) => {
     const gone = new Set(drafts);

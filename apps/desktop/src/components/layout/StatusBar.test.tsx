@@ -9,6 +9,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { MotionFor } from "@/features/settings/MotionFromSettings";
 import type { UpdateStatus, UsageLimits } from "@/ipc/bindings";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { expectWholeOutline, followFocusSource } from "@/test/outline";
@@ -49,7 +50,9 @@ function renderBar() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
+      <MotionFor>
+        <RouterProvider router={router} />
+      </MotionFor>
     </QueryClientProvider>,
   );
 }

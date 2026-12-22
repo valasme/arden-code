@@ -376,6 +376,58 @@ describe("Benchmark: a session of 10,000 messages", () => {
     // The session is at its end, where it was, through all of it.
     expect(distanceFromEnd()).toBeLessThan(2);
   }, 60_000);
+
+  it("keeps up with a reply that streams while its items come in (#413)", async ({ annotate }) => {
+    const user = userEvent.setup();
+    const rust = openLongSession(10_000);
+    await screen.findByText("Message number 10000", {}, { timeout: 15_000 });
+    await transcriptStill();
+    await user.type(screen.getByRole("textbox", { name: "Message" }), "Tell me a lot{Enter}");
+    await screen.findByText("Tell me a lot", { selector: "p" });
+    const turnId = "turn-10001";
+
+    // Ten rounds of a tool call that comes in and ends, then text in ten pieces, 25 ms apart.
+    const frames: number[] = [];
+    for (let round = 0; round < 10; round += 1) {
+      const call = {
+        type: "toolCall",
+        id: `call-${round}`,
+        name: "Read",
+        input: `src/file-${round}.ts`,
+        status: "running",
+        output: null,
+      } as const;
+      const pieces: TurnEvent[] = [
+        { type: "itemAdded", turnId, item: call },
+        { type: "toolCallEnded", turnId, itemId: call.id, status: "done", output: "Read." },
+        ...Array.from({ length: 10 }, (_, piece): TurnEvent => ({
+          type: "textDelta",
+          turnId,
+          itemId: `text-${round}`,
+          text: `Piece ${piece} of round ${round}, which goes on and on. `,
+        })),
+      ];
+      for (const piece of pieces) {
+        // oxlint-disable-next-line no-await-in-loop -- one piece after the other, as they stream
+        const drawn = await act(() =>
+          framesAfter(() => {
+            rust.emit(piece);
+          }, 25),
+        );
+        frames.push(...drawn);
+      }
+    }
+
+    const [p50, p95] = [percentile(frames, 0.5), percentile(frames, 0.95)];
+    const slow = frames.filter((duration) => duration > 100).length;
+    await annotate(
+      `10,000 messages, a reply of 120 pieces: ${frames.length} frames p50 ${p50.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, ${slow} slower than 100 ms`,
+    );
+    expect(await screen.findByText(/Piece 9 of round 9/)).toBeVisible();
+    expect(p50).toBeLessThan(40);
+    expect(slow).toBeLessThan(frames.length * 0.1);
+    expect(distanceFromEnd()).toBeLessThan(2);
+  }, 60_000);
 });
 
 /**

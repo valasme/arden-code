@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import type { AgentKind, PlanAnswer, PlanState } from "@/ipc/bindings";
 
 import { itemLine } from "./itemLine";
-import { useFocusAfterFold } from "./useFocusAfterFold";
+import { useFold } from "./useFold";
 import { MarkdownText } from "./MarkdownText";
 import { type AnswerOutcome, useAnswering } from "./useAnswering";
 
@@ -52,7 +52,7 @@ export function PlanItem({ id, agent, plan, feedback, state, onAnswer }: PlanIte
   const { answerButton, failure, hand } = useAnswering();
   const name = t(`agents.${agent}.name`);
 
-  const fold = useFocusAfterFold(state !== "waiting");
+  const fold = useFold(state !== "waiting");
 
   if (state !== "waiting") {
     const Icon = answeredIcons[state];

@@ -1,9 +1,10 @@
-import { memo, type ReactNode, useId, useState } from "react";
+import { memo, type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useOwnMenu } from "@/features/contextMenu/ownMenus";
 import { useFormatters } from "@/features/settings/useFormatters";
 import type { AgentKind, Turn } from "@/ipc/bindings";
+import { cn } from "@/lib/utils";
 
 import type { AnswerHandler } from "./items/ApprovalItem";
 import { replyItems } from "./items/itemLine";
@@ -22,15 +23,17 @@ import { TurnMenu } from "./rewind/TurnMenu";
 function BackgroundWorkFinished({
   summaries,
   time,
+  className,
 }: {
   summaries: readonly string[];
   time: ReactNode;
+  className: string | undefined;
 }) {
   const { t } = useTranslation();
   const heading = useId();
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className={cn("flex flex-col gap-1", className)}>
       <h3 id={heading} className="flex items-center gap-3 text-xs text-muted-foreground">
         <span aria-hidden className="h-px flex-1 bg-border" />
         {t("sessions.backgroundWork.finished")}
@@ -68,6 +71,8 @@ const HEADING_LENGTH = 80;
 export const TurnView = memo(function TurnView({
   turn,
   agent,
+  arriving = false,
+  onDrawn,
   onAnswer,
   onAnswerQuestions,
   onAnswerPlan,
@@ -77,6 +82,10 @@ export const TurnView = memo(function TurnView({
 }: {
   turn: Turn;
   agent: AgentKind;
+  /** Whether it was added while the session is open, and is drawn for the first time. */
+  arriving?: boolean;
+  /** Called once an arriving turn is drawn. */
+  onDrawn?: () => void;
   onAnswer: AnswerHandler;
   onAnswerQuestions: QuestionsHandler;
   onAnswerPlan: PlanHandler;
@@ -105,6 +114,15 @@ export const TurnView = memo(function TurnView({
   // A turn that could not be read has no time (ADR 0085): it is left out, not shown as an error.
   const startTime = Number.isNaN(time.getTime()) ? null : <MessageTime sentAt={turn.startedAt} />;
 
+  // A turn that is new comes in, and so does an item added to a turn that is there (ADR 0110). The
+  // class stays, as taking it away would end the move halfway.
+  const [isNew] = useState(arriving);
+  const comesIn = isNew ? "comes-in" : undefined;
+  const [firstItems] = useState(() => new Set(turn.items.map((item) => item.id)));
+  useEffect(() => {
+    if (isNew) onDrawn?.();
+  }, [isNew, onDrawn]);
+
   // Each turn is a section of the page under its h1, the session's name, and its article is named
   // by its message and its time (F-309); "You" and the agent's name are headings under it.
   const said = firstLine(turn.prompt);
@@ -122,9 +140,13 @@ export const TurnView = memo(function TurnView({
     <div className="flex flex-col gap-3 py-5">
       {heading}
       {turn.origin.kind === "backgroundWork" ? (
-        <BackgroundWorkFinished summaries={turn.origin.summaries} time={startTime} />
+        <BackgroundWorkFinished
+          summaries={turn.origin.summaries}
+          time={startTime}
+          className={comesIn}
+        />
       ) : (
-        <div ref={ownMenu} className="group/turn flex flex-col items-end gap-1">
+        <div ref={ownMenu} className={cn("group/turn flex flex-col items-end gap-1", comesIn)}>
           <h3 className="sr-only">{t("sessions.you")}</h3>
           <p className="max-w-[85%] rounded-xl bg-muted px-3 py-2 text-base break-words whitespace-pre-wrap">
             {turn.prompt}
@@ -148,7 +170,7 @@ export const TurnView = memo(function TurnView({
           </div>
         </div>
       )}
-      <div className="flex flex-col">
+      <div className={cn("flex flex-col", comesIn)}>
         <h3 className="mb-1 text-xs font-medium text-muted-foreground">
           {t(`agents.${agent}.name`)}
         </h3>
@@ -158,6 +180,7 @@ export const TurnView = memo(function TurnView({
               key={item.id}
               item={item}
               streaming={turn.status === "running"}
+              isNew={!firstItems.has(item.id)}
               agent={agent}
               onAnswer={onAnswer}
               onAnswerQuestions={onAnswerQuestions}

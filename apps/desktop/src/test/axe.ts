@@ -1,6 +1,6 @@
 import axe from "axe-core";
 
-import { animationsDone } from "./animations";
+import { animationsDone, fadesDone } from "./animations";
 
 /** Fails the test with a readable list of what the rules find in `container`. */
 async function expectNone(container: axe.ElementContext, runOnly: axe.RunOnly) {
@@ -29,6 +29,7 @@ const focusGuards = [["[data-base-ui-focus-guard]"]];
  */
 export async function expectNoAccessibilityViolations(container: Element) {
   await animationsDone(container);
+  await fadesDone(container);
   return expectNone(
     { include: [container], exclude: focusGuards },
     {

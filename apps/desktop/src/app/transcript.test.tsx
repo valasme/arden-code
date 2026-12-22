@@ -55,15 +55,15 @@ function timeOf(date: Date): HTMLElement {
   return time;
 }
 
-/** What fades out over the end of the transcript. */
-function fade(): Element {
-  const found = transcript().querySelector("[data-fade]");
-  if (!found) throw new Error("no fade");
+/** What fades out over the end of the transcript: the last lines, or a band under Jump to latest. */
+function fade(kind: "fade" | "band" = "fade"): Element {
+  const found = transcript().querySelector(`[data-${kind}]`);
+  if (!found) throw new Error(`no ${kind}`);
   return found;
 }
 
-/** How far the fade is from the end of what shows of the transcript. */
-const fadeToTheEnd = () => box(transcript()).bottom - box(fade()).bottom;
+/** How far it is from the end of what shows of the transcript. */
+const toTheEnd = (element: Element) => box(transcript()).bottom - box(element).bottom;
 
 /** The project's icon and name, in the session's header. */
 function headerProject(): HTMLElement {
@@ -158,7 +158,7 @@ describe("what scrolls under the message box (#409)", () => {
     await open(long);
 
     await waitFor(() => {
-      expect(fadeToTheEnd()).toBe(0);
+      expect(toTheEnd(fade())).toBe(0);
     });
     expect(getComputedStyle(fade()).backgroundImage).toMatch(/^linear-gradient\(to top/);
     expect(getComputedStyle(fade()).pointerEvents).toBe("none");
@@ -174,15 +174,15 @@ describe("what scrolls under the message box (#409)", () => {
 
     const jump = await screen.findByRole("button", { name: "Jump to latest" });
     await waitFor(() => {
-      expect(fadeToTheEnd()).toBe(0);
+      expect(toTheEnd(fade("band"))).toBe(0);
     });
     // The page's own color up to there, then the fade.
-    const [, band] = /(\d+)px/.exec(getComputedStyle(fade()).backgroundImage) ?? [];
-    expect(box(jump).top).toBeGreaterThanOrEqual(box(fade()).bottom - Number(band));
+    const [, band] = /(\d+)px/.exec(getComputedStyle(fade("band")).backgroundImage) ?? [];
+    expect(box(jump).top).toBeGreaterThanOrEqual(box(fade("band")).bottom - Number(band));
     // What the keyboard scrolls to stops above the band.
     expect(
       Number.parseFloat(getComputedStyle(transcript()).scrollPaddingBottom),
-    ).toBeGreaterThanOrEqual(box(fade()).height);
+    ).toBeGreaterThanOrEqual(box(fade("band")).height);
   });
 
   it("does not cover the end of the message Page Down moves to", async () => {
@@ -206,7 +206,7 @@ describe("what scrolls under the message box (#409)", () => {
         expect(document.activeElement).toHaveAttribute("aria-posinset", String(at));
       });
       if (!document.activeElement) throw new Error("no focus");
-      expect(box(document.activeElement).bottom).toBeLessThanOrEqual(box(fade()).top + 1);
+      expect(box(document.activeElement).bottom).toBeLessThanOrEqual(box(fade("band")).top + 1);
     }
   });
 });
