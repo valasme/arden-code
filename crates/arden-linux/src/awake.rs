@@ -235,15 +235,15 @@ fn not_idle(system: &DBusConnection, reason: &str) -> Result<Request, String> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead, BufReader, Read};
+    use std::io::Read;
     use std::os::unix::net::UnixStream;
-    use std::process::{Child, Command, Stdio};
     use std::sync::mpsc::{self, Receiver};
     use std::time::Duration;
 
     use gtk::gio::{DBusConnectionFlags, DBusMethodInvocation, DBusNodeInfo};
 
     use super::*;
+    use crate::test_bus::Bus;
 
     const GNOME: &str = "org.gnome.SessionManager";
     const POWER: &str = "org.freedesktop.PowerManagement";
@@ -285,28 +285,17 @@ mod tests {
 
     /// A bus of its own with the services of one desktop on it, which note what they are asked.
     struct Desktop {
-        bus: Child,
-        address: String,
+        bus: Bus,
         heard: Receiver<String>,
         serving: glib::MainLoop,
     }
 
     impl Desktop {
         fn with(services: &[&str]) -> Self {
-            let mut bus = Command::new("dbus-daemon")
-                .args(["--session", "--nofork", "--print-address"])
-                .stdout(Stdio::piped())
-                .spawn()
-                .expect("dbus-daemon starts");
-            let mut address = String::new();
-            BufReader::new(bus.stdout.take().expect("its output"))
-                .read_line(&mut address)
-                .expect("the bus's address");
-            let address = address.trim().to_owned();
-
+            let bus = Bus::start();
             let (note, heard) = mpsc::channel();
             let (ready, serves) = mpsc::channel();
-            let at = address.clone();
+            let at = bus.address().to_owned();
             let services: Vec<String> = services.iter().map(|&name| name.to_owned()).collect();
             std::thread::spawn(move || {
                 let context = glib::MainContext::new();
@@ -327,14 +316,13 @@ mod tests {
                 .expect("the services are there");
             Self {
                 bus,
-                address,
                 heard,
                 serving,
             }
         }
 
         fn hold(&self, screen_too: bool) -> Result<Hold, String> {
-            let connection = connected(&self.address);
+            let connection = connected(self.bus.address());
             hold_on(
                 &move |_| Ok(connection.clone()),
                 screen_too,
@@ -361,8 +349,6 @@ mod tests {
     impl Drop for Desktop {
         fn drop(&mut self) {
             self.serving.quit();
-            let _ = self.bus.kill();
-            let _ = self.bus.wait();
         }
     }
 
@@ -537,6 +523,29 @@ mod tests {
                 assert!(reason.contains(service), "{service} is missing in {reason}");
             }
         }
+    }
+
+    #[test]
+    fn a_start_without_the_session_bus_still_asks_logind() {
+        let system = Desktop::with(&[LOGIND]);
+        let connection = connected(system.bus.address());
+
+        let hold = hold_on(
+            &move |bus| match bus {
+                BusType::System => Ok(connection.clone()),
+                _ => Err("no session bus".to_owned()),
+            },
+            false,
+            "An agent is working",
+        );
+
+        assert!(hold.is_ok());
+        assert_eq!(
+            system.heard(1),
+            [format!(
+                "{LOGIND} Inhibit ('idle', 'Arden Code', 'An agent is working', 'block')"
+            )]
+        );
     }
 
     #[test]
