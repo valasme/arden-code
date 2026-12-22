@@ -23,11 +23,12 @@ function componentTestsProvider(): PlaywrightBrowserProvider {
 }
 
 let browser: Browser;
-// Chromium starts in 0.1 s on its own, but here it shares the CPU with the component tests.
+// Chromium starts in 0.1 s on its own, but here it shares the CPU with the component tests. On
+// Windows CI, closing it took more than the 10 s a hook gets by default.
 beforeAll(async () => {
   browser = await chromium.launch();
 }, 60_000);
-afterAll(() => browser.close());
+afterAll(() => browser.close(), 60_000);
 
 /** A page that runs test files, and what Vitest hands a click or a key press in it. */
 async function openTestPage() {
