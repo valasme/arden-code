@@ -92,9 +92,10 @@ function BlockedImage({ alt }: ComponentProps<"img">) {
 }
 
 /**
- * A reply's headings sit under its turn's h2 and the agent's h3 (F-173), each drawn at the size of
- * the level it was written. An agent leaves levels out, or starts at the third, so `outline` gives
- * each the level it has among the others.
+ * A reply's headings sit under its turn's h2 and the agent's h3 (F-173), each drawn as the level it
+ * was written, none larger than a page's title (#409): from the third on they are the size of the
+ * text or just under it, and the fourth and the sixth are muted. An agent leaves levels out, or
+ * starts at the third, so `outline` gives each the level it has among the others.
  */
 function headingAt(level: 4 | 5 | 6, written: number, size: string) {
   const Tag = `h${level}` as const;
@@ -114,12 +115,12 @@ function headingAt(level: 4 | 5 | 6, written: number, size: string) {
 const components = {
   a: SafeLink,
   img: BlockedImage,
-  h1: headingAt(4, 1, "text-3xl"),
-  h2: headingAt(5, 2, "text-2xl"),
-  h3: headingAt(6, 3, "text-xl"),
-  h4: headingAt(6, 4, "text-lg"),
-  h5: headingAt(6, 5, "text-base"),
-  h6: headingAt(6, 6, "text-sm"),
+  h1: headingAt(4, 1, "text-xl"),
+  h2: headingAt(5, 2, "text-lg"),
+  h3: headingAt(6, 3, "text-base"),
+  h4: headingAt(6, 4, "text-base text-muted-foreground"),
+  h5: headingAt(6, 5, "text-sm"),
+  h6: headingAt(6, 6, "text-sm text-muted-foreground"),
 };
 
 /**
@@ -225,7 +226,7 @@ export function MarkdownText({ text, streaming }: { text: string; streaming: boo
         translations={translations}
         skipHtml
         linkSafety={{ enabled: false }}
-        className="markdown py-1 text-base"
+        className="markdown text-base"
       >
         {text}
       </Streamdown>

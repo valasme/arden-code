@@ -14,7 +14,7 @@ export function FoldersItem({ change }: { change: FolderChange }) {
       : t(`items.folders.${change.kind}`, { folder: change.folder });
 
   return (
-    <p className="my-3 flex items-center gap-3 text-xs text-muted-foreground">
+    <p className="flex items-center gap-3 text-xs text-muted-foreground">
       <span aria-hidden className="h-px flex-1 bg-border" />
       <span className="min-w-0 break-all">{text}</span>
       <span aria-hidden className="h-px flex-1 bg-border" />

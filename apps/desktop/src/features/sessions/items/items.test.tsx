@@ -193,6 +193,31 @@ const edit: Item = {
   },
 };
 
+describe("The lines of a reply (#409)", () => {
+  const tool = { type: "toolCall", id: "tool", name: "Bash", input: "ls", status: "done" } as const;
+  const file = {
+    type: "fileChange",
+    id: "file",
+    path: "src/slider.tsx",
+    change: "modified",
+    added: 1,
+    removed: 1,
+  } as const;
+  const lines: [string, Item][] = [
+    ["a tool call", { ...tool, output: null }],
+    ["a tool call that opens", { ...tool, output: "slider.tsx" }],
+    ["a file change", { ...file, body: null }],
+    ["a file change that opens", { ...file, body: { body: "tooLarge" } }],
+    ["thinking", { type: "thinking", id: "thought", text: "The slider first." }],
+  ];
+
+  it.each(lines)("%s is 32px high", (_, item) => {
+    const { container } = renderItem(item);
+
+    expect(container.querySelector("[data-item]")?.getBoundingClientRect().height).toBe(32);
+  });
+});
+
 describe("Transcript views (ADR 0051)", () => {
   const thinking: Item = { type: "thinking", id: "t", text: "First I will read the file." };
   const longInput = `{"command":"cargo test --workspace --all-features","description":"${"x".repeat(200)}"}`;
@@ -537,6 +562,24 @@ describe("Approval requests", () => {
     expect(screen.getByRole("group", { name: heading })).toBeVisible();
   });
 
+  it.each([
+    ["runCommand", "Run the tests"],
+    ["openPage", "Find the price of the plan"],
+  ] as const)("say in the app's own font what %s is for (#409)", (action, detail) => {
+    renderItem(approval({ action, detail }));
+
+    expect(getComputedStyle(screen.getByText(detail)).fontFamily).toMatch(/^"?Inter/);
+  });
+
+  it.each(["editFile", "createFile", "useTool"] as const)(
+    "show what %s would write as code",
+    (action) => {
+      renderItem(approval({ action, detail: "- old line" }));
+
+      expect(getComputedStyle(screen.getByText("- old line")).fontFamily).toMatch(/^"?Cascadia/);
+    },
+  );
+
   it("offer Always allow, with the rule it remembers, when the agent suggests one", () => {
     renderItem(approval({ rule: "Bash(npm test:*)" }));
 
@@ -810,7 +853,7 @@ describe("Headings in a turn (F-173, F-309)", () => {
       ["H6", "First"],
     ]);
     // Each is still drawn at the size it was written at.
-    expect(screen.getByRole("heading", { name: "Plan" })).toHaveClass("text-3xl");
+    expect(screen.getByRole("heading", { name: "Plan" })).toHaveClass("text-xl");
   });
 });
 

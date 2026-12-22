@@ -607,15 +607,15 @@ describe("Sending a message", () => {
     const { user } = await openSession(rust);
     await user.keyboard("hello{Enter}");
 
-    const time = await screen.findByText(/2026/, { selector: "time" });
+    const sent = await screen.findByText(/2026/, { selector: "time *" });
 
-    expect(time).toHaveAttribute("datetime", "2026-09-30T14:05:10Z");
+    expect(sent.closest("time")).toHaveAttribute("datetime", "2026-09-30T14:05:10Z");
     // The same moment on the person's own clock, in the English (US) form, written out by hand.
     const local = new Date("2026-09-30T14:05:10Z");
     const hour = ((local.getHours() + 11) % 12) + 1;
     const minutes = String(local.getMinutes()).padStart(2, "0");
     const suffix = local.getHours() < 12 ? "AM" : "PM";
-    expect(time.textContent).toBe(
+    expect(sent.textContent).toBe(
       `${local.getMonth() + 1}/${local.getDate()}/${local.getFullYear()}, ${hour}:${minutes} ${suffix}`,
     );
   });

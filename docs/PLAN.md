@@ -353,13 +353,17 @@ The command palette is a wide panel high on the screen: a large search line, the
 
 ### 6.5 The session view and the Demo agent
 
-- **Layout:** the turns sit in a centered reading column, at most 45rem wide. The person's message is a filled block at the end of the line; the reply follows under the agent's name with no box. Tool calls, file changes and thinking are quiet lines along a rule, and turns are separated by space. How much of them shows is the session's transcript view: Normal folds the thinking and each tool's output, Thinking opens the thinking, Verbose opens everything; a session's menu changes its own ([ADR 0051](adr/0051-transcript-views.md)).
+- **Layout:** the turns sit in a centered reading column, at most 45rem wide. The person's message is a filled block at the end of the line; the reply follows under the agent's name with no box. Tool calls, file changes and thinking are quiet lines along a rule, each as high as the other, and turns are separated by space. A reply has one space, 1rem, between its paragraphs, above and under its tool calls, and between everything else in it (#409). How much of them shows is the session's transcript view: Normal folds the thinking and each tool's output, Thinking opens the thinking, Verbose opens everything; a session's menu changes its own ([ADR 0051](adr/0051-transcript-views.md)).
 - **Message box:**
   - A bordered block, at least two lines tall, with the agent and the project under the text, and Send at the end of that line. While the session is empty they are menus (§6.12). While a reply runs, Send becomes Stop. Send has no fill while there is nothing to send ([ADR 0045](adr/0045-the-message-box-on-one-row.md)). The menus wrap among themselves when narrow, and Send keeps the end of their last row, never on a row of its own ([ADR 0046](adr/0046-the-message-box-keeps-its-draft.md)).
   - Each message box keeps its draft (the text and the Ultrathink switch; on the welcome state, its menus too) while the person is away, until it is sent or Arden Code closes ([ADR 0046](adr/0046-the-message-box-keeps-its-draft.md)).
   - Enter sends; Shift+Enter adds a line.
   - Enter never sends while a character is still being composed (accent keys, input methods for other scripts).
   - Spellcheck is on.
+- **A calmer transcript** (#409):
+  - A message says when it was sent in short: the time today, the day before that. Its full date is in a tooltip and read to a screen reader, and shows while the message has the keyboard's focus.
+  - What scrolls under the message box fades out. Away from the end, the fade is as high as Jump to latest, so the button covers no words.
+  - Under 32rem wide, the header leaves out the project's name, which a screen reader still reads.
 - **Demo agent:** a local preview beside Claude, clearly labeled as one. It runs no program and changes no file.
   - It streams markdown, code blocks, thinking, tool-call cards, file-change cards and errors.
   - Everything goes through the real pipeline: Rust driver → channel → store → virtualized list → Streamdown.
@@ -402,7 +406,7 @@ The theme follows the system.
 
 - **Menus:** custom context menus. The browser's default menu is disabled in release builds.
 - **Links:** they open in the default browser. Unusual link types ask first.
-- **Code blocks:** each has a Copy button.
+- **Code blocks and tables:** each has one frame and a Copy button. Copy is on the line with the code's language and stays in view as long code scrolls by; a table's is at the end of its first row (#409).
 - **Memory:** the last settings tab and pane sizes are remembered.
 - **Tooltips:** they show the shortcut.
 
@@ -523,6 +527,8 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-selected: oklch(0.92 0 0); /* the open page's row: 1.2:1 on --sidebar */
+  --sidebar-selected-muted: oklch(0.5 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.646 0 0); /* corrected from 0.708 */
   --brand: oklch(0.737 0.126 47.7); /* the logo's orange: graphics only, never text */
@@ -560,6 +566,8 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
   --sidebar-primary-foreground: oklch(0.205 0 0);
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-selected: oklch(0.285 0 0);
+  --sidebar-selected-muted: oklch(0.708 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
   --brand: oklch(0.737 0.126 47.7);
@@ -578,6 +586,7 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
   --input: oklch(1 0 0 / 38%);
   --sidebar: oklch(0 0 0);
   --sidebar-accent: oklch(0.235 0 0);
+  --sidebar-selected: oklch(0.25 0 0);
   --sidebar-border: oklch(1 0 0 / 18%);
 }
 ```
@@ -596,7 +605,7 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
 - **Code:** Cascadia Code Variable, with ligatures off by default. Fallbacks: Cascadia Mono, Consolas, monospace.
 - **Brand serif:** Lora appears only inside the outlined logo, so it isn't shipped with the app.
 - **Loading:** all fonts are bundled through Fontsource, never loaded from the network. Each character subset loads only when those characters appear on screen.
-- **Scale:** 11 / 12 / **13 (the UI default)** / 14 (message text) / 16 / 20 / 24 px. Tables and the status bar use tabular numbers.
+- **Scale:** 11 / 12 / **13 (the UI default)** / 14 (message text) / 16 / 20 / 24 px. A reply's headings are at most as large as a page's title: 20, 16, 14, 14 in grey, 13 and 13 px in grey, by level (#409). Tables and the status bar use tabular numbers.
 
 ### 7.3 Color use
 

@@ -134,6 +134,29 @@ describe("when a session was last used (#239)", () => {
   });
 });
 
+/** A message's time in English (US), `now`. */
+const sent = (...at: Parameters<typeof Date.UTC>) =>
+  createFormatters("en-US").messageTime(new Date(Date.UTC(...at)), now, "UTC");
+
+describe("when a message was sent (#409)", () => {
+  it("is the time today, the day before that, and the year once it is another one", () => {
+    expect(sent(2026, 8, 30, 9, 5)).toBe("9:05 AM");
+    expect(sent(2026, 8, 29, 23, 59)).toBe("Sep 29");
+    expect(sent(2025, 11, 31, 12, 0)).toBe("Dec 31, 2025");
+  });
+
+  it("follows the regional format", () => {
+    const formatters = createFormatters("de-DE");
+
+    expect(formatters.messageTime(new Date(Date.UTC(2026, 8, 30, 14, 5)), now, "UTC")).toBe(
+      "14:05",
+    );
+    expect(formatters.messageTime(new Date(Date.UTC(2026, 8, 29, 9, 5)), now, "UTC")).toBe(
+      "29. Sept.",
+    );
+  });
+});
+
 describe("reset times", () => {
   it("are a time when they fall today, and a weekday and a time when they fall later", () => {
     const formatters = createFormatters("en-US");

@@ -61,7 +61,52 @@ describe("Markdown in a reply", () => {
       screen.getByRole("heading", { name }).getAttribute("aria-level"),
     );
     expect(levels).toEqual(["4", "4", "5", "5", "6"]);
-    expect(screen.getByRole("heading", { name: "Third" })).toHaveClass("text-lg");
+    expect(screen.getByRole("heading", { name: "Third" })).toHaveClass("text-base");
+  });
+
+  it("draws no heading larger than a page's title, and tells the levels apart (#409)", async () => {
+    startApp();
+    renderText(
+      [1, 2, 3, 4, 5, 6].map((level) => `${"#".repeat(level)} Level ${level}`).join("\n\n"),
+    );
+    await screen.findByRole("heading", { name: "Level 6" });
+
+    const looks = [1, 2, 3, 4, 5, 6].map((level) => {
+      const { fontSize, color } = getComputedStyle(
+        screen.getByRole("heading", { name: `Level ${level}` }),
+      );
+      return { size: Number.parseFloat(fontSize), look: `${fontSize} ${color}` };
+    });
+    const sizes = looks.map(({ size }) => size);
+    expect(sizes[0]).toBe(20);
+    expect(sizes).toEqual(sizes.toSorted((a, b) => b - a));
+    expect(new Set(looks.map(({ look }) => look)).size).toBe(6);
+  });
+
+  it.each([
+    ["code", "```ts\nconst answer = 42;\n```", '[data-streamdown="code-block"]', "Copy code"],
+    [
+      "a table",
+      "| Check | Result |\n| --- | --- |\n| Unit tests | Passed |",
+      '[data-streamdown="table-wrapper"]',
+      "Copy table",
+    ],
+  ])("draws %s in one frame, with its Copy button (#409)", async (_, text, frame, copy) => {
+    startApp();
+    const user = userEvent.setup();
+    const { container } = renderText(text);
+    const button = await screen.findByRole("button", { name: copy });
+
+    const box = container.querySelector(frame);
+    if (!box) throw new Error("no frame");
+    const framed = [box, ...box.querySelectorAll("*")].filter((element) => {
+      const { borderLeftWidth, borderTopWidth } = getComputedStyle(element);
+      return borderLeftWidth !== "0px" && borderTopWidth !== "0px";
+    });
+    expect(framed).toEqual([box]);
+
+    await user.tab();
+    expect(button).toHaveFocus();
   });
 
   it("draws headings, emphasis, lists and inline code", async () => {

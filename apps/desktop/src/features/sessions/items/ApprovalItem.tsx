@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import type { AgentKind, Answer, ApprovalAction, ApprovalState } from "@/ipc/bindings";
+import { cn } from "@/lib/utils";
 
 import { itemLine } from "./itemLine";
 import { useFocusAfterFold } from "./useFocusAfterFold";
@@ -25,6 +26,9 @@ interface ApprovalItemProps {
   state: ApprovalState;
   onAnswer: AnswerHandler;
 }
+
+/** What the agent's own words say about: the rest of the details is what it would write, as code. */
+const described: ReadonlySet<ApprovalAction> = new Set(["runCommand", "openPage"]);
 
 const answeredIcons = {
   allowed: CheckIcon,
@@ -83,7 +87,7 @@ export function ApprovalItem({
       aria-labelledby={headingId}
       data-item="approval"
       {...fold.card}
-      className="my-2 flex flex-col gap-2 rounded-lg border border-foreground/30 px-3 py-2.5 text-sm"
+      className="flex flex-col gap-2 rounded-lg border border-foreground/30 px-3 py-2.5 text-sm"
     >
       <p id={headingId} className="flex items-center gap-2 font-medium">
         <ShieldQuestionIcon aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
@@ -93,7 +97,12 @@ export function ApprovalItem({
         {subject}
       </code>
       {detail === null ? null : (
-        <p className="font-mono text-xs break-words whitespace-pre-wrap text-muted-foreground">
+        <p
+          className={cn(
+            "text-xs break-words whitespace-pre-wrap text-muted-foreground",
+            !described.has(action) && "font-mono",
+          )}
+        >
           {detail}
         </p>
       )}

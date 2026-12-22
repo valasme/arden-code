@@ -85,6 +85,19 @@ function makeFormatters(locale: string, numberLocale: string) {
     }
     return format;
   };
+  const sameDay = (value: Date, now: Date, timeZone?: string) => {
+    const dayOf = dateFormat(dateOptions, timeZone);
+    return dayOf.format(value) === dayOf.format(now);
+  };
+  /** The day and month, with the year when it is not this one, such as Sep 23. */
+  const shortDay = (value: Date, now: Date, timeZone?: string) => {
+    const yearOf = dateFormat({ year: "numeric" }, timeZone);
+    const thisYear = yearOf.format(value) === yearOf.format(now);
+    return dateFormat(
+      { month: "short", day: "numeric", ...(thisYear ? {} : { year: "numeric" }) },
+      timeZone,
+    ).format(value);
+  };
   const number = new Intl.NumberFormat(numberLocale);
   const compact = new Intl.NumberFormat(numberLocale, {
     notation: "compact",
@@ -112,13 +125,17 @@ function makeFormatters(locale: string, numberLocale: string) {
      * weekday and the time, such as Tue 09:00.
      */
     resetTime: (value: Date, now: Date = new Date(), timeZone?: string) => {
-      const dayOf = dateFormat(dateOptions, timeZone);
-      const today = dayOf.format(value) === dayOf.format(now);
+      const today = sameDay(value, now, timeZone);
       return dateFormat(
         { ...(today ? {} : { weekday: "short" }), hour: "numeric", minute: "2-digit" },
         timeZone,
       ).format(value);
     },
+    /** When a message was sent, short (#409): the time when it was today, else the day. */
+    messageTime: (value: Date, now: Date = new Date(), timeZone?: string) =>
+      sameDay(value, now, timeZone)
+        ? dateFormat({ hour: "numeric", minute: "2-digit" }, timeZone).format(value)
+        : shortDay(value, now, timeZone),
     /**
      * How long something has run, short, in its largest whole unit: "45s", "3m", "2h" (ADR 0077).
      */
@@ -143,12 +160,7 @@ function makeFormatters(locale: string, numberLocale: string) {
         const { value: amount, unit } = unitFor(distance);
         return shortRelative.format(amount, unit);
       }
-      const yearOf = dateFormat({ year: "numeric" }, timeZone);
-      const thisYear = yearOf.format(value) === yearOf.format(now);
-      return dateFormat(
-        { month: "short", day: "numeric", ...(thisYear ? {} : { year: "numeric" }) },
-        timeZone,
-      ).format(value);
+      return shortDay(value, now, timeZone);
     },
   };
 }
