@@ -3,6 +3,7 @@
 //! What can be read from plain files and the environment is built and tested everywhere; what
 //! needs Linux itself, such as `/proc` and GTK, is built on Linux only.
 
+pub mod desktop_entry;
 pub mod preferences;
 pub mod process;
 #[cfg(target_os = "linux")]

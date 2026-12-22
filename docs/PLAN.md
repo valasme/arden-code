@@ -84,7 +84,7 @@ All of it is production-grade, so real features plug into it later.
   - Windows 11 (build 22000 or later), x64. The installer politely refuses Windows 10. We test on 24H2 and 25H2.
   - Linux x64. Checked on Hyprland, GNOME and KDE Plasma on Wayland, and on an X11 session ([linux-desktops.md](linux-desktops.md)). Meant for any current desktop session, Wayland or X11, with no named distribution or desktop: that is the aim, not what has been checked. CI is GitHub's Ubuntu runner, with no desktop. A Wayland smoke test, which records the compositor and WebKitGTK versions, is a check before a release.
 - **Runtime:** Tauri 2.12 on WebView2 (evergreen, preinstalled on Windows 11), and on WebKitGTK 4.1 on Linux. Tauri 3 is in alpha; revisit when it's stable.
-- **Linux packages** ([ADR 0062](adr/0062-linux-packages-and-updates.md)): a `.deb`, an `.rpm` and an AppImage, built on Ubuntu 22.04, each updating through the same signed updater as Windows. The package puts the app on `PATH` as `arden-code`, the terminal command. Settings live in `~/.config/io.github.valasme.arden` and the rest in `~/.local/share/io.github.valasme.arden`, following the XDG base directories ([ADR 0059](adr/0059-where-files-live-on-linux.md)).
+- **Linux packages** ([ADR 0062](adr/0062-linux-packages-and-updates.md)): a `.deb`, an `.rpm` and an AppImage, built on Ubuntu 22.04, each updating through the same signed updater as Windows. The package puts the app on `PATH` as `arden-code`, the terminal command. Settings live in `~/.config/io.github.valasme.arden` and the rest in `~/.local/share/io.github.valasme.arden`, following the XDG base directories ([ADR 0059](adr/0059-where-files-live-on-linux.md)). The window's app ID names the desktop entry the package installed, where the desktop finds its icon; an AppImage or a development build brings a hidden entry of its own ([ADR 0113](adr/0113-the-window-is-named-after-a-desktop-entry.md)).
 - **Installer:** NSIS, per user, so no admin prompt.
   - It adds `arden-code` to the user PATH (a checkbox, on by default).
   - The uninstaller offers "Also delete my settings, sessions and logs".
@@ -126,7 +126,7 @@ arden-code/
 │  ├─ arden-process/            process supervisor (Job Objects; process groups on Linux), CLI resolution
 │  ├─ arden-agents/             AgentDriver trait + Demo driver
 │  ├─ arden-windows/            Win32 integration: Snap Layouts, text scale, regional format
-│  ├─ arden-linux/              Linux integration: processes, text size, regional format, the system's name
+│  ├─ arden-linux/              Linux integration: processes, text size, regional format, the system's name, the desktop entry
 │  └─ arden-cli/                console launcher, installed as bin\arden-code.exe
 ├─ brand/                       @arden/brand: logo sources, fonts, build script, outputs
 ├─ docs/                        PLAN.md, adr/, dev-setup.md

@@ -93,6 +93,12 @@ impl AppPaths {
         self.local.join("sessions.db")
     }
 
+    /// The app's icon, for the desktop entry the app brings itself on Linux (ADR 0113).
+    #[must_use]
+    pub fn icon_file(&self) -> PathBuf {
+        self.local.join("icon.png")
+    }
+
     /// The saved window position and size.
     #[must_use]
     pub fn window_state_file(&self) -> PathBuf {

@@ -70,7 +70,7 @@ async function twoFreePorts(): Promise<[number, number]> {
  * This process's `PATH` without the folders that hold the person's own Claude Code or Codex, so the
  * app under test never finds them.
  */
-function pathWithoutAgents(): string {
+export function pathWithoutAgents(): string {
   return (process.env["PATH"] ?? "")
     .split(path.delimiter)
     .filter((folder) => !["claude", "codex"].some((name) => existsSync(path.join(folder, name))))
