@@ -13,6 +13,7 @@ import type {
 } from "@/ipc/bindings";
 import { rowDetails } from "@/features/sessions/rowDetail";
 import { defaultSettings, zoomRange } from "@/ipc/defaults.gen";
+import { cornerRadii } from "@/lib/appearance";
 import { themeModes } from "@/lib/theme";
 
 import { ChoiceControl, RangeControl, ToggleControl } from "./controls";
@@ -147,6 +148,30 @@ export const settingDefinitions: readonly SettingDefinition[] = [
           }))}
           onChange={(value) => {
             change.mutate({ appearanceTheme: value });
+          }}
+        />
+      );
+    },
+  },
+  {
+    id: "corner-radius",
+    tab: "appearance",
+    key: "appearanceCornerRadius",
+    labelKey: "settings.appearance.cornerRadius.label",
+    descriptionKey: "settings.appearance.cornerRadius.description",
+    isDefault: (settings) => settings.appearance.cornerRadius === same.appearance.cornerRadius,
+    Control: function CornerRadiusControl({ id, settings, change }) {
+      const { t } = useTranslation();
+      return (
+        <ChoiceControl
+          id={id}
+          value={settings.appearance.cornerRadius}
+          options={cornerRadii.map((value) => ({
+            value,
+            label: t(`settings.appearance.cornerRadius.${value}`),
+          }))}
+          onChange={(value) => {
+            change.mutate({ appearanceCornerRadius: value });
           }}
         />
       );

@@ -10,6 +10,7 @@ export const defaultSettings: Settings = {
   },
   "appearance": {
     "theme": "system",
+    "cornerRadius": "default",
     "zoom": 100,
     "followTextSize": true,
     "codeFontSize": 13,

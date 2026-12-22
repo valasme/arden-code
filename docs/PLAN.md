@@ -288,12 +288,12 @@ The sidebar lists the pinned sessions, then each project's other sessions, the m
 
 Settings is a full page at `/settings/<tab>`, with search across every setting. Changes apply instantly, with inline validation, and each setting can be reset on its own.
 
-On a settings page the sidebar shows Back, the settings search and the tabs instead of the projects, so there is one sidebar; Back returns to the last page outside Settings. The page scrolls by itself, and the tabs stay put. Each tab is a centered column under its title, with every setting as one row of a list: name and description, then the control at the end of the row. A choice of a few options is a row of joined buttons, and on or off is a square switch. A setting that takes a restart says so in a strip across the foot of its row, with Restart now, until Arden Code starts again ([ADR 0048](adr/0048-the-restart-note-across-a-settings-row.md)).
+On a settings page the sidebar shows Back, the settings search and the tabs instead of the projects, so there is one sidebar; Back returns to the last page outside Settings. The page scrolls by itself, and the tabs stay put. Each tab is a centered column under its title, with every setting as one row of a list: name and description, then the control at the end of the row. A choice of a few options is a row of joined buttons, and on or off is a switch. A setting that takes a restart says so in a strip across the foot of its row, with Restart now, until Arden Code starts again ([ADR 0048](adr/0048-the-restart-note-across-a-settings-row.md)).
 
 | Tab | Settings and actions (default in brackets) |
 |---|---|
 | General | On startup: restore last session [default] or start fresh · Regional format: follow the system [default] or English (US) · Check for updates automatically [on] |
-| Appearance | Theme: system [default], light, dark or black (§7.1) · Zoom 80–200% [100%] · Follow the system text size [on] · Code font size 11–20 px [13] · Code ligatures [off] · Reduce motion: follow the system [default], on or off · Smooth scrolling [on], after a restart · Show status bar [on] · Default transcript view: Normal [default], Thinking or Verbose ([ADR 0051](adr/0051-transcript-views.md)) · Row detail: Title only [default], Status or Details (§6.11) |
+| Appearance | Theme: system [default], light, dark or black (§7.1) · Corner radius: none, small, default [default] or large (§7.1) · Zoom 80–200% [100%] · Follow the system text size [on] · Code font size 11–20 px [13] · Code ligatures [off] · Reduce motion: follow the system [default], on or off · Smooth scrolling [on], after a restart · Show status bar [on] · Default transcript view: Normal [default], Thinking or Verbose ([ADR 0051](adr/0051-transcript-views.md)) · Row detail: Title only [default], Status or Details (§6.11) |
 | Keyboard | Every command with its shortcut · click to record a new shortcut, with the keys pressed while it has the focus · conflict warnings, and Use it here instead, which moves the shortcut in one change · reset one or all, asking first when another command has a default now ([ADR 0102](adr/0102-one-shortcut-grammar-and-a-shortcut-changes-in-one-go.md)) |
 | Notifications | Desktop notifications [on] · Send a test notification |
 | Agents | Install status, path and version for Claude Code and Codex, with an install link · for Claude Code, the minimum version, whether it is signed in, and its usage limits with their reset times · Show usage limits [on] · Allow Bypass permissions [off] · Look again |
@@ -582,6 +582,7 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
 ```
 
 - **The Black theme** (#406), for OLED screens, is a layer over Dark: the page has both classes. Every surface is pure black, so borders, a little stronger than Dark's, are what parts one from the next, and an overlay's edge is drawn in the border color too. A hovered or selected row is a very dark grey. Following the system never gives it, and to the system the window is a dark one.
+- **Corner radius** (#407): every corner is a part of one radius, `--radius`, so None makes each of them square. Small is 0.25rem, Default 0.45rem and Large 0.75rem. At Default, `xs`, `sm`, `md`, `lg` and `xl` are 2, 3.2, 5.2, 7.2 and 11.2 px, and at the other choices they keep those proportions, so a corner inside another still fits it. Circles and pills (switches, radio buttons, sliders, status dots) stay as they are. No component gives a corner in pixels: a test looks for one on every page.
 
 - **Form controls** (inputs, selects, checkboxes, switches) use `--input`. Cards and dividers use `--border`.
 - **Buttons** take shadcn's rounded shapes, with two adjustments for contrast (ADR 0067): the destructive button is outlined in red at rest and filled on hover, and the link button is underlined at rest.
@@ -793,7 +794,7 @@ Nothing measures the release build on Linux.
 | UI flows with a mocked backend | The same Vitest browser mode, with the calls to Rust answered by `mockIPC` |
 | End to end (the real app, Linux) | WebDriver through `tauri-driver` and `WebKitWebDriver`, under a virtual X server, with Playwright as the runner (debug builds only, [ADR 0063](adr/0063-the-linux-end-to-end-test.md)) |
 | End to end (the real app) | Playwright attached to the app's WebView2 over CDP (debug builds only). Input that must take the real path goes through Windows instead: key presses for the web engine's own shortcuts, and clicks, with Playwright detached, where timing matters (clicks while CDP is attached hid a bug that real clicks hit) |
-| Visual regression | Playwright screenshots of the design system page in light, dark, black, high contrast and 200% zoom |
+| Visual regression | Playwright screenshots of the design system page in light, dark, black, high contrast, 200% zoom, and a corner radius of none and large |
 | Contracts | Bindings drift check; hard-coded-text lint; brand outputs up to date |
 
 Every change must pass formatting, linting, type-checking and tests. Test coverage is not measured ([ADR 0083](adr/0083-test-coverage-is-not-measured.md)).

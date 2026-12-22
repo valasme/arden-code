@@ -219,6 +219,10 @@ _Avoid_: color scheme, mode, skin
 The theme that is Dark on pure black surfaces, for OLED screens, where a black pixel is off. Only ever chosen by the user: following the system never gives it. Not the same as a contrast theme, which is the system's own and replaces any of the three.
 _Avoid_: OLED theme, AMOLED, true black, midnight
 
+**Corner radius**:
+How round the corners in the window are: None, Small, Default or Large. A setting. What is round by its meaning, such as a switch, a radio button or a status dot, does not follow it.
+_Avoid_: roundness, border radius (the CSS name), square mode
+
 **Overlay**:
 Something drawn over the window for a short time, which then closes: a dialog, a menu, a popover, a tooltip or a notice. The command palette is one; the sidebar and the inspector are not.
 _Avoid_: modal (only some overlays hold the focus), flyout, popup

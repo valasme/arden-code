@@ -1,10 +1,18 @@
-import type { Settings } from "@/ipc/bindings";
+import type { CornerRadius, Settings } from "@/ipc/bindings";
 
 /** The settings that change how the page is drawn, other than the theme. */
 export type Appearance = Pick<
   Settings["appearance"],
-  "zoom" | "followTextSize" | "codeFontSize" | "codeLigatures"
+  "cornerRadius" | "zoom" | "followTextSize" | "codeFontSize" | "codeLigatures"
 >;
+
+/** Every choice of the Corner radius setting, from square to the roundest. */
+export const cornerRadii = [
+  "none",
+  "small",
+  "default",
+  "large",
+] as const satisfies readonly CornerRadius[];
 
 /**
  * How much larger than normal the whole interface is: the zoom setting, times the system's text size
@@ -19,10 +27,15 @@ export function interfaceScale(
   return Math.round(factor * 10_000) / 10_000;
 }
 
+/** Says on the root element how round the corners are. The radius of each choice is in tokens.css. */
+export function paintCornerRadius(root: HTMLElement, cornerRadius: CornerRadius) {
+  root.dataset.cornerRadius = cornerRadius;
+}
+
 /**
- * Puts the appearance on the root element, where the styles read it: `--zoom` sets the root's font
- * size, so every size given in rem follows it; and `--code-font-size` and `--code-ligatures` style
- * code. A size given in pixels does not follow: scrollbars stay as they are (ADR 0023), and a list
+ * Puts the appearance on the root element, where the styles read it: the corner radius; `--zoom`,
+ * which sets the root's font size, so every size given in rem follows it; and `--code-font-size` and
+ * `--code-ligatures`, which style code. A size given in pixels does not follow: scrollbars stay as they are (ADR 0023), and a list
  * drawn in part multiplies its pixel row heights by `useInterfaceScale` (#343).
  */
 export function paintAppearance(
@@ -30,7 +43,8 @@ export function paintAppearance(
   appearance: Appearance,
   systemTextScalePercent: number,
 ) {
-  const { codeFontSize, codeLigatures } = appearance;
+  const { cornerRadius, codeFontSize, codeLigatures } = appearance;
+  paintCornerRadius(root, cornerRadius);
   root.style.setProperty("--zoom", String(interfaceScale(appearance, systemTextScalePercent)));
   // Code sizes are set in pixels; rem makes them follow the zoom like everything else.
   root.style.setProperty("--code-font-size", `${codeFontSize / 16}rem`);

@@ -11,7 +11,7 @@ beforeEach(() => {
 
 describe.each(everyTheme)("every page in the %s theme (#406)", (theme) => {
   it.each(everyPage)("has no accessibility violations on %s", async (route) => {
-    await openPage(route, theme);
+    await openPage(route, { theme });
     expect(document.documentElement).toHaveClass(theme);
 
     await expectNoAccessibilityViolations(document.body);
