@@ -30,7 +30,7 @@ describe("Generating the license notices (F-448)", () => {
     });
 
     expect(run.status).toBe(1);
-    expect(run.stderr).toContain("needs pnpm 12.6.0, the version package.json pins");
+    expect(run.stderr).toContain("needs pnpm 12.10.1, the version package.json pins");
     expect(run.stderr).toContain("found 9.0.0");
     expect(run.stderr).toContain("corepack pnpm licenses:build");
   });
