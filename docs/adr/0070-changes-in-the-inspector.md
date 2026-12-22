@@ -1,7 +1,8 @@
 # 0070. Changes in the inspector
 
 - Status: Accepted; how Changes reads Git and what a file with no lines to show says superseded by
-  [0098](0098-changes-reads-one-diff-and-says-what-else-changed.md)
+  [0098](0098-changes-reads-one-diff-and-says-what-else-changed.md), and the inspector without an open session by
+  [0109](0109-black-the-corner-radius-and-one-page-layout.md)
 - Date: 2026-11-29
 - Gives the inspector of plan section 6.1 its first content, and adds `/diff` to the slash commands Arden Code
   runs itself ([0069](0069-slash-commands-claude-code-keeps-to-its-terminal.md)).

@@ -1,6 +1,6 @@
 # 0032. The redesign: a calm frame, and the session in the middle
 
-- Status: Accepted
+- Status: Accepted; the width of a settings page superseded by [0109](0109-black-the-corner-radius-and-one-page-layout.md)
 - Date: 2026-10-02
 - Changes the layout parts of [0010](0010-visual-design-system.md), [0016](0016-chat-placeholder-and-demo-agent.md) (the welcome state) and plan sections 6 and 7. The theme itself does not change.
 

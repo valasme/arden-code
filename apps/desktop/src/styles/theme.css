@@ -73,9 +73,9 @@
 
   /*
    * The corner radii, each a part of the one radius (--radius), so that a radius of 0 makes every one
-   * of them square. At the usual radius, 7.2px, they are 2, 3.2, 5.2, 7.2, 11.2, 15.2, 19.2 and
-   * 23.2px. The one with no name is what Streamdown rounds inline code with, 4px:
-   * Tailwind reads it for `rounded`, and the page's own --radius, in tokens.css, wins over it.
+   * of them square (ADR 0109). At the usual radius, 7.2px, they are 2, 3.2, 5.2, 7.2, 11.2, 15.2,
+   * 19.2 and 23.2px. The one with no name is what Streamdown rounds inline code with, 4px: Tailwind
+   * reads it for `rounded`, and the page's own --radius, in tokens.css, wins over it.
    */
   --radius: calc(var(--radius) * 4 / 7.2);
   --radius-xs: calc(var(--radius) * 2 / 7.2);

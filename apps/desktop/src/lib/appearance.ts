@@ -35,8 +35,9 @@ export function paintCornerRadius(root: HTMLElement, cornerRadius: CornerRadius)
 /**
  * Puts the appearance on the root element, where the styles read it: the corner radius; `--zoom`,
  * which sets the root's font size, so every size given in rem follows it; and `--code-font-size` and
- * `--code-ligatures`, which style code. A size given in pixels does not follow: scrollbars stay as they are (ADR 0023), and a list
- * drawn in part multiplies its pixel row heights by `useInterfaceScale` (#343).
+ * `--code-ligatures`, which style code. A size given in pixels does not follow the zoom: scrollbars
+ * stay as they are (ADR 0023), and a list drawn in part multiplies its pixel row heights by
+ * `useInterfaceScale` (#343).
  */
 export function paintAppearance(
   root: HTMLElement,
