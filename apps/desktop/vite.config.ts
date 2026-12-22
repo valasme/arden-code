@@ -6,6 +6,7 @@ import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig, type TestProjectInlineConfiguration } from "vitest/config";
 
 import { entryChunkBudget } from "./src/tooling/entryChunkBudget";
+import { findingTestFrameThroughPage } from "./src/tooling/testFrame";
 
 // The Tauri CLI starts this dev server and expects it at the app's `build.devUrl`: port 1420, or the
 // port of its own that `pnpm check:dev-restart` gives both (scripts/check-dev-restart.mjs).
@@ -31,7 +32,7 @@ const chromium = (): TestProjectInlineConfiguration["test"] => ({
     // English (US) whatever the machine's own regional format is: with no Rust to ask, the app
     // writes dates and numbers in the browser's language, and tests expect 26K, not 26 χιλ. on a
     // Greek machine.
-    provider: playwright({ contextOptions: { locale: "en-US" } }),
+    provider: findingTestFrameThroughPage(playwright({ contextOptions: { locale: "en-US" } })),
     instances: [{ browser: "chromium" }],
   },
 });

@@ -10,7 +10,8 @@ allowBuilds: { "@swc/core": false, lefthook: false }
 # waiting on the first attempt still timed out: "Cannot connect to the server in 60 seconds" (#381).
 # The patch is only the change of https://github.com/vitest-dev/vitest/pull/12304, which is in
 # 5.2.0-beta.3. Remove it when we move to a stable Vitest that has that change. Until then an install
-# with another version of @vitest/browser fails, as the patch no longer applies to anything.
+# with another version of @vitest/browser fails, as the patch no longer applies to anything. Then also
+# see whether apps/desktop/src/tooling/testFrame.ts can go: it works around two more Vitest bugs (#415).
 patchedDependencies:
   "@vitest/browser@5.1.2": patches/@vitest__browser@5.1.2.patch
 
