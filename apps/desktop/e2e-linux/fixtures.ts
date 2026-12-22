@@ -113,12 +113,17 @@ export function processesOf(program: string): number[] {
     .map(Number);
 }
 
-/** Whether a process runs: it exists and has not ended (a zombie waits to be collected). */
+/**
+ * Whether a process runs: it exists and has not ended. One whose main thread has ended (a zombie
+ * waits to be collected) runs for as long as another of its threads does: until the last one is
+ * gone, the process holds its files and connections, such as the app's folders and its D-Bus name.
+ */
 export function runs(id: number): boolean {
   try {
     const stat = readFileSync(`/proc/${id}/stat`, "utf8");
     const state = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[0];
-    return state !== "Z" && state !== "X";
+    if (state !== "Z" && state !== "X") return true;
+    return readdirSync(`/proc/${id}/task`).length > 1;
   } catch {
     return false;
   }
@@ -134,7 +139,7 @@ export function parentOf(id: number): number {
  * The processes of the app started with `dataDir` as its folder. Only one copy of the app runs in a
  * desktop session: a copy that is still ending would take the next test's start for a second launch.
  */
-function appProcesses(dataDir: string): number[] {
+export function appProcesses(dataDir: string): number[] {
   return processesOf(executable).filter((id) => {
     try {
       return readFileSync(`/proc/${id}/environ`, "utf8")
@@ -146,13 +151,22 @@ function appProcesses(dataDir: string): number[] {
   });
 }
 
-/** Waits for the app started with `dataDir` to end, and kills what is left after a few seconds. */
-async function waitForAppToEnd(dataDir: string) {
+/**
+ * Waits for the app started with `dataDir` to be gone, and kills what is left after a few seconds.
+ * `known` are its processes found while it ran: one that is ending gives up its arguments and its
+ * environment, by which `appProcesses` finds it, before its files and connections.
+ */
+async function waitForAppToEnd(dataDir: string, known: readonly number[]) {
+  const found = new Set(known);
+  const left = () => {
+    for (const id of appProcesses(dataDir)) found.add(id);
+    return [...found].filter((id) => runs(id));
+  };
   try {
-    await until(() => appProcesses(dataDir).every((id) => !runs(id)), "the app to end", 10_000);
+    await until(() => left().length === 0, "the app to end", 10_000);
   } catch {
-    for (const id of appProcesses(dataDir)) process.kill(id, "SIGKILL");
-    await until(() => appProcesses(dataDir).every((id) => !runs(id)), "the app to be killed");
+    for (const id of left()) process.kill(id, "SIGKILL");
+    await until(() => left().length === 0, "the app to be killed");
   }
 }
 
@@ -287,11 +301,12 @@ export async function launchApp({
         return `--- the page ---\n${page}\n${logs()}`;
       },
       close: async () => {
+        const running = appProcesses(data);
         try {
           await session.end();
         } finally {
           try {
-            await waitForAppToEnd(data);
+            await waitForAppToEnd(data, running);
           } finally {
             owned.release();
           }
@@ -301,7 +316,7 @@ export async function launchApp({
   } catch (error) {
     const message = `${String(error)}\n${logs()}`;
     try {
-      await waitForAppToEnd(data);
+      await waitForAppToEnd(data, appProcesses(data));
     } finally {
       owned.release();
     }
