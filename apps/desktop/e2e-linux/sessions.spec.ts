@@ -68,11 +68,12 @@ interface AgentMenuState {
 }
 
 /**
- * Makes Claude the agent of the open session, as a person does with the agent menu. When it opened
- * the menu, it returns only once the menu has closed and given the focus back to its button: keys
- * typed before then go to the button, where a space opens the menu again. The welcome state can
- * also change its agent by itself, when Rust says what a new session starts with, and the button
- * moves under a click; so each step looks at the page again.
+ * Makes Claude the agent of the open session, as a person does with the agent menu: always through
+ * the menu, also when the session has Claude already, so every run tests it. It returns only once
+ * the menu has closed and given the focus back to its button: keys typed before then go to the
+ * button, where a space opens the menu again. The welcome state can also change its agent by itself,
+ * when Rust says what a new session starts with, and the button moves under a click; so each step
+ * looks at the page again.
  */
 async function chooseClaude(session: Session) {
   await element(session, AGENT_BUTTON, "the agent menu");
@@ -84,7 +85,7 @@ async function chooseClaude(session: Session) {
        return {
          agent: button?.getAttribute("aria-label") ?? null,
          focused: button !== null && document.activeElement === button,
-         menu: menu === null ? "none" : menu.dataset.state === "open" ? "open" : "closing",
+         menu: menu === null ? "none" : menu.hasAttribute("data-open") ? "open" : "closing",
        };`,
       AGENT_BUTTON,
     );
@@ -98,7 +99,7 @@ async function chooseClaude(session: Session) {
       return false;
     }
     if (state.menu === "closing") return false;
-    if (state.agent === "Agent: Claude") return !opened || state.focused;
+    if (opened && state.agent === "Agent: Claude") return state.focused;
     await (await session.find(AGENT_BUTTON))?.click();
     return false;
   }, "Claude as the agent");
