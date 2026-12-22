@@ -392,6 +392,7 @@ export function DiscoverTab() {
           <Button
             variant="outline"
             size="sm"
+            className="narrow:h-auto narrow:min-h-7 narrow:shrink narrow:py-1 narrow:whitespace-normal"
             disabled={addOfficial.isPending}
             onClick={() => {
               addOfficial.mutate();

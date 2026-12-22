@@ -1,5 +1,5 @@
-import { Outlet, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { Outlet, useMatch, useRouterState } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
@@ -46,10 +46,24 @@ function useReturnFromSettings() {
   }, [location, setReturnTo]);
 }
 
+/** Tells the layout, before the page is drawn, whether it has an open session (#408). */
+function useSessionInLayout() {
+  const sessionOpen = useMatch({
+    from: "/session/$id",
+    shouldThrow: false,
+    select: () => true,
+  });
+  const setSessionOpen = useLayoutStore((state) => state.setSessionOpen);
+  useLayoutEffect(() => {
+    setSessionOpen(sessionOpen ?? false);
+  }, [sessionOpen, setSessionOpen]);
+}
+
 /** The frame around every page: title bar, sidebar, page, inspector and status bar. */
 export function AppShell() {
   const { t } = useTranslation();
   useReturnFromSettings();
+  useSessionInLayout();
   const navigation = useNavigationHistory();
   useMouseNavigation(navigation);
   const openPalette = useOverlayStore((state) => state.setPaletteOpen);
@@ -57,6 +71,7 @@ export function AppShell() {
   const sidebarOpen = useLayoutStore((state) => state.sidebarOpen);
   const inspectorOpen = useLayoutStore((state) => state.inspectorOpen);
   const inspectorCovers = useLayoutStore((state) => state.inspectorCovers);
+  const sessionOpen = useLayoutStore((state) => state.sessionOpen);
   const toggleInspector = useLayoutStore((state) => state.toggleInspector);
   const { group, row, startingWidths, measure, onLayoutChange, onLayoutChanged } = useSidePanels();
   useFocusUnderInspector();
@@ -129,6 +144,7 @@ export function AppShell() {
             <ResizableHandle
               aria-label={t("regions.resizeInspector")}
               tabStop={inspectorOpen && !inspectorCovers}
+              disabled={!sessionOpen}
             />
             <ResizablePanel
               id={panelIds.inspector}

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
+import { Fact } from "@/features/settings/Fact";
 import { commands, type GitCliDetection } from "@/ipc/bindings";
 import { gitClisQuery } from "@/ipc/queries";
 import { showErrorToast } from "@/lib/errorToasts";
@@ -52,22 +53,17 @@ function GitCliRow({ found, heading: Heading }: { found: GitCliDetection; headin
       </div>
       {found.installed ? (
         <dl className="text-xs">
-          <div className="flex gap-2 py-0.5">
-            <dt className="w-20 shrink-0 text-muted-foreground">{t("settings.git.version")}</dt>
-            <dd className="tabular-nums">{found.version ?? t("settings.git.versionUnknown")}</dd>
-          </div>
+          <Fact name={t("settings.git.version")}>
+            {found.version ?? t("settings.git.versionUnknown")}
+          </Fact>
           {found.signedIn === null ? null : (
-            <div className="flex gap-2 py-0.5">
-              <dt className="w-20 shrink-0 text-muted-foreground">{t("settings.git.account")}</dt>
-              <dd>{found.signedIn ? t("settings.git.signedIn") : t("settings.git.signedOut")}</dd>
-            </div>
+            <Fact name={t("settings.git.account")}>
+              {found.signedIn ? t("settings.git.signedIn") : t("settings.git.signedOut")}
+            </Fact>
           )}
-          <div className="flex gap-2 py-0.5">
-            <dt className="w-20 shrink-0 text-muted-foreground">{t("settings.git.path")}</dt>
-            <dd className="min-w-0 break-all">
-              <code>{found.path}</code>
-            </dd>
-          </div>
+          <Fact name={t("settings.git.path")} path>
+            {found.path}
+          </Fact>
         </dl>
       ) : (
         <p className="text-xs text-muted-foreground">{t("settings.git.notFound", { name })}</p>

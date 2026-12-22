@@ -7,6 +7,7 @@ import {
   PanelRightDashedIcon,
   PanelRightIcon,
 } from "lucide-react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import { CommandTooltip } from "@/features/commands/CommandTooltip";
@@ -24,6 +25,8 @@ interface LayoutToggleProps {
   shown: boolean;
   /** The region's panel icon while it is shown, and the same with a dashed divider while hidden. */
   icons: readonly [LucideIcon, LucideIcon];
+  /** Why the region can not be shown now. The toggle does nothing while there is a reason. */
+  blocked?: string | undefined;
 }
 
 function LayoutToggle({
@@ -31,21 +34,32 @@ function LayoutToggle({
   label,
   shown,
   icons: [ShownIcon, HiddenIcon],
+  blocked,
 }: LayoutToggleProps) {
   const { run } = useCommands();
+  const reasonId = useId();
   const Icon = shown ? ShownIcon : HiddenIcon;
 
   return (
-    <CommandTooltip command={command}>
-      <BarButton
-        aria-label={label}
-        aria-pressed={shown}
-        className="w-8"
-        onClick={() => run(command)}
-      >
-        <Icon aria-hidden className="size-5" strokeWidth={1.5} />
-      </BarButton>
-    </CommandTooltip>
+    <>
+      <CommandTooltip command={command} note={blocked}>
+        <BarButton
+          aria-label={label}
+          aria-pressed={shown}
+          // Not disabled: the focus and the pointer still reach it, and it says why.
+          {...(blocked === undefined
+            ? {}
+            : { "aria-disabled": true, "aria-describedby": reasonId })}
+          className="w-8"
+          onClick={() => run(command)}
+        >
+          <Icon aria-hidden className="size-5" strokeWidth={1.5} />
+        </BarButton>
+      </CommandTooltip>
+      <span id={reasonId} hidden>
+        {blocked}
+      </span>
+    </>
   );
 }
 
@@ -57,6 +71,7 @@ export function LayoutControls() {
   const { t } = useTranslation();
   const sidebarOpen = useLayoutStore((state) => state.sidebarOpen);
   const inspectorOpen = useLayoutStore((state) => state.inspectorOpen);
+  const sessionOpen = useLayoutStore((state) => state.sessionOpen);
   const { showStatusBar } = useSettings().appearance;
 
   return (
@@ -71,6 +86,7 @@ export function LayoutControls() {
         command="inspector.toggle"
         label={t("titleBar.inspector")}
         shown={inspectorOpen}
+        blocked={sessionOpen ? undefined : t("titleBar.inspectorNeedsSession")}
         icons={[PanelRightIcon, PanelRightDashedIcon]}
       />
       <LayoutToggle

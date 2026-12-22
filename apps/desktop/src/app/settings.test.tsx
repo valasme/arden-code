@@ -325,7 +325,7 @@ describe("the appearance settings", () => {
       savedAs: settingsWith({ appearance: { cornerRadius: "none" } }),
     });
     renderApp("/settings/appearance");
-    const list = await screen.findByRole("list", { name: "Appearance" });
+    const list = await screen.findByRole("list", { name: "Theme" });
     const corner = () => getComputedStyle(list).borderTopLeftRadius;
     await waitFor(() => {
       expect(corner()).toBe("12px");

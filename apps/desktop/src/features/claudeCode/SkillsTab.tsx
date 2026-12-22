@@ -96,7 +96,7 @@ function SkillRow({
       {plugin === null ? (
         <RadioGroup
           aria-label={t("claudeCode.skills.stateLabel", { name: skill.name })}
-          className="flex w-auto shrink-0 flex-wrap gap-0"
+          className="flex w-auto shrink-0 flex-wrap gap-0 narrow:shrink"
           disabled={setByOrganization}
           value={skill.state === "userInvocableOnly" ? "" : skill.state}
           onValueChange={(next) => {

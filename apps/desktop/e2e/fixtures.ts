@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { type Browser, type Page, chromium, test as base } from "@playwright/test";
+import { type Browser, type Page, chromium, expect, test as base } from "@playwright/test";
 
 import { Owned, startProcess } from "./owned";
 import { executable, repoRoot } from "./program";
@@ -385,6 +385,19 @@ ${describeWebView(app.webViewProfile)}`,
   }
 }
 
+/** Starts a session, sends a message, and returns the session view. */
+export async function ask(page: Page, message: string) {
+  await expect(page.getByRole("main")).toBeVisible();
+  // On the welcome state, New session goes to its message box, and sending starts the session
+  // (#210); in a session that has turns, it starts a new one.
+  await page.keyboard.press("Control+N");
+  const box = page.getByRole("textbox", { name: "Message" });
+  await expect(box).toBeFocused();
+  await box.fill(message);
+  await box.press("Enter");
+  return page.getByRole("main", { name: "Session" });
+}
+
 /** The text on the clipboard of the desktop session, or `undefined` when it holds no text. */
 function clipboardText(): string | undefined {
   const text = execFileSync(
@@ -491,4 +504,4 @@ export const test = base.extend<{
   ],
 });
 
-export { expect } from "@playwright/test";
+export { expect };

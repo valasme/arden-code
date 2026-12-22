@@ -162,7 +162,10 @@ export function AddRuleForm({
           {places.map((choice) => (
             <div key={choice} className="flex items-start gap-3 py-1">
               <RadioGroupItem id={`${id}-${choice}`} value={choice} className="mt-0.5" />
-              <label htmlFor={`${id}-${choice}`} className="flex flex-col gap-0.5">
+              <label
+                htmlFor={`${id}-${choice}`}
+                className="flex min-w-0 flex-col gap-0.5 wrap-anywhere"
+              >
                 <span className="text-sm">{t(`claudeCode.permissions.add.places.${choice}`)}</span>
                 <span className="text-xs text-muted-foreground">{details[choice]}</span>
               </label>

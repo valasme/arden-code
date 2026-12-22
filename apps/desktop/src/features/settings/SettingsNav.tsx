@@ -31,7 +31,7 @@ export function SettingsNav() {
     <>
       <Link to={returnTo} className={sidebarRow}>
         <ArrowLeftIcon aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.5} />
-        {t("settings.back")}
+        <span className="truncate">{t("settings.back")}</span>
       </Link>
       <Input
         type="search"
@@ -48,7 +48,7 @@ export function SettingsNav() {
           {settingsTabs.map((tab) => (
             <li key={tab}>
               <Link to="/settings/$tab" params={{ tab }} className={sidebarRow}>
-                {t(`settings.tabs.${tab}`)}
+                <span className="truncate">{t(`settings.tabs.${tab}`)}</span>
               </Link>
             </li>
           ))}

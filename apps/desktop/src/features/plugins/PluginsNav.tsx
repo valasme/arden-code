@@ -32,7 +32,7 @@ export function PluginsNav() {
     <>
       <Link to={returnTo} className={sidebarRow}>
         <ArrowLeftIcon aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.5} />
-        {t("plugins.back")}
+        <span className="truncate">{t("plugins.back")}</span>
       </Link>
       <Input
         type="search"
@@ -49,7 +49,7 @@ export function PluginsNav() {
           {pluginsTabs.map((tab) => (
             <li key={tab}>
               <Link to="/plugins/$tab" params={{ tab }} className={sidebarRow}>
-                {t(`plugins.tabs.${tab}`)}
+                <span className="truncate">{t(`plugins.tabs.${tab}`)}</span>
               </Link>
             </li>
           ))}

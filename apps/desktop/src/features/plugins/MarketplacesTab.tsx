@@ -42,7 +42,7 @@ function MarketplaceRow({
     <li className="flex flex-col gap-1 px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h2 className="text-sm font-medium">{marketplace.name}</h2>
-        <span className="ms-auto flex gap-2">
+        <span className="ms-auto flex flex-wrap gap-2">
           <Button
             variant="outline"
             size="sm"

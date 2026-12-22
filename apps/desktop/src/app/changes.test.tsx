@@ -187,15 +187,6 @@ describe("Changes in the inspector (ADR 0070)", () => {
     });
   });
 
-  it("asks for a session when none is open", async () => {
-    const { rust, inspector } = await inSession({}, "/");
-
-    expect(
-      await within(inspector).findByText("Open a session to see its project's changes."),
-    ).toBeVisible();
-    expect(reads(rust)).toBe(0);
-  });
-
   it("offers to trust an untrusted project, with the dialog Claude uses, then reads it", async () => {
     const untrusted = folderProject("arden", "arden", false);
     const { rust, user, inspector } = await inSession({ folders: [untrusted] });
@@ -404,19 +395,13 @@ describe("Changes in the inspector (ADR 0070)", () => {
     );
   });
 
-  it("waits for the open session before saying none is open, and says when it can't be read", async () => {
+  it("waits for the open session, and says when it can't be read", async () => {
     const { rust, inspector } = await inSession({ holding: ["get_session"] });
 
     expect(within(inspector).getByRole("button", { name: "Refresh" })).toBeDisabled();
-    expect(
-      within(inspector).queryByText("Open a session to see its project's changes."),
-    ).toBeNull();
     rust.release("get_session", "ARD-AGT-001");
 
     expect(await within(inspector).findByText(/ARD-AGT-001/)).toBeVisible();
-    expect(
-      within(inspector).queryByText("Open a session to see its project's changes."),
-    ).toBeNull();
     expect(reads(rust)).toBe(0);
   });
 });

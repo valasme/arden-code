@@ -7,6 +7,8 @@ interface SettingRowProps {
   id: string;
   label: string;
   description: string;
+  /** The level of the heading its name is: under the page's title, or under its group's heading. */
+  level?: 2 | 3;
   /** Whether the value differs from the default. Only then is there something to reset. */
   modified: boolean;
   /** Puts the setting back to its default. */
@@ -27,6 +29,7 @@ export function SettingRow({
   id,
   label,
   description,
+  level = 2,
   modified,
   onReset,
   note,
@@ -34,6 +37,7 @@ export function SettingRow({
 }: SettingRowProps) {
   const { t } = useTranslation();
   const control = useRef<HTMLDivElement>(null);
+  const Heading = level === 2 ? "h2" : "h3";
 
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
@@ -41,9 +45,9 @@ export function SettingRow({
         {/* The line is as tall as the reset button even without it, so the button appearing after a
             change pushes nothing down. It goes under the name when the column is too narrow for both. */}
         <div className="flex min-h-6 flex-wrap items-center gap-x-2">
-          <h2 id={`${id}-label`} className="text-sm font-medium">
+          <Heading id={`${id}-label`} className="text-sm font-medium">
             {label}
-          </h2>
+          </Heading>
           {modified ? (
             <Button
               variant="ghost"

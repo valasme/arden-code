@@ -52,7 +52,7 @@ export function BarButton({ className, ...props }: ComponentProps<"button">) {
       type="button"
       data-fills-bar
       className={cn(
-        "grid h-8 place-items-center text-foreground hover:bg-muted active:bg-border disabled:pointer-events-none disabled:opacity-40 forced-colors:hover:outline forced-colors:hover:outline-1",
+        "grid h-8 place-items-center text-foreground hover:bg-muted active:bg-border disabled:pointer-events-none disabled:opacity-40 aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:opacity-40 forced-colors:hover:outline forced-colors:hover:outline-1",
         className,
       )}
       {...props}
@@ -167,12 +167,12 @@ export function TitleBar({
       >
         <SearchIcon aria-hidden className="size-3.5 shrink-0" strokeWidth={1.5} />
         {/* All of it or none of it: a narrow strip shows only the icon and the shortcut, and keeps
-            the words for assistive technology (#128). */}
+            the words for assistive technology (#128). The narrowest shows only the icon. */}
         <span className="sr-only whitespace-nowrap @min-[15rem]/search:not-sr-only">
           {t("titleBar.search")}
         </span>
         {paletteShortcut ? (
-          <Kbd className="ms-auto h-4 border-0 bg-transparent px-0 text-inherit">
+          <Kbd className="ms-auto hidden h-4 border-0 bg-transparent px-0 text-inherit @min-[4rem]/search:inline-flex">
             {formatShortcut(paletteShortcut)}
           </Kbd>
         ) : null}

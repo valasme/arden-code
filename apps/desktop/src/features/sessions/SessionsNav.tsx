@@ -164,7 +164,7 @@ export function SessionsNav() {
           }}
         >
           <SquarePenIcon aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.5} />
-          {t("sessions.new")}
+          <span className="truncate">{t("sessions.new")}</span>
           <ShortcutHint command="session.new" />
         </button>
       </CommandTooltip>

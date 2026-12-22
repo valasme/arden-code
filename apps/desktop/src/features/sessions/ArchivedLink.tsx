@@ -17,7 +17,7 @@ export function ArchivedLink() {
   return (
     <Link to="/archived" className={sidebarRow}>
       <ArchiveIcon aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.5} />
-      {t("sidebar.archived")}
+      <span className="truncate">{t("sidebar.archived")}</span>
       <span className="ms-auto text-xs text-muted-foreground tabular-nums">
         {number(list.archived.length)}
       </span>

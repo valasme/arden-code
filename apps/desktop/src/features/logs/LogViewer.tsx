@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ErrorNote } from "@/components/ErrorNote";
+import { Page } from "@/components/Page";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -100,175 +101,173 @@ export function LogViewer() {
   };
 
   return (
-    <main className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-[64rem] px-6 pt-8 pb-12">
-        <PageHeader title={t("logs.title")} description={t("logs.description")} />
+    <Page wide>
+      <PageHeader title={t("logs.title")} description={t("logs.description")} />
 
-        <search className="mb-4 flex flex-wrap items-end gap-3" aria-label={t("logs.filters")}>
-          <Select
-            className="w-28"
-            label={t("logs.level")}
-            options={[
-              { value: "all", label: t("logs.levelAll") },
-              ...levels.map((level) => ({ value: level, label: t(`logs.levels.${level}`) })),
-            ]}
-            value={filter.level}
-            onChoose={(level) => {
-              change({ level });
+      <search className="mb-4 flex flex-wrap items-end gap-3" aria-label={t("logs.filters")}>
+        <Select
+          className="w-28"
+          label={t("logs.level")}
+          options={[
+            { value: "all", label: t("logs.levelAll") },
+            ...levels.map((level) => ({ value: level, label: t(`logs.levels.${level}`) })),
+          ]}
+          value={filter.level}
+          onChoose={(level) => {
+            change({ level });
+          }}
+        />
+        <Select
+          className="w-48"
+          label={t("logs.source")}
+          options={[
+            { value: "all", label: t("logs.sourceAll") },
+            ...sources.map((source) => ({ value: source, label: source })),
+          ]}
+          value={filter.source}
+          onChoose={(source) => {
+            change({ source });
+          }}
+        />
+        <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs narrow:min-w-full">
+          {t("logs.search")}
+          <Input
+            type="search"
+            value={filter.text}
+            onChange={(event) => {
+              change({ text: event.target.value });
             }}
           />
-          <Select
-            className="w-48"
-            label={t("logs.source")}
-            options={[
-              { value: "all", label: t("logs.sourceAll") },
-              ...sources.map((source) => ({ value: source, label: source })),
-            ]}
-            value={filter.source}
-            onChoose={(source) => {
-              change({ source });
-            }}
-          />
-          <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs">
-            {t("logs.search")}
-            <Input
-              type="search"
-              value={filter.text}
-              onChange={(event) => {
-                change({ text: event.target.value });
+        </label>
+        <Button
+          variant="outline"
+          disabled={isFetching}
+          onClick={() => {
+            refetch().catch(() => {});
+          }}
+        >
+          {t("logs.refresh")}
+        </Button>
+        <Button
+          variant="outline"
+          onClick={() => {
+            commands.openLogsFolder().catch((failure: unknown) => {
+              showErrorToast(toAppError(failure));
+            });
+          }}
+        >
+          {t("logs.folder")}
+        </Button>
+      </search>
+
+      {error && !isFetching ? (
+        <div className="mb-4 flex flex-col items-start gap-2 text-sm">
+          {data === undefined ? null : <p>{t("logs.stale")}</p>}
+          <ErrorNote error={toAppError(error)} />
+          {data === undefined ? (
+            <Button
+              variant="outline"
+              onClick={() => {
+                refetch().catch(() => {});
               }}
-            />
-          </label>
-          <Button
-            variant="outline"
-            disabled={isFetching}
-            onClick={() => {
-              refetch().catch(() => {});
-            }}
-          >
-            {t("logs.refresh")}
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => {
-              commands.openLogsFolder().catch((failure: unknown) => {
-                showErrorToast(toAppError(failure));
-              });
-            }}
-          >
-            {t("logs.folder")}
-          </Button>
-        </search>
+            >
+              {t("logs.readAgain")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {data && data.unreadable > 0 ? (
+        <p className="mb-4 text-sm">
+          {t("logs.unreadable", {
+            count: data.unreadable,
+            formatted: formatters.number(data.unreadable),
+          })}
+        </p>
+      ) : null}
 
-        {error && !isFetching ? (
-          <div className="mb-4 flex flex-col items-start gap-2 text-sm">
-            {data === undefined ? null : <p>{t("logs.stale")}</p>}
-            <ErrorNote error={toAppError(error)} />
-            {data === undefined ? (
+      {/* What the page shows, said as it changes, and where the focus goes when the page moves
+            (F-297). It stays in place for every state, so a screen reader hears each change. */}
+      <p
+        ref={status}
+        role="status"
+        tabIndex={-1}
+        className="mb-3 text-xs text-muted-foreground focus-visible:outline-none"
+      >
+        {shows()}
+      </p>
+
+      {visible.length === 0 ? null : (
+        <>
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-left text-muted-foreground">
+                <th scope="col" className="py-1 pr-3 font-medium">
+                  {t("logs.time")}
+                </th>
+                <th scope="col" className="py-1 pr-3 font-medium">
+                  {t("logs.level")}
+                </th>
+                <th scope="col" className="py-1 pr-3 font-medium">
+                  {t("logs.source")}
+                </th>
+                <th scope="col" className="py-1 font-medium">
+                  {t("logs.message")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((entry, place) => (
+                <tr
+                  // Entries have no identity of their own: a row is its place on the page.
+                  // oxlint-disable-next-line react/no-array-index-key
+                  key={`${at}-${place}`}
+                  className="border-t border-border align-top"
+                >
+                  <td className="py-1 pr-3 whitespace-nowrap tabular-nums">
+                    {time(entry.timestamp)}
+                  </td>
+                  <td className={cn("py-1 pr-3", levelClass[entry.level])}>
+                    {levelNameOf(entry.level)
+                      ? t(`logs.levels.${levelNameOf(entry.level) ?? "info"}`)
+                      : entry.level}
+                  </td>
+                  <td className="py-1 pr-3 break-all">{entry.source}</td>
+                  <td className="py-1 break-words">
+                    {entry.message}
+                    {entry.code ? (
+                      <span className="text-muted-foreground"> ({entry.code})</span>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="mt-3 flex items-center gap-3">
+            {at > 0 ? (
               <Button
                 variant="outline"
+                size="sm"
                 onClick={() => {
-                  refetch().catch(() => {});
+                  turnTo(at - 1);
                 }}
               >
-                {t("logs.readAgain")}
+                {t("logs.newer")}
+              </Button>
+            ) : null}
+            {at < pages - 1 ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  turnTo(at + 1);
+                }}
+              >
+                {t("logs.older")}
               </Button>
             ) : null}
           </div>
-        ) : null}
-        {data && data.unreadable > 0 ? (
-          <p className="mb-4 text-sm">
-            {t("logs.unreadable", {
-              count: data.unreadable,
-              formatted: formatters.number(data.unreadable),
-            })}
-          </p>
-        ) : null}
-
-        {/* What the page shows, said as it changes, and where the focus goes when the page moves
-            (F-297). It stays in place for every state, so a screen reader hears each change. */}
-        <p
-          ref={status}
-          role="status"
-          tabIndex={-1}
-          className="mb-3 text-xs text-muted-foreground focus-visible:outline-none"
-        >
-          {shows()}
-        </p>
-
-        {visible.length === 0 ? null : (
-          <>
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="text-left text-muted-foreground">
-                  <th scope="col" className="py-1 pr-3 font-medium">
-                    {t("logs.time")}
-                  </th>
-                  <th scope="col" className="py-1 pr-3 font-medium">
-                    {t("logs.level")}
-                  </th>
-                  <th scope="col" className="py-1 pr-3 font-medium">
-                    {t("logs.source")}
-                  </th>
-                  <th scope="col" className="py-1 font-medium">
-                    {t("logs.message")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((entry, place) => (
-                  <tr
-                    // Entries have no identity of their own: a row is its place on the page.
-                    // oxlint-disable-next-line react/no-array-index-key
-                    key={`${at}-${place}`}
-                    className="border-t border-border align-top"
-                  >
-                    <td className="py-1 pr-3 whitespace-nowrap tabular-nums">
-                      {time(entry.timestamp)}
-                    </td>
-                    <td className={cn("py-1 pr-3", levelClass[entry.level])}>
-                      {levelNameOf(entry.level)
-                        ? t(`logs.levels.${levelNameOf(entry.level) ?? "info"}`)
-                        : entry.level}
-                    </td>
-                    <td className="py-1 pr-3 break-all">{entry.source}</td>
-                    <td className="py-1 break-words">
-                      {entry.message}
-                      {entry.code ? (
-                        <span className="text-muted-foreground"> ({entry.code})</span>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="mt-3 flex items-center gap-3">
-              {at > 0 ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    turnTo(at - 1);
-                  }}
-                >
-                  {t("logs.newer")}
-                </Button>
-              ) : null}
-              {at < pages - 1 ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    turnTo(at + 1);
-                  }}
-                >
-                  {t("logs.older")}
-                </Button>
-              ) : null}
-            </div>
-          </>
-        )}
-      </div>
-    </main>
+        </>
+      )}
+    </Page>
   );
 }

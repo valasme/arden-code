@@ -10,6 +10,7 @@ import { toAppError } from "@/lib/errors";
 
 import { ActionRow } from "./ActionRow";
 import { beginChange, endChange } from "./changes";
+import { GroupHeading } from "./GroupHeading";
 import { SettingsList } from "./SettingsList";
 
 function report(error: unknown) {
@@ -143,9 +144,7 @@ export function AdvancedTab({ onViewLogs }: { onViewLogs: () => void }) {
   return (
     <div>
       <SettingsList tab="advanced" />
-      <h2 className="mt-8 mb-2 text-xs font-medium text-muted-foreground">
-        {t("settings.advanced.diagnostics.title")}
-      </h2>
+      <GroupHeading>{t("settings.advanced.diagnostics.title")}</GroupHeading>
       <div className="rounded-lg border border-border">
         <ActionRow
           id="view-logs"
@@ -172,9 +171,7 @@ export function AdvancedTab({ onViewLogs }: { onViewLogs: () => void }) {
           }}
         />
       </div>
-      <h2 className="mt-8 mb-2 text-xs font-medium text-muted-foreground">
-        {t("settings.advanced.files")}
-      </h2>
+      <GroupHeading>{t("settings.advanced.files")}</GroupHeading>
       <div className="rounded-lg border border-border">
         <ActionRow
           id="open-settings-file"
@@ -204,9 +201,7 @@ export function AdvancedTab({ onViewLogs }: { onViewLogs: () => void }) {
           }}
         />
       </div>
-      <h2 className="mt-8 mb-2 text-xs font-medium text-muted-foreground">
-        {t("settings.advanced.reset.title")}
-      </h2>
+      <GroupHeading>{t("settings.advanced.reset.title")}</GroupHeading>
       <div className="rounded-lg border border-border">
         <ActionRow
           id="reset-settings"

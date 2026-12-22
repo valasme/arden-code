@@ -9,6 +9,7 @@ import { type SettingsTab, settingsTabs } from "@/features/settings/tabs";
 import type { Settings } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { sessionNamed, startSessionsRust } from "@/test/sessions";
 import { settingsWith } from "@/test/settings";
 
 import { App } from "./App";
@@ -37,6 +38,10 @@ function renderApp(entries = ["/"], initialIndex = entries.length - 1, settings?
 beforeEach(async () => {
   await page.viewport(1280, 800);
   useLayoutStore.setState(useLayoutStore.getInitialState());
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(globalThis, "isTauri");
 });
 
 const width = (element: Element) => element.getBoundingClientRect().width;
@@ -135,20 +140,16 @@ describe("the window's regions", () => {
   });
 });
 
-/** The app with the widths it saves, as they are sent to Rust. */
-function renderSaving() {
-  const saved: unknown[] = [];
-  renderApp();
-  const settings = settingsWith();
-  mockIPC((command, payload) => {
-    if (command === "app_info") return { name: "Arden Code", version: "0.1.0" };
-    if (command === "change_setting") {
-      saved.push(payload && "change" in payload ? payload.change : undefined);
-      return settings;
-    }
-    throw new Error(`unexpected command: ${command}`);
+/** The app with a session open, and the widths it saves, as they are sent to Rust. */
+async function openSession(options: Parameters<typeof startSessionsRust>[0] = {}) {
+  const rust = startSessionsRust({
+    sessions: [sessionNamed("session-1", "Fix the build")],
+    ...options,
   });
-  return saved;
+  render(<App history={createMemoryHistory({ initialEntries: ["/session/session-1"] })} />);
+  await screen.findByRole("textbox", { name: "Message" });
+  await measured();
+  return { saved: () => rust.callsTo("change_setting") };
 }
 
 /** Longer than a width waits before it is saved. */
@@ -187,8 +188,7 @@ describe("the side panels and the room they have (#398)", () => {
   it("gives the sidebar its width back once the inspector closes, and saves neither", async () => {
     await page.viewport(760, 700);
     const user = userEvent.setup();
-    const saved = renderSaving();
-    await openSessionView();
+    const { saved } = await openSession();
     await waitFor(() => {
       expect(widthOf(sidebar())).toBe(260);
     });
@@ -205,14 +205,13 @@ describe("the side panels and the room they have (#398)", () => {
       expect(widthOf(sidebar())).toBe(260);
     });
     await pastTheSave();
-    expect(saved).toEqual([]);
+    expect(saved()).toEqual([]);
   });
 
   it("closes the other panel when all three do not fit, and brings it back", async () => {
     await page.viewport(700, 700);
     const user = userEvent.setup();
-    renderSaving();
-    await openSessionView();
+    await openSession();
 
     await user.click(toggle("Inspector"));
     await waitFor(() => {
@@ -237,8 +236,7 @@ describe("the side panels and the room they have (#398)", () => {
   it("covers the session view with the inspector in the smallest window", async () => {
     await page.viewport(500, 560);
     const user = userEvent.setup();
-    renderSaving();
-    await openSessionView();
+    await openSession();
 
     await user.click(toggle("Inspector"));
     await waitFor(() => {
@@ -261,10 +259,8 @@ describe("the side panels and the room they have (#398)", () => {
   it("takes the focus along when it covers the message box, and gives it back", async () => {
     await page.viewport(500, 560);
     const user = userEvent.setup();
-    renderSaving();
-    const messageBox = await screen.findByRole("textbox", { name: "Message" });
-    await measured();
-    await user.click(messageBox);
+    await openSession();
+    await user.click(screen.getByRole("textbox", { name: "Message" }));
 
     await user.keyboard("{Control>}j{/Control}");
     await waitFor(() => {
@@ -279,8 +275,7 @@ describe("the side panels and the room they have (#398)", () => {
 
   it("closes the inspector, not the session view, when the window becomes too small for both", async () => {
     const user = userEvent.setup();
-    renderSaving();
-    await openSessionView();
+    await openSession();
     await user.click(toggle("Inspector"));
     await waitFor(() => {
       expectShown({ sidebar: true, inspector: true });
@@ -300,8 +295,7 @@ describe("the side panels and the room they have (#398)", () => {
 
   it("saves no width when the window changes size", async () => {
     const user = userEvent.setup();
-    const saved = renderSaving();
-    await openSessionView();
+    const { saved } = await openSession();
     await user.click(toggle("Inspector"));
 
     await page.viewport(780, 700);
@@ -315,14 +309,13 @@ describe("the side panels and the room they have (#398)", () => {
     });
     await pastTheSave();
 
-    expect(saved).toEqual([]);
+    expect(saved()).toEqual([]);
   });
 
   it("saves the width a person gives a panel, and only that one", async () => {
     await page.viewport(780, 700);
     const user = userEvent.setup();
-    const saved = renderSaving();
-    await openSessionView();
+    const { saved } = await openSession();
     await user.click(toggle("Inspector"));
     await waitFor(() => {
       expect(widthOf(sidebar())).toBeLessThan(260);
@@ -331,13 +324,12 @@ describe("the side panels and the room they have (#398)", () => {
     handle("Resize the inspector").focus();
     await user.keyboard("{ArrowRight}");
     await waitFor(() => {
-      expect(saved).toEqual([{ layoutInspectorWidth: widthOf(inspector()) }]);
+      expect(saved()).toEqual([{ change: { layoutInspectorWidth: widthOf(inspector()) } }]);
     });
   });
 
   it("follows a drag that opens a closed panel, and saves where it ends", async () => {
-    const saved = renderSaving();
-    await openSessionView();
+    const { saved } = await openSession();
 
     await drag("Resize the inspector", -400, async () => {
       await waitFor(() => {
@@ -347,7 +339,7 @@ describe("the side panels and the room they have (#398)", () => {
     });
 
     await waitFor(() => {
-      expect(saved).toEqual([{ layoutInspectorWidth: widthOf(inspector()) }]);
+      expect(saved()).toEqual([{ change: { layoutInspectorWidth: widthOf(inspector()) } }]);
     });
     expect(Math.abs(widthOf(inspector()) - 400)).toBeLessThanOrEqual(2);
   });
@@ -355,8 +347,7 @@ describe("the side panels and the room they have (#398)", () => {
   it("brings back the panel there was no room for when a drag shuts the other", async () => {
     await page.viewport(700, 700);
     const user = userEvent.setup();
-    const saved = renderSaving();
-    await openSessionView();
+    const { saved } = await openSession();
     await user.click(toggle("Inspector"));
     await user.click(toggle("Sidebar"));
     await waitFor(() => {
@@ -369,14 +360,13 @@ describe("the side panels and the room they have (#398)", () => {
     });
     expect(widthOf(inspector())).toBe(320);
     await pastTheSave();
-    expect(saved).toEqual([]);
+    expect(saved()).toEqual([]);
   });
 
   it("makes the inspector as wide as half the window, and no wider", async () => {
     await page.viewport(1600, 900);
     const user = userEvent.setup();
-    renderSaving();
-    await openSessionView();
+    await openSession();
     await user.click(toggle("Inspector"));
 
     handle("Resize the inspector").focus();
@@ -389,8 +379,7 @@ describe("the side panels and the room they have (#398)", () => {
 
   it("makes the handle of a closed panel no stop for Tab", async () => {
     const user = userEvent.setup();
-    renderSaving();
-    await openSessionView();
+    await openSession();
 
     expect(handle("Resize the sidebar").tabIndex).toBe(0);
     expect(handle("Resize the inspector").tabIndex).toBe(-1);
@@ -462,8 +451,8 @@ describe("the layout controls in the title bar", () => {
 
   it("show and hide the inspector, with the status bar hidden", async () => {
     const user = userEvent.setup();
-    renderApp(["/"], 0, withoutStatusBar);
-    await screen.findByRole("main");
+    await openSession({ showStatusBar: false });
+    expect(screen.queryByRole("contentinfo")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Inspector", pressed: false }));
     expect(screen.getByRole("complementary", { name: "Inspector" })).toBeVisible();
@@ -509,8 +498,7 @@ describe("the layout controls in the title bar", () => {
 
     it("show the inspector over the session view, with its Close button, at 200% zoom (#398)", async () => {
       const user = userEvent.setup();
-      renderApp(["/"], 0, settingsWith({ appearance: { zoom: 200 } }));
-      await screen.findByRole("main");
+      await openSession({ zoom: 200 });
       await waitFor(() => {
         expect(document.documentElement.style.getPropertyValue("--zoom")).toBe("2");
       });
@@ -557,6 +545,7 @@ describe("the layout controls in the title bar", () => {
       expect(bar.scrollWidth - bar.clientWidth, ROUNDING).toBeLessThanOrEqual(1);
       const strip = screen.getByRole("button", { name: /Search or run a command/ });
       expect(strip.getBoundingClientRect().width).toBeGreaterThanOrEqual(24);
+      expect(pastEdge(strip)).toEqual([]);
       expect(getComputedStyle(screen.getByText("Search or run a command")).position).toBe(
         "absolute",
       );
@@ -567,6 +556,22 @@ describe("the layout controls in the title bar", () => {
       expect(pastEdge(main)).toEqual([]);
       expect(main.scrollWidth - main.clientWidth, ROUNDING).toBeLessThanOrEqual(1);
     });
+
+    it.each(["/", "/settings/general", "/plugins/installed", "/claude/memory"])(
+      "end a sidebar row's name in an ellipsis where it does not fit, at twice the zoom, on %s (#408)",
+      async (route) => {
+        renderApp([route], 0, settingsWith({ appearance: { zoom: 200 } }));
+        await screen.findByRole("main");
+        await waitFor(() => {
+          expect(document.documentElement.style.getPropertyValue("--zoom")).toBe("2");
+        });
+
+        const rows = [...(sidebar()?.querySelectorAll<HTMLElement>("a, button") ?? [])];
+        expect(rows.length).toBeGreaterThan(1);
+        const spilling = rows.filter((row) => row.scrollWidth > row.clientWidth);
+        expect(spilling.map((row) => row.textContent)).toEqual([]);
+      },
+    );
 
     it("still show the layout controls at 100% zoom", async () => {
       renderApp();

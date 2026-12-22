@@ -1,6 +1,6 @@
 import { type Locator, type Page, chromium } from "@playwright/test";
 
-import { type RunningApp, expect, launchApp, test } from "./fixtures";
+import { type RunningApp, ask, expect, launchApp, test } from "./fixtures";
 import { clickAt } from "./windows";
 
 const sessionView = (page: Page) =>
@@ -100,6 +100,9 @@ test.describe("layout and navigation in the real app", () => {
     await expect(sessionView(appPage)).toBeVisible();
     const toggle = (name: string) => appPage.getByRole("button", { name, exact: true });
 
+    // The inspector shows the open session, so its toggle waits for one (#408).
+    await expect(toggle("Inspector")).toBeDisabled();
+    await expect(await ask(appPage, "Hello")).toBeVisible();
     await toggle("Inspector").click();
     await expect(appPage.getByRole("complementary", { name: "Inspector" })).toBeVisible();
 
@@ -126,6 +129,7 @@ test.describe("layout and navigation in the real app", () => {
       page = await clickForReal(app, page, toggle("Sidebar"));
       await expect(region("Sidebar")).toBeVisible();
 
+      await expect(await ask(page, "Hello")).toBeVisible();
       page = await clickForReal(app, page, toggle("Inspector"));
       await expect(region("Inspector")).toBeVisible();
 

@@ -1,6 +1,8 @@
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 
-import { settingDefinitions } from "./definitions";
+import { appearanceGroups, settingDefinitions, type SettingDefinition } from "./definitions";
+import { GroupHeading } from "./GroupHeading";
 import { SettingItem } from "./SettingItem";
 import type { SettingsTab } from "./tabs";
 
@@ -19,21 +21,56 @@ function CodePreview() {
   );
 }
 
-/** Every setting on one tab, as the rows of one bordered list (ADR 0032). */
-export function SettingsList({ tab }: { tab: SettingsTab }) {
+/** Settings as the rows of one bordered list (ADR 0032), named by its group or its tab. */
+function Rows({
+  definitions,
+  level = 2,
+  ...named
+}: {
+  definitions: readonly SettingDefinition[];
+  level?: 2 | 3;
+} & ({ "aria-label": string } | { "aria-labelledby": string })) {
+  return (
+    <ul {...named} className="rounded-lg border border-border">
+      {definitions.map((definition) => (
+        <li key={definition.id} className="border-b border-border last:border-b-0">
+          <SettingItem definition={definition} level={level} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Appearance has settings of several kinds, so each kind is a group under its heading (#408). */
+function AppearanceGroups() {
   const { t } = useTranslation();
   return (
-    <>
-      {tab === "appearance" ? <CodePreview /> : null}
-      <ul aria-label={t(`settings.tabs.${tab}`)} className="rounded-lg border border-border">
-        {settingDefinitions
-          .filter((definition) => definition.tab === tab)
-          .map((definition) => (
-            <li key={definition.id} className="border-b border-border last:border-b-0">
-              <SettingItem definition={definition} />
-            </li>
-          ))}
-      </ul>
-    </>
+    <div>
+      {appearanceGroups.map((group) => (
+        <Fragment key={group}>
+          <GroupHeading id={`appearance-${group}`}>
+            {t(`settings.appearance.groups.${group}`)}
+          </GroupHeading>
+          {group === "text" ? <CodePreview /> : null}
+          <Rows
+            aria-labelledby={`appearance-${group}`}
+            definitions={settingDefinitions.filter((definition) => definition.group === group)}
+            level={3}
+          />
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+/** Every setting on one tab. */
+export function SettingsList({ tab }: { tab: SettingsTab }) {
+  const { t } = useTranslation();
+  if (tab === "appearance") return <AppearanceGroups />;
+  return (
+    <Rows
+      aria-label={t(`settings.tabs.${tab}`)}
+      definitions={settingDefinitions.filter((definition) => definition.tab === tab)}
+    />
   );
 }

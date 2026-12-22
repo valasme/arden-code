@@ -26,7 +26,6 @@
     "empty": {
       "gitMissing": "Git isn't installed.",
       "none": "No uncommitted changes.",
-      "noSession": "Open a session to see its project's changes.",
       "notARepository": "This project isn't in a Git repository.",
       "untrusted": "Trust this project to see its changes."
     },
@@ -1546,6 +1545,13 @@
         "description": "Make everything larger when the system's text size is larger.",
         "label": "Follow the system text size"
       },
+      "groups": {
+        "motion": "Motion",
+        "sessions": "Sessions",
+        "text": "Text",
+        "theme": "Theme",
+        "window": "Window"
+      },
       "reduceMotion": {
         "description": "Play fewer animations. Follows the system's animation setting by default.",
         "label": "Reduce motion",
@@ -1729,6 +1735,7 @@
     "close": "Close",
     "forward": "Forward",
     "inspector": "Inspector",
+    "inspectorNeedsSession": "Open a session to show it.",
     "maximize": "Maximize",
     "menu": "Window menu",
     "minimize": "Minimize",
