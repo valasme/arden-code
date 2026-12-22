@@ -3,7 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-22
 - Decides [#423](https://github.com/valasme/arden-code/issues/423). Narrows a consequence of
-  [0061](0061-the-desktop-settings-linux-reads.md): the app now talks to D-Bus itself, for this alone.
+  [0061](0061-the-desktop-settings-linux-reads.md): the app now talks to D-Bus itself, for this and to find the
+  running copy ([0112](0112-a-start-gives-d-bus-a-limit-and-never-shares-the-folders.md)).
 
 ## Context
 
@@ -41,7 +42,8 @@ ask, and whom it asks on Linux, where each desktop's own power manager decides a
   | `org.freedesktop.ScreenSaver`                         | KDE and most others   | no       | yes    |
   | logind's `idle` lock, where one of those two is missing | Hyprland with hypridle | yes      | yes    |
 
-  The connection is GLib's, which GTK brings. A service that is not running is not started for this. Each request ends
+  The connection is GLib's, which GTK has open already, and a thread of its own asks over it: a service that does not
+  answer never holds the app. A service that is not running is not started for this. Each request ends
   with the connection that made it, so nothing outlives the app, however it ends.
 - **A system that takes no request** is written to the log, once for each stretch of work. It does not disturb a reply.
 - **Tests can see what is held.** In a debug build, `ARDEN_CODE_KEEP_AWAKE_FILE` makes the app write what it holds and
@@ -60,11 +62,14 @@ Turned down:
   it.
 - **`SetThreadExecutionState`:** it belongs to a thread and gives no reason, so the person cannot see what keeps the
   computer awake.
-- **A D-Bus library in Rust:** GLib's is linked already.
+- **`zbus`, which finds the running copy (ADR 0112):** it would open a connection of its own beside GTK's, for the same
+  calls.
 
 ## Consequences
 
 - On a desktop reached only through logind, Computer keeps the screen on as well: logind has no finer request.
+- A start that goes without the session bus, as it did not answer (ADR 0112), has only logind left to ask, which not
+  every desktop follows.
 - KDE counts a request 5 seconds after it was made, so its battery popup shows it only then.
 - An agent waiting for an answer lets the computer sleep. Its reply goes on when the person comes back and answers.
 - Checked on a real desktop only on KDE Plasma 6.8 on Wayland, by asking it what it lists while the app ran. The tests
