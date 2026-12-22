@@ -297,6 +297,23 @@ test("the text fields are the app's own Input, filled, empty and invalid", async
   expect(await border(invalid)).not.toBe(await border(filled));
 });
 
+test("a list of choices is the app's own Select, with one chosen and with none", async ({
+  page,
+}) => {
+  await openDesignSystem(page);
+  const chosen = page.getByRole("combobox", { name: "A list of choices" });
+  await expect(chosen).toHaveText("Newest first");
+  await expect(page.getByRole("combobox", { name: "Nothing chosen yet" })).toHaveText(
+    "Choose an order",
+  );
+
+  await chosen.click();
+  await page.getByRole("option", { name: "By name" }).click();
+
+  await expect(chosen).toHaveText("By name");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+});
+
 test("in a high contrast theme, borders and the focus outline stay visible", async ({ page }) => {
   await page.emulateMedia({ forcedColors: "active", colorScheme: "dark" });
   await openDesignSystem(page);

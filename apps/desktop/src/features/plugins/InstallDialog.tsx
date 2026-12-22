@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select } from "@/components/ui/select";
 import type { AvailablePlugin, PluginScope, Project } from "@/ipc/bindings";
 
 /** The scopes a plugin can be installed at, in the order they are offered (ADR 0053). */
@@ -124,29 +125,17 @@ function InstallChoices({
       ) : null}
       {forProject && (project || lost) ? (
         <div className="flex flex-col gap-1">
-          <label htmlFor={`${id}-menu`} className="text-xs font-medium">
-            {t("plugins.install.project")}
-          </label>
-          <select
-            id={`${id}-menu`}
-            aria-describedby={`${id}-where`}
-            className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            value={project?.id ?? ""}
-            onChange={(event) => {
-              setProjectId(event.target.value);
-            }}
-          >
-            {project ? null : (
-              <option value="" disabled>
-                {t("plugins.install.chooseProject")}
-              </option>
-            )}
-            {projects.map((candidate) => (
-              <option key={candidate.id} value={candidate.id}>
-                {projectLabel(candidate, projects, t)}
-              </option>
-            ))}
-          </select>
+          <Select
+            label={t("plugins.install.project")}
+            describedBy={`${id}-where`}
+            options={projects.map((candidate) => ({
+              value: candidate.id,
+              label: projectLabel(candidate, projects, t),
+            }))}
+            value={project?.id ?? null}
+            placeholder={t("plugins.install.chooseProject")}
+            onChoose={setProjectId}
+          />
           <p id={`${id}-where`} className="text-xs break-all text-muted-foreground">
             {project
               ? t("plugins.install.where", { path: project.path })

@@ -738,6 +738,21 @@ describe("/rewind (ADR 0071)", () => {
     expect(rust.callsTo("preview_rewind")).toEqual([{ sessionId: "session-1", turnId: "turn-2" }]);
   });
 
+  it("goes to a dimmed message with the arrows too, so its reason is read, but does not choose it (#404)", async () => {
+    const { rust, user } = await open();
+    await slash(user, "/rewind");
+    const list = await screen.findByRole("dialog", { name: "Rewind" });
+    const search = within(list).getByRole("combobox");
+    const dimmed = within(list).getAllByRole("option")[2];
+
+    await user.keyboard("{End}");
+    expect(search).toHaveAttribute("aria-activedescendant", dimmed?.id);
+    await user.keyboard("{Enter}");
+
+    expect(list).toBeVisible();
+    expect(rust.callsTo("preview_rewind")).toEqual([]);
+  });
+
   it.each(["/undo", "/checkpoint"])("opens the list for %s too", async (command) => {
     const { user } = await open();
 

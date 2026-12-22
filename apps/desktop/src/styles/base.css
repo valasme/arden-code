@@ -105,8 +105,7 @@
   [role="menuitemradio"]:not([data-disabled]),
   a[href],
   summary,
-  label[for],
-  select:not(:disabled) {
+  label[for] {
     cursor: pointer;
   }
 }
@@ -151,19 +150,18 @@
 /*
  * A Windows contrast theme draws no fills, so there the row the keyboard is on shows an outline in
  * the theme's highlight color instead (#290). It is apart from the checked row's underline: the two
- * can be on different rows. A menu marks the row with data-highlighted, the command palette (cmdk)
- * with data-selected. The second selector outweighs the rule above when data-focus-by is set.
- * Every other row draws none: Tailwind's outline-hidden leaves a transparent outline, which a
- * contrast theme would paint on every row.
+ * can be on different rows. Base UI marks the row with data-highlighted, in a menu, a list of choices
+ * and the command palette, and the message box marks the row of its own list the same way. The second
+ * selector outweighs the rule above when data-focus-by is set. Every other row draws none: Tailwind's
+ * outline-hidden leaves a transparent outline, which a contrast theme would paint on every row.
  */
 @media (forced-colors: active) {
   :is([role^="menuitem"], [role="option"]) {
     outline: none;
   }
 
-  :root :is([role^="menuitem"], [role="option"]):is([data-highlighted], [data-selected="true"]),
-  :root[data-focus-by]
-    :is([role^="menuitem"], [role="option"]):is([data-highlighted], [data-selected="true"]) {
+  :root :is([role^="menuitem"], [role="option"])[data-highlighted],
+  :root[data-focus-by] :is([role^="menuitem"], [role="option"])[data-highlighted] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

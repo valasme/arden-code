@@ -1,5 +1,5 @@
 import { CopyIcon, FolderIcon, SearchIcon, SettingsIcon, TerminalIcon } from "lucide-react";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 
 import { Logo, Mark, Wordmark } from "@/components/brand/Logo";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { RadioGroup, RadioGroupButton, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { applyTheme, paintTheme, type ThemeMode } from "@/lib/theme";
@@ -20,6 +21,27 @@ import { colorTokens, textSamples, translucentTokens, typeScale } from "./tokens
 export const themeChoices = ["system", "light", "dark"] as const satisfies readonly ThemeMode[];
 export const zoomChoices = [1, 1.5, 2] as const;
 export type Zoom = (typeof zoomChoices)[number];
+
+const orders = [
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+  { value: "name", label: "By name" },
+] as const;
+
+/** A list of choices, starting with one chosen or with none. */
+function ChoiceSample({ label, first }: { label: string; first: "newest" | null }) {
+  const [order, setOrder] = useState<(typeof orders)[number]["value"] | null>(first);
+  return (
+    <Select
+      className="w-48"
+      label={label}
+      options={orders}
+      value={order}
+      placeholder="Choose an order"
+      onChoose={setOrder}
+    />
+  );
+}
 
 const icons = [FolderIcon, SearchIcon, SettingsIcon, TerminalIcon, CopyIcon];
 
@@ -239,6 +261,10 @@ export function DesignSystemPage({
             <label htmlFor="ds-field-invalid">A name that is too long</label>
             <Input id="ds-field-invalid" aria-invalid defaultValue="A rounded field, and more" />
           </span>
+        </div>
+        <div className="flex flex-wrap gap-4">
+          <ChoiceSample label="A list of choices" first="newest" />
+          <ChoiceSample label="Nothing chosen yet" first={null} />
         </div>
         <div className="flex flex-wrap items-center gap-6 text-sm">
           <span className="flex items-center gap-2">

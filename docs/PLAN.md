@@ -318,7 +318,7 @@ There is no language picker until a second language exists.
 
 A single **command registry** drives the command palette, menus, tooltips, the cheat sheet and the Keyboard settings tab. Each entry has an id, a translated label, an icon, a group (Session, Go to or View), a default shortcut, a rule for when it applies, and a handler.
 
-The command palette is a wide panel high on the screen: a large search line, the commands in their groups with their shortcuts drawn as keys, and the keys that drive it written along the bottom. After the commands, it lists the five sessions used last, and while typing every session whose name or project matches, with matching archived sessions apart ([ADR 0040](adr/0040-finding-sessions-and-removing-projects.md)).
+The command palette is a wide panel high on the screen: a large search line, the commands in their groups with their shortcuts drawn as keys, and the keys that drive it written along the bottom. After the commands, it lists the five sessions used last, and while typing every session whose name or project matches, with matching archived sessions apart ([ADR 0040](adr/0040-finding-sessions-and-removing-projects.md)). A screen reader hears how many results there are and the first of them, then each row the arrow keys go to (#404).
 
 | Action | Default |
 |---|---|
@@ -569,6 +569,7 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
 
 - **Form controls** (inputs, selects, checkboxes, switches) use `--input`. Cards and dividers use `--border`.
 - **Buttons** take shadcn's rounded shapes, with two adjustments for contrast (ADR 0067): the destructive button is outlined in red at rest and filled on hover, and the link button is underlined at rest.
+- **A choice from a list** (the filters on Logs, the project to install a plugin for) opens a list that looks like a menu. Typing on the control chooses without opening it, as on the system's own ([ADR 0108](adr/0108-base-ui-under-the-components.md)).
 - **Windows contrast themes** (`forced-colors: active`) switch the tokens to system colors. Borders and focus outlines stay visible, a selected item is underlined and the menu row the keyboard is on is outlined in the theme's highlight color, since fills are not available.
 
 ### 7.2 Typography

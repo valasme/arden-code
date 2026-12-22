@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { AvailablePlugin, Project } from "@/ipc/bindings";
+import { choose } from "@/test/choices";
 import { folderProject } from "@/test/sessions";
 
 import { InstallDialog } from "./InstallDialog";
@@ -43,10 +44,7 @@ describe("The install dialog's project (ADR 0053)", () => {
     const { rerender } = render(dialog([website, billing], onInstall));
     const asked = await screen.findByRole("dialog", { name: "Install github" });
     await user.click(within(asked).getByRole("radio", { name: /For everyone in this project/ }));
-    await user.selectOptions(
-      within(asked).getByRole("combobox", { name: "Project" }),
-      "billing-api",
-    );
+    await choose(user, within(asked).getByRole("combobox", { name: "Project" }), "billing-api");
 
     // billing-api is closed while the dialog is open.
     rerender(dialog([website], onInstall));
@@ -54,8 +52,13 @@ describe("The install dialog's project (ADR 0053)", () => {
     expect(asked).toHaveTextContent("The project you chose is no longer open. Choose another.");
     expect(within(asked).getByRole("button", { name: "Install" })).toBeDisabled();
     expect(onInstall).not.toHaveBeenCalled();
+    const project = within(asked).getByRole("combobox", { name: "Project" });
+    expect(project).toHaveTextContent("Choose a project");
+    expect(project).toHaveAccessibleDescription(
+      "The project you chose is no longer open. Choose another.",
+    );
 
-    await user.selectOptions(within(asked).getByRole("combobox", { name: "Project" }), "website");
+    await choose(user, project, "website");
     await user.click(within(asked).getByRole("button", { name: "Install" }));
     expect(onInstall).toHaveBeenCalledWith("project", website);
   });

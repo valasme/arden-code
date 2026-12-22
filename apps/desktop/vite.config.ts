@@ -55,6 +55,7 @@ export default defineConfig(({ mode }) => ({
   optimizeDeps: {
     include: [
       "@base-ui/react/alert-dialog",
+      "@base-ui/react/autocomplete",
       "@base-ui/react/dialog",
       "@base-ui/react/context-menu",
       "@base-ui/react/direction-provider",
@@ -62,6 +63,7 @@ export default defineConfig(({ mode }) => ({
       "@base-ui/react/popover",
       "@base-ui/react/radio",
       "@base-ui/react/radio-group",
+      "@base-ui/react/select",
       "@base-ui/react/slider",
       "@base-ui/react/switch",
       "@base-ui/react/tooltip",

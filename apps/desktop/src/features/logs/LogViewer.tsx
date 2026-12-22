@@ -6,6 +6,7 @@ import { ErrorNote } from "@/components/ErrorNote";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { useFormatters } from "@/features/settings/useFormatters";
 import { commands, type Entry } from "@/ipc/bindings";
 import { logsQuery } from "@/ipc/queries";
@@ -25,9 +26,6 @@ import {
 
 /** How many entries the table shows at once: a page, older and newer ones a page away (F-368). */
 const PAGE = 200;
-
-const selectClass =
-  "h-8 border border-input bg-background px-2 text-xs text-foreground dark:bg-input/30";
 
 const levelClass: Record<string, string> = {
   error: "text-destructive font-medium",
@@ -107,41 +105,30 @@ export function LogViewer() {
         <PageHeader title={t("logs.title")} description={t("logs.description")} />
 
         <search className="mb-4 flex flex-wrap items-end gap-3" aria-label={t("logs.filters")}>
-          <label className="flex flex-col gap-1 text-xs">
-            {t("logs.level")}
-            <select
-              className={selectClass}
-              value={filter.level}
-              onChange={(event) => {
-                const value = event.target.value;
-                change({ level: levels.find((level) => level === value) ?? "all" });
-              }}
-            >
-              <option value="all">{t("logs.levelAll")}</option>
-              {levels.map((level) => (
-                <option key={level} value={level}>
-                  {t(`logs.levels.${level}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-xs">
-            {t("logs.source")}
-            <select
-              className={selectClass}
-              value={filter.source}
-              onChange={(event) => {
-                change({ source: event.target.value });
-              }}
-            >
-              <option value="all">{t("logs.sourceAll")}</option>
-              {sources.map((source) => (
-                <option key={source} value={source}>
-                  {source}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            className="w-28"
+            label={t("logs.level")}
+            options={[
+              { value: "all", label: t("logs.levelAll") },
+              ...levels.map((level) => ({ value: level, label: t(`logs.levels.${level}`) })),
+            ]}
+            value={filter.level}
+            onChoose={(level) => {
+              change({ level });
+            }}
+          />
+          <Select
+            className="w-48"
+            label={t("logs.source")}
+            options={[
+              { value: "all", label: t("logs.sourceAll") },
+              ...sources.map((source) => ({ value: source, label: source })),
+            ]}
+            value={filter.source}
+            onChoose={(source) => {
+              change({ source });
+            }}
+          />
           <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs">
             {t("logs.search")}
             <Input

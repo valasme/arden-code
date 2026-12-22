@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { cdp, userEvent as pointer } from "vitest/browser";
 import userEvent from "@testing-library/user-event";
 
+import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,8 +12,10 @@ import {
 import { RadioGroup, RadioGroupButton } from "@/components/ui/radio-group";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { Select } from "@/components/ui/select";
 import { MessageBoxList } from "@/features/sessions/MessageBoxList";
 import { animationsDone } from "@/test/animations";
+import { openChoices } from "@/test/choices";
 import { contrastOn, drawn, inTheme, over, surface } from "@/test/colors";
 import { followFocusSource } from "@/test/outline";
 
@@ -21,6 +24,16 @@ import "@/styles/global.css";
 const nothing = () => {};
 
 const outlineOf = (element: Element) => getComputedStyle(element).outlineStyle;
+
+/** The theme's highlight color, as the browser draws it. */
+const highlight = () => {
+  const sample = document.createElement("span");
+  sample.style.color = "Highlight";
+  document.body.append(sample);
+  const { color } = getComputedStyle(sample);
+  sample.remove();
+  return color;
+};
 
 /**
  * Focus shows for the keyboard only (plan section 7.4, #209): what moved the focus last, not the
@@ -176,6 +189,48 @@ describe("in a contrast theme", () => {
     await cdp().send("Emulation.setEmulatedMedia", { features: [] });
   });
 
+  it("the command palette's current row has the highlight outline, and the others none (#404)", () => {
+    render(
+      <Command search="" onSearchChange={() => {}}>
+        <CommandInput placeholder="Search" />
+        <CommandList label="Commands">
+          <CommandItem value="a" onChoose={() => {}}>
+            Settings
+          </CommandItem>
+          <CommandItem value="b" onChoose={() => {}}>
+            New session
+          </CommandItem>
+        </CommandList>
+      </Command>,
+    );
+
+    const [first, second] = screen.getAllByRole("option");
+    expect(getComputedStyle(first!).outlineColor).toBe(highlight());
+    expect(outlineOf(first!)).toBe("solid");
+    expect(outlineOf(second!)).toBe("none");
+  });
+
+  it("so has the row of a list of choices the keyboard is on (#404)", async () => {
+    const user = userEvent.setup();
+    const options = [
+      { value: "a", label: "Newest first" },
+      { value: "b", label: "Oldest first" },
+    ];
+    render(<Select label="Order" options={options} value="a" onChoose={() => {}} />);
+    await openChoices(user, screen.getByRole("combobox", { name: "Order" }));
+
+    await user.keyboard("{ArrowDown}");
+
+    const [first, second] = screen.getAllByRole("option");
+    expect(second).toHaveFocus();
+    expect(getComputedStyle(second!).outlineColor).toBe(highlight());
+    expect(outlineOf(second!)).toBe("solid");
+    expect(outlineOf(first!)).toBe("none");
+    // The one chosen is underlined, as in a menu.
+    expect(getComputedStyle(first!).textDecorationLine).toBe("underline");
+    expect(getComputedStyle(second!).textDecorationLine).toBe("none");
+  });
+
   it("the message box list's active option has the highlight outline, and the others none", () => {
     render(
       <MessageBoxList
@@ -191,14 +246,8 @@ describe("in a contrast theme", () => {
         onHover={() => {}}
       />,
     );
-    const sample = document.createElement("span");
-    sample.style.color = "Highlight";
-    document.body.append(sample);
-    const highlight = getComputedStyle(sample).color;
-    sample.remove();
-
     const [first, second] = screen.getAllByRole("option");
-    expect(getComputedStyle(second!).outlineColor).toBe(highlight);
+    expect(getComputedStyle(second!).outlineColor).toBe(highlight());
     expect(outlineOf(second!)).toBe("solid");
     expect(outlineOf(first!)).toBe("none");
   });

@@ -3,10 +3,10 @@ import { useTranslation } from "react-i18next";
 
 import {
   Command,
-  CommandEmpty,
   CommandInput,
   CommandItem,
   CommandList,
+  CommandStatus,
 } from "@/components/ui/command";
 import {
   Dialog,
@@ -64,14 +64,14 @@ export function RewindList({
           <DialogTitle>{t("sessions.rewind.list.title")}</DialogTitle>
           <DialogDescription>{t("sessions.rewind.list.description")}</DialogDescription>
         </DialogHeader>
-        <Command shouldFilter={false}>
-          <CommandInput
-            placeholder={t("sessions.rewind.list.placeholder")}
-            value={search}
-            onValueChange={setSearch}
+        <Command search={search} onSearchChange={setSearch}>
+          <CommandInput placeholder={t("sessions.rewind.list.placeholder")} />
+          <CommandStatus
+            names={shown.map((turn) => firstLine(turn.prompt))}
+            search={search}
+            nothing={t("sessions.rewind.list.empty")}
           />
-          <CommandList aria-label={t("sessions.rewind.list.label")}>
-            <CommandEmpty>{t("sessions.rewind.list.empty")}</CommandEmpty>
+          <CommandList label={t("sessions.rewind.list.label")}>
             {shown.map((turn) => {
               const line = firstLine(turn.prompt);
               const time = formatters.dateTime(new Date(turn.startedAt));
@@ -86,7 +86,7 @@ export function RewindList({
                   {...(usable
                     ? { "aria-label": t("sessions.rewind.list.item", { message: line, time }) }
                     : {})}
-                  onSelect={() => {
+                  onChoose={() => {
                     chosen.current = true;
                     onChoose(turn.id);
                   }}

@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 
 import type { Entry, LogRead } from "@/ipc/bindings";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { choose, openChoices } from "@/test/choices";
 import { settingsWith } from "@/test/settings";
 
 import { LogViewer } from "./LogViewer";
@@ -102,7 +103,7 @@ describe("The log viewer", () => {
     renderViewer();
     await screen.findByRole("table");
 
-    await user.selectOptions(screen.getByLabelText("Level"), "warn");
+    await choose(user, screen.getByLabelText("Level"), "Warning");
 
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent("Entries 1–2 of 2.");
@@ -117,7 +118,7 @@ describe("The log viewer", () => {
     renderViewer();
     await screen.findByRole("table");
 
-    await user.selectOptions(screen.getByLabelText("Source"), "arden_settings::service");
+    await choose(user, screen.getByLabelText("Source"), "arden_settings::service");
 
     expect(rows()).toHaveLength(1);
     expect(screen.getByText("settings changed")).toBeVisible();
@@ -277,7 +278,7 @@ describe("The log viewer", () => {
     const user = userEvent.setup();
     renderViewer();
     await screen.findByRole("table");
-    await user.selectOptions(screen.getByLabelText("Source"), "arden_settings::service");
+    await choose(user, screen.getByLabelText("Source"), "arden_settings::service");
 
     current = entries.filter((item) => item.source !== "arden_settings::service");
     await user.click(screen.getByRole("button", { name: "Refresh" }));
@@ -285,11 +286,12 @@ describe("The log viewer", () => {
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent("No entry matches.");
     });
-    const source = screen.getByLabelText<HTMLSelectElement>("Source");
-    expect(source.value).toBe("arden_settings::service");
-    expect(
-      within(source).getByRole("option", { name: "arden_settings::service" }),
-    ).toBeInTheDocument();
+    const source = screen.getByLabelText("Source");
+    expect(source).toHaveTextContent("arden_settings::service");
+    await openChoices(user, source);
+    expect(screen.getByRole("option", { selected: true })).toHaveTextContent(
+      "arden_settings::service",
+    );
   });
 
   it("opens the logs folder", async () => {
