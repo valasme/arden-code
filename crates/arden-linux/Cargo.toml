@@ -1,6 +1,6 @@
 [package]
 name = "arden-linux"
-description = "Linux integration for Arden Code: processes, the desktop's settings and the system's name"
+description = "Linux integration for Arden Code: processes, the desktop's settings, the system's name and the desktop entry"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

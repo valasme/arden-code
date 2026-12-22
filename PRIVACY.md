@@ -11,6 +11,7 @@ makes itself, and what the agent programs it starts, such as Claude Code, send t
 |---|---|---|
 | Settings (`settings.json`) and the window's place | `%APPDATA%\io.github.valasme.arden` | `~/.config/io.github.valasme.arden` |
 | Sessions (`sessions.db`), logs, crash reports and caches | `%LOCALAPPDATA%\io.github.valasme.arden` | `~/.local/share/io.github.valasme.arden` |
+| The AppImage's desktop entry, which gives its window the icon | | `~/.local/share/applications/arden-code.desktop` |
 
 On Linux, `$XDG_CONFIG_HOME` and `$XDG_DATA_HOME` take the place of `~/.config` and `~/.local/share` when they are
 set.
@@ -25,8 +26,8 @@ set.
   never hold the conversation.
 - **Crash reports:** the newest 20 are kept.
 - **To delete everything,** use Settings → Advanced → Reset Arden Code. On Windows, the uninstaller also offers
-  "Also delete my settings, sessions and logs". On Linux, removing the package leaves the folders above: delete them
-  yourself.
+  "Also delete my settings, sessions and logs". On Linux, removing the package leaves the folders above, and deleting the
+  AppImage leaves its desktop entry too: delete them yourself.
 - **Claude Code keeps its own transcripts** of each session, in its own folder (`~/.claude`, or `%USERPROFILE%\.claude` on Windows). Arden Code never reads,
   changes or deletes them; Claude Code's own settings decide how long they are kept.
 

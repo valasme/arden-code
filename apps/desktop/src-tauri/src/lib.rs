@@ -1,6 +1,8 @@
 //! The Arden Code desktop app.
 
 mod agents;
+#[cfg(target_os = "linux")]
+mod app_id;
 mod catalog;
 mod changes;
 mod claude_code;
@@ -819,6 +821,8 @@ pub fn run() {
                 .emit(&handle);
             });
             let started_with = settings.get();
+            #[cfg(target_os = "linux")]
+            app_id::give_to_windows(app, &paths, data_dir().is_some());
             create_main_window(app, &paths, &started_with)?;
             window::prepare_main_window(app, &paths, &started_with)?;
             app.manage(snap_layouts::add_overlay(app));
