@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { userEvent as browserUser } from "vitest/browser";
 
 import type { Item, TranscriptView } from "@/ipc/bindings";
-import { catchDisclosureMoves } from "@/test/animations";
+import { catchDisclosureMoves, holdMotion, movesOf } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 
 import type { AnswerHandler } from "./ApprovalItem";
@@ -867,11 +867,37 @@ describe("A line that opens (F-310)", () => {
     const { container } = renderItem(item);
     const summary = container.querySelector("summary")!;
     const chevron = summary.querySelector("[data-chevron]")!;
-
     expect(chevron).toBeVisible();
     expect(getComputedStyle(chevron).rotate).toBe("none");
+    await holdMotion();
+
     await user.click(summary);
+
+    const turn = { property: "rotate", duration: 160, curve: "cubic-bezier(0, 0, 0, 1)" };
+    expect(movesOf(chevron)).toEqual([turn]);
+    expect(getComputedStyle(chevron).rotate, "it starts from where it was").toBe("0deg");
+    for (const move of chevron.getAnimations()) move.finish();
     expect(getComputedStyle(chevron).rotate).toBe("90deg");
+
+    await user.click(summary);
+    expect(movesOf(chevron)).toEqual([
+      { property: "rotate", duration: 120, curve: "cubic-bezier(0.8, 0, 0.78, 1)" },
+    ]);
+  });
+
+  it("shows its mark turned at once when the transcript view opens the line", async () => {
+    const item = everyKind.thinking[0]!;
+    const view = (transcript: TranscriptView) =>
+      itemTree(item, false, vi.fn<AnswerHandler>(taken), transcript);
+    const { container, rerender } = render(view("normal"));
+    const chevron = container.querySelector("[data-chevron]")!;
+    expect(getComputedStyle(chevron).rotate).toBe("none");
+    await holdMotion();
+
+    rerender(view("verbose"));
+
+    expect(getComputedStyle(chevron).rotate).toBe("90deg");
+    expect(movesOf(chevron)).toEqual([]);
   });
 
   it("is not shown on a line that does not open", () => {

@@ -1,22 +1,11 @@
-import {
-  ChevronRightIcon,
-  CopyIcon,
-  FileMinusIcon,
-  FilePenIcon,
-  FilePlusIcon,
-  FileSymlinkIcon,
-} from "lucide-react";
+import { FileMinusIcon, FilePenIcon, FilePlusIcon, FileSymlinkIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
+import { Chevron } from "@/components/Chevron";
+import { CopyButton } from "@/components/CopyButton";
 
 import type { ChangedFile, ChangeNote } from "@/ipc/bindings";
-import { writeClipboard } from "@/lib/clipboard";
-import { showErrorToast } from "@/lib/errorToasts";
-import { toAppError } from "@/lib/errors";
-import { cn } from "@/lib/utils";
 
 import { ChangedLines } from "./ChangedLines";
 
@@ -57,11 +46,7 @@ export function ChangedFileRow({
         }}
         className="flex min-h-8 w-full items-center gap-2 px-3 py-1 text-left text-xs hover:bg-sidebar-accent forced-colors:hover:underline"
       >
-        <ChevronRightIcon
-          aria-hidden
-          className={cn("size-3 shrink-0 text-muted-foreground", open && "rotate-90")}
-          strokeWidth={1.5}
-        />
+        <Chevron className="size-3" />
         <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} />
         <span className="sr-only">{t(`changes.kind.${file.kind}`)}</span>
         <span className="min-w-0 flex-1 truncate font-mono">
@@ -114,21 +99,12 @@ export function ChangedFileRow({
                 </span>
               )}
             </p>
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <CopyButton
+              text={file.path}
+              copied={t("changes.pathCopied")}
               aria-label={t("changes.copyPath")}
               title={t("changes.copyPath")}
-              onClick={() => {
-                writeClipboard(file.path)
-                  .then(() => toast.success(t("changes.pathCopied")))
-                  .catch((error: unknown) => {
-                    showErrorToast(toAppError(error));
-                  });
-              }}
-            >
-              <CopyIcon aria-hidden className="size-3.5" strokeWidth={1.5} />
-            </Button>
+            />
           </div>
           {file.stagedOnly ? (
             <p className="px-3 pb-1 text-muted-foreground">{t("changes.stagedOnlyNote")}</p>

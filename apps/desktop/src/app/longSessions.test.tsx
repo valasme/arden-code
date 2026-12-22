@@ -259,7 +259,7 @@ describe("Following a reply as it streams (#132)", () => {
   });
 });
 
-describe("Following a disclosure as it opens (ADR 0054)", () => {
+describe("Following a disclosure as it opens (ADR 0110)", () => {
   it("keeps the end in view on every frame while the last turn's thinking opens", async () => {
     const session = longSession(50);
     session.turns.at(-1)?.items.push({

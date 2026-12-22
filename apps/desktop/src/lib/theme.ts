@@ -1,5 +1,7 @@
 import type { Theme } from "@/ipc/bindings";
 
+import { atOnce } from "./atOnce";
+
 /** What the theme setting can be, in the order it is offered. */
 export const themeModes = ["system", "light", "dark", "black"] as const satisfies readonly Theme[];
 export type ThemeMode = (typeof themeModes)[number];
@@ -16,9 +18,11 @@ export function resolveTheme(mode: ThemeMode, systemIsDark: boolean): ResolvedTh
 /** Black is a layer over Dark (`tokens.css`), so it has Dark's class too. */
 function paint(theme: ResolvedTheme) {
   const classes = document.documentElement.classList;
-  classes.toggle("light", theme === "light");
-  classes.toggle("dark", theme === "dark" || theme === "black");
-  classes.toggle("black", theme === "black");
+  atOnce(() => {
+    classes.toggle("light", theme === "light");
+    classes.toggle("dark", theme === "dark" || theme === "black");
+    classes.toggle("black", theme === "black");
+  });
 }
 
 /**

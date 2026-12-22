@@ -65,23 +65,26 @@ function hasShape({
 const middle = 1 - Math.SQRT1_2;
 
 /**
- * How far the corners of what is drawn in `outer` reach out of its own rounded corner, inside its
- * border, in CSS pixels: 0 when every shape in it fits. A shape that cuts off what is in it always
+ * How far the corners of what is drawn in `outer` reach out of its own rounded corners, inside its
+ * border, in CSS pixels: 0 when every shape in it fits. A shape drawn over the border, as the mark of
+ * a joined button is, has to fit the border's own corners. A shape that cuts off what is in it always
  * fits it.
  */
 function reachesOut(outer: Element, inner: Element): number {
   const around = getComputedStyle(outer);
   const box = outer.getBoundingClientRect();
   const shape = inner.getBoundingClientRect();
-  const border = Number.parseFloat(around.borderTopWidth);
-  // A pill's radius is drawn as half of its shorter side.
-  const drawn = Math.min(cornersOf(outer)[0] ?? 0, box.width / 2, box.height / 2);
-  const radius = Math.max(0, drawn - border);
+  const overBorder = shape.top <= box.top && shape.bottom >= box.bottom;
+  const border = overBorder ? 0 : Number.parseFloat(around.borderTopWidth);
+  const outerCorners = cornersOf(outer);
   return Math.max(
     0,
     ...cornersOf(inner).map((corner, index) => {
       const atLeft = index === 0 || index === 3;
       const atTop = index < 2;
+      // A pill's radius is drawn as half of its shorter side.
+      const drawn = Math.min(outerCorners[index] ?? 0, box.width / 2, box.height / 2);
+      const radius = Math.max(0, drawn - border);
       const own = Math.min(corner, shape.width / 2, shape.height / 2) * middle;
       const x = (atLeft ? shape.left - box.left : box.right - shape.right) - border + own;
       const y = (atTop ? shape.top - box.top : box.bottom - shape.bottom) - border + own;
@@ -99,9 +102,8 @@ export function cornersThatDoNotFit(root: Element, tolerance: number): string[] 
     if (inner.getBoundingClientRect().width === 0) continue;
     for (let outer = inner.parentElement; outer; outer = outer.parentElement) {
       const style = getComputedStyle(outer);
-      const [corner = 0] = cornersOf(outer);
       if (style.position === "fixed" || style.overflow !== "visible") break;
-      if (corner === 0 || !hasShape(style)) continue;
+      if (cornersOf(outer).every((corner) => corner === 0) || !hasShape(style)) continue;
       const out = reachesOut(outer, inner);
       if (out > tolerance) {
         found.push(

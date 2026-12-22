@@ -1,4 +1,4 @@
-import { closing, opening } from "./motion";
+import { answering, closing, opening, travelling } from "./motion";
 
 import "@/styles/global.css";
 
@@ -6,11 +6,26 @@ import "@/styles/global.css";
 const token = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-describe("What Motion moves", () => {
-  it("moves at the same pace and on the same curves as the overlays", () => {
-    expect(`${opening.duration * 1000}ms`).toBe(token("--motion-open-duration"));
-    expect(`${closing.duration * 1000}ms`).toBe(token("--motion-close-duration"));
-    expect(`cubic-bezier(${opening.ease.join(", ")})`).toBe(token("--motion-open-curve"));
-    expect(`cubic-bezier(${closing.ease.join(", ")})`).toBe(token("--motion-close-curve"));
+describe("The paces", () => {
+  it.each([
+    ["an answer", "answer", 100],
+    ["opening", "open", 160],
+    ["closing", "close", 120],
+    ["travelling", "travel", 240],
+  ])("%s is a token", (_, pace, milliseconds) => {
+    expect(token(`--motion-${pace}-duration`)).toBe(`${milliseconds}ms`);
   });
+
+  it.each([
+    ["an answer", "answer", answering],
+    ["opening", "open", opening],
+    ["closing", "close", closing],
+    ["travelling", "travel", travelling],
+  ])(
+    "%s is the same for what Motion moves as for what CSS moves",
+    (_, pace, { duration, ease }) => {
+      expect(`${duration * 1000}ms`).toBe(token(`--motion-${pace}-duration`));
+      expect(`cubic-bezier(${ease.join(", ")})`).toBe(token(`--motion-${pace}-curve`));
+    },
+  );
 });

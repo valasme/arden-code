@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { BotIcon, BrainIcon, ChartNoAxesColumnIcon, FolderIcon, ShieldIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { holdMotion, movesOf } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { followFocusSource } from "@/test/outline";
 
@@ -251,5 +252,50 @@ describe("The message box's focus (#209)", () => {
 
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
     expect(getComputedStyle(frame()).outlineStyle).toBe("solid");
+  });
+});
+
+const replying = (busy: boolean) => (
+  <MessageBox
+    draft="session-1"
+    agent="claude"
+    busy={busy}
+    choices={null}
+    onSend={() => true}
+    onStop={() => {}}
+  />
+);
+/** What moves of a button and what it is drawn in. */
+const movesOfButton = (name: string) => {
+  const button = screen.getByRole("button", { name });
+  return [button, button.parentElement ?? button].flatMap(movesOf);
+};
+
+describe("Send and Stop (#411)", () => {
+  it("come in one where the other was, as a reply starts and ends", async () => {
+    const pace = { duration: 160, curve: "cubic-bezier(0, 0, 0, 1)" };
+    const arriving = [
+      { property: "opacity", ...pace },
+      { property: "scale", ...pace },
+    ];
+    const { rerender } = render(replying(false), { wrapper: Queries });
+    await holdMotion();
+
+    rerender(replying(true));
+    expect(movesOfButton("Stop the reply")).toEqual(arriving);
+
+    rerender(replying(false));
+    expect(movesOfButton("Send")).toEqual(arriving);
+  });
+
+  it.each([
+    ["Send", false],
+    ["Stop the reply", true],
+  ])("shows %s at once in a session that is opened", async (name, busy) => {
+    await holdMotion();
+
+    render(replying(busy), { wrapper: Queries });
+
+    expect(movesOfButton(name)).toEqual([]);
   });
 });

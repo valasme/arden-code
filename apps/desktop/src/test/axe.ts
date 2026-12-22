@@ -1,5 +1,7 @@
 import axe from "axe-core";
 
+import { animationsDone } from "./animations";
+
 /** Fails the test with a readable list of what the rules find in `container`. */
 async function expectNone(container: axe.ElementContext, runOnly: axe.RunOnly) {
   const results = await axe.run(container, { runOnly });
@@ -21,8 +23,12 @@ async function expectNone(container: axe.ElementContext, runOnly: axe.RunOnly) {
  */
 const focusGuards = [["[data-base-ui-focus-guard]"]];
 
-/** Fails the test with a readable list when the rendered markup has WCAG 2.2 AA violations. */
-export function expectNoAccessibilityViolations(container: Element) {
+/**
+ * Fails the test with a readable list when the rendered markup has WCAG 2.2 AA violations, once what
+ * moves is at rest: halfway through a fade a color is neither the one before nor the one after.
+ */
+export async function expectNoAccessibilityViolations(container: Element) {
+  await animationsDone(container);
   return expectNone(
     { include: [container], exclude: focusGuards },
     {

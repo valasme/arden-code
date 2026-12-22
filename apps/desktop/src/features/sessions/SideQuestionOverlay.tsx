@@ -1,12 +1,9 @@
-import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, XIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
 
+import { CopyButton } from "@/components/CopyButton";
 import { Button } from "@/components/ui/button";
-import { writeClipboard } from "@/lib/clipboard";
-import { showErrorToast } from "@/lib/errorToasts";
-import { toAppError } from "@/lib/errors";
 import { useSessionSideQuestions, useSideQuestionsStore } from "@/state/sideQuestions";
 
 import { readable } from "./announce";
@@ -75,14 +72,6 @@ export function SideQuestionOverlay({
     : current.status === "done"
       ? t("sessions.side.said", { answer: readable(current.answer) })
       : "";
-
-  const copy = () => {
-    writeClipboard(current.answer)
-      .then(() => toast.success(t("sessions.side.copied")))
-      .catch((error: unknown) => {
-        showErrorToast(toAppError(error));
-      });
-  };
 
   return (
     <div className="shrink-0 px-6 pb-2">
@@ -163,10 +152,14 @@ export function SideQuestionOverlay({
             </>
           ) : null}
           <span className="flex-1" />
-          <Button variant="ghost" size="sm" disabled={current.answer === ""} onClick={copy}>
-            <CopyIcon aria-hidden strokeWidth={1.5} />
+          <CopyButton
+            size="sm"
+            text={current.answer}
+            copied={t("sessions.side.copied")}
+            disabled={current.answer === ""}
+          >
             {t("sessions.side.copy")}
-          </Button>
+          </CopyButton>
         </footer>
         <p aria-live="polite" className="sr-only">
           {said}

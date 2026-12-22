@@ -64,7 +64,7 @@ Turn on High Contrast in Settings → Accessibility → Seeing.
 
 ## Motion
 
-- [ ] With "Animation effects" off in Windows, nothing in the app animates but a spinner, which keeps turning while something is waited on (ADR 0054).
+- [ ] With "Animation effects" off in Windows, nothing in the app animates but a spinner, which keeps turning while something is waited on (ADR 0110).
 - [ ] On Linux, the same with Reduce Animation on (Settings → Accessibility → Seeing).
 - [ ] With it on, the motion is short and never the only way to tell that something happened.
 

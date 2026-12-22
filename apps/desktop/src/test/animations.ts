@@ -3,6 +3,12 @@ import type { UserEvent } from "@testing-library/user-event";
 import { onTestFinished, vi } from "vitest";
 import { cdp } from "vitest/browser";
 
+/** Whether the browser draws what an animation moves. It lets one it does not draw wait, off the screen. */
+function isDrawn({ effect }: Animation): boolean {
+  const target = effect instanceof KeyframeEffect ? effect.target : null;
+  return target?.checkVisibility({ contentVisibilityAuto: true }) ?? true;
+}
+
 /**
  * Waits until an element and everything inside it has finished animating, so it can be measured. An
  * animation that never ends, such as a spinner's, turns until its work is done: it is not waited for.
@@ -18,6 +24,7 @@ export async function animationsDone(element: Element): Promise<void> {
     element
       .getAnimations({ subtree: true })
       .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+      .filter(isDrawn)
       .map((animation) => animation.finished.catch(() => {})),
   );
 }
@@ -34,7 +41,7 @@ export async function openMenu(user: UserEvent, name: string): Promise<HTMLEleme
 }
 
 /** Waits until the browser has drawn a frame with what changed before it. */
-async function frameDrawn(): Promise<void> {
+export async function frameDrawn(): Promise<void> {
   // A frame's callbacks run before it is drawn, so the next frame's come after it has been.
   await new Promise((resolve) => requestAnimationFrame(resolve));
   await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -52,6 +59,18 @@ export async function holdMotion(): Promise<void> {
     await session.send("Animation.setPlaybackRate", { playbackRate: 1 });
     await session.send("Animation.disable");
   });
+}
+
+/** What of an element is changing over time, by its transitions: which property, for how long, and how. */
+export function movesOf(element: Element) {
+  return element
+    .getAnimations()
+    .filter((each) => each instanceof CSSTransition)
+    .map((each) => ({
+      property: each.transitionProperty,
+      duration: each.effect?.getComputedTiming().duration,
+      curve: each.effect?.getComputedTiming().easing,
+    }));
 }
 
 /** How an element is drawn at one moment of its move. */
@@ -129,13 +148,13 @@ export async function expectFadesOutWithItsWords(
   });
 }
 
-/** A disclosure's move (ADR 0054): its content's height and visibility, which run together. */
+/** A disclosure's move (ADR 0110): its content's height and visibility, which run together. */
 export interface DisclosureMove {
   /** How long the move runs, in milliseconds. */
   readonly duration: number;
   /** Draws the move as it is `ms` in, and waits until that frame has been drawn. */
   drawAt: (ms: number) => Promise<void>;
-  /** Ends the move, and waits until its last frame has been drawn. */
+  /** Ends the move and what moves with it, its chevron, and waits until the last frame has been drawn. */
   end: () => Promise<void>;
 }
 
@@ -229,6 +248,9 @@ export async function catchDisclosureMoves(): Promise<{ next: () => Promise<Disc
         },
         async end() {
           for (const part of parts) part.finish();
+          for (const other of document.getAnimations()) {
+            if (other instanceof CSSTransition) other.finish();
+          }
           await frameDrawn();
         },
       };
@@ -252,7 +274,7 @@ export interface FadeOut {
 
 /**
  * Catches, from now on, the fade out of the element `watched` finds: Motion's, of the element or of
- * one it is in (ADR 0054). Motion fades through the browser's `element.animate()`, so the fade is
+ * one it is in (ADR 0110). Motion fades through the browser's `element.animate()`, so the fade is
  * caught as Motion starts it, without a frame drawn. Looking at frames instead misses a 120 ms fade
  * on a busy machine, where one frame can take longer than the whole fade.
  */
@@ -304,7 +326,7 @@ export function catchFadeOut(watched: () => Element | null): {
 }
 
 /**
- * Waits until nothing Motion moves inside an element is still on its way (ADR 0054): a row in its
+ * Waits until nothing Motion moves inside an element is still on its way (ADR 0110): a row in its
  * place and fully drawn, and a row that was leaving gone. Motion draws its moves itself, frame by
  * frame, so the browser's own list of animations does not hold them.
  */

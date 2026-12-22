@@ -1,0 +1,144 @@
+/*
+ * What moves, and how (ADR 0110). Every duration and curve is a token (tokens.css); a component says
+ * what of it moves with a class, and Motion's side is lib/motion.ts.
+ */
+
+@layer base {
+  /*
+   * Every control answers the pointer: its colors change, and it goes down when pressed, at the
+   * quickest pace. Its focus outline, border and ring are not among them: focus shows at once. A row
+   * of a menu or a list of choices is not a control here, as the arrow keys move its highlight.
+   */
+  button,
+  a[href],
+  summary {
+    transition-property: color, background-color, translate;
+    transition-duration: var(--motion-answer-duration);
+    transition-timing-function: var(--motion-answer-curve);
+  }
+}
+
+/*
+ * A mark that takes another's place in answer to the person, such as a check where Copy was: it fades
+ * in and grows to its size. Only for what comes later: it would also move what is there at first.
+ */
+@utility arrives {
+  transition-property: opacity, scale;
+  transition-duration: var(--motion-open-duration);
+  transition-timing-function: var(--motion-open-curve);
+
+  @starting-style {
+    opacity: 0;
+    scale: 50%;
+  }
+}
+
+/* Streamdown's buttons would move all they have, their focus outline too: they answer as any other. */
+.markdown button {
+  transition-property: color, background-color;
+}
+
+/*
+ * Notices (components/Toaster.tsx) are Sonner's toasts, drawn with the app's parts. Sonner's own
+ * rules are outside any layer too, so these outweigh them with :root. A notice comes in at an
+ * overlay's opening pace and curve and leaves, dismissed or swiped away, at its closing ones, not
+ * at Sonner's 200ms to 500ms. The leaving rule keeps the same weight through :where, so the reduced
+ * motion rule below still wins.
+ */
+:root [data-sonner-toaster],
+:root [data-sonner-toast],
+:root [data-sonner-toast] > * {
+  transition-duration: var(--motion-open-duration) !important;
+  transition-timing-function: var(--motion-open-curve) !important;
+}
+
+:root [data-sonner-toast]:where([data-removed="true"]),
+:root [data-sonner-toast]:where([data-removed="true"]) > * {
+  transition-duration: var(--motion-close-duration) !important;
+  transition-timing-function: var(--motion-close-curve) !important;
+}
+
+/* A notice's only animation is the swipe that takes it away. */
+:root [data-sonner-toast] {
+  animation-duration: var(--motion-close-duration) !important;
+  animation-timing-function: var(--motion-close-curve) !important;
+}
+
+/*
+ * A disclosure (lib/disclosure.ts) opens to its content's height and closes at an overlay's pace
+ * when the person opens or closes it. When code does, as the Verbose view does, it is held still
+ * for that change and shows at once.
+ */
+details[data-disclosure] {
+  interpolate-size: allow-keywords;
+}
+
+details[data-disclosure]::details-content {
+  height: 0;
+  overflow: clip;
+  transition-property: height, content-visibility;
+  transition-duration: var(--motion-close-duration);
+  transition-timing-function: var(--motion-close-curve);
+  transition-behavior: allow-discrete;
+}
+
+details[data-disclosure][open]::details-content {
+  height: auto;
+  transition-duration: var(--motion-open-duration);
+  transition-timing-function: var(--motion-open-curve);
+}
+
+details[data-disclosure="still"]::details-content {
+  transition-property: none;
+}
+
+/* A chevron (components/Chevron.tsx) turns down with what it opens, and back. */
+[data-chevron] {
+  transition: rotate var(--motion-close-duration) var(--motion-close-curve);
+}
+
+:is(details[open] > summary, [aria-expanded="true"]) [data-chevron] {
+  rotate: 90deg;
+  transition-duration: var(--motion-open-duration);
+  transition-timing-function: var(--motion-open-curve);
+}
+
+details[data-disclosure="still"] > summary [data-chevron] {
+  transition-property: none;
+}
+
+/*
+ * With reduced motion (the setting, or Windows asking for it) nothing animates. The setting can
+ * turn animations on even when Windows asks for fewer, so this follows the attribute the app sets
+ * and not the media query.
+ */
+:root[data-motion="reduce"] *,
+:root[data-motion="reduce"] *::before,
+:root[data-motion="reduce"] *::after,
+:root[data-motion="reduce"] *::details-content {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+
+/*
+ * Except a spinner, which keeps turning: it is the only sign that work is still going, and it turns
+ * in place.
+ */
+:root[data-motion="reduce"] .animate-spin {
+  animation: var(--animate-spin) !important;
+}
+
+/*
+ * A change of the whole page's look, such as its theme, shows at once: nothing moves from the old
+ * look to the new (lib/atOnce.ts).
+ */
+:root[data-still] *,
+:root[data-still] *::before,
+:root[data-still] *::after,
+:root[data-still] *::details-content {
+  transition-property: none !important;
+}

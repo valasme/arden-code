@@ -4,6 +4,7 @@ import { useState } from "react";
 import { userEvent as pointer } from "vitest/browser";
 
 import { contrastRatio, oklchToSrgb, parseColor } from "@/lib/contrast";
+import { animationsDone } from "@/test/animations";
 import { everyTheme, inTheme } from "@/test/colors";
 
 import { ChoiceControl, RangeControl } from "./controls";
@@ -64,7 +65,11 @@ describe("ChoiceControl", () => {
       // The browser's own pointer, so that :hover applies.
       await pointer.hover(chosen);
 
-      const { color, backgroundColor } = getComputedStyle(chosen);
+      // Its words are on the mark of the chosen option, which slides from one to the next (#411).
+      const mark = chosen.querySelector("[data-slot=sliding-mark]")!;
+      await animationsDone(chosen);
+      const { color } = getComputedStyle(chosen);
+      const { backgroundColor } = getComputedStyle(mark);
       const ratio = contrastRatio(
         oklchToSrgb(parseColor(color)),
         oklchToSrgb(parseColor(backgroundColor)),
@@ -78,6 +83,7 @@ describe("ChoiceControl", () => {
       const atRest = getComputedStyle(other).backgroundColor;
 
       await pointer.hover(other);
+      await animationsDone(other);
 
       expect(getComputedStyle(other).backgroundColor).not.toBe(atRest);
     });

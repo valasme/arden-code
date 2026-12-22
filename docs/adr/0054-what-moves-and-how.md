@@ -1,6 +1,6 @@
 # 0054. What moves, and how
 
-- Status: Accepted
+- Status: Superseded by [0110](0110-motion-where-it-says-something.md)
 - Date: 2026-10-13
 - Changes "motion on overlays only" in [0010](0010-visual-design-system.md), [0022](0022-high-contrast-and-component-adjustments.md)
   and [0032](0032-the-redesign.md), and the reduced motion rule of [0023](0023-zoom-and-the-root-size.md); adds Motion

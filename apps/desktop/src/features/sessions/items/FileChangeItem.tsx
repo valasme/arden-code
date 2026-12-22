@@ -2,13 +2,12 @@ import { FileMinusIcon, FilePenIcon, FilePlusIcon } from "lucide-react";
 import { use } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Chevron } from "@/components/Chevron";
 import { ChangedLines } from "@/features/changes/ChangedLines";
 import type { ChangeBody, FileChangeKind } from "@/ipc/bindings";
 import { useDisclosure } from "@/lib/disclosure";
-import { cn } from "@/lib/utils";
 
 import { TranscriptViewContext } from "../transcriptView";
-import { DisclosureChevron } from "./DisclosureChevron";
 import { itemLine, itemLineWords } from "./itemLine";
 
 const icons = { created: FilePlusIcon, modified: FilePenIcon, deleted: FileMinusIcon } as const;
@@ -59,9 +58,9 @@ export function FileChangeItem({ path, change, added, removed, body }: FileChang
     );
   }
   return (
-    <details {...disclosure} data-item="fileChange" className={cn(itemLine, "group")}>
+    <details {...disclosure} data-item="fileChange" className={itemLine}>
       <summary className="flex min-h-6 list-none items-center gap-2 select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
-        <DisclosureChevron />
+        <Chevron />
         {line}
       </summary>
       <div className="mt-1 mb-0.5 rounded-sm border border-border">

@@ -49,13 +49,18 @@
   --line-added: oklch(0.72 0.17 150 / 16%);
   --line-removed: oklch(0.63 0.22 27 / 13%);
   /*
-   * Motion (ADR 0054): an overlay opens in 160ms and closes, out of the way sooner, in 120ms, on
-   * Fluent 2's curves: decelerate-mid to open, accelerate-min to close.
+   * Motion (ADR 0110): three paces, on Fluent 2's curves. A control answers in 100ms (easy ease). What
+   * opens takes 160ms (decelerate-mid), and is out of the way sooner, in 120ms (accelerate-min). What
+   * travels across the window, such as a panel, takes 240ms (decelerate-mid).
    */
+  --motion-answer-duration: 100ms;
+  --motion-answer-curve: cubic-bezier(0.33, 0, 0.67, 1);
   --motion-open-duration: 160ms;
-  --motion-close-duration: 120ms;
   --motion-open-curve: cubic-bezier(0, 0, 0, 1);
+  --motion-close-duration: 120ms;
   --motion-close-curve: cubic-bezier(0.8, 0, 0.78, 1);
+  --motion-travel-duration: 240ms;
+  --motion-travel-curve: cubic-bezier(0, 0, 0, 1);
 }
 
 .dark {

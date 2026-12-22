@@ -140,6 +140,7 @@ describe("Right to left", () => {
     expect(middleOf(thumb)).toBeGreaterThan(middleOf(track));
 
     await user.click(track);
+    await animationsDone(track);
 
     expect(middleOf(thumb)).toBeLessThan(middleOf(track));
   });

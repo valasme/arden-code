@@ -3,7 +3,8 @@ import { ArrowLeftIcon } from "lucide-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
-import { sidebarRow } from "@/components/layout/sidebarRow";
+import { sidebarRow, sidebarTab } from "@/components/layout/sidebarRow";
+import { SidebarTabName, SidebarTabs } from "@/components/layout/SidebarTabs";
 import { Input } from "@/components/ui/input";
 import { usePluginsPageStore } from "@/state/pluginsPage";
 import { useSettingsPageStore } from "@/state/settingsPage";
@@ -44,17 +45,17 @@ export function PluginsNav() {
           setQuery(event.target.value);
         }}
       />
-      <nav aria-label={t("plugins.tabsLabel")}>
-        <ul className="flex flex-col gap-px">
-          {pluginsTabs.map((tab) => (
-            <li key={tab}>
-              <Link to="/plugins/$tab" params={{ tab }} className={sidebarRow}>
-                <span className="truncate">{t(`plugins.tabs.${tab}`)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <SidebarTabs label={t("plugins.tabsLabel")} tabs={pluginsTabs}>
+        {(tab) => (
+          <Link to="/plugins/$tab" params={{ tab }} className={sidebarTab}>
+            {({ isActive }) => (
+              <SidebarTabName tab={tab} open={isActive}>
+                {t(`plugins.tabs.${tab}`)}
+              </SidebarTabName>
+            )}
+          </Link>
+        )}
+      </SidebarTabs>
     </>
   );
 }

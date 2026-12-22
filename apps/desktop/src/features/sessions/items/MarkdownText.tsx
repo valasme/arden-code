@@ -1,6 +1,7 @@
+import { CheckIcon } from "lucide-react";
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Streamdown } from "streamdown";
+import { type IconMap, Streamdown } from "streamdown";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { commands } from "@/ipc/bindings";
@@ -20,6 +21,13 @@ const controls = {
   mermaid: false,
   image: false,
 } as const;
+
+/** The check a copy button shows for a moment once it has copied. */
+const icons: Partial<IconMap> = {
+  CheckIcon: ({ size = 14, className }) => (
+    <CheckIcon aria-hidden size={size} className={cn("arrives", className)} strokeWidth={1.5} />
+  ),
+};
 
 /**
  * A link in an agent's reply. A web address opens in the default browser; another kind asks the
@@ -222,6 +230,7 @@ export function MarkdownText({ text, streaming }: { text: string; streaming: boo
         isAnimating={streaming}
         plugins={plugins}
         controls={controls}
+        icons={icons}
         components={components}
         translations={translations}
         skipHtml

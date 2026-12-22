@@ -117,13 +117,15 @@ export async function openPage(
     theme = "system",
     cornerRadius = "default",
     zoom = 100,
-  }: Partial<Pick<Settings["appearance"], "theme" | "cornerRadius" | "zoom">> = {},
+    reduceMotion = "system",
+  }: Partial<Pick<Settings["appearance"], "theme" | "cornerRadius" | "zoom" | "reduceMotion">> = {},
 ) {
   await page.viewport(1280, 800);
   startSessionsRust({
     theme,
     cornerRadius,
     zoom,
+    reduceMotion,
     transcriptView: "verbose",
     others: {
       read_logs: { entries: [], unreadable: 0, limited: false },
