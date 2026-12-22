@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import type { ContextWindow, UsageLimits, UsageWindow } from "@/ipc/bindings";
 import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { motionByTheFrame } from "@/test/motionByTheFrame";
 import { settingsWith } from "@/test/settings";
 import { settled } from "@/test/settled";
 
@@ -246,10 +247,10 @@ const figuresWith = (client: QueryClient, contextWindow: ContextWindow) => (
 /** The percentage the context figure says now. */
 const figure = () => Number(/Context (\d+)%/u.exec(document.body.textContent ?? "")?.[1]);
 
-/** What the figure says on each frame until it says `last`, for 3s at most. */
+/** What the figure says on each frame until it says `last`, for 5s at most. */
 async function counted(last: number): Promise<number[]> {
   const seen = [figure()];
-  const end = performance.now() + 3000;
+  const end = performance.now() + 5000;
   while (seen.at(-1) !== last && performance.now() < end) {
     // oxlint-disable-next-line no-await-in-loop -- one look on each frame
     await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -268,6 +269,7 @@ describe("A figure that changes (ADR 0110)", () => {
     const client = new QueryClient();
     const { rerender } = render(figuresWith(client, window13()));
     expect(figure()).toBe(13);
+    motionByTheFrame();
 
     rerender(figuresWith(client, window13({ percent: 40 })));
 

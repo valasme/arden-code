@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { MotionFor } from "@/features/settings/MotionFromSettings";
 import { holdMotion, movesOf } from "@/test/animations";
+import { motionByTheFrame } from "@/test/motionByTheFrame";
 import { boxOf, mark, markUntilOn } from "@/test/slidingMark";
 
 import { RadioGroup, RadioGroupButton, RadioGroupItem } from "./radio-group";
@@ -208,6 +209,7 @@ describe("The mark of the chosen option", () => {
     const user = userEvent.setup();
     render(<Themes />, { wrapper: MotionFor });
     const before = mark();
+    motionByTheFrame();
 
     await user.click(radio("Same as Windows"));
     const drawn = await markUntilOn(() => radio("Same as Windows"));
