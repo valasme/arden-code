@@ -80,7 +80,6 @@ export default defineConfig(({ mode }) => ({
       "lucide-react",
       "motion/react",
       "motion/react-m",
-      "radix-ui",
       "react",
       "react-dom/client",
       "react-resizable-panels",
