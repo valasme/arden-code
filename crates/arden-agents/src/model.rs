@@ -543,6 +543,14 @@ impl Turn {
         self.rewind.message.is_some()
     }
 
+    /// Whether its agent works on the reply: it runs, and does not wait for the person. Other tool
+    /// calls that stand as running while it waits do not count: an agent asks for several at once
+    /// and starts the next only once the first is answered.
+    #[must_use]
+    pub fn working(&self) -> bool {
+        self.status == TurnStatus::Running && !self.items.iter().any(Item::waits_for_answer)
+    }
+
     /// Ends the turn as stopped by the person: what was still under way ends with it (see
     /// [`Turn::settle`]), and a marker records it.
     fn stop(&mut self) {

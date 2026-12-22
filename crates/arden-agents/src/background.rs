@@ -66,3 +66,17 @@ pub struct BackgroundWork {
     pub running: Vec<BackgroundTask>,
     pub finished: Vec<FinishedTask>,
 }
+
+impl BackgroundWork {
+    /// Whether an agent works in it. A command does not count: agents report a build and a dev
+    /// server the same way, and a dev server may never end (ADR 0111).
+    #[must_use]
+    pub fn working(&self) -> bool {
+        self.running.iter().any(|task| {
+            matches!(
+                task.kind,
+                TaskKind::Subagent | TaskKind::Workflow | TaskKind::McpCall
+            )
+        })
+    }
+}
