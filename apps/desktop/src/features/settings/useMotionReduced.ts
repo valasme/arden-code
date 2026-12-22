@@ -6,7 +6,7 @@ import { useSettings } from "./useSettings";
 
 /**
  * Whether motion is reduced: the Reduce motion setting, or the system asking for fewer animations
- * when the setting follows it. CSS reads it from the root (base.css), Motion from `MotionFromSettings`.
+ * when the setting follows it. CSS reads it from the root (motion.css), Motion from `MotionFromSettings`.
  */
 export function useMotionReduced() {
   const { reduceMotion } = useSettings().appearance;

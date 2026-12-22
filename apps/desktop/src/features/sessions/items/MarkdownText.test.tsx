@@ -169,6 +169,8 @@ describe("Markdown in a reply", () => {
     });
     // The button only swaps its icon; Streamdown says it in words for a screen reader.
     expect(await screen.findByRole("status")).toHaveTextContent("Copied");
+    const check = screen.getByRole("button", { name: "Copy code" }).querySelector(".arrives");
+    expect(check, "a check that comes in where the copy mark was").not.toBeNull();
   });
 
   it("lets the keyboard reach code and tables that scroll, and only those (F-290)", async () => {

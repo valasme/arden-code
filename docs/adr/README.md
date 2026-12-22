@@ -17,7 +17,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0007](0007-typescript-7-oxlint-oxfmt.md) | TypeScript 7 with Oxlint and oxfmt | Accepted; the jsx-a11y rules superseded by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
 | [0008](0008-typed-ipc-and-error-codes.md) | Typed IPC and error codes | Accepted |
 | [0009](0009-custom-title-bar-and-snap-layouts.md) | Custom title bar with our own Snap Layouts module | Accepted; the fallback superseded by [0107](0107-the-app-always-draws-its-title-bar.md) |
-| [0010](0010-visual-design-system.md) | Visual design system | Accepted; motion superseded by [0054](0054-what-moves-and-how.md), tokens and radius by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
+| [0010](0010-visual-design-system.md) | Visual design system | Accepted; motion superseded by [0110](0110-motion-where-it-says-something.md), tokens and radius by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
 | [0011](0011-brand-assets-from-code.md) | Brand assets generated from code | Accepted |
 | [0012](0012-settings-service.md) | Settings service | Accepted; an invalid file superseded by [0086](0086-settings-json-is-kept-before-anything-replaces-it.md) |
 | [0013](0013-logging-diagnostics-crash-handling.md) | Logging, diagnostics and crash handling | Accepted |
@@ -29,8 +29,8 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0019](0019-testing-and-quality-gates.md) | Testing and quality gates | Accepted; the warm start's gate superseded by [0055](0055-the-warm-start-gate-is-on-the-pages-share.md), axe by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md), the best of the rounds by [0082](0082-the-start-up-gates-take-the-median-round.md), coverage by [0083](0083-test-coverage-is-not-measured.md), size budgets by [0104](0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md) |
 | [0020](0020-security-and-supply-chain.md) | Security and supply chain | Accepted |
 | [0021](0021-terminal-command.md) | The `arden-code` terminal command | Accepted |
-| [0022](0022-high-contrast-and-component-adjustments.md) | High contrast and component adjustments | Accepted; motion superseded by [0054](0054-what-moves-and-how.md), component adjustments and high contrast by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
-| [0023](0023-zoom-and-the-root-size.md) | Zoom, and the size of one rem | Accepted; reduced motion superseded by [0054](0054-what-moves-and-how.md) |
+| [0022](0022-high-contrast-and-component-adjustments.md) | High contrast and component adjustments | Accepted; motion superseded by [0110](0110-motion-where-it-says-something.md), component adjustments and high contrast by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) |
+| [0023](0023-zoom-and-the-root-size.md) | Zoom, and the size of one rem | Accepted; reduced motion superseded by [0110](0110-motion-where-it-says-something.md) |
 | [0024](0024-areas-context-menus-and-browser-features.md) | Areas, context menus and the browser's own features | Accepted; resetting superseded by [0031](0031-restarts-and-reset.md), the Windows title bar as a live switch by [0107](0107-the-app-always-draws-its-title-bar.md), how a context menu is built by [0108](0108-base-ui-under-the-components.md) |
 | [0025](0025-diagnostics.md) | Diagnostics: logs, bundles and crash recovery | Accepted; limits added by [0088](0088-crash-and-web-engine-recovery-say-what-happened.md) |
 | [0026](0026-markdown-links-and-images.md) | Markdown, links and images in an agent's reply | Accepted; the highlighting package superseded by [0104](0104-the-page-ships-what-it-uses-and-its-entry-chunk-has-a-budget.md) |
@@ -39,7 +39,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0029](0029-notifications.md) | Notifications | Accepted |
 | [0030](0030-updates.md) | Updates | Accepted |
 | [0031](0031-restarts-and-reset.md) | Starting the app again, and resetting it | Accepted; which folders a reset removes, and its order, superseded by [0084](0084-the-app-owns-its-folders-before-a-reset-empties-them.md) |
-| [0032](0032-the-redesign.md) | The redesign: a calm frame, and the session in the middle | Accepted; motion superseded by [0054](0054-what-moves-and-how.md), the components' shapes by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md), a settings page's width by [0109](0109-black-the-corner-radius-and-one-page-layout.md) |
+| [0032](0032-the-redesign.md) | The redesign: a calm frame, and the session in the middle | Accepted; motion superseded by [0110](0110-motion-where-it-says-something.md), the components' shapes by [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md), a settings page's width by [0109](0109-black-the-corner-radius-and-one-page-layout.md) |
 | [0033](0033-layout-controls-in-the-title-bar.md) | Layout controls in the title bar | Accepted; the bar with the title bar of Windows superseded by [0107](0107-the-app-always-draws-its-title-bar.md) |
 | [0034](0034-the-logo-and-the-window-menu.md) | The logo and the window menu, apart | Accepted; the bar with the title bar of Windows superseded by [0107](0107-the-app-always-draws-its-title-bar.md) |
 | [0035](0035-saving-sessions.md) | Saving sessions | Accepted; an unreadable file superseded by [0085](0085-only-a-damaged-sessions-file-is-set-aside.md); the save when a request waits is in [0039](0039-working-with-claude.md) |
@@ -61,7 +61,7 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0051](0051-transcript-views.md) | Transcript views | Accepted |
 | [0052](0052-several-slash-commands-and-file-mentions.md) | Several slash commands and file mentions in a message | Accepted |
 | [0053](0053-plugins-through-the-agent-cli.md) | Plugins through the agent CLI | Accepted; its line "Arden Code writes none of them" is superseded by [0079](0079-claude-codes-configuration-on-a-page-of-its-own.md) |
-| [0054](0054-what-moves-and-how.md) | What moves, and how | Accepted; the overlays' tw-animate-css superseded by [0108](0108-base-ui-under-the-components.md) |
+| [0054](0054-what-moves-and-how.md) | What moves, and how | Superseded by [0110](0110-motion-where-it-says-something.md) |
 | [0055](0055-the-warm-start-gate-is-on-the-pages-share.md) | The warm start's gate is on the page's share | Accepted; the best of the rounds superseded by [0082](0082-the-start-up-gates-take-the-median-round.md) |
 | [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md) | The stock theme and a lighter accessibility bar | Accepted, accessibility superseded by 0067, the radii by [0109](0109-black-the-corner-radius-and-one-page-layout.md) |
 | [0057](0057-linux-x64-as-a-second-platform.md) | Linux x64 as a second platform | Accepted; the tagline superseded by [0105](0105-the-tagline-names-what-ships.md) |
@@ -115,3 +115,4 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0107](0107-the-app-always-draws-its-title-bar.md) | The app always draws its title bar | Accepted |
 | [0108](0108-base-ui-under-the-components.md) | Base UI under the components | Accepted |
 | [0109](0109-black-the-corner-radius-and-one-page-layout.md) | Black, the corner radius, and one page layout | Accepted |
+| [0110](0110-motion-where-it-says-something.md) | Motion wherever it says something | Accepted |

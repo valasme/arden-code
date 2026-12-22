@@ -14,10 +14,10 @@ function showAtOnce(details: HTMLDetailsElement, open: boolean) {
 
 /**
  * Props for a `<details>` that moves as the person opens or closes it, and shows at once when code
- * opens or closes it with `open`, as a transcript view change does (ADR 0054).
+ * opens or closes it with `open`, as a transcript view change does (ADR 0110).
  *
  * The browser animates `::details-content` only from a state it has already drawn, so the move is
- * on from the start (base.css), and a change made here is held still. A ref that changes with
+ * on from the start (motion.css), and a change made here is held still. A ref that changes with
  * `open` also reaches a `<details>` drawn later, such as a tool call's once its output comes back.
  */
 export function useDisclosure(open = false) {

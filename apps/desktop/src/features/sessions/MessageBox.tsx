@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { CommandTooltip } from "@/features/commands/CommandTooltip";
 import type { AgentKind, FileMatch, SlashCommand } from "@/ipc/bindings";
+import { useHasChanged } from "@/lib/useHasChanged";
 import { cn } from "@/lib/utils";
 import { useDraftsStore } from "@/state/drafts";
 
@@ -155,6 +156,8 @@ export function MessageBox({
     element.focus();
     element.setSelectionRange(element.value.length, element.value.length);
   }, []);
+  // Send and Stop come in where the other was, but the one a session opens with is there at once.
+  const swapped = useHasChanged(busy);
   const canSend = !busy && !sending && text.trim() !== "";
   const hasFigures = figures !== undefined && figures !== null;
   // The next message will carry the word: the switch is on, or the word is in it. A slash command
@@ -434,33 +437,34 @@ export function MessageBox({
               )
             ) : null}
           </div>
-          {busy ? (
-            <CommandTooltip command="reply.stop" note={stopNote}>
+          <span key={busy ? "stop" : "send"} className={cn("flex shrink-0", swapped && "arrives")}>
+            {busy ? (
+              <CommandTooltip command="reply.stop" note={stopNote}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={t("sessions.messageBox.stop")}
+                  onClick={onStop}
+                >
+                  <SquareIcon aria-hidden strokeWidth={1.5} />
+                  {t("sessions.messageBox.stopShort")}
+                </Button>
+              </CommandTooltip>
+            ) : (
               <Button
-                variant="outline"
-                size="sm"
-                className="shrink-0"
-                aria-label={t("sessions.messageBox.stop")}
-                onClick={onStop}
+                size="icon-sm"
+                // With nothing to send, Send waits quietly instead of looking like a dimmed block.
+                className="disabled:bg-transparent disabled:text-muted-foreground disabled:opacity-100"
+                aria-label={t("sessions.messageBox.send")}
+                disabled={!canSend}
+                onClick={() => {
+                  send();
+                }}
               >
-                <SquareIcon aria-hidden strokeWidth={1.5} />
-                {t("sessions.messageBox.stopShort")}
+                <ArrowUpIcon aria-hidden strokeWidth={1.5} />
               </Button>
-            </CommandTooltip>
-          ) : (
-            <Button
-              size="icon-sm"
-              // With nothing to send, Send waits quietly instead of looking like a dimmed block.
-              className="shrink-0 disabled:bg-transparent disabled:text-muted-foreground disabled:opacity-100"
-              aria-label={t("sessions.messageBox.send")}
-              disabled={!canSend}
-              onClick={() => {
-                send();
-              }}
-            >
-              <ArrowUpIcon aria-hidden strokeWidth={1.5} />
-            </Button>
-          )}
+            )}
+          </span>
         </div>
       </div>
       {hasFigures ? (

@@ -471,7 +471,7 @@ describe("Pinning a session", () => {
     await waitFor(() => {
       expect(listedUnder("Pinned")).toEqual(["Fix the build"]);
     });
-    // The row is still sliding up to Pinned, and its old place fading out (ADR 0054).
+    // The row is still sliding up to Pinned, and its old place fading out (ADR 0110).
     await motionDone(sidebar());
 
     await expectNoAccessibilityViolations(document.body);
@@ -607,7 +607,7 @@ describe("Deleting a session", () => {
     await user.keyboard("{Delete}");
     await user.click(await screen.findByRole("button", { name: "Delete session" }));
     await focusGoesTo(within(sidebar()).getByRole("button", { name: "New session" }));
-    // Once the last row has faded out (ADR 0054).
+    // Once the last row has faded out (ADR 0110).
     await waitFor(() => {
       expect(
         within(sidebar()).queryAllByRole("link", { name: /Fix the build|Write the docs/ }),

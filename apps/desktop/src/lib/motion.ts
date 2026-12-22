@@ -1,14 +1,20 @@
 /**
- * The pace of what Motion moves: what React adds, removes or moves, such as a sidebar row (ADR
- * 0054). The same as an overlay's, which tokens.css gives CSS; a test keeps the two the same. Every
- * Motion transition comes from here.
+ * The paces of the app (ADR 0110), for what Motion moves: what React adds, removes or moves, such as
+ * a sidebar row. The same as tokens.css gives CSS; a test keeps the two the same. Every Motion
+ * transition comes from here.
  */
+
+/** A control's answer to the person: Fluent 2's easy ease curve. */
+export const answering = { duration: 0.1, ease: [0.33, 0, 0.67, 1] } as const;
 
 /** Coming in, or moving to a new place: Fluent 2's decelerate-mid curve. */
 export const opening = { duration: 0.16, ease: [0, 0, 0, 1] } as const;
 
 /** Leaving: Fluent 2's accelerate-min curve. */
 export const closing = { duration: 0.12, ease: [0.8, 0, 0.78, 1] } as const;
+
+/** Going across the window, or from one choice to the next: decelerate-mid again. */
+export const travelling = { duration: 0.24, ease: [0, 0, 0, 1] } as const;
 
 /**
  * A section of rows under its label, which slides to its new place as its rows do and fades out

@@ -1,5 +1,7 @@
 import type { CornerRadius, Settings } from "@/ipc/bindings";
 
+import { atOnce } from "./atOnce";
+
 /** The settings that change how the page is drawn, other than the theme. */
 export type Appearance = Pick<
   Settings["appearance"],
@@ -45,11 +47,13 @@ export function paintAppearance(
   systemTextScalePercent: number,
 ) {
   const { cornerRadius, codeFontSize, codeLigatures } = appearance;
-  paintCornerRadius(root, cornerRadius);
-  root.style.setProperty("--zoom", String(interfaceScale(appearance, systemTextScalePercent)));
-  // Code sizes are set in pixels; rem makes them follow the zoom like everything else.
-  root.style.setProperty("--code-font-size", `${codeFontSize / 16}rem`);
-  root.style.setProperty("--code-ligatures", codeLigatures ? "normal" : "none");
+  atOnce(() => {
+    paintCornerRadius(root, cornerRadius);
+    root.style.setProperty("--zoom", String(interfaceScale(appearance, systemTextScalePercent)));
+    // Code sizes are set in pixels; rem makes them follow the zoom like everything else.
+    root.style.setProperty("--code-font-size", `${codeFontSize / 16}rem`);
+    root.style.setProperty("--code-ligatures", codeLigatures ? "normal" : "none");
+  });
 }
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
@@ -73,7 +77,7 @@ export function motionIsReduced(
   return setting === "on" || (setting === "system" && systemReduces);
 }
 
-/** Switches animations off (or on) for the whole page; base.css does the rest. */
+/** Switches animations off (or on) for the whole page; motion.css does the rest. */
 export function paintMotion(root: HTMLElement, reduce: boolean) {
   root.dataset.motion = reduce ? "reduce" : "full";
 }

@@ -61,6 +61,14 @@ export function BarButton({ className, ...props }: ComponentProps<"button">) {
 }
 
 /**
+ * Minimize, Maximize or Close: with the arrow for a pointer (ADR 0037) and its colors at once (ADR
+ * 0110), as Windows' own have. Every other control in the bar shows the hand, and fades.
+ */
+function WindowButton({ className, ...props }: ComponentProps<"button">) {
+  return <BarButton className={cn("cursor-default transition-none", className)} {...props} />;
+}
+
+/**
  * The window's title bar, drawn by the app: the logo, the window menu, back and forward, the search
  * field that opens the command palette, and the window buttons. Empty space and the logo drag the
  * window, and a double click on them maximizes or restores it, both handled by Tauri's drag region.
@@ -182,61 +190,59 @@ export function TitleBar({
           on screen in a small window at a high zoom. Their commands stay in the palette. */}
       {controls ? <div className="hidden @min-[calc(20rem+138px)]:flex">{controls}</div> : null}
 
-      {/* The window buttons keep the arrow, as Windows' own do (ADR 0037); every other control in
-          the bar shows the pointer. */}
       {platform === "linux" ? (
         // Linux: the desktop's usual three buttons, square as the bar's own and quiet as GTK's,
         // with no Snap Layouts and no red Close (ADR 0060).
         <div className="flex">
-          <BarButton
+          <WindowButton
             aria-label={t("titleBar.minimize")}
-            className="w-8 cursor-default"
+            className="w-8"
             onClick={() => void windowControls.minimize()}
           >
             <MinimizeGlyph />
-          </BarButton>
-          <BarButton
+          </WindowButton>
+          <WindowButton
             aria-label={maximized ? t("titleBar.restore") : t("titleBar.maximize")}
-            className="w-8 cursor-default"
+            className="w-8"
             onClick={() => void windowControls.toggleMaximize()}
           >
             {maximized ? <RestoreGlyph /> : <MaximizeGlyph />}
-          </BarButton>
-          <BarButton
+          </WindowButton>
+          <WindowButton
             aria-label={t("titleBar.close")}
-            className="w-8 cursor-default"
+            className="w-8"
             onClick={() => void windowControls.close()}
           >
             <CloseGlyph />
-          </BarButton>
+          </WindowButton>
         </div>
       ) : (
         <div className="flex">
-          <BarButton
+          <WindowButton
             aria-label={t("titleBar.minimize")}
-            className="w-[46px] cursor-default"
+            className="w-[46px]"
             onClick={() => void windowControls.minimize()}
           >
             <MinimizeGlyph />
-          </BarButton>
+          </WindowButton>
           {/* Under Rust's Snap Layouts overlay, which takes the pointer and says how to look. */}
-          <BarButton
+          <WindowButton
             ref={maximizeButton}
             data-look={maximizeLook}
             aria-label={maximized ? t("titleBar.restore") : t("titleBar.maximize")}
-            className="w-[46px] cursor-default data-[look=hover]:bg-muted data-[look=pressed]:bg-border forced-colors:data-[look=hover]:outline forced-colors:data-[look=hover]:outline-1"
+            className="w-[46px] data-[look=hover]:bg-muted data-[look=pressed]:bg-border forced-colors:data-[look=hover]:outline forced-colors:data-[look=hover]:outline-1"
             onClick={() => void windowControls.toggleMaximize()}
           >
             {maximized ? <RestoreGlyph /> : <MaximizeGlyph />}
-          </BarButton>
+          </WindowButton>
           {/* Windows' Close turns red; white on #C42B1C is 5.9:1, the focus outline's white too. */}
-          <BarButton
+          <WindowButton
             aria-label={t("titleBar.close")}
-            className="w-[46px] cursor-default hover:bg-[#c42b1c] hover:text-white hover:[--ring:white] active:bg-[#b32b1c] active:text-white"
+            className="w-[46px] hover:bg-[#c42b1c] hover:text-white hover:[--ring:white] active:bg-[#b32b1c] active:text-white"
             onClick={() => void windowControls.close()}
           >
             <CloseGlyph />
-          </BarButton>
+          </WindowButton>
         </div>
       )}
     </header>

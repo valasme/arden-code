@@ -160,7 +160,7 @@ Versions are current at the time of writing. Renovate keeps them fresh.
 | UI state | Zustand 5 (sidebar, panels, palette) |
 | Forms | TanStack Form 1.x + Zod 4 |
 | Components | shadcn/ui CLI 4, Base UI base, **Lyra** style ([ADR 0108](adr/0108-base-ui-under-the-components.md)); Tailwind CSS 4.3. No package may bring Radix or cmdk back in |
-| Motion | CSS for overlays and disclosures; Motion 14 (`LazyMotion`, `domMax`) for what React adds, removes or moves ([ADR 0054](adr/0054-what-moves-and-how.md)) |
+| Motion | CSS for what has its states in the page; Motion 14 (`LazyMotion`, `domMax`) for what React adds, removes or moves ([ADR 0110](adr/0110-motion-where-it-says-something.md)) |
 | Icons and toasts | Lucide; Sonner |
 | Shortcuts | TanStack Hotkeys (alpha), wrapped by our command registry so it can be swapped |
 | Long lists | shadcn MessageScroller and TanStack Virtual |
@@ -619,10 +619,12 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
 ### 7.4 Focus, motion and density
 
 - **Focus:** shown for keyboard focus only, as a 1px `--ring` outline with a 1px offset that follows the corners, or 1px inside a button as tall as the title bar or status bar it is in, where the window's edge would cut it off (#400). No glow, no animation. What moved the focus decides, not the web engine's `:focus-visible` guess alone: a click, or the app focusing the message box at launch, never shows a ring, and typing does not bring one in. A menu's rows never show it; their highlight marks them (#209).
-- **Motion** ([ADR 0054](adr/0054-what-moves-and-how.md), [the councils](research/motion-councils.md)):
-  - An overlay opens in 160 ms (Fluent 2's decelerate-mid curve) and closes in 120 ms (accelerate-min), from tokens. Menus, popovers and tooltips fade and slide 0.25rem from their anchor; dialogs fade and scale from 98%; closing is a fade, for every dialog and confirmation, and one closed while it opens turns round where it is. Nothing behind an overlay is blurred; its scrim is a flat tint.
-  - A disclosure opens and closes at the same pace when the person opens or closes it. A sidebar row moves to its new place when its session is pinned, unpinned or moved up by use; comes in when it is created or unarchived; and fades out when it is archived or deleted, or its project removed.
-  - Nothing else moves: not the sidebar or the inspector, not pages or tabs, not a new turn, not controls.
+- **Motion** ([ADR 0110](adr/0110-motion-where-it-says-something.md)): something moves when that shows where a thing came from or went, that a control heard the person, or that a state changed.
+  - Three paces, from tokens: **answer** 100 ms (hover, press, a color that changes), **open and close** 160 ms and 120 ms (overlays, disclosures, items, pages, small marks) and **travel** 240 ms (a panel, the message box, the mark of a choice).
+  - Controls answer: buttons, links and rows change color and go down 1px when pressed; a switch's thumb and the mark of the chosen option or the open tab slide; a chevron turns with what it opens; Copy becomes a check for two seconds, and Send becomes Stop where it was.
+  - Menus, popovers and tooltips fade and slide 0.25rem from their anchor; dialogs fade and scale from 98%; closing is a fade, for every dialog and confirmation, and one closed while it opens turns round where it is. Nothing behind an overlay is blurred; its scrim is a flat tint. A disclosure opens to its height and closes when the person opens or closes it.
+  - A sidebar row moves to its new place when its session is pinned, unpinned or moved up by use; comes in when it is created or unarchived; and fades out when it is archived or deleted, or its project removed.
+  - Never moves: the focus outline, the highlight the arrow keys move, text as it is typed or streamed, the window buttons, a drag, the first paint, and a change of theme, zoom or corners.
   - All motion stops when Windows "Animation effects" is off or Reduce motion is on, except a spinner, which keeps turning while something is waited on.
 - **Cursor:** every enabled button, link and control shows the pointer, except the window buttons (Minimize, Maximize or Restore, Close), which keep the arrow (ADR 0037).
 - **Density:** compact. Menus, lists and the command palette inset their rows, so a highlighted row shows its rounded corners. The minimum pointer target is 24×24 px.

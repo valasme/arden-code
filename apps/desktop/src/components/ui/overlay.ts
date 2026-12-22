@@ -4,7 +4,7 @@ import { focusBack, focusIsFree } from "@/lib/focusBack";
 
 /**
  * How an overlay that opens from something moves: it slides in from that side as it fades in, and
- * only fades out (ADR 0054).
+ * only fades out (ADR 0110).
  */
 export const slidesFromItsSide =
   "transition-[translate,opacity] duration-(--motion-open-duration) ease-open data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--motion-close-duration) data-ending-style:ease-close data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=inline-end]:data-starting-style:-translate-x-1 data-[side=inline-start]:data-starting-style:translate-x-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1 data-[side=top]:data-starting-style:translate-y-1 rtl:data-[side=inline-end]:data-starting-style:translate-x-1 rtl:data-[side=inline-start]:data-starting-style:-translate-x-1";

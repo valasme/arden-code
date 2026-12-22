@@ -3,7 +3,8 @@ import { ArrowLeftIcon } from "lucide-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
-import { sidebarRow } from "@/components/layout/sidebarRow";
+import { sidebarRow, sidebarTab } from "@/components/layout/sidebarRow";
+import { SidebarTabName, SidebarTabs } from "@/components/layout/SidebarTabs";
 import { Input } from "@/components/ui/input";
 import { useClaudeCodePageStore } from "@/state/claudeCodePage";
 import { useSettingsPageStore } from "@/state/settingsPage";
@@ -45,22 +46,22 @@ export function ClaudeCodeNav() {
           setQuery(event.target.value);
         }}
       />
-      <nav aria-label={t("claudeCode.tabsLabel")}>
-        <ul className="flex flex-col gap-px">
-          {claudeCodeTabs.map((tab) => (
-            <li key={tab}>
-              <Link
-                to="/claude/$tab"
-                params={{ tab }}
-                search={(previous) => previous}
-                className={sidebarRow}
-              >
-                <span className="truncate">{t(`claudeCode.tabs.${tab}`)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <SidebarTabs label={t("claudeCode.tabsLabel")} tabs={claudeCodeTabs}>
+        {(tab) => (
+          <Link
+            to="/claude/$tab"
+            params={{ tab }}
+            search={(previous) => previous}
+            className={sidebarTab}
+          >
+            {({ isActive }) => (
+              <SidebarTabName tab={tab} open={isActive}>
+                {t(`claudeCode.tabs.${tab}`)}
+              </SidebarTabName>
+            )}
+          </Link>
+        )}
+      </SidebarTabs>
     </>
   );
 }

@@ -10,6 +10,7 @@ import { useSessionDialogsStore } from "@/state/sessionDialogs";
 import { closing } from "@/lib/motion";
 import { animationsDone, catchDisclosureMoves, catchFadeOut, motionDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { boxOf, mark, markUntilOn } from "@/test/slidingMark";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
 import { App } from "./App";
@@ -209,7 +210,7 @@ describe("A sidebar row", () => {
 
 /**
  * The animations on the page on each frame for 200ms that last 1ms or more, a spinner aside. With
- * reduced motion, CSS still runs each change as a 0.01ms transition (base.css), over by the next
+ * reduced motion, CSS still runs each change as a 0.01ms transition (motion.css), over by the next
  * frame or so.
  */
 async function lastingAnimations() {
@@ -261,5 +262,25 @@ describe("With reduced motion", () => {
     await user.click(await screen.findByText("Thinking"));
     const opening = await moves.next();
     expect(opening.duration, "a disclosure").toBeLessThan(1);
+  });
+});
+
+describe("The open tab's mark", () => {
+  it("slides to the tab opened next", async () => {
+    const user = userEvent.setup();
+    startSessionsRust({ reduceMotion: "off" });
+    render(<App history={createMemoryHistory({ initialEntries: ["/settings/appearance"] })} />);
+    const tab = async (name: string) => within(sidebar()).findByRole("link", { name });
+    const appearance = await screen.findByRole("link", { name: "Appearance" });
+    expect(mark(sidebar()), "it rests at first").toEqual(boxOf(appearance));
+    const keyboard = await tab("Keyboard");
+
+    await user.click(keyboard);
+    const drawn = await markUntilOn(() => keyboard, sidebar());
+
+    const from = boxOf(appearance).top;
+    const between = drawn.filter(({ top }) => top > from + 1 && top < boxOf(keyboard).top - 1);
+    expect(between, "it is on its way").not.toEqual([]);
+    await expectNoAccessibilityViolations(document.body);
   });
 });

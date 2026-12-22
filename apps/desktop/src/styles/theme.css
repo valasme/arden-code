@@ -87,7 +87,14 @@
   --radius-3xl: calc(var(--radius) * 19.2 / 7.2);
   --radius-4xl: calc(var(--radius) * 23.2 / 7.2);
 
-  /* The curves of an overlay (ADR 0054): `ease-open` while it opens, `ease-close` while it closes. */
+  /*
+   * The curve of each pace (ADR 0110), such as `ease-open`. A class that says what moves and no more,
+   * such as `transition-opacity`, is an answer.
+   */
+  --ease-answer: var(--motion-answer-curve);
   --ease-open: var(--motion-open-curve);
   --ease-close: var(--motion-close-curve);
+  --ease-travel: var(--motion-travel-curve);
+  --default-transition-duration: var(--motion-answer-duration);
+  --default-transition-timing-function: var(--motion-answer-curve);
 }

@@ -1,11 +1,11 @@
 import { use } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Chevron } from "@/components/Chevron";
 import { useDisclosure } from "@/lib/disclosure";
 import { cn } from "@/lib/utils";
 
 import { TranscriptViewContext } from "../transcriptView";
-import { DisclosureChevron } from "./DisclosureChevron";
 import { itemLine } from "./itemLine";
 
 /**
@@ -18,13 +18,9 @@ export function ThinkingItem({ text, streaming }: { text: string; streaming: boo
   const disclosure = useDisclosure(view !== "normal");
 
   return (
-    <details
-      {...disclosure}
-      data-item="thinking"
-      className={cn(itemLine, "group text-muted-foreground")}
-    >
+    <details {...disclosure} data-item="thinking" className={cn(itemLine, "text-muted-foreground")}>
       <summary className="flex min-h-6 list-none items-center gap-2 select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
-        <DisclosureChevron />
+        <Chevron />
         {streaming ? t("items.thinking.running") : t("items.thinking.done")}
       </summary>
       <p className="ps-5.5 pt-1 pb-0.5 whitespace-pre-wrap">{text}</p>

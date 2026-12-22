@@ -45,7 +45,7 @@ function PopoverTrigger(props: Omit<PopoverPrimitive.Trigger.Props, "ref">) {
 
 /**
  * Details that open from a control and close with Esc or a press outside, on the popover's colors.
- * It opens and closes at the overlays' pace (ADR 0054); its shape comes from the classes below.
+ * It opens and closes at the overlays' pace (ADR 0110); its shape comes from the classes below.
  */
 function PopoverContent(props: Omit<PopoverPrimitive.Popup.Props, "finalFocus">) {
   const portal = React.useRef<HTMLDivElement>(null);

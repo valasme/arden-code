@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { animationsDone, holdMotion, movesOf } from "@/test/animations";
+
 import { Switch } from "./switch";
 
 import "@/styles/global.css";
@@ -29,7 +31,59 @@ describe("Switch", () => {
     await user.click(track);
 
     expect(track).toBeChecked();
+    await animationsDone(track);
     expect(rect(track).right - rect(thumb).right).toBeCloseTo(3, 0);
+  });
+
+  it("has a thumb that slides from one end to the other, and rests there at first", async () => {
+    const user = userEvent.setup();
+    render(<Switch aria-label="Sound" defaultChecked />);
+    const { track, thumb } = parts();
+    expect(document.getAnimations()).toEqual([]);
+    const on = rect(thumb).left;
+    await holdMotion();
+
+    await user.click(track);
+
+    expect(movesOf(thumb)).toContainEqual({
+      property: "translate",
+      duration: 240,
+      curve: "cubic-bezier(0, 0, 0, 1)",
+    });
+    expect(rect(thumb).left, "it leaves from where it was").toBeCloseTo(on, 0);
+    for (const move of thumb.getAnimations()) move.finish();
+    expect(rect(thumb).left - rect(track).left).toBeCloseTo(3, 0);
+  });
+
+  it("starts at the right in a language read right to left", async () => {
+    const user = userEvent.setup();
+    render(
+      <div dir="rtl">
+        <Switch aria-label="Sound" />
+      </div>,
+    );
+    const { track, thumb } = parts();
+    expect(rect(track).right - rect(thumb).right).toBeCloseTo(3, 0);
+
+    await user.click(track);
+    await animationsDone(track);
+
+    expect(rect(thumb).left - rect(track).left).toBeCloseTo(3, 0);
+  });
+
+  it("grows whole with the zoom, its thumb too", async () => {
+    const root = document.documentElement;
+    root.style.setProperty("--zoom", "2");
+    onTestFinished(() => {
+      root.style.removeProperty("--zoom");
+    });
+    render(<Switch aria-label="Sound" defaultChecked />);
+    const { track, thumb } = parts();
+
+    expect([rect(track).width, rect(track).height]).toEqual([64, 36]);
+    // All but the border, which stays a pixel.
+    expect(rect(thumb).height).toBe(26);
+    expect(rect(track).right - rect(thumb).right).toBeCloseTo(5, 0);
   });
 
   it("fills the track when on, so on and off differ by more than where the thumb is", async () => {
@@ -39,6 +93,7 @@ describe("Switch", () => {
     const off = getComputedStyle(track).backgroundColor;
 
     await user.click(track);
+    await animationsDone(track);
 
     expect(getComputedStyle(track).backgroundColor).not.toBe(off);
   });

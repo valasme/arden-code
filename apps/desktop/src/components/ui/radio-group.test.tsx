@@ -1,5 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
+import type { ReactNode } from "react";
+
+import { MotionFor } from "@/features/settings/MotionFromSettings";
+import { holdMotion, movesOf } from "@/test/animations";
+import { boxOf, mark, markUntilOn } from "@/test/slidingMark";
 
 import { RadioGroup, RadioGroupButton, RadioGroupItem } from "./radio-group";
 
@@ -170,5 +175,99 @@ describe("RadioGroup", () => {
       { start: false, end: false, line: "0px" },
       { start: false, end: true, line: "0px" },
     ]);
+  });
+});
+
+/** A row of joined buttons, under a line of text that can grow. */
+function Themes({ above, chosen }: { above?: ReactNode; chosen?: string }) {
+  return (
+    <>
+      <p>{above}</p>
+      <RadioGroup
+        aria-label="Theme"
+        className="flex w-auto gap-0"
+        {...(chosen === undefined ? { defaultValue: "light" } : { value: chosen })}
+      >
+        <RadioGroupButton value="light">Light</RadioGroupButton>
+        <RadioGroupButton value="dark">Dark</RadioGroupButton>
+        <RadioGroupButton value="system">Same as Windows</RadioGroupButton>
+      </RadioGroup>
+    </>
+  );
+}
+
+describe("The mark of the chosen option", () => {
+  it("covers its button and no more", () => {
+    render(<Themes chosen="dark" />, { wrapper: MotionFor });
+
+    // The line on its left belongs to the button before it.
+    expect(mark()).toEqual(boxOf(radio("Dark")));
+  });
+
+  it("slides to the option chosen next, from the one before", async () => {
+    const user = userEvent.setup();
+    render(<Themes />, { wrapper: MotionFor });
+    const before = mark();
+
+    await user.click(radio("Same as Windows"));
+    const drawn = await markUntilOn(() => radio("Same as Windows"));
+
+    const between = drawn.filter(
+      ({ left }) => left > before.left + 1 && left < boxOf(radio("Same as Windows")).left - 1,
+    );
+    expect(between, "it is on its way").not.toEqual([]);
+    expect(mark()).toEqual(boxOf(radio("Same as Windows")));
+  });
+
+  it("is on the option at once with reduced motion", async () => {
+    const user = userEvent.setup();
+    render(
+      <MotionFor reduced>
+        <Themes />
+      </MotionFor>,
+    );
+
+    await user.click(radio("Same as Windows"));
+
+    expect(await markUntilOn(() => radio("Same as Windows"))).toEqual([
+      boxOf(radio("Same as Windows")),
+    ]);
+  });
+
+  it("stays on its button when the page moves the row", async () => {
+    const { rerender } = render(<Themes chosen="dark" above="Colors" />, { wrapper: MotionFor });
+    await markUntilOn(() => radio("Dark"));
+    const before = mark();
+
+    rerender(
+      <Themes
+        chosen="dark"
+        above={<span className="block h-20">Colors, and a word on them</span>}
+      />,
+    );
+
+    expect(mark().top).toBeGreaterThan(before.top + 20);
+    expect(await markUntilOn(() => radio("Dark"))).toEqual([boxOf(radio("Dark"))]);
+  });
+
+  it("is a dot that grows in the circle of a radio button", async () => {
+    const user = userEvent.setup();
+    renderScopes({ chosen: "project" });
+    expect(document.getAnimations(), "it rests at first").toEqual([]);
+    await holdMotion();
+
+    await user.click(radio("local"));
+
+    const dot = await waitFor(() => {
+      const found = radio("local").querySelector("[data-slot=radio-group-indicator]");
+      if (!found) throw new Error("it has no dot");
+      expect(movesOf(found)).toEqual([
+        { property: "scale", duration: 160, curve: "cubic-bezier(0, 0, 0, 1)" },
+      ]);
+      return found;
+    });
+    expect(dot.getBoundingClientRect().width).toBe(0);
+    for (const move of dot.getAnimations()) move.finish();
+    expect(dot.getBoundingClientRect().width).toBe(14);
   });
 });

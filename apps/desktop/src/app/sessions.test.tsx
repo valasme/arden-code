@@ -641,7 +641,9 @@ describe("Sending a message", () => {
       expect(rust.stops()).toHaveLength(1);
     });
     rust.emit({ type: "stopped", turnId: "turn-1" });
-    expect(await screen.findByRole("button", { name: "Send" })).toBeVisible();
+    const send = await screen.findByRole("button", { name: "Send" });
+    await animationsDone(document.body);
+    expect(send).toBeVisible();
   });
 
   it("stores the time in UTC and shows it in local time", async () => {
@@ -669,7 +671,7 @@ describe("Sending a message", () => {
     await screen.findByText("The Demo agent is replying…");
     rust.emit(delta("A reply."));
     await screen.findByText("A reply.");
-    // The session's row fades in once it is listed (ADR 0054); axe reads it once it is drawn in
+    // The session's row fades in once it is listed (ADR 0110); axe reads it once it is drawn in
     // full, not at the low opacity of its first frames.
     await within(sidebar()).findByRole("link", { name: "hello" });
     await motionDone(sidebar());
