@@ -498,6 +498,8 @@ struct Inner {
     /// The place in Pinned of each session archiving unpinned, for Undo to put back (ADR 0094).
     /// Kept in memory only: the notice that offers Undo does not outlast the app.
     archived_pins: HashMap<String, u64>,
+    /// Whether agents worked when the listener was last told (`Shared::tell_working`).
+    working: bool,
     database: Database,
 }
 
@@ -521,6 +523,15 @@ struct RewindTarget {
 }
 
 impl Inner {
+    /// Whether an agent works in any session: see [`SessionStore::working`].
+    fn working(&self) -> bool {
+        self.background.values().any(BackgroundWork::working)
+            || self
+                .sessions
+                .iter()
+                .any(|entry| entry.session.turns.iter().any(Turn::working))
+    }
+
     fn next_number(&mut self) -> u64 {
         self.last_id += 1;
         self.last_id
@@ -988,10 +999,15 @@ pub enum SessionEvent {
 /// Hears what the store tells about its sessions, from whichever thread it happens on.
 pub type SessionEventListener = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 
+/// Hears that agents started or stopped working, from whichever thread it happens on. It asks
+/// [`SessionStore::working`] which: two changes at once can reach it in either order.
+pub type WorkingListener = Arc<dyn Fn() + Send + Sync>;
+
 /// What the store shares with its agents, which tell it about sessions from their own threads.
 struct Shared {
     inner: Mutex<Inner>,
     listener: Mutex<Option<SessionEventListener>>,
+    working_listener: Mutex<Option<WorkingListener>>,
     /// The driver of each agent, which the store hands each session's work to.
     agents: Agents,
     /// Called while a session's turns are read from the file, for a test to use the store then.
@@ -1018,6 +1034,27 @@ impl Shared {
         }
     }
 
+    /// Tells the listener for it, if there is one, when agents started or stopped working since it
+    /// was last told, with no lock held. Called after each change that can make them.
+    fn tell_working(&self) {
+        {
+            let mut inner = self.lock();
+            let working = inner.working();
+            if inner.working == working {
+                return;
+            }
+            inner.working = working;
+        }
+        let listener = self
+            .working_listener
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(listener) = listener {
+            listener();
+        }
+    }
+
     /// Keeps what an agent says about a session, and tells the listener what changed.
     fn hear(self: &Arc<Self>, session_id: &str, change: SessionChange) {
         let event = match change {
@@ -1034,6 +1071,7 @@ impl Shared {
                         return;
                     }
                 };
+                self.tell_working();
                 // Told before any of its events.
                 self.tell(SessionEvent::TurnStarted {
                     session_id: session_id.to_owned(),
@@ -1073,13 +1111,15 @@ impl Shared {
                 }
             }
             SessionChange::BackgroundWorkChanged(work) => {
-                match self.lock().keep_background_work(session_id, &work) {
-                    Ok(true) => SessionEvent::BackgroundWorkChanged {
-                        session_id: session_id.to_owned(),
-                        work,
-                    },
-                    // As it was, or the work of a session that is gone.
-                    Ok(false) | Err(_) => return,
+                let kept = self.lock().keep_background_work(session_id, &work);
+                // As it was, or the work of a session that is gone.
+                if !matches!(kept, Ok(true)) {
+                    return;
+                }
+                self.tell_working();
+                SessionEvent::BackgroundWorkChanged {
+                    session_id: session_id.to_owned(),
+                    work,
                 }
             }
             SessionChange::PermissionModeRefused { kept, reason } => {
@@ -1149,9 +1189,11 @@ impl SessionStore {
                 side_asked: 0,
                 background: HashMap::new(),
                 archived_pins: HashMap::new(),
+                working: false,
                 database,
             }),
             listener: Mutex::new(None),
+            working_listener: Mutex::new(None),
             agents,
             #[cfg(test)]
             while_reading: Mutex::new(None),
@@ -1179,6 +1221,23 @@ impl SessionStore {
         *self
             .shared
             .listener
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(listener);
+    }
+
+    /// Whether an agent works, in any session: a reply runs and does not wait for the person, or a
+    /// subagent, a workflow or an MCP call runs in the background (ADR 0111).
+    #[must_use]
+    pub fn working(&self) -> bool {
+        self.lock().working()
+    }
+
+    /// Has `listener` hear each time agents start or stop working, in place of whoever heard it
+    /// before.
+    pub fn on_working_changed(&self, listener: WorkingListener) {
+        *self
+            .shared
+            .working_listener
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(listener);
     }
@@ -1455,6 +1514,7 @@ impl SessionStore {
             inner.last_open = None;
         }
         drop(inner);
+        self.shared.tell_working();
         for (session_id, agent) in &removed {
             self.agents().of(*agent).end(session_id);
         }
@@ -1849,6 +1909,7 @@ impl SessionStore {
             inner.last_open = None;
         }
         drop(inner);
+        self.shared.tell_working();
         self.agents().of(entry.session.agent).end(session_id);
         Ok(())
     }
@@ -2405,6 +2466,8 @@ impl SessionStore {
         entry.session.folder_changes = header.folder_changes;
         entry.order.used = used;
         entry.session.turns.push(turn.clone());
+        drop(inner);
+        self.shared.tell_working();
         Ok(turn)
     }
 
@@ -2416,6 +2479,15 @@ impl SessionStore {
     /// Returns [`StoreError::NotSaved`] when the turn that ended cannot be written. The event is
     /// recorded in memory all the same.
     pub fn apply(&self, session_id: &str, event: &TurnEvent) -> Result<(), StoreError> {
+        let applied = self.record(session_id, event);
+        // More text never changes it, and comes many times a second (#334).
+        if !matches!(event, TurnEvent::TextDelta { .. }) {
+            self.shared.tell_working();
+        }
+        applied
+    }
+
+    fn record(&self, session_id: &str, event: &TurnEvent) -> Result<(), StoreError> {
         let mut inner = self.lock();
         let last_id = inner.last_id;
         let Inner {
@@ -8074,5 +8146,258 @@ mod tests {
             store.saved_turn(&id, "turn-gone"),
             Err(StoreError::UnknownTurn)
         );
+    }
+
+    /// A session of the Demo agent with a running reply, in a store that counts how often it told
+    /// that agents started or stopped working.
+    fn replying() -> (SessionStore, String, String, impl Fn() -> usize) {
+        let store = store();
+        let told = count_working_changes(&store);
+        let id = demo_session(&store);
+        let turn = store.start_turn(&id, "work").expect("a turn").id;
+        (store, id, turn, told)
+    }
+
+    fn demo_session(store: &SessionStore) -> String {
+        store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Demo.into())
+            .expect("a session")
+            .id
+    }
+
+    fn count_working_changes(store: &SessionStore) -> impl Fn() -> usize + use<> {
+        let told = Arc::new(Mutex::new(0));
+        let count = told.clone();
+        store.on_working_changed(Arc::new(move || {
+            *count.lock().expect("the count") += 1;
+        }));
+        move || *told.lock().expect("the count")
+    }
+
+    fn added(turn_id: &str, item: Item) -> TurnEvent {
+        TurnEvent::ItemAdded {
+            turn_id: turn_id.to_owned(),
+            item,
+        }
+    }
+
+    fn approval(state: ApprovalState) -> Item {
+        Item::Approval {
+            id: "ask".into(),
+            tool_call_id: Some("call-1".into()),
+            action: crate::model::ApprovalAction::RunCommand,
+            subject: "npm test".into(),
+            detail: None,
+            rule: None,
+            folder: None,
+            state,
+        }
+    }
+
+    #[test]
+    fn agents_work_from_a_message_until_its_reply_ends_and_each_change_is_told_once() {
+        type End = fn(String) -> TurnEvent;
+        let ends: [End; 3] = [
+            |turn_id| TurnEvent::Finished { turn_id },
+            |turn_id| TurnEvent::Failed { turn_id },
+            |turn_id| TurnEvent::Stopped { turn_id },
+        ];
+        for end in ends {
+            let idle = store();
+            assert!(!idle.working(), "nothing was asked yet");
+
+            let (store, id, turn, told) = replying();
+            assert!(store.working());
+            for event in [
+                added(
+                    &turn,
+                    Item::Text {
+                        id: "text".into(),
+                        text: String::new(),
+                    },
+                ),
+                TurnEvent::TextDelta {
+                    turn_id: turn.clone(),
+                    item_id: "text".into(),
+                    text: "Hello".into(),
+                },
+            ] {
+                store.apply(&id, &event).expect("kept");
+            }
+            assert!(store.working());
+            assert_eq!(told(), 1, "it started once");
+
+            store.apply(&id, &end(turn)).expect("kept");
+
+            assert!(!store.working());
+            assert_eq!(told(), 2);
+        }
+    }
+
+    #[test]
+    fn a_reply_that_waits_for_the_person_does_not_work_until_it_is_answered() {
+        use crate::model::{PlanState, QuestionState};
+        let questions = |state| Item::Questions {
+            id: "ask".into(),
+            tool_call_id: None,
+            questions: Vec::new(),
+            answers: Vec::new(),
+            state,
+        };
+        let plan = |state| Item::Plan {
+            id: "ask".into(),
+            tool_call_id: None,
+            plan: None,
+            feedback: None,
+            state,
+        };
+        for (asks, answered) in [
+            (
+                approval(ApprovalState::Waiting),
+                approval(ApprovalState::Allowed),
+            ),
+            (
+                questions(QuestionState::Waiting),
+                questions(QuestionState::Answered),
+            ),
+            (
+                plan(PlanState::Waiting),
+                plan(PlanState::StartedAcceptingEdits),
+            ),
+        ] {
+            let (store, id, turn, told) = replying();
+
+            store.apply(&id, &added(&turn, asks)).expect("kept");
+            assert!(!store.working(), "it waits");
+            store.apply(&id, &added(&turn, answered)).expect("kept");
+
+            assert!(store.working(), "it was answered");
+            assert_eq!(told(), 3);
+        }
+    }
+
+    #[test]
+    fn a_reply_waits_even_while_other_tool_calls_look_like_they_run() {
+        // Claude asks for two commands at once: the second stands as running, and only starts once
+        // the first is allowed.
+        let (store, id, turn, _told) = replying();
+        for call in ["call-1", "call-2"] {
+            let call = Item::ToolCall {
+                id: call.into(),
+                name: "Bash".into(),
+                input: "npm test".into(),
+                status: crate::model::ToolStatus::Running,
+                output: None,
+            };
+            store.apply(&id, &added(&turn, call)).expect("kept");
+        }
+
+        store
+            .apply(&id, &added(&turn, approval(ApprovalState::Waiting)))
+            .expect("kept");
+
+        assert!(!store.working());
+    }
+
+    #[test]
+    fn agents_work_while_any_session_does() {
+        let (store, waits, turn, told) = replying();
+        let runs = demo_session(&store);
+        let other = store.start_turn(&runs, "work too").expect("a turn").id;
+
+        store
+            .apply(&waits, &added(&turn, approval(ApprovalState::Waiting)))
+            .expect("kept");
+        assert!(store.working(), "the other session works");
+        assert_eq!(told(), 1);
+        store
+            .apply(&runs, &TurnEvent::Finished { turn_id: other })
+            .expect("kept");
+
+        assert!(!store.working(), "the one left only waits");
+        assert_eq!(told(), 2);
+    }
+
+    #[test]
+    fn background_work_counts_as_working_except_commands_which_may_never_end() {
+        use crate::background::TaskKind;
+        for (kind, works) in [
+            (TaskKind::Subagent, true),
+            (TaskKind::Workflow, true),
+            (TaskKind::McpCall, true),
+            (TaskKind::Command, false),
+            (TaskKind::Other, false),
+        ] {
+            let (store, _demo, claude) = recorded();
+            let told = count_working_changes(&store);
+            let id = store
+                .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+                .expect("a session")
+                .id;
+            let mut running = work_of(&["t1"], &[]);
+            running.running[0].kind = kind;
+
+            claude.report(&id, SessionChange::BackgroundWorkChanged(running));
+            assert_eq!(store.working(), works, "{kind:?} runs");
+            claude.report(
+                &id,
+                SessionChange::BackgroundWorkChanged(work_of(&[], &["t1"])),
+            );
+
+            assert!(!store.working(), "{kind:?} ended");
+            assert_eq!(told(), if works { 2 } else { 0 });
+        }
+    }
+
+    #[test]
+    fn a_turn_the_agent_started_by_itself_counts_as_working() {
+        let (store, _demo, claude) = recorded();
+        let told = count_working_changes(&store);
+        let id = store
+            .create_session(playground::PLAYGROUND_ID, AgentKind::Claude.into())
+            .expect("a session")
+            .id;
+
+        claude.report(
+            &id,
+            SessionChange::TurnStartedByItself {
+                id: "t1".into(),
+                summaries: Vec::new(),
+            },
+        );
+
+        // It runs and ends on a thread of its own.
+        crate::test_support::until("its end", Duration::from_secs(10), || {
+            if told() == 2 { Ok(()) } else { Err(told()) }
+        });
+        assert!(!store.working());
+    }
+
+    #[test]
+    fn a_session_deleted_or_removed_with_its_project_works_no_more() {
+        use crate::background::TaskKind;
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        for with_its_project in [false, true] {
+            let (store, _demo, claude) = recorded();
+            let project = trusted_project(&store, folder.path());
+            let id = store
+                .create_session(&project.id, AgentKind::Claude.into())
+                .expect("a session")
+                .id;
+            store.start_turn(&id, "work").expect("a turn");
+            let mut running = work_of(&["t1"], &[]);
+            running.running[0].kind = TaskKind::Subagent;
+            claude.report(&id, SessionChange::BackgroundWorkChanged(running));
+            let told = count_working_changes(&store);
+
+            if with_its_project {
+                store.remove_project(&project.id).expect("removed");
+            } else {
+                store.delete(&id).expect("deleted");
+            }
+
+            assert!(!store.working());
+            assert_eq!(told(), 1);
+        }
     }
 }
