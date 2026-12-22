@@ -11,14 +11,14 @@ import { useRememberedLayout } from "@/features/settings/useRememberedLayout";
 import { useSettings } from "@/features/settings/useSettings";
 import { narrowest, type SidePanel, useLayoutStore } from "@/state/layout";
 
+import { usePanelSlides, type Widths } from "./usePanelSlides";
+
 /** The panels of the window, by the ids the resizable group knows them by. */
 export const panelIds = {
   sidebar: "sidebar",
   session: "session-view",
   inspector: "inspector",
 } as const;
-
-type Widths = Readonly<Record<SidePanel, number>>;
 
 const none: Widths = { sidebar: 0, inspector: 0 };
 const sidePanels = ["sidebar", "inspector"] as const satisfies readonly SidePanel[];
@@ -98,18 +98,39 @@ export function useSidePanels() {
   const live = useRef<Widths>(none);
   const settled = useRef<Widths>(none);
   const byHandle = useRef(false);
+  // The room and the page as the panels were last fitted to them.
+  const fitted = useRef({ room: Number.NaN, sessionOpen: false });
+  const fitting = useRef(false);
+  const { slidePanels, stopSlides, ...slides } = usePanelSlides({ sidebar, inspector });
 
   useLayoutEffect(() => {
     own.current = { sidebar: layout.sidebarWidth, inspector: layout.inspectorWidth };
   }, [layout.sidebarWidth, layout.inspectorWidth]);
 
   useLayoutEffect(() => {
+    const { sessionOpen } = useLayoutStore.getState();
+    const open = { sidebar, inspector };
     // What a handle just opened or shut goes on from there; the panels are fitted once it ends.
-    if (!byHandle.current && group.current) {
-      settled.current = fit(group.current, room, { sidebar, inspector }, own.current);
+    if (byHandle.current || !group.current) {
+      stopSlides(open);
+    } else {
+      const before = live.current;
+      fitting.current = true;
+      settled.current = fit(group.current, room, open, own.current);
+      fitting.current = false;
+      // Only what the person opened or closed slides. A panel that follows the window's size, or
+      // comes and goes with its page, is there at once.
+      const last = fitted.current;
+      if (last.room === room && last.sessionOpen === sessionOpen) {
+        slidePanels(before, settled.current);
+      } else {
+        stopSlides(open);
+      }
+      live.current = settled.current;
     }
+    fitted.current = { room, sessionOpen };
     byHandle.current = false;
-  }, [group, room, sidebar, inspector]);
+  }, [group, room, sidebar, inspector, slidePanels, stopSlides]);
 
   /** Tells the store of a window that changed size, which it did when this returns true. */
   const measure = () => {
@@ -127,6 +148,7 @@ export function useSidePanels() {
     live.current = widthsIn(changed, useLayoutStore.getState().room);
     // The group moved its panels to fit another window: that opens and shuts nothing.
     if (resized) return;
+    if (!fitting.current) stopSlides(besideIn(useLayoutStore.getState()));
     for (const panel of sidePanels) {
       const open = live.current[panel] > 0;
       if (open === before[panel] > 0) continue;
@@ -156,7 +178,15 @@ export function useSidePanels() {
     }
   };
 
-  return { group, row, startingWidths, measure, onLayoutChange, onLayoutChanged };
+  return {
+    group,
+    row,
+    startingWidths,
+    measure,
+    onLayoutChange,
+    onLayoutChanged,
+    ...slides,
+  };
 }
 
 /** What has the focus in the session view, its message box included, if anything. */

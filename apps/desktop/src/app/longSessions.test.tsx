@@ -224,6 +224,22 @@ async function scrollThrough(element: HTMLElement, steps: number): Promise<numbe
   return durations;
 }
 
+/** How long each frame takes from a change until `ms` later. */
+async function framesAfter(change: () => void, ms: number): Promise<number[]> {
+  const durations: number[] = [];
+  const started = performance.now();
+  let last = started;
+  change();
+  while (last - started < ms) {
+    // oxlint-disable-next-line no-await-in-loop -- each frame follows the one before
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const now = performance.now();
+    durations.push(now - last);
+    last = now;
+  }
+  return durations;
+}
+
 describe("Following a reply as it streams (#132)", () => {
   it("keeps the end of a growing reply in view on the frame it grows, never a frame behind", async () => {
     const user = userEvent.setup();
@@ -328,6 +344,37 @@ describe("Benchmark: a session of 10,000 messages", () => {
     expect(p50).toBeLessThan(40);
     expect(slow).toBeLessThan(frames.length * 0.1);
     expect(rows().length).toBeLessThan(60);
+  }, 60_000);
+
+  it("opens and closes the side panels without dropping many frames (#412)", async ({
+    annotate,
+  }) => {
+    openLongSession(10_000);
+    await screen.findByText("Message number 10000", {}, { timeout: 15_000 });
+    await transcriptStill();
+
+    const first: number[] = [];
+    const rest: number[] = [];
+    for (const name of ["Inspector", "Sidebar", "Sidebar", "Inspector", "Inspector", "Inspector"]) {
+      const toggle = screen.getByRole("button", { name });
+      // A panel travels for 240 ms.
+      // oxlint-disable-next-line no-await-in-loop -- one panel after the other
+      const [one = 0, ...others] = await act(() =>
+        framesAfter(() => {
+          toggle.click();
+        }, 260),
+      );
+      first.push(one);
+      rest.push(...others);
+    }
+
+    const [p50, p95] = [percentile(rest, 0.5), percentile(rest, 0.95)];
+    await annotate(
+      `10,000 messages, a panel opened or closed ${first.length} times: the frame that lays it out p50 ${percentile(first, 0.5).toFixed(1)} ms, the ${rest.length} on its way p50 ${p50.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms`,
+    );
+    expect(p50).toBeLessThan(40);
+    // The session is at its end, where it was, through all of it.
+    expect(distanceFromEnd()).toBeLessThan(2);
   }, 60_000);
 });
 

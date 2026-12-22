@@ -623,6 +623,8 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
   - Three paces, from tokens: **answer** 100 ms (hover, press, a color that changes), **open and close** 160 ms and 120 ms (overlays, disclosures, items, pages, small marks) and **travel** 240 ms (a panel, the message box, the mark of a choice).
   - Controls answer: buttons, links and rows change color and go down 1px when pressed; a switch's thumb and the mark of the chosen option or the open tab slide; a chevron turns with what it opens; Copy becomes a check for two seconds, and Send becomes Stop where it was.
   - Menus, popovers and tooltips fade and slide 0.25rem from their anchor; dialogs fade and scale from 98%; closing is a fade, for every dialog and confirmation, and one closed while it opens turns round where it is. Nothing behind an overlay is blurred; its scrim is a flat tint. A disclosure opens to its height and closes when the person opens or closes it.
+  - The sidebar and the inspector slide in and out when the person opens or closes them, and the session view with them. A panel's width changes once, in one step, and only transforms move after it; toggled again halfway, it turns round. A drag of its edge, a change of the window's size and a panel that comes or goes with its session are not animated.
+  - A page fades in and rises 4 px, as does what another tab of it shows, and it takes clicks and keys all the while; a session shows at once. The sidebar's content slides in from the right with a page's tabs, and from the left with the sessions.
   - A sidebar row moves to its new place when its session is pinned, unpinned or moved up by use; comes in when it is created or unarchived; and fades out when it is archived or deleted, or its project removed.
   - Never moves: the focus outline, the highlight the arrow keys move, text as it is typed or streamed, the window buttons, a drag, the first paint, and a change of theme, zoom or corners.
   - All motion stops when Windows "Animation effects" is off or Reduce motion is on, except a spinner, which keeps turning while something is waited on.
@@ -745,7 +747,7 @@ fails a pull request. [performance.md](performance.md) has the margins, which ro
 | Warm start | ≤ 0.4 s | The same; the gate is on the page's share of it ([ADR 0055](adr/0055-the-warm-start-gate-is-on-the-pages-share.md)) | The Windows CI job |
 | Idle memory (WebView2 included) | ≤ 200 MB | The same | The Windows CI job |
 | Idle CPU | ≈ 0% (no polling timers) | The same, reported only | The Windows CI job |
-| Demo agent streaming | 60 fps with 10,000 messages in a session | [`src/app/longSessions.test.tsx`](../apps/desktop/src/app/longSessions.test.tsx), a component test in Chromium, not the release build | Both CI jobs, in `pnpm test` |
+| Demo agent streaming, and a side panel opening or closing | 60 fps with 10,000 messages in a session | [`src/app/longSessions.test.tsx`](../apps/desktop/src/app/longSessions.test.tsx), a component test in Chromium, not the release build | Both CI jobs, in `pnpm test` |
 | Applying a settings change | < 50 ms | [`src/app/settingsChange.test.tsx`](../apps/desktop/src/app/settingsChange.test.tsx), a component test in Chromium, not the release build | Both CI jobs, in `pnpm test` |
 
 Nothing measures the release build on Linux.

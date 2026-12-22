@@ -37,12 +37,15 @@ export function nextArea(
 const tabbable =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-const element = (area: Area) => document.querySelector<HTMLElement>(`[data-area="${area}"]`);
+/** An area as it can be reached: not the one of a panel on its way out (#412), or under another (#398). */
+const element = (area: Area) =>
+  [...document.querySelectorAll<HTMLElement>(`[data-area="${area}"]`)].find(
+    (each) => each.closest("[inert]") === null,
+  );
 
 /** The areas that are on screen now, in order. */
 export function presentAreas(): Area[] {
   return areaOrder.filter(
-    // An area under the inspector is there but cannot be seen (#398).
     (area) => element(area)?.checkVisibility({ visibilityProperty: true }) === true,
   );
 }

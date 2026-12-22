@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
-import { Page } from "@/components/Page";
+import { Page, PageTab } from "@/components/Page";
 import { PageHeader } from "@/components/PageHeader";
 
 export const Route = createFileRoute("/plugins")({
@@ -18,7 +18,9 @@ function PluginsLayout() {
   return (
     <Page>
       <PageHeader title={t("plugins.title")} description={t("plugins.description")} />
-      <Outlet />
+      <PageTab>
+        <Outlet />
+      </PageTab>
     </Page>
   );
 }

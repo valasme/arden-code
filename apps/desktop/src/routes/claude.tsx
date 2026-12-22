@@ -2,7 +2,7 @@ import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
-import { Page } from "@/components/Page";
+import { Page, PageTab } from "@/components/Page";
 import { PageHeader } from "@/components/PageHeader";
 import { ClaudeCodeProjectMenu } from "@/features/claudeCode/ClaudeCodeProjectMenu";
 
@@ -32,7 +32,9 @@ function ClaudeCodeLayout() {
       <div className="-mt-2 mb-6 flex">
         <ClaudeCodeProjectMenu />
       </div>
-      <Outlet />
+      <PageTab>
+        <Outlet />
+      </PageTab>
     </Page>
   );
 }

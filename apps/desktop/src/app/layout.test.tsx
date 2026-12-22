@@ -8,6 +8,7 @@ import { z } from "zod";
 import { type SettingsTab, settingsTabs } from "@/features/settings/tabs";
 import type { Settings } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
+import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { sessionNamed, startSessionsRust } from "@/test/sessions";
 import { settingsWith } from "@/test/settings";
@@ -172,6 +173,8 @@ function expectShown(shown: { sidebar: boolean; inspector: boolean }) {
 async function drag(name: string, by: number, held?: () => Promise<void>) {
   const user = userEvent.setup();
   const target = handle(name);
+  // A handle is taken where it is: one that comes along with its panel is on its way (#412).
+  await animationsDone(document.body);
   const box = target.getBoundingClientRect();
   const at = (x: number) => ({ clientX: box.x + x, clientY: box.y + box.height / 2 });
   await user.pointer([
@@ -244,6 +247,7 @@ describe("the side panels and the room they have (#398)", () => {
     });
     const covering = inspector();
     if (!covering) throw new Error("the inspector is not on screen");
+    await animationsDone(document.body);
     // What it covers can not be reached until it closes, and it lets nothing past the window.
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
     expect(covering.getBoundingClientRect().right).toBeLessThanOrEqual(500);
@@ -505,6 +509,7 @@ describe("the layout controls in the title bar", () => {
 
       await user.keyboard("{Control>}j{/Control}");
       const covering = await screen.findByRole("complementary", { name: "Inspector" });
+      await animationsDone(document.body);
       expect(pastEdge(covering)).toEqual([]);
       expect(covering.getBoundingClientRect().right).toBeLessThanOrEqual(innerWidth);
 

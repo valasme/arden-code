@@ -11,7 +11,7 @@ export function NotFound() {
   const { t } = useTranslation();
 
   return (
-    <main className="flex flex-col items-start p-6">
+    <main className="flex flex-col items-start p-6 in-data-navigated:page-arrives">
       <PageHeader title={t("notFound.title")} description={t("notFound.message")} focusOnOpen />
       <Link to="/" className="text-sm underline underline-offset-4 hover:no-underline">
         {t("notFound.home")}

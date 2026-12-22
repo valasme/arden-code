@@ -33,6 +33,22 @@
   }
 }
 
+/*
+ * A page, or what a page's tab shows, that takes another's place: it fades in and rises to where it
+ * is, and takes clicks and keys all the while. The old page is gone at once, so the new one is
+ * never quite clear: the window would blink. Only for what comes later, as `arrives`.
+ */
+@utility page-arrives {
+  transition-property: opacity, translate;
+  transition-duration: var(--motion-open-duration);
+  transition-timing-function: var(--motion-open-curve);
+
+  @starting-style {
+    opacity: 20%;
+    translate: 0 4px;
+  }
+}
+
 /* Streamdown's buttons would move all they have, their focus outline too: they answer as any other. */
 .markdown button {
   transition-property: color, background-color;

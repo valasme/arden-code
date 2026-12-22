@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { BlocksIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
+import * as m from "motion/react-m";
 import { useTranslation } from "react-i18next";
 
 import { ClaudeCodeNav } from "@/features/claudeCode/ClaudeCodeNav";
@@ -8,7 +9,10 @@ import { ArchivedLink } from "@/features/sessions/ArchivedLink";
 import { SessionsNav } from "@/features/sessions/SessionsNav";
 import { PluginsNav } from "@/features/plugins/PluginsNav";
 import { firstPluginsTab } from "@/features/plugins/tabs";
+import { useMotionReduced } from "@/features/settings/useMotionReduced";
 import { SettingsNav } from "@/features/settings/SettingsNav";
+import { useHasChanged } from "@/lib/useHasChanged";
+import { intoTheSidebar } from "@/lib/motion";
 import { isClaudeCodePage } from "@/state/claudeCodePage";
 import { isPluginsPage } from "@/state/pluginsPage";
 import { isSettingsPage } from "@/state/settingsPage";
@@ -16,18 +20,24 @@ import { isSettingsPage } from "@/state/settingsPage";
 import { ShortcutHint } from "./ShortcutHint";
 import { sidebarRow } from "./sidebarRow";
 
+/** Which page's tabs the sidebar shows at an address, if any. */
+function pageWithTabs(pathname: string) {
+  if (isSettingsPage(pathname)) return "settings";
+  if (isPluginsPage(pathname)) return "plugins";
+  return isClaudeCodePage(pathname) ? "claudeCode" : undefined;
+}
+
 /**
  * Projects and their sessions, with the ways into Plugins, the Claude Code page and Settings. On a
  * settings page, the Plugins page or the Claude Code page it shows that page's tabs instead, so the
- * window never has two sidebars (ADR 0032, ADR 0053, ADR 0079).
+ * window never has two sidebars (ADR 0032, ADR 0053, ADR 0079). A page's tabs slide in from the
+ * right, and the sessions from the left, as one step further in and back (ADR 0110).
  */
 export function Sidebar({ hidden }: { hidden: boolean }) {
   const { t } = useTranslation();
-  const inSettings = useRouterState({ select: (state) => isSettingsPage(state.location.pathname) });
-  const inPlugins = useRouterState({ select: (state) => isPluginsPage(state.location.pathname) });
-  const inClaudeCode = useRouterState({
-    select: (state) => isClaudeCodePage(state.location.pathname),
-  });
+  const page = useRouterState({ select: (state) => pageWithTabs(state.location.pathname) });
+  const reduced = useMotionReduced();
+  const slides = useHasChanged(page) && !reduced;
 
   return (
     <aside
@@ -35,15 +45,26 @@ export function Sidebar({ hidden }: { hidden: boolean }) {
       aria-label={t("regions.sidebar")}
       hidden={hidden}
       // An icon keeps its size where a row has little room, and the row's words give way (#400).
-      className="@container/sidebar flex h-full min-w-0 flex-col bg-sidebar text-sidebar-foreground [&_svg]:shrink-0"
+      // Clipped, so what slides in is not drawn over the session view.
+      className="@container/sidebar flex h-full min-w-0 flex-col overflow-clip bg-sidebar text-sidebar-foreground [&_svg]:shrink-0"
     >
-      {inSettings || inPlugins || inClaudeCode ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto p-2">
-          {inSettings ? <SettingsNav /> : inPlugins ? <PluginsNav /> : <ClaudeCodeNav />}
-        </div>
+      {page ? (
+        <m.div
+          key={page}
+          {...intoTheSidebar(slides && "2rem")}
+          className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto p-2"
+        >
+          {page === "settings" ? <SettingsNav /> : null}
+          {page === "plugins" ? <PluginsNav /> : null}
+          {page === "claudeCode" ? <ClaudeCodeNav /> : null}
+        </m.div>
       ) : (
         // Every place the sidebar leads to is in its navigation, the ones at its foot too (F-305).
-        <nav aria-label={t("sidebar.navigation")} className="flex min-h-0 flex-1 flex-col">
+        <m.nav
+          {...intoTheSidebar(slides && "-2rem")}
+          aria-label={t("sidebar.navigation")}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto p-2">
             <SessionsNav />
           </div>
@@ -73,7 +94,7 @@ export function Sidebar({ hidden }: { hidden: boolean }) {
               <ShortcutHint command="settings.open" />
             </Link>
           </div>
-        </nav>
+        </m.nav>
       )}
     </aside>
   );

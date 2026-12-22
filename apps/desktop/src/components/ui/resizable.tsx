@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import * as ResizablePrimitive from "react-resizable-panels";
 
 function ResizablePanelGroup({ className, ...props }: ResizablePrimitive.GroupProps) {
@@ -20,9 +20,11 @@ function ResizableHandle({
   withHandle,
   tabStop = true,
   disabled = false,
+  handleRef,
   className,
   ...props
 }: Omit<ResizablePrimitive.SeparatorProps, "elementRef"> & {
+  handleRef?: RefObject<HTMLDivElement | null>;
   withHandle?: boolean;
   /**
    * Whether Tab stops at the handle. The handle of a closed panel is no stop, and still opens it with
@@ -30,12 +32,13 @@ function ResizableHandle({
    */
   tabStop?: boolean;
 }) {
-  const handle = useRef<HTMLDivElement>(null);
+  const own = useRef<HTMLDivElement>(null);
+  const handle = handleRef ?? own;
   // The library takes no `tabIndex`, sets its own as `disabled` changes, and its `disabled` would end
   // the drag that shut the panel.
   useEffect(() => {
     if (handle.current) handle.current.tabIndex = tabStop && !disabled ? 0 : -1;
-  }, [tabStop, disabled]);
+  }, [handle, tabStop, disabled]);
 
   return (
     <ResizablePrimitive.Separator
