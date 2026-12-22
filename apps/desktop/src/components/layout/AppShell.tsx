@@ -1,8 +1,12 @@
 import { Outlet, useMatch, useRouterState } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { AnimatePresence, useIsPresent } from "motion/react";
+import * as m from "motion/react-m";
+import { type ReactNode, type Ref, useEffect, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { overFromTheRight } from "@/lib/motion";
+import { useHasChanged } from "@/lib/useHasChanged";
 import { cn } from "@/lib/utils";
 import { useNavigationHistory } from "@/lib/useNavigationHistory";
 import { DeleteSessionDialog } from "@/features/sessions/DeleteSessionDialog";
@@ -28,6 +32,7 @@ import { TitleBar } from "../TitleBar";
 import { Inspector } from "./Inspector";
 import { LayoutControls } from "./LayoutControls";
 import { Sidebar } from "./Sidebar";
+import { slides } from "./slide";
 import { StatusBar } from "./StatusBar";
 import { panelIds, useFocusUnderInspector, useSidePanels } from "./useSidePanels";
 
@@ -59,6 +64,56 @@ function useSessionInLayout() {
   }, [sessionOpen, setSessionOpen]);
 }
 
+/**
+ * What a side panel holds, which slides in and out of the window with it (#412). On its way out it
+ * is `leaving`, as wide as it was, beside a panel that has no width any more, and out of reach.
+ */
+function SidePanelSlide({
+  ref,
+  side,
+  leaving,
+  children,
+}: {
+  ref: Ref<HTMLDivElement>;
+  side: "left" | "right";
+  leaving: number;
+  children: ReactNode;
+}) {
+  return (
+    <div className="relative z-1 h-full">
+      <div
+        ref={ref}
+        inert={leaving > 0}
+        aria-hidden={leaving > 0 || undefined}
+        className={cn(
+          "h-full",
+          slides,
+          leaving > 0 && "absolute inset-y-0",
+          leaving > 0 && (side === "left" ? "right-0" : "left-0"),
+        )}
+        style={leaving > 0 ? { width: leaving } : undefined}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** The inspector over the session view, where it does not fit beside it (#398). */
+function InspectorOver({ onClose }: { onClose: () => void }) {
+  const present = useIsPresent();
+  return (
+    <m.div
+      {...overFromTheRight}
+      inert={!present}
+      aria-hidden={!present || undefined}
+      className="absolute inset-0"
+    >
+      <Inspector open={present} onClose={onClose} />
+    </m.div>
+  );
+}
+
 /** The frame around every page: title bar, sidebar, page, inspector and status bar. */
 export function AppShell() {
   const { t } = useTranslation();
@@ -73,9 +128,24 @@ export function AppShell() {
   const inspectorCovers = useLayoutStore((state) => state.inspectorCovers);
   const sessionOpen = useLayoutStore((state) => state.sessionOpen);
   const toggleInspector = useLayoutStore((state) => state.toggleInspector);
-  const { group, row, startingWidths, measure, onLayoutChange, onLayoutChanged } = useSidePanels();
+  const {
+    group,
+    row,
+    startingWidths,
+    measure,
+    onLayoutChange,
+    onLayoutChanged,
+    sessionSlide,
+    sidebarSlide,
+    inspectorSlide,
+    sidebarHandle,
+    inspectorHandle,
+    drawn,
+  } = useSidePanels();
   useFocusUnderInspector();
   const { appearance } = useSettings();
+  // The first page is there with the window; the ones after it come in (motion.css).
+  const navigated = useHasChanged(useRouterState({ select: (state) => state.location.pathname }));
   // The panels' sizes when the window opens, kept from then on. A panel whose default size changes
   // registers with its group again, and the group's first report of its size, from before the
   // change, would undo the toggle that changed it.
@@ -100,6 +170,9 @@ export function AppShell() {
           <ResizablePanelGroup
             orientation="horizontal"
             groupRef={group}
+            // What slides is cut off at the window's edge. Clipped, not hidden: the browser would scroll
+            // to what gets the focus on its way in.
+            style={{ overflow: "clip" }}
             onLayoutChange={onLayoutChange}
             onLayoutChanged={onLayoutChanged}
           >
@@ -111,37 +184,53 @@ export function AppShell() {
               collapsible
               collapsedSize="0px"
               groupResizeBehavior="preserve-pixel-size"
+              style={{ overflow: "visible" }}
             >
-              <Sidebar hidden={!sidebarOpen} />
+              <SidePanelSlide ref={sidebarSlide} side="left" leaving={drawn.sidebar.leaving}>
+                <Sidebar hidden={drawn.sidebar.hidden} />
+              </SidePanelSlide>
             </ResizablePanel>
-            <ResizableHandle aria-label={t("regions.resizeSidebar")} tabStop={sidebarOpen} />
+            <ResizableHandle
+              handleRef={sidebarHandle}
+              className={slides}
+              aria-label={t("regions.resizeSidebar")}
+              tabStop={sidebarOpen}
+            />
             <ResizablePanel
               id={panelIds.session}
               minSize={`${narrowest.session}px`}
               // Tells of a window that changed size with no side panel open, which changes no layout.
               onResize={measure}
+              style={{ overflow: "visible" }}
             >
-              <div className="relative h-full">
+              <div ref={sessionSlide} className={cn("relative h-full", slides)}>
                 {/* Under the inspector it stays as it was, scrolled where it was, out of reach. */}
                 <div
                   data-area="session"
+                  data-navigated={navigated || undefined}
                   tabIndex={-1}
                   inert={inspectorCovers}
+                  aria-hidden={inspectorCovers || undefined}
                   className={cn(
-                    "@container/session h-full overflow-auto",
-                    inspectorCovers && "invisible",
+                    "isolate @container/session h-full overflow-auto",
+                    // Drawn until what comes over it is there.
+                    inspectorCovers &&
+                      "invisible transition-[visibility] duration-(--motion-travel-duration) ease-travel",
                   )}
                 >
                   <Outlet />
                 </div>
-                {inspectorCovers ? (
-                  <div className="absolute inset-0">
-                    <Inspector onClose={toggleInspector} />
-                  </div>
+                {/* With its session it goes at once: only the person's own closing slides it out. */}
+                {sessionOpen ? (
+                  <AnimatePresence initial={false}>
+                    {inspectorCovers ? <InspectorOver onClose={toggleInspector} /> : null}
+                  </AnimatePresence>
                 ) : null}
               </div>
             </ResizablePanel>
             <ResizableHandle
+              handleRef={inspectorHandle}
+              className={slides}
               aria-label={t("regions.resizeInspector")}
               tabStop={inspectorOpen && !inspectorCovers}
               disabled={!sessionOpen}
@@ -154,8 +243,13 @@ export function AppShell() {
               collapsible
               collapsedSize="0px"
               groupResizeBehavior="preserve-pixel-size"
+              style={{ overflow: "visible" }}
             >
-              {inspectorCovers ? null : <Inspector hidden={!inspectorOpen} />}
+              <SidePanelSlide ref={inspectorSlide} side="right" leaving={drawn.inspector.leaving}>
+                {inspectorCovers ? null : (
+                  <Inspector open={inspectorOpen} hidden={drawn.inspector.hidden} />
+                )}
+              </SidePanelSlide>
             </ResizablePanel>
           </ResizablePanelGroup>
         </div>

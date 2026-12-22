@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
-import { Page } from "@/components/Page";
+import { Page, PageTab } from "@/components/Page";
 import { searchStatus, SettingsSearchResults } from "@/features/settings/SettingsSearchResults";
 import { useSettingsPageStore } from "@/state/settingsPage";
 
@@ -21,7 +21,7 @@ function SettingsLayout() {
 
   return (
     <Page>
-      {searching ? <SettingsSearchResults query={query} /> : <Outlet />}
+      <PageTab>{searching ? <SettingsSearchResults query={query} /> : <Outlet />}</PageTab>
       <p role="status" className="sr-only">
         {searchStatus(query, t)}
       </p>

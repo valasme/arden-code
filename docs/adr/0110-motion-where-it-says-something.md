@@ -34,9 +34,14 @@ one this record changes.
   opens. Copy becomes a check for two seconds, and Send becomes Stop where it was.
 - **Panels travel by transform.** A panel's width changes once, in one step; then the panel and the session view slide
   from where they were. Nothing is laid out on the way, which answers ADR 0054's objection. Toggled again halfway, it
-  turns around. A drag of a panel's edge follows the pointer and is never animated.
-- **A page fades in and rises 4px.** The old one is gone at once, and the new one takes clicks and keys from its first
-  frame.
+  turns around. A drag of a panel's edge follows the pointer and is never animated. Only what the person opened or closed
+  slides: a panel that comes or goes with the window's size, or with its session, does so at once. In a small window the
+  inspector slides over the session view, which stays drawn until it is covered. A panel on its way out is `inert` at
+  once, and F6 passes it over.
+- **A page fades in and rises 4px,** and so does what another tab of it shows, under a title that stays. The old one is
+  gone at once, and the new one takes clicks and keys from its first frame. It starts at a fifth of its opacity, as the
+  window would blink if it started clear. The sidebar's content slides in beside it the same way: from the right going
+  into a page, from the left coming back to the sessions. A session, and the welcome state, show at once.
 - **In a session, what arrives while it is open comes in:** a turn, an item, a question, an approval, a plan. What was
   there when it opened does not.
 - **A list shows what changed in it:** a row that comes, moves or leaves. One that leaves is `inert` at once. Searching,
@@ -48,8 +53,9 @@ one this record changes.
 - **Two tools, as before.** CSS moves what has its states in the page; Motion moves what React adds, removes or
   rearranges. The rules are in one place each, `styles/motion.css` and `lib/motion.ts`, with the same values, which a
   test compares.
-- **Reduced motion ends all of it at once but a spinner,** as in ADR 0054: in CSS through `data-motion="reduce"`, in
-  Motion through `MotionConfig`.
+- **Reduced motion ends all of it at once but a spinner,** as in ADR 0054: in CSS through `data-motion="reduce"`. In
+  Motion it is now the switch for the whole page, `MotionGlobalConfig.skipAnimations`, and no longer `MotionConfig`: an
+  element keeps what that said when it was first drawn, so a row drawn before the setting changed went on moving.
 - **The checks change sides.** They no longer ask where a transition is but what it is made of: a source check fails on
   a duration or a curve that is not a token, on `transition-all` and its like, which would move the focus outline, and
   on a Motion transition outside `lib/motion.ts`. Browser tests open every page and check that its first paint is still,

@@ -7,9 +7,12 @@ import { ChangesPane } from "@/features/changes/ChangesPane";
  * terminal later. Hidden by default. Its header lines up with the session view's.
  */
 export function Inspector({
+  open,
   hidden = false,
   onClose,
 }: {
+  /** Whether the person has it open. On its way out it is not, and still drawn (#412). */
+  open: boolean;
   hidden?: boolean;
   /** Closes it, for a button of its own while it covers the session view (#398). */
   onClose?: () => void;
@@ -23,7 +26,7 @@ export function Inspector({
       hidden={hidden}
       className="flex h-full min-w-0 flex-col bg-sidebar text-sidebar-foreground"
     >
-      <ChangesPane shown={!hidden} onClose={onClose} />
+      <ChangesPane shown={open} onClose={onClose} />
     </aside>
   );
 }

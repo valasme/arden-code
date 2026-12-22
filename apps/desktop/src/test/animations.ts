@@ -61,13 +61,22 @@ export async function holdMotion(): Promise<void> {
   });
 }
 
-/** What of an element is changing over time, by its transitions: which property, for how long, and how. */
+/** What an animation of Motion's changes: its keyframes name it. */
+function movedByMotion({ effect }: Animation) {
+  const keyframes = effect instanceof KeyframeEffect ? effect.getKeyframes() : [];
+  const about = new Set(["offset", "computedOffset", "easing", "composite"]);
+  return Object.keys(keyframes.at(-1) ?? {})
+    .filter((name) => !about.has(name))
+    .join(" ");
+}
+
+/** What of an element CSS or Motion is changing over time: which property, for how long, and how. */
 export function movesOf(element: Element) {
   return element
     .getAnimations()
-    .filter((each) => each instanceof CSSTransition)
+    .filter((each) => !(each instanceof CSSAnimation))
     .map((each) => ({
-      property: each.transitionProperty,
+      property: each instanceof CSSTransition ? each.transitionProperty : movedByMotion(each),
       duration: each.effect?.getComputedTiming().duration,
       curve: each.effect?.getComputedTiming().easing,
     }));

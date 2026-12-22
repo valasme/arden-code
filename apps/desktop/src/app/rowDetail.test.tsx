@@ -214,7 +214,7 @@ describe("Row detail (#239)", () => {
     const user = userEvent.setup();
     const rust = startSessionsRust({ rowDetail: "details" });
     renderApp();
-    await within(await findSidebar()).findByRole("button", { name: /New session/ });
+    await within(await findSidebar()).findByRole("button", { name: /^New session(?! in)/ });
 
     await user.keyboard("{Control>}k{/Control}");
     await user.type(await screen.findByRole("combobox"), "Next row detail{Enter}");

@@ -37,3 +37,26 @@ export const listRow = {
   initial: { opacity: 0 },
   animate: { opacity: 1 },
 } as const;
+
+/**
+ * What takes the place of the sidebar's content: it slides in from its side, `from` away, and is
+ * there to read before it stops. The old content is gone at once, so the new is never quite clear.
+ * Spread on an `m.div` or `m.nav`, with `false` for what is there at first.
+ */
+export const intoTheSidebar = (from: string | false) =>
+  ({
+    initial: from !== false && { opacity: 0.2, transform: `translateX(${from})` },
+    animate: { opacity: 1, transform: "none" },
+    transition: { ...travelling, opacity: opening },
+  }) as const;
+
+/**
+ * The inspector where it lies over the session view: it slides in from the right of the window, and
+ * back out. Spread on an `m.div` as wide as the session view, inside `AnimatePresence`.
+ */
+export const overFromTheRight = {
+  initial: { transform: "translateX(100%)" },
+  animate: { transform: "translateX(0%)" },
+  exit: { transform: "translateX(100%)" },
+  transition: travelling,
+} as const;
