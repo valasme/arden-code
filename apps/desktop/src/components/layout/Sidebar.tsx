@@ -51,7 +51,7 @@ export function Sidebar({ hidden }: { hidden: boolean }) {
             <ArchivedLink />
             <Link to="/plugins/$tab" params={{ tab: firstPluginsTab }} className={sidebarRow}>
               <BlocksIcon aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.5} />
-              {t("sidebar.plugins")}
+              <span className="truncate">{t("sidebar.plugins")}</span>
               <ShortcutHint command="plugins.open" />
             </Link>
             <Link to="/claude/$tab" params={{ tab: firstClaudeCodeTab }} className={sidebarRow}>
@@ -60,7 +60,7 @@ export function Sidebar({ hidden }: { hidden: boolean }) {
                 className="size-4 text-muted-foreground"
                 strokeWidth={1.5}
               />
-              {t("sidebar.claudeCode")}
+              <span className="truncate">{t("sidebar.claudeCode")}</span>
               <ShortcutHint command="claudeCode.open" />
             </Link>
             <Link to="/settings/$tab" params={{ tab: "general" }} className={sidebarRow}>
@@ -69,7 +69,7 @@ export function Sidebar({ hidden }: { hidden: boolean }) {
                 className="size-4 text-muted-foreground"
                 strokeWidth={1.5}
               />
-              {t("sidebar.settings")}
+              <span className="truncate">{t("sidebar.settings")}</span>
               <ShortcutHint command="settings.open" />
             </Link>
           </div>

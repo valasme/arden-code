@@ -2,6 +2,7 @@ import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
+import { Page } from "@/components/Page";
 import { PageHeader } from "@/components/PageHeader";
 import { ClaudeCodeProjectMenu } from "@/features/claudeCode/ClaudeCodeProjectMenu";
 
@@ -18,22 +19,20 @@ export const Route = createFileRoute("/claude")({
 });
 
 /**
- * The Claude Code page (ADR 0079): laid out like the Plugins page, a centered column that scrolls
- * by itself, its search and tabs in the sidebar, and under the title the message box's project
- * menu, for the project whose configuration it shows.
+ * The Claude Code page (ADR 0079): laid out like the Plugins page, its search and tabs in the
+ * sidebar, and under the title the message box's project menu, for the project whose configuration
+ * it shows.
  */
 function ClaudeCodeLayout() {
   const { t } = useTranslation();
 
   return (
-    <main className="h-full overflow-y-auto [scrollbar-gutter:stable]">
-      <div className="mx-auto max-w-[48rem] px-6 pt-8 pb-12">
-        <PageHeader title={t("claudeCode.title")} description={t("claudeCode.description")} />
-        <div className="-mt-2 mb-6 flex">
-          <ClaudeCodeProjectMenu />
-        </div>
-        <Outlet />
+    <Page>
+      <PageHeader title={t("claudeCode.title")} description={t("claudeCode.description")} />
+      <div className="-mt-2 mb-6 flex">
+        <ClaudeCodeProjectMenu />
       </div>
-    </main>
+      <Outlet />
+    </Page>
   );
 }

@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { z } from "zod";
 
-import { expect, launchApp, test } from "./fixtures";
+import { ask, expect, launchApp, test } from "./fixtures";
 
 const settingsFile = z.object({
   general: z.object({ onStartup: z.string(), checkForUpdates: z.boolean() }),
@@ -129,6 +129,7 @@ test.describe("appearance and general settings in the real app", () => {
       try {
         const inspector = first.page.getByRole("complementary", { name: "Inspector" });
         const toggle = first.page.getByRole("button", { name: "Inspector", exact: true });
+        await expect(await ask(first.page, "Hello")).toBeVisible();
         await expect.poll(() => sidebarWidth(first.page)).toBeCloseTo(480, 0);
 
         await toggle.click();

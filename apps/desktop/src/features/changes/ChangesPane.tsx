@@ -18,8 +18,8 @@ import { ChangedFileRow } from "./ChangedFileRow";
 import { changesQuery, useChanges } from "./useChanges";
 
 /**
- * The project of the open session: none when no session is open, and while its session is still
- * being read, whether it is, and what went wrong reading it.
+ * The project of the open session, once it has been read: whether it is still being read, and what
+ * went wrong reading it.
  */
 function useOpenProject(): { project?: Project | undefined; reading: boolean; error: unknown } {
   const sessionId = useRepliesStore((state) => state.sessionId);
@@ -105,9 +105,7 @@ export function ChangesPane({
       <div className="min-h-0 flex-1 overflow-y-auto" aria-busy={reading || changes.isFetching}>
         {error ? (
           <ErrorNote error={toAppError(error)} className="p-4 text-xs" />
-        ) : reading ? null : project === undefined ? (
-          <Quiet>{t("changes.empty.noSession")}</Quiet>
-        ) : changes.error ? (
+        ) : project === undefined ? null : changes.error ? (
           <ErrorNote error={toAppError(changes.error)} className="p-4 text-xs" />
         ) : changes.data === undefined ? null : changes.data.state === "files" ? (
           changes.data.files.length === 0 ? (

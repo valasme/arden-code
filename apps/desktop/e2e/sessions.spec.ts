@@ -3,23 +3,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import type { Locator, Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { z } from "zod";
 
-import { expect, launchApp, openDevPage, test } from "./fixtures";
-
-/** Starts a session, sends a message, and returns the session view. */
-async function ask(page: Page, message: string) {
-  await expect(page.getByRole("main")).toBeVisible();
-  // On the welcome state, New session goes to its message box, and sending starts the session
-  // (#210); in a session that has turns, it starts a new one.
-  await page.keyboard.press("Control+N");
-  const box = page.getByRole("textbox", { name: "Message" });
-  await expect(box).toBeFocused();
-  await box.fill(message);
-  await box.press("Enter");
-  return page.getByRole("main", { name: "Session" });
-}
+import { ask, expect, launchApp, openDevPage, test } from "./fixtures";
 
 /** The reply is over when the last line of the Demo agent's text has arrived. */
 async function untilTheReplyEnds(session: Locator) {

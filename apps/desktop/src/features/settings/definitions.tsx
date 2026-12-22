@@ -31,13 +31,22 @@ interface ControlProps {
   change: ReturnType<typeof useChangeSetting>;
 }
 
+/** The groups Appearance shows its settings in, each under its heading, in this order (#408). */
+export const appearanceGroups = ["theme", "text", "motion", "window", "sessions"] as const;
+
+type AppearanceGroup = (typeof appearanceGroups)[number];
+
+/** Where a setting lives: a tab, and in Appearance a group of it. */
+type Place =
+  | { tab: "appearance"; group: AppearanceGroup }
+  | { tab: Exclude<SettingsTab, "appearance">; group?: never };
+
 /**
  * One setting, described once: where it lives, how it is named, how to tell whether it still has
  * its default, and its control. The tabs, the search and the reset button all read this.
  */
-export interface SettingDefinition {
+export type SettingDefinition = Place & {
   id: string;
-  tab: SettingsTab;
   key: SettingKey;
   labelKey: ParseKeys;
   descriptionKey: ParseKeys;
@@ -46,7 +55,7 @@ export interface SettingDefinition {
   Control: (props: ControlProps) => ReactNode;
   /** A note across the foot of the setting's row, when it has one to give (#130). */
   Note?: (props: ControlProps) => ReactNode;
-}
+};
 
 const same = defaultSettings;
 
@@ -132,6 +141,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
   {
     id: "theme",
     tab: "appearance",
+    group: "theme",
     key: "appearanceTheme",
     labelKey: "settings.appearance.theme.label",
     descriptionKey: "settings.appearance.theme.description",
@@ -156,6 +166,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
   {
     id: "corner-radius",
     tab: "appearance",
+    group: "theme",
     key: "appearanceCornerRadius",
     labelKey: "settings.appearance.cornerRadius.label",
     descriptionKey: "settings.appearance.cornerRadius.description",
@@ -180,6 +191,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
   {
     id: "zoom",
     tab: "appearance",
+    group: "text",
     key: "appearanceZoom",
     labelKey: "settings.appearance.zoom.label",
     descriptionKey: "settings.appearance.zoom.description",
@@ -207,6 +219,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
   {
     id: "follow-text-size",
     tab: "appearance",
+    group: "text",
     key: "appearanceFollowTextSize",
     labelKey: "settings.appearance.followTextSize.label",
     descriptionKey: "settings.appearance.followTextSize.description",
@@ -224,6 +237,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
   {
     id: "code-font-size",
     tab: "appearance",
+    group: "text",
     key: "appearanceCodeFontSize",
     labelKey: "settings.appearance.codeFontSize.label",
     descriptionKey: "settings.appearance.codeFontSize.description",
@@ -251,6 +265,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
   {
     id: "code-ligatures",
     tab: "appearance",
+    group: "text",
     key: "appearanceCodeLigatures",
     labelKey: "settings.appearance.codeLigatures.label",
     descriptionKey: "settings.appearance.codeLigatures.description",
@@ -268,6 +283,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
   {
     id: "reduce-motion",
     tab: "appearance",
+    group: "motion",
     key: "appearanceReduceMotion",
     labelKey: "settings.appearance.reduceMotion.label",
     descriptionKey: "settings.appearance.reduceMotion.description",
@@ -292,6 +308,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
   {
     id: "smooth-scrolling",
     tab: "appearance",
+    group: "motion",
     key: "appearanceSmoothScrolling",
     labelKey: "settings.appearance.smoothScrolling.label",
     descriptionKey: "settings.appearance.smoothScrolling.description",
@@ -317,6 +334,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
   {
     id: "show-status-bar",
     tab: "appearance",
+    group: "window",
     key: "appearanceShowStatusBar",
     labelKey: "settings.appearance.showStatusBar.label",
     descriptionKey: "settings.appearance.showStatusBar.description",
@@ -334,6 +352,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
   {
     id: "transcript-view",
     tab: "appearance",
+    group: "sessions",
     key: "appearanceTranscriptView",
     labelKey: "settings.appearance.transcriptView.label",
     descriptionKey: "settings.appearance.transcriptView.description",
@@ -358,6 +377,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
   {
     id: "row-detail",
     tab: "appearance",
+    group: "sessions",
     key: "appearanceRowDetail",
     labelKey: "settings.appearance.rowDetail.label",
     descriptionKey: "settings.appearance.rowDetail.description",

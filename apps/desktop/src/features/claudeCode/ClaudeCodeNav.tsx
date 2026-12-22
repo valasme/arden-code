@@ -33,7 +33,7 @@ export function ClaudeCodeNav() {
     <>
       <Link to={returnTo} className={sidebarRow}>
         <ArrowLeftIcon aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.5} />
-        {t("claudeCode.back")}
+        <span className="truncate">{t("claudeCode.back")}</span>
       </Link>
       <Input
         type="search"
@@ -55,7 +55,7 @@ export function ClaudeCodeNav() {
                 search={(previous) => previous}
                 className={sidebarRow}
               >
-                {t(`claudeCode.tabs.${tab}`)}
+                <span className="truncate">{t(`claudeCode.tabs.${tab}`)}</span>
               </Link>
             </li>
           ))}

@@ -150,6 +150,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
   const toggleSidebar = useLayoutStore((state) => state.toggleSidebar);
   const toggleInspector = useLayoutStore((state) => state.toggleInspector);
   const showPanel = useLayoutStore((state) => state.show);
+  const sessionOpen = useLayoutStore((state) => state.sessionOpen);
   const setPaletteOpen = useOverlayStore((state) => state.setPaletteOpen);
   const setCheatSheetOpen = useOverlayStore((state) => state.setCheatSheetOpen);
   const { appearance, keyboard } = useSettings();
@@ -265,13 +266,15 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         run: () => void navigate({ to: "/settings/$tab", params: { tab: "general" } }),
       },
       "sidebar.toggle": { run: toggleSidebar },
-      "inspector.toggle": { run: toggleInspector },
+      // The inspector is about the open session, so it waits for one (#408).
+      "inspector.toggle": { run: toggleInspector, enabled: () => sessionOpen },
       // Changes is read whenever it is asked for (ADR 0070).
       "changes.show": {
         run: () => {
           showPanel("inspector", true);
           void queryClient.invalidateQueries({ queryKey: ["project-changes"] });
         },
+        enabled: () => sessionOpen,
       },
       "statusBar.toggle": {
         run: () => changeSetting({ appearanceShowStatusBar: !showStatusBar }),
@@ -331,6 +334,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
     toggleSidebar,
     toggleInspector,
     showPanel,
+    sessionOpen,
     setPaletteOpen,
     setCheatSheetOpen,
     zoom,

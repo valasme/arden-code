@@ -16,6 +16,8 @@ interface Asked {
   room: number;
   /** Whether the inspector was opened where it does not fit beside the session view. */
   openedOver: boolean;
+  /** Whether a session is open: the inspector shows only with one (#408). */
+  sessionOpen: boolean;
 }
 
 /** What is on screen. */
@@ -35,26 +37,31 @@ interface LayoutState extends Asked, Shown {
   show: (panel: SidePanel, open: boolean) => void;
   /** The window, and so the room, became wider or narrower. */
   setRoom: (room: number) => void;
+  /** A session opened, or the page became one without a session. */
+  setSessionOpen: (open: boolean) => void;
 }
 
 /**
  * Which side panels there is room for (#398). With room for only one, the one opened last stays and
  * the other comes back once it can. Where the inspector does not fit beside the session view at all,
  * it lies over it, but only when it was opened there: a window made smaller keeps its session view.
+ * On a page without a session the inspector is away and takes no room, and what was asked for it is
+ * kept for the next session (#408).
  */
 function arrange(asked: Asked): Asked & Shown {
-  const { wanted, newest, room } = asked;
+  const { wanted, newest, room, sessionOpen } = asked;
   const besideSession = room >= narrowest.session + narrowest.inspector;
   const allFit = room >= narrowest.sidebar + narrowest.session + narrowest.inspector;
   const openedOver = asked.openedOver && wanted.inspector && !besideSession;
-  const mustChoose = besideSession && !allFit && wanted.sidebar && wanted.inspector;
+  const inspector = sessionOpen && wanted.inspector;
+  const mustChoose = besideSession && !allFit && wanted.sidebar && inspector;
   return {
     ...asked,
     openedOver,
     sidebarOpen: wanted.sidebar && !(mustChoose && newest === "inspector"),
     inspectorOpen:
-      wanted.inspector && (besideSession ? !(mustChoose && newest === "sidebar") : openedOver),
-    inspectorCovers: openedOver,
+      inspector && (besideSession ? !(mustChoose && newest === "sidebar") : openedOver),
+    inspectorCovers: inspector && openedOver,
   };
 }
 
@@ -76,6 +83,7 @@ export const useLayoutStore = create<LayoutState>()((set) => ({
     newest: "sidebar",
     room: Number.POSITIVE_INFINITY,
     openedOver: false,
+    sessionOpen: false,
   }),
   toggleSidebar: () => {
     set((state) => arrange(ask(state, "sidebar", !state.sidebarOpen)));
@@ -88,5 +96,8 @@ export const useLayoutStore = create<LayoutState>()((set) => ({
   },
   setRoom: (room) => {
     set((state) => (state.room === room ? state : arrange({ ...state, room })));
+  },
+  setSessionOpen: (sessionOpen) => {
+    set((state) => arrange({ ...state, sessionOpen }));
   },
 }));

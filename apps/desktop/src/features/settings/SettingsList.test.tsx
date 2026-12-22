@@ -652,12 +652,56 @@ describe("The settings tabs", () => {
   });
 });
 
+/** Each group's heading, with the settings in the list under it. */
+const groups = () =>
+  screen.getAllByRole("heading", { level: 2 }).map((heading) => [
+    heading.textContent,
+    within(screen.getByRole("list", { name: heading.textContent }))
+      .getAllByRole("heading", { level: 3 })
+      .map((setting) => setting.textContent),
+  ]);
+
+describe("Appearance in groups (#408)", () => {
+  it("has every setting in a group of its kind, under the group's heading", async () => {
+    startApp();
+    renderTab("appearance");
+    await screen.findByRole("switch", { name: "Show status bar" });
+
+    expect(groups()).toEqual([
+      ["Theme", ["Theme", "Corner radius"]],
+      ["Text", ["Zoom", "Follow the system text size", "Code font size", "Code ligatures"]],
+      ["Motion", ["Reduce motion", "Smooth scrolling"]],
+      ["Window", ["Show status bar"]],
+      ["Sessions", ["Default transcript view", "Row detail"]],
+    ]);
+  });
+
+  it("shows the code preview with the settings for text", async () => {
+    startApp();
+    renderTab("appearance");
+    const preview = (await screen.findByText("Code preview")).closest("figure");
+
+    expect(preview?.previousElementSibling).toBe(screen.getByRole("heading", { name: "Text" }));
+    expect(preview?.nextElementSibling).toBe(screen.getByRole("list", { name: "Text" }));
+  });
+
+  it("leaves a tab with one kind of setting as one list", async () => {
+    startApp();
+    renderTab("general");
+    await screen.findByRole("switch", { name: /Check for updates/ });
+
+    expect(screen.getAllByRole("list")).toEqual([screen.getByRole("list", { name: "General" })]);
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(3);
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+  });
+});
+
 describe("The layout of a tab", () => {
   it("draws each setting as one row of a bordered list, its control at the end of the row", async () => {
     startApp();
     renderTab("appearance");
     const toggle = await screen.findByRole("switch", { name: "Show status bar" });
-    const list = screen.getByRole("list", { name: "Appearance" });
+    const list = screen.getByRole("list", { name: "Window" });
     const row = toggle.closest("li");
     if (!row) throw new Error("the setting is not a row of the list");
 
@@ -673,11 +717,10 @@ describe("The layout of a tab", () => {
   it("moves nothing when a change makes a setting's reset button appear", async () => {
     startApp();
     const user = userEvent.setup();
-    renderTab("appearance");
+    const { container } = renderTab("appearance");
     const ligatures = await screen.findByRole("switch", { name: "Code ligatures" });
-    const list = screen.getByRole("list", { name: "Appearance" });
     const layout = () =>
-      [...list.querySelectorAll("h2, p, [role=radio], [role=switch], [role=slider]")].map(
+      [...container.querySelectorAll("h2, h3, p, [role=radio], [role=switch], [role=slider]")].map(
         (element) => {
           const { x, y, width, height } = element.getBoundingClientRect();
           return { x, y, width, height };

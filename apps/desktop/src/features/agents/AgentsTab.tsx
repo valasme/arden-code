@@ -7,6 +7,7 @@ import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { SettingsList } from "@/features/settings/SettingsList";
 import { useFormatters } from "@/features/settings/useFormatters";
+import { Fact } from "@/features/settings/Fact";
 import { useSettings } from "@/features/settings/useSettings";
 import { commands, type Detection } from "@/ipc/bindings";
 import { agentsQuery } from "@/ipc/queries";
@@ -55,26 +56,20 @@ function UsageRows() {
   if (!shown) return null;
   if (limits.report === "notForThisSignIn" || limits.report === "unsupported") {
     return (
-      <div className="flex gap-2 py-0.5">
-        <dt className="w-20 shrink-0 text-muted-foreground">{t("settings.agents.usage.label")}</dt>
-        <dd>{t(`settings.agents.usage.${limits.report}`)}</dd>
-      </div>
+      <Fact name={t("settings.agents.usage.label")}>
+        {t(`settings.agents.usage.${limits.report}`)}
+      </Fact>
     );
   }
   return windows.map((window) => (
-    <div key={window.kind} className="flex gap-2 py-0.5">
-      <dt className="w-20 shrink-0 text-muted-foreground">
-        {t(`settings.agents.usage.${window.kind}`)}
-      </dt>
-      <dd className="tabular-nums">
-        {window.resetsAt === null
-          ? t("settings.agents.usage.percent", { percent: window.percent })
-          : t("settings.agents.usage.percentAndReset", {
-              percent: window.percent,
-              time: formatters.resetTime(new Date(window.resetsAt), now),
-            })}
-      </dd>
-    </div>
+    <Fact key={window.kind} name={t(`settings.agents.usage.${window.kind}`)}>
+      {window.resetsAt === null
+        ? t("settings.agents.usage.percent", { percent: window.percent })
+        : t("settings.agents.usage.percentAndReset", {
+            percent: window.percent,
+            time: formatters.resetTime(new Date(window.resetsAt), now),
+          })}
+    </Fact>
   ));
 }
 
@@ -97,37 +92,23 @@ function AgentRow({ agent }: { agent: Detection }) {
       </div>
       {agent.installed ? (
         <dl className="text-xs">
-          <div className="flex gap-2 py-0.5">
-            <dt className="w-20 shrink-0 text-muted-foreground">{t("settings.agents.version")}</dt>
-            <dd className="tabular-nums">{agent.version ?? t("settings.agents.versionUnknown")}</dd>
-          </div>
+          <Fact name={t("settings.agents.version")}>
+            {agent.version ?? t("settings.agents.versionUnknown")}
+          </Fact>
           {agent.minimumVersion === null ? null : (
-            <div className="flex gap-2 py-0.5">
-              <dt className="w-20 shrink-0 text-muted-foreground">
-                {t("settings.agents.minimum")}
-              </dt>
-              <dd className="tabular-nums">
-                {t("settings.agents.minimumValue", { version: agent.minimumVersion })}
-              </dd>
-            </div>
+            <Fact name={t("settings.agents.minimum")}>
+              {t("settings.agents.minimumValue", { version: agent.minimumVersion })}
+            </Fact>
           )}
           {agent.signedIn === null ? null : (
-            <div className="flex gap-2 py-0.5">
-              <dt className="w-20 shrink-0 text-muted-foreground">
-                {t("settings.agents.account")}
-              </dt>
-              <dd>
-                {agent.signedIn ? t("settings.agents.signedIn") : t("settings.agents.signedOut")}
-              </dd>
-            </div>
+            <Fact name={t("settings.agents.account")}>
+              {agent.signedIn ? t("settings.agents.signedIn") : t("settings.agents.signedOut")}
+            </Fact>
           )}
           {agent.cli === "claude" ? <UsageRows /> : null}
-          <div className="flex gap-2 py-0.5">
-            <dt className="w-20 shrink-0 text-muted-foreground">{t("settings.agents.path")}</dt>
-            <dd className="min-w-0 break-all">
-              <code>{agent.path}</code>
-            </dd>
-          </div>
+          <Fact name={t("settings.agents.path")} path>
+            {agent.path}
+          </Fact>
         </dl>
       ) : (
         <p className="text-xs text-muted-foreground">{t("settings.agents.notFound", { name })}</p>

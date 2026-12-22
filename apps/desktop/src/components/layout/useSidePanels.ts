@@ -159,6 +159,13 @@ export function useSidePanels() {
   return { group, row, startingWidths, measure, onLayoutChange, onLayoutChanged };
 }
 
+/** What has the focus in the session view, its message box included, if anything. */
+function focusedInSession(): HTMLElement | null {
+  const area = focusedArea();
+  const inSession = area === "session" || area === "messagebox";
+  return inSession && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+}
+
 /**
  * When the inspector comes over the session view, the focus that was in it moves to the inspector;
  * when it goes, the focus returns to where it was, or to the session view.
@@ -173,22 +180,16 @@ export function useFocusUnderInspector() {
     () =>
       useLayoutStore.subscribe((state, before) => {
         if (state.inspectorCovers === before.inspectorCovers) return;
-        const area = focusedArea();
-        if (state.inspectorCovers) {
-          const inSession = area === "session" || area === "messagebox";
-          covered.current =
-            inSession && document.activeElement instanceof HTMLElement
-              ? document.activeElement
-              : null;
-        } else {
-          leaving.current = area === "inspector";
-        }
+        if (state.inspectorCovers) covered.current = focusedInSession();
+        else leaving.current = focusedArea() === "inspector";
       }),
     [],
   );
 
   useLayoutEffect(() => {
     if (covers) {
+      // A session that opens under it takes the focus only after the store has told (#408).
+      covered.current ??= focusedInSession();
       if (covered.current) focusArea("inspector");
       return;
     }

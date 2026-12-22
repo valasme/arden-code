@@ -1,4 +1,4 @@
-import { expect, launchApp, test } from "./fixtures";
+import { ask, expect, launchApp, test } from "./fixtures";
 import { getWindow, virtualScreen } from "./windows";
 
 test.describe("commands and shortcuts in the real app", () => {
@@ -35,6 +35,8 @@ test.describe("commands and shortcuts in the real app", () => {
     await appPage.keyboard.press("Control+b");
     await expect(appPage.getByRole("complementary", { name: "Sidebar" })).toBeVisible();
 
+    // The inspector shows the open session, so it needs one (#408).
+    await expect(await ask(appPage, "Hello")).toBeVisible();
     await appPage.keyboard.press("Control+j");
     await expect(appPage.getByRole("complementary", { name: "Inspector" })).toBeVisible();
 

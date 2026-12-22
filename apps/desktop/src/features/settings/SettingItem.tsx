@@ -4,8 +4,14 @@ import type { SettingDefinition } from "./definitions";
 import { SettingRow } from "./SettingRow";
 import { useChangeSetting, useResetSetting, useSettings } from "./useSettings";
 
-/** One setting, drawn from its definition. */
-export function SettingItem({ definition }: { definition: SettingDefinition }) {
+/** One setting, drawn from its definition, its name a heading of `level`. */
+export function SettingItem({
+  definition,
+  level = 2,
+}: {
+  definition: SettingDefinition;
+  level?: 2 | 3;
+}) {
   const { t } = useTranslation();
   const settings = useSettings();
   const change = useChangeSetting();
@@ -17,6 +23,7 @@ export function SettingItem({ definition }: { definition: SettingDefinition }) {
       id={definition.id}
       label={t(definition.labelKey)}
       description={t(definition.descriptionKey)}
+      level={level}
       modified={!definition.isDefault(settings)}
       onReset={() => reset.mutateAsync(definition.key).catch(() => {})}
       note={Note ? <Note id={definition.id} settings={settings} change={change} /> : null}

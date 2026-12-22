@@ -11,6 +11,7 @@ import { formatShortcut } from "@/features/commands/shortcuts";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { animationsDone, expectFadesOutWithItsWords } from "@/test/animations";
+import { sessionNamed, startSessionsRust } from "@/test/sessions";
 import { settingsWith } from "@/test/settings";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { followFocusSource } from "@/test/outline";
@@ -52,6 +53,13 @@ function renderApp(entries = ["/"], initialIndex = entries.length - 1) {
   );
   render(<App history={createMemoryHistory({ initialEntries: entries, initialIndex })} />);
   return calls;
+}
+
+/** The app with a session open, for the commands that need one. */
+async function openSession(options: Parameters<typeof startSessionsRust>[0] = {}) {
+  startSessionsRust({ sessions: [sessionNamed("session-1", "Fix the build")], ...options });
+  render(<App history={createMemoryHistory({ initialEntries: ["/session/session-1"] })} />);
+  await screen.findByRole("main");
 }
 
 beforeEach(async () => {
@@ -172,13 +180,12 @@ describe("the command palette", () => {
 
   it("lists every command with its shortcut", async () => {
     const user = userEvent.setup();
-    renderApp();
-    await screen.findByRole("main");
+    await openSession();
+    await screen.findByRole("textbox", { name: "Message" });
 
     await user.keyboard("{Control>}k{/Control}");
     const palette = await screen.findByRole("dialog", { name: "Command palette" });
 
-    // The welcome state has a message box, as a session does.
     for (const [label, shortcut] of [
       ["Command palette", "Ctrl+K"],
       ["New session", "Ctrl+N"],
@@ -469,8 +476,7 @@ describe("the default shortcuts", () => {
 
   it("toggle the sidebar with Ctrl+B and the inspector with Ctrl+J", async () => {
     const user = userEvent.setup();
-    renderApp();
-    await screen.findByRole("main");
+    await openSession();
 
     await user.keyboard("{Control>}b{/Control}");
     await waitFor(() => {
@@ -824,29 +830,27 @@ describe("F6 and Shift+F6", () => {
     useLayoutStore.getState().show("inspector", true);
     useLayoutStore.getState().show("sidebar", false);
     const user = userEvent.setup();
-    renderApp();
-    await screen.findByRole("main");
-    await waitFor(() => {
-      expect(screen.getByRole("complementary", { name: "Inspector" })).toBeVisible();
-    });
+    await openSession();
+    expect(screen.getByRole("complementary", { name: "Inspector" })).toBeVisible();
     await startWithNoFocus();
 
     const seen: string[] = [];
-    for (let press = 0; press < 4; press += 1) {
+    for (let press = 0; press < 5; press += 1) {
       // oxlint-disable-next-line no-await-in-loop -- each press depends on the one before
       await user.keyboard("{F6}");
       seen.push(areaWithFocus());
     }
 
-    expect(seen).toEqual(["titlebar", "session", "inspector", "statusbar"]);
+    expect(seen).toEqual(["titlebar", "session", "messagebox", "inspector", "statusbar"]);
   });
 
   it("put the focus on an area that has nothing to press, so the keyboard can still start there", async () => {
     const user = userEvent.setup();
     useLayoutStore.getState().show("inspector", true);
-    renderApp();
-    const inspector = await screen.findByRole("complementary", { name: "Inspector" });
-    await startWithNoFocus();
+    // Until its project is known, Changes can not be read again.
+    await openSession({ holding: ["get_session"] });
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    expect(document.activeElement).toBe(document.body);
 
     // Shift+F6 goes to the status bar, then to the inspector, which has no control in it.
     await user.keyboard("{Shift>}{F6}{F6}{/Shift}");
@@ -908,8 +912,7 @@ describe("matching a key press to a command (#307)", () => {
     // The palette's list moves with the arrow keys only, so Ctrl+J, Ctrl+K, Ctrl+N and Ctrl+P stay
     // the app's (#307, F-126).
     const user = userEvent.setup();
-    renderApp();
-    await screen.findByRole("main");
+    await openSession();
     await user.keyboard("{Control>}k{/Control}");
     const palette = await screen.findByRole("dialog", { name: "Command palette" });
     expect(within(palette).getByRole("combobox")).toHaveFocus();

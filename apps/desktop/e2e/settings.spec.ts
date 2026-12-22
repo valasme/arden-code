@@ -51,10 +51,10 @@ async function openAppearance(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
 }
 
-/** The corner of the list the Appearance settings are in, as the window draws it. */
+/** The corner of the list Corner radius is in, as the window draws it. */
 const corner = (page: Page) =>
   page
-    .getByRole("list", { name: "Appearance" })
+    .getByRole("list", { name: "Theme" })
     .evaluate((list) => getComputedStyle(list).borderTopLeftRadius);
 
 const cornerRadius = (page: Page, name: string) =>

@@ -206,6 +206,8 @@ interface Options {
   reduceMotion?: ReduceMotion;
   /** How much a session's row in the sidebar shows (#239). Title only by default. */
   rowDetail?: RowDetail;
+  /** Whether the status bar shows. It does by default. */
+  showStatusBar?: boolean;
   /**
    * The Zoom setting, in percent: 100 by default. The page puts it on the root element, where it
    * stays after the test; `startSessionsRust` takes it off again as the test ends.
@@ -297,6 +299,7 @@ export function startSessionsRust({
   reduceMotion = "system",
   zoom = 100,
   rowDetail = "title",
+  showStatusBar = true,
   installedPlugins = [],
   pluginCatalog = [],
   marketplaces = [],
@@ -473,7 +476,15 @@ export function startSessionsRust({
         case "get_settings": {
           return settingsWith({
             general: { regionalFormat },
-            appearance: { theme, cornerRadius, transcriptView, reduceMotion, rowDetail, zoom },
+            appearance: {
+              theme,
+              cornerRadius,
+              transcriptView,
+              reduceMotion,
+              rowDetail,
+              showStatusBar,
+              zoom,
+            },
             agents: { allowBypassPermissions },
           });
         }
