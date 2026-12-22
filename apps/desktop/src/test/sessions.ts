@@ -929,13 +929,14 @@ export function startSessionsRust({
           return null;
         }
         case "installed_plugins": {
-          return installedPlugins;
+          // Copies, so a test can change its own list, as a change in Claude Code does.
+          return structuredClone(installedPlugins);
         }
         case "plugin_catalog": {
           return pluginCatalog;
         }
         case "marketplaces": {
-          return marketplaces;
+          return structuredClone(marketplaces);
         }
         case "add_marketplace":
         case "change_marketplace":

@@ -77,7 +77,9 @@ export function ChangesSample() {
     >
       <ul aria-label="Changed files">
         {files.map(({ file, open }) => (
-          <ChangedFileRow key={file.path} file={file} defaultOpen={open === true} />
+          <li key={file.path}>
+            <ChangedFileRow file={file} defaultOpen={open === true} />
+          </li>
         ))}
       </ul>
     </div>

@@ -9,7 +9,7 @@ export interface ListWords {
 /**
  * What a plugins tab shows, in a status that is there all along, so a screen reader hears it change
  * as the tab reads and as the search filters (#304): on screen when there is no list, and only to a
- * screen reader beside one.
+ * screen reader beside one. It comes after its list, so that it is seen once the last row has closed.
  */
 export function ListStatus({
   total,
@@ -31,7 +31,10 @@ export function ListStatus({
           ? words.noMatch
           : words.count(shown);
   return (
-    <p role="status" className={shown > 0 ? "sr-only" : "text-sm text-muted-foreground"}>
+    <p
+      role="status"
+      className={shown > 0 ? "sr-only" : "text-sm text-muted-foreground peer-not-empty:sr-only"}
+    >
       {said}
     </p>
   );

@@ -5,9 +5,12 @@ import type { AppError } from "@/ipc/bindings";
 import { errorWords } from "@/lib/errorWords";
 import { cn } from "@/lib/utils";
 
+import { OpensInPlace } from "./OpensInPlace";
+
 /**
  * Why something could not be done, in place: what happened, what to do (the code's own action,
- * unless the page has a better one), the program's own words when there are some, and the code.
+ * unless the page has a better one), the program's own words when there are some, and the code. It
+ * opens where it is (ADR 0110), and is announced at once.
  */
 export function ErrorNote({
   error,
@@ -24,7 +27,7 @@ export function ErrorNote({
   useTranslation();
 
   return (
-    <div role="alert" className={cn("flex items-start gap-2", className)}>
+    <OpensInPlace role="alert" className={cn("flex items-start gap-2", className)}>
       <CircleAlertIcon
         aria-hidden
         className="mt-0.5 size-[1.15em] shrink-0 text-destructive"
@@ -36,6 +39,6 @@ export function ErrorNote({
         {ownWords ? <p className="font-mono text-muted-foreground">{ownWords}</p> : null}
         <p className="text-2xs text-muted-foreground">{error.code}</p>
       </div>
-    </div>
+    </OpensInPlace>
   );
 }

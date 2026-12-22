@@ -24,7 +24,8 @@ const width: CSSProperties & { "--width": string } = { "--width": "22rem" };
  * Toasts, drawn with the app's own parts instead of Sonner's: the popover surface with a 1px border
  * and the theme's radius, Inter, 16px icons (an error's in the destructive color), an action like the
  * app's outline button, and a close button inside each toast. They are 22rem wide, so they grow with
- * the zoom. Their motion is set in motion.css and their focus outline in base.css, where Sonner's own rules are.
+ * the zoom. Their motion is set in motion.css and their focus outline in base.css, over Sonner's own
+ * rules.
  */
 export function Toaster(props: ToasterProps) {
   const { t } = useTranslation();

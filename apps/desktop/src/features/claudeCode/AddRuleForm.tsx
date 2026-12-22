@@ -3,6 +3,7 @@ import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ErrorNote } from "@/components/ErrorNote";
+import { OpensInPlace } from "@/components/OpensInPlace";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -211,9 +212,9 @@ function OutcomeLine({ outcome }: { outcome: Outcome | null }) {
     }
     case "refused": {
       return (
-        <p role="alert" className="text-sm text-destructive">
+        <OpensInPlace role="alert" className="text-sm text-destructive">
           {t(`claudeCode.permissions.add.problems.${added.problem}`)}
-        </p>
+        </OpensInPlace>
       );
     }
   }

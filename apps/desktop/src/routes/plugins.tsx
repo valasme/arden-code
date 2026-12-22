@@ -17,7 +17,7 @@ function PluginsLayout() {
 
   return (
     <Page>
-      <PageHeader title={t("plugins.title")} description={t("plugins.description")} />
+      <PageHeader title={t("plugins.title")} description={t("plugins.description")} focusable />
       <PageTab>
         <Outlet />
       </PageTab>
