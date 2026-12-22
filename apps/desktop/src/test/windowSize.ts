@@ -7,8 +7,14 @@ import { page } from "vitest/browser";
  */
 export async function sizeWindow(width: number, height: number): Promise<void> {
   if (window.innerWidth === width && window.innerHeight === height) return;
-  const heard = new Promise((resolve) => {
-    window.addEventListener("resize", resolve, { once: true });
+  const heard = new Promise<void>((resolve) => {
+    const hear = () => {
+      // The `resize` of the size before can still be on its way.
+      if (window.innerWidth !== width || window.innerHeight !== height) return;
+      window.removeEventListener("resize", hear);
+      resolve();
+    };
+    window.addEventListener("resize", hear);
   });
   await page.viewport(width, height);
   await heard;
