@@ -15,6 +15,7 @@ import {
   LinkIcon,
   CopyPlusIcon,
   MaximizeIcon,
+  MessageSquareDotIcon,
   PanelBottomIcon,
   PanelLeftIcon,
   PanelRightIcon,
@@ -54,6 +55,7 @@ export type CommandId =
   | "session.archive"
   | "session.unarchive"
   | "session.delete"
+  | "session.nextWaiting"
   | "archived.open"
   | "plugins.open"
   | "claudeCode.open"
@@ -98,6 +100,7 @@ export interface CommandDefinition {
     | "commands.sessionArchive"
     | "commands.sessionUnarchive"
     | "commands.sessionDelete"
+    | "commands.sessionNextWaiting"
     | "commands.archivedOpen"
     | "commands.pluginsOpen"
     | "commands.claudeCodeOpen"
@@ -235,6 +238,13 @@ export const commandDefinitions = [
     group: "session",
     labelKey: "commands.sessionDelete",
     icon: Trash2Icon,
+    shortcuts: [],
+  },
+  {
+    id: "session.nextWaiting",
+    group: "goTo",
+    labelKey: "commands.sessionNextWaiting",
+    icon: MessageSquareDotIcon,
     shortcuts: [],
   },
   {

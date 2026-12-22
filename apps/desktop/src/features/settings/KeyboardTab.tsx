@@ -15,6 +15,7 @@ import {
   checkShortcut,
   formatShortcut,
   sameShortcut,
+  searchableKeys,
   shortcutFromEvent,
   type ShortcutProblem,
 } from "@/features/commands/shortcuts";
@@ -126,10 +127,7 @@ export function KeyboardTab() {
     )?.id;
 
   const visible = commands.filter((command) =>
-    matchesSearch(
-      { label: command.label, description: command.shortcuts.map(formatShortcut).join(" ") },
-      query,
-    ),
+    matchesSearch({ label: command.label, description: searchableKeys(command.shortcuts) }, query),
   );
 
   /**

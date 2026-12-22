@@ -208,6 +208,8 @@ interface Options {
   rowDetail?: RowDetail;
   /** Whether the status bar shows. It does by default. */
   showStatusBar?: boolean;
+  /** The commands whose shortcuts the person changed (ADR 0102). None by default. */
+  shortcuts?: Record<string, string[]>;
   /**
    * The Zoom setting, in percent: 100 by default. The page puts it on the root element, where it
    * stays after the test; `startSessionsRust` takes it off again as the test ends.
@@ -300,6 +302,7 @@ export function startSessionsRust({
   zoom = 100,
   rowDetail = "title",
   showStatusBar = true,
+  shortcuts = {},
   installedPlugins = [],
   pluginCatalog = [],
   marketplaces = [],
@@ -486,6 +489,7 @@ export function startSessionsRust({
               zoom,
             },
             agents: { allowBypassPermissions },
+            keyboard: { shortcuts },
           });
         }
         case "list_sessions": {

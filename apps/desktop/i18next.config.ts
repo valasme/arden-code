@@ -25,6 +25,7 @@ export default defineConfig({
       "agents.*",
       "settings.*",
       "errors.*",
+      "commandGroups.*",
       "commands.*",
       "items.*",
       "plugins.*",

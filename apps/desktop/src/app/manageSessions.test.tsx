@@ -459,7 +459,9 @@ describe("Pinning a session", () => {
     });
     expect(listedUnder("Pinned")).toEqual(["In the folder"]);
     expect(within(sidebar()).getByRole("heading", { name: "Playground" })).toBeVisible();
-    expect(within(sidebar()).getByText("No sessions yet.")).toBeVisible();
+    expect(
+      within(sidebar()).getByRole("button", { name: "New session in the Playground" }),
+    ).toBeVisible();
   });
 
   it("has no accessibility violations with a session pinned", async () => {
@@ -607,7 +609,9 @@ describe("Deleting a session", () => {
     await focusGoesTo(within(sidebar()).getByRole("button", { name: "New session" }));
     // Once the last row has faded out (ADR 0054).
     await waitFor(() => {
-      expect(within(sidebar()).getByText("No sessions yet.")).toBeVisible();
+      expect(
+        within(sidebar()).queryAllByRole("link", { name: /Fix the build|Write the docs/ }),
+      ).toEqual([]);
     });
   });
 

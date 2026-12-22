@@ -240,6 +240,13 @@ export function formatShortcut(text: string): string {
   return [...parts, keyLabels[key] ?? key].join("+");
 }
 
+/**
+ * What a search for a command by its keys looks in: its shortcuts as they are shown, and with their
+ * keys' names, so "left" finds Alt+← (#410).
+ */
+export const searchableKeys = (shortcuts: readonly string[]) =>
+  shortcuts.flatMap((shortcut) => [formatShortcut(shortcut), shortcut]).join(" ");
+
 const modifierKeys = new Set([
   "Control",
   "Shift",
