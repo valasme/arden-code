@@ -16,6 +16,7 @@ import { sessionNamed, startSessionsRust } from "@/test/sessions";
 import { settingsWith } from "@/test/settings";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { followFocusSource } from "@/test/outline";
+import { betweenPixelsAt } from "@/test/wholePixels";
 
 import { App } from "./App";
 
@@ -231,6 +232,18 @@ describe("the command palette", () => {
       expect(sidebar()).toBeNull();
       expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
     });
+  });
+
+  it("rests on whole pixels, a fifth down the window, at any zoom and in any window (#437)", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("main");
+    const palette = await openPalette(user);
+    const box = palette.getBoundingClientRect();
+    expect(box.left).toBeCloseTo(innerWidth - box.right, 0);
+    expect(box.top).toBeCloseTo(innerHeight * 0.2, 0);
+
+    expect(await betweenPixelsAt(() => palette)).toEqual([]);
   });
 
   it("opens empty again after a command ran from it (#327)", async () => {
@@ -542,6 +555,17 @@ describe("the default shortcuts", () => {
       }
     }
     await expectNoAccessibilityViolations(sheet);
+  });
+
+  it("open a cheat sheet that rests on whole pixels, at any zoom and in any window (#437)", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("main");
+    await user.keyboard("{Control>}/{/Control}");
+    const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    await animationsDone(sheet);
+
+    expect(await betweenPixelsAt(() => sheet)).toEqual([]);
   });
 
   it("list the shortcuts in the command palette's groups", async () => {

@@ -19,6 +19,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 
 import { animationsDone, holdMotion, moveOf, type OverlayMove } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
+import { betweenPixelsAt } from "@/test/wholePixels";
 
 import "@/styles/global.css";
 
@@ -167,6 +168,41 @@ function expectFadesOut(move: OverlayMove) {
   expect(closing.opacity).toBeGreaterThan(0);
   expect(closing.opacity).toBeLessThan(1);
 }
+
+describe("Where an overlay rests (#437)", () => {
+  it.each([
+    ["a dialog", "dialog-content", dialog(true)],
+    ["a confirmation", "dialog-content", confirmation(true)],
+    ["a menu", "dropdown-menu-content", menu(true)],
+    ["a submenu", "dropdown-menu-sub-content", menu(true, true)],
+    ["a popover", "popover-content", popover(true)],
+  ])("%s is on whole pixels, at any zoom and in any window", async (_, name, overlay) => {
+    render(overlay);
+    await waitFor(() => slot(name));
+    await animationsDone(document.body);
+
+    expect(await betweenPixelsAt(() => slot(name))).toEqual([]);
+  });
+
+  it("a tooltip is on whole pixels, at any zoom and in any window", async () => {
+    render(tooltip);
+    await userEvent.hover(screen.getByRole("button", { name: "New session" }));
+    await animationsDone(await screen.findByRole("tooltip"));
+
+    expect(await betweenPixelsAt(() => slot("tooltip-content"))).toEqual([]);
+  });
+
+  it.each([
+    ["a dialog", dialog(true)],
+    ["a confirmation", confirmation(true)],
+  ])("%s is in the middle of the window", async (_, overlay) => {
+    render(overlay);
+    const box = (await waitFor(() => slot("dialog-content"))).getBoundingClientRect();
+
+    expect(box.left).toBeCloseTo(innerWidth - box.right, 0);
+    expect(box.top).toBeCloseTo(innerHeight - box.bottom, 0);
+  });
+});
 
 describe("How an overlay moves", () => {
   it.each([

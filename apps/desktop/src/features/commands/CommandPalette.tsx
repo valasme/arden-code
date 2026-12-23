@@ -118,7 +118,7 @@ function Palette() {
       <DialogContent
         // Down from the top, and no lower than the window's foot: the list gives up its height
         // first, so at a large zoom in a small window the search line and the keys stay (#327).
-        className="top-[20%] flex max-h-[calc(80dvh-1rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 shadow-lg sm:max-w-[40rem]"
+        className="top-[20%] mt-0 flex max-h-[calc(80dvh-1rem)] flex-col gap-0 overflow-hidden p-0 shadow-lg sm:max-w-[40rem]"
         showCloseButton={false}
       >
         <DialogHeader className="sr-only">

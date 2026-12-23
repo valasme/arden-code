@@ -1,17 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import { launchApp, until } from "./fixtures";
-import type { Element, Point, Session } from "./webdriver";
-
-/** Waits for the link to a page, and clicks it. */
-async function follow(session: Session, address: string) {
-  let link: Element | undefined;
-  await until(async () => {
-    link = await session.find(`a[href$="${address}"]`);
-    return link !== undefined;
-  }, `the link to ${address}`);
-  await link?.click();
-}
+import { follow, launchApp, until } from "./fixtures";
+import type { Point, Session } from "./webdriver";
 
 /** Opens Settings on the Appearance section, as a person does. */
 async function openAppearance(session: Session) {

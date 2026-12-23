@@ -149,8 +149,10 @@ function DialogPopup({
         if (isOpen) giveFocusBack();
         return false;
       }}
+      // In the middle by its margins, not by a transform: the web engine puts what layout places on
+      // whole pixels, and WebKitGTK blurs all of a dialog that a transform leaves between two (#437).
       className={cn(
-        "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-5 text-sm text-popover-foreground shadow-lg ring-1 ring-border transition-[scale,opacity] duration-(--motion-open-duration) ease-open outline-none data-ending-style:opacity-0 data-ending-style:duration-(--motion-close-duration) data-ending-style:ease-close data-starting-style:scale-98 data-starting-style:opacity-0 sm:max-w-sm",
+        "fixed inset-0 z-50 m-auto grid h-fit max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-5 text-sm text-popover-foreground shadow-lg ring-1 ring-border transition-[scale,opacity] duration-(--motion-open-duration) ease-open outline-none data-ending-style:opacity-0 data-ending-style:duration-(--motion-close-duration) data-ending-style:ease-close data-starting-style:scale-98 data-starting-style:opacity-0 sm:max-w-sm",
         className,
       )}
       {...props}

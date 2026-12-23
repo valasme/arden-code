@@ -56,7 +56,7 @@ export function RewindList({
       }}
     >
       <DialogContent
-        className="top-[20%] translate-y-0 gap-0 overflow-hidden p-0 shadow-lg sm:max-w-[40rem]"
+        className="top-[20%] mt-0 gap-0 overflow-hidden p-0 shadow-lg sm:max-w-[40rem]"
         showCloseButton={false}
         returnFocus={() => (chosen.current ? null : returnFocusTo)}
       >
