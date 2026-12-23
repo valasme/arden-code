@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDownIcon, EllipsisIcon, FolderIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -70,6 +70,8 @@ import { waitingRequest } from "./waiting";
 
 /** How close to the end the person must be for new text to keep the end in view. */
 const STICK_DISTANCE = 80;
+/** The view's edges, before it has held the end or once the person asks for the end again. */
+const NOWHERE = { top: 0, bottom: 0 };
 /** A guess at the height of a message, until it is drawn and measured. */
 const ESTIMATED_HEIGHT = 180;
 /** How many messages beyond the visible ones are drawn, so a scroll never shows a gap. */
@@ -88,6 +90,26 @@ const fadesOut =
 /** The height of that band and its fade in pixels: 19 of Tailwind's steps, a quarter of a rem each. */
 const jumpBandHeight = () =>
   (19 / 4) * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+/** The view's edges when it is at the end of the transcript, as long as the transcript is now. */
+const viewAtEnd = (element: HTMLElement) => ({
+  top: element.scrollHeight - element.clientHeight,
+  bottom: element.scrollHeight,
+});
+
+/** Whether the view is close enough to the end to keep it in view. */
+const isNearEnd = (element: HTMLElement) =>
+  viewAtEnd(element).top - element.scrollTop < STICK_DISTANCE;
+
+/**
+ * Whether the person scrolled up from where the view held the end. Both of its edges have moved up
+ * then. When only the view's height changes, one of them stays: the bottom of a view that became
+ * taller, as when a sent message leaves the message box, and the top of one that became shorter.
+ */
+const hasLeftEnd = (element: HTMLElement, heldAt: typeof NOWHERE) =>
+  !isNearEnd(element) &&
+  element.scrollTop < heldAt.top - STICK_DISTANCE &&
+  element.scrollTop + element.clientHeight < heldAt.bottom - STICK_DISTANCE;
 
 /** The most frames the view follows a turn whose place it keeps. */
 const HOLD_FRAMES = 60;
@@ -144,8 +166,8 @@ export function SessionView({ id }: { id: string }) {
   /** The turn that was first when Page Up asked for the ones before it. */
   const focusBefore = useRef<string | null>(null);
   const stuck = useRef(true);
-  /** Where the view was last held at the end. Only a scroll above it is the person leaving the end. */
-  const heldAt = useRef(0);
+  /** Where the view last held the end. Only a scroll up from there is the person leaving the end. */
+  const heldAt = useRef(NOWHERE);
   const [atEnd, setAtEnd] = useState(true);
   const [backgroundOpen, setBackgroundOpen] = useState(false);
   const { ask, gate, dialog: trustDialog } = useTrustGate();
@@ -184,6 +206,17 @@ export function SessionView({ id }: { id: string }) {
     // A turn the keyboard moves to ends over the band, not behind it (#409).
     scrollPaddingEnd: atEnd ? 0 : jumpBandHeight(),
     getItemKey: (index) => turns[index]?.id ?? index,
+    // The virtualizer corrects the view as it measures the turns above it: a scroll without a
+    // behavior, from the last scroll it heard of, which may be old. While the view follows the end,
+    // only followEnd moves it; a person who has just scrolled up is corrected from where they are.
+    scrollToFn: (offset, options, instance) => {
+      const element = instance.scrollElement;
+      if (!element || options.behavior !== undefined || !stuck.current) {
+        elementScroll(offset, options, instance);
+      } else if (hasLeftEnd(element, heldAt.current)) {
+        element.scrollTop += options.adjustments ?? 0;
+      }
+    },
     // The turn with the focus stays drawn when it scrolls away, so the focus is never lost (F-038).
     rangeExtractor: (range) => {
       const shown = defaultRangeExtractor(range);
@@ -283,12 +316,15 @@ export function SessionView({ id }: { id: string }) {
 
   // The transcript is a feed (F-038): Page Down and Page Up move the focus from turn to turn, the
   // turn it moves to is drawn first, and Page Up on the first turn reads the ones before it.
+  const focusOnceDrawn = (turnId: string) => {
+    focusHeld.current = turnId;
+    focusNext.current = turnId;
+    setCurrent(turnId);
+  };
   const focusTurn = (index: number) => {
     const turn = turns[index];
     if (!turn) return;
-    focusHeld.current = turn.id;
-    focusNext.current = turn.id;
-    setCurrent(turn.id);
+    focusOnceDrawn(turn.id);
     virtualizer.scrollToIndex(index, { align: "auto" });
   };
   useEffect(() => {
@@ -359,14 +395,27 @@ export function SessionView({ id }: { id: string }) {
     [id, t],
   );
 
-  const scrollToEnd = () => {
+  // Moves the view to the end as it is now, unless the person scrolled up, which the browser may not
+  // have reported yet. Not with the virtualizer's scrollToIndex, which keeps going to the last turn
+  // for some frames: on a busy machine, that took a person who had scrolled up by then to the end.
+  const followEnd = useCallback(() => {
+    const element = transcript.current;
+    if (!element || !stuck.current || hasLeftEnd(element, heldAt.current)) return;
+    element.scrollTop = element.scrollHeight;
+    heldAt.current = viewAtEnd(element);
+  }, []);
+  /** From here on the view follows the end again, wherever the person left it. */
+  const followAgain = () => {
     stuck.current = true;
-    if (count > 0) {
-      virtualizer.scrollToIndex(count - 1, { align: "end" });
-      // The button goes once the view is at the end: the focus goes to the last turn first (F-169).
-      focusTurn(count - 1);
-    }
+    heldAt.current = NOWHERE;
     setAtEnd(true);
+  };
+  const scrollToEnd = () => {
+    followAgain();
+    followEnd();
+    // The button goes once the view is at the end: the focus goes to the last turn first (F-169).
+    const last = turns.at(-1);
+    if (last) focusOnceDrawn(last.id);
   };
 
   const loaded = session !== undefined;
@@ -380,35 +429,24 @@ export function SessionView({ id }: { id: string }) {
     });
   }, [id, loaded]);
 
-  // A session opens at its end.
-  useEffect(() => {
-    if (loaded && count > 0) virtualizer.scrollToIndex(count - 1, { align: "end" });
-    // Only when the session has arrived: after that the effect below follows the reply.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded]);
-
   // A turn that grows keeps the end in view in the frame it grows (#132): the observer runs after
   // the browser has laid the turn out and before it paints, so a new line is never drawn below the
-  // view first and then pulled up. A person who scrolled up is left alone.
-  const [follower] = useState(
-    () =>
-      new ResizeObserver(() => {
-        const element = transcript.current;
-        if (!element || !stuck.current) return;
-        element.scrollTop = element.scrollHeight;
-        heldAt.current = element.scrollTop;
-      }),
-  );
+  // view first and then pulled up.
+  const [follower] = useState(() => new ResizeObserver(followEnd));
   useEffect(
     () => () => {
       follower.disconnect();
     },
     [follower],
   );
-  // Each turn on the screen is measured for the virtualizer, and followed as it grows.
+  // Each turn on the screen is measured for the virtualizer, and followed as it grows. At the end it
+  // is measured at once, not a frame later, so the end is where it belongs from the first frame.
   const watchTurn = useCallback(
     (element: HTMLElement) => {
       virtualizer.measureElement(element);
+      if (stuck.current) {
+        virtualizer.resizeItem(virtualizer.indexFromElement(element), element.offsetHeight);
+      }
       follower.observe(element);
       return () => {
         follower.unobserve(element);
@@ -418,16 +456,14 @@ export function SessionView({ id }: { id: string }) {
     [virtualizer, follower],
   );
 
-  // A new message, or a size the virtualizer measured, keeps the end in view too.
+  // A session opens at its end, and a new message, or a size the virtualizer measured, keeps the end
+  // in view too.
   const total = virtualizer.getTotalSize();
   useEffect(() => {
-    const element = transcript.current;
-    if (!element || !stuck.current || count === 0) return;
-    element.scrollTop = element.scrollHeight;
-    heldAt.current = element.scrollTop;
+    if (count > 0) followEnd();
     // The size is not read here: a message that grows is the reason to run.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [count, total]);
+  }, [count, total, followEnd]);
 
   if (error) {
     const { code } = toAppError(error);
@@ -608,13 +644,13 @@ export function SessionView({ id }: { id: string }) {
           className={cn("absolute inset-0 overflow-auto px-6", atEnd ? null : "scroll-pb-19")}
           onScroll={(event) => {
             const element = event.currentTarget;
-            const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
             // A reply can grow between the view moving to the end and the browser reporting that
             // scroll, so the end may already be far away by then. The person has left the end only
             // when the view moved up, away from where it was held.
-            const movedUp = element.scrollTop < heldAt.current - STICK_DISTANCE;
-            stuck.current = distance < STICK_DISTANCE || (stuck.current && !movedUp);
-            if (stuck.current) heldAt.current = Math.max(heldAt.current, element.scrollTop);
+            stuck.current = stuck.current
+              ? !hasLeftEnd(element, heldAt.current)
+              : isNearEnd(element);
+            if (isNearEnd(element)) heldAt.current = viewAtEnd(element);
             setAtEnd(stuck.current);
             if (element.scrollTop < EARLIER_DISTANCE) readEarlier();
           }}
@@ -777,8 +813,7 @@ export function SessionView({ id }: { id: string }) {
               // /plan leaves its task to send, as any message is (#214), and /subtask itself, with
               // what Claude is told in its place (ADR 0077).
               const { send: message, instruction } = handled === false ? { send: text } : handled;
-              stuck.current = true;
-              setAtEnd(true);
+              followAgain();
               const sent = () => send(id, message, instruction);
               // After a change of model, effort or Bypass permissions, the message starts Claude Code
               // again, which stops its background work, so it asks first (ADR 0077).
