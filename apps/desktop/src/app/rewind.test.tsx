@@ -11,6 +11,7 @@ import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 import { settled } from "@/test/settled";
+import { betweenPixelsAt } from "@/test/wholePixels";
 
 import { App } from "./App";
 
@@ -720,6 +721,18 @@ describe("/rewind (ADR 0071)", () => {
     expect(rust.sent()).toEqual([]);
     await animationsDone(list);
     await expectNoAccessibilityViolations(document.body);
+  });
+
+  it("rests on whole pixels, a fifth down the window, at any zoom and in any window (#437)", async () => {
+    const { user } = await open();
+    await slash(user, "/rewind");
+    const list = await screen.findByRole("dialog", { name: "Rewind" });
+    await animationsDone(list);
+    const box = list.getBoundingClientRect();
+    expect(box.left).toBeCloseTo(innerWidth - box.right, 0);
+    expect(box.top).toBeCloseTo(innerHeight * 0.2, 0);
+
+    expect(await betweenPixelsAt(() => list)).toEqual([]);
   });
 
   it("filters the messages by what is typed, and opens the dialog for the one chosen", async () => {

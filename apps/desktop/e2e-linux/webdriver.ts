@@ -176,6 +176,19 @@ export class Session {
     }
   }
 
+  /**
+   * What the web engine draws in the window: a PNG, in base64. There is none of one element, as
+   * WebKitGTK photographs the wrong place for one that a transform moves.
+   */
+  async screenshot(): Promise<string> {
+    return String(await this.get("/screenshot"));
+  }
+
+  /** Gives the window a size, in CSS pixels. */
+  async resize(width: number, height: number): Promise<void> {
+    await this.post("/window/rect", { width, height });
+  }
+
   /** Ends the session, which closes the application. */
   async end(): Promise<void> {
     await call(this.base, "DELETE", undefined, this.timeout);

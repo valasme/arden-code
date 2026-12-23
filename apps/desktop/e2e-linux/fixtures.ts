@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { Owned, startProcess } from "../e2e/owned";
-import { Session } from "./webdriver";
+import { type Element, Session } from "./webdriver";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -196,6 +196,16 @@ export async function until(
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error(`timed out waiting for ${what}`);
+}
+
+/** Waits for the link to a page, and clicks it. */
+export async function follow(session: Session, address: string) {
+  let link: Element | undefined;
+  await until(async () => {
+    link = await session.find(`a[href$="${address}"]`);
+    return link !== undefined;
+  }, `the link to ${address}`);
+  await link?.click();
 }
 
 async function waitForDriver(url: string, driver: ChildProcess, output: () => string) {
