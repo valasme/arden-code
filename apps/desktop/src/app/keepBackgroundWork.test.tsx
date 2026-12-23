@@ -8,7 +8,12 @@ import { useDraftsStore } from "@/state/drafts";
 import { useFolderRequestsStore } from "@/state/folderRequests";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
-import { animationsDone, expectFadesOutWithItsWords, menuClosed } from "@/test/animations";
+import {
+  animationsDone,
+  expectFadesOutWithItsWords,
+  holdFrames,
+  menuClosed,
+} from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
@@ -307,6 +312,28 @@ describe("Background work is not stopped by accident (ADR 0077)", () => {
     expect(await screen.findByText("Session archived")).toBeInTheDocument();
     expect(rust.callsTo("set_session_archived")).toEqual([{ id: "session-1", archived: true }]);
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("the question keeps the focus when the list it was asked from is late to take it (#445)", async () => {
+    const { rust, user } = await open({
+      sessions: [{ ...claudeSession(), addedFolders: ["C:\\Work\\shared"] }],
+    });
+    const letFramesCome = holdFrames();
+    await user.click(await screen.findByRole("button", { name: "+1 folder" }));
+    const list = await screen.findByRole("list", { name: "Added folders" });
+
+    await user.click(within(list).getByRole("button", { name: "Remove C:\\Work\\shared" }));
+    const dialog = await stopsDialog();
+    letFramesCome();
+
+    await animationsDone(dialog);
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    // Enter answers the question, and is no second press on Remove behind it.
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+    expect(rust.callsTo("remove_folder")).toEqual([]);
   });
 
   it("removing an added folder asks first; Cancel keeps the folder", async () => {

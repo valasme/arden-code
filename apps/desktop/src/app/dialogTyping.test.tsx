@@ -6,6 +6,7 @@ import type { Session } from "@/ipc/bindings";
 import { useLayoutStore } from "@/state/layout";
 import { useOverlayStore } from "@/state/overlays";
 import { useSessionDialogsStore } from "@/state/sessionDialogs";
+import { holdFrames } from "@/test/animations";
 import { folderProject, sessionNamed, startSessionsRust } from "@/test/sessions";
 
 import { App } from "./App";
@@ -38,24 +39,6 @@ async function writeInSession() {
   const message = screen.getByRole("textbox", { name: "Message" });
   message.focus();
   return { rust, message };
-}
-
-/**
- * Holds back every animation frame the page asks for, as a busy window does, until the function it
- * returns lets them come.
- */
-function holdFrames(): () => void {
-  const held: FrameRequestCallback[] = [];
-  const frames = vi
-    .spyOn(window, "requestAnimationFrame")
-    .mockImplementation((callback) => held.push(callback));
-  onTestFinished(() => {
-    frames.mockRestore();
-  });
-  return () => {
-    frames.mockRestore();
-    for (const callback of held) callback(performance.now());
-  };
 }
 
 beforeEach(async () => {

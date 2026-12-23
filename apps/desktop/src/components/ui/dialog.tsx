@@ -123,14 +123,15 @@ function DialogPopup({
   };
   useLettingGo(isOpen, popup, giveFocusBack);
 
-  // Says whether Base UI still has to: when no control takes the focus, the dialog itself gets it.
+  // Says what Base UI still has to give the focus to, in the next frame: the dialog itself when no
+  // control in it takes it. Base UI keeps one such move waiting for the whole page, and its next one
+  // replaces it. So once the focus is here, it gets an element that is not on the page: nothing is
+  // left to move it, and an overlay opened just before cannot take it back in that frame (#445).
   const takeFocus = () => {
     const chosen = typeof initialFocus === "function" ? initialFocus() : initialFocus?.current;
-    if (chosen) {
-      chosen.focus();
-      return false;
-    }
-    return !popup.current || !focusFirst(popup.current);
+    if (chosen) chosen.focus();
+    else if (!popup.current || !focusFirst(popup.current)) return true;
+    return document.createElement("span");
   };
 
   return (

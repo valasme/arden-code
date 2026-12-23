@@ -1,12 +1,13 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import i18next from "i18next";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { page, userEvent as realInput } from "vitest/browser";
 
 import { defaultNamespace } from "@/i18n";
-import { animationsDone, holdMotion, moveOf } from "@/test/animations";
+import { animationsDone, holdFrames, holdMotion, moveOf } from "@/test/animations";
 import { settled } from "@/test/settled";
 import { Button } from "./button";
+import { ContextMenu, ContextMenuContent, type ContextMenuHandle } from "./context-menu";
 import {
   Dialog,
   DialogContent,
@@ -16,6 +17,7 @@ import {
   DialogPresence,
   DialogTitle,
 } from "./dialog";
+import { DropdownMenuItem } from "./dropdown-menu";
 import { Input } from "./input";
 
 import "@/styles/global.css";
@@ -100,6 +102,30 @@ const drawnWhile = (shown: boolean) => (
   </DialogPresence>
 );
 
+/** A context menu, open from the start, as from a right click or from the Menu key. */
+function OpenMenu({ viaKeyboard = false }: { viaKeyboard?: boolean }) {
+  const menu = useRef<ContextMenuHandle>(null);
+  useEffect(() => {
+    menu.current?.openAt({ x: 20, y: 20 });
+  }, []);
+  return (
+    <ContextMenu ref={menu}>
+      <ContextMenuContent onFirstItem={viaKeyboard}>
+        <DropdownMenuItem onChoose={() => {}}>Open in the file manager</DropdownMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+/** A dialog with nothing in it that takes the focus, such as while what it shows is read. */
+const dialogWithNoControl = (
+  <Dialog open>
+    <DialogContent showCloseButton={false}>
+      <DialogTitle>Reading the session</DialogTitle>
+    </DialogContent>
+  </Dialog>
+);
+
 const theDialog = () => screen.findByRole("dialog", { name: "Rename the session" });
 
 /** Waits until `element` has the focus: a dialog moves it a moment after it opens or has gone. */
@@ -139,6 +165,42 @@ describe("Dialog", () => {
       </Dialog>,
     );
     await expectFocusOn(await theDialog());
+  });
+
+  it.each([
+    { overlay: "a context menu", role: "menu", under: <OpenMenu /> },
+    { overlay: "a context menu from the keyboard", role: "menu", under: <OpenMenu viaKeyboard /> },
+    { overlay: "a dialog with no control", role: "dialog", under: dialogWithNoControl },
+  ])("keeps the focus from $overlay opened just before it (#445)", async ({ role, under }) => {
+    // The overlay takes the focus in the next frame, which a busy window draws late.
+    const letFramesCome = holdFrames();
+    const { rerender } = render(under);
+    await screen.findByRole(role);
+
+    rerender(
+      <>
+        {under}
+        {drawnWhile(true)}
+      </>,
+    );
+    const dialog = await theDialog();
+    letFramesCome();
+
+    await animationsDone(dialog);
+    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveFocus();
+  });
+
+  it("leaves the focus where Tab moved it before the next frame (#445)", async () => {
+    const letFramesCome = holdFrames();
+    render(drawnWhile(true));
+    const dialog = await theDialog();
+    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveFocus();
+
+    await realInput.tab();
+    letFramesCome();
+
+    await animationsDone(dialog);
+    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
   });
 
   it("closes with a click outside, and with its close button", async () => {
