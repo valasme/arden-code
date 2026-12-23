@@ -5,7 +5,8 @@ import { cn } from "cn";
  * A slider with a thumb for each of its values, held from outside (`value`) or by the slider itself
  * from `defaultValue`. The track stands out 3:1 from the page. Each thumb holds the hidden range
  * input that has the slider's role, its keys and its focus; the outline is drawn round the thumb
- * (styles/base.css).
+ * (styles/base.css). Both follow the Corner radius setting: they are so small that its whole radius
+ * makes a pill of the track at every choice but None, and a circle of the thumb at Large (#432).
  */
 function Slider({
   className,
@@ -51,7 +52,7 @@ function Slider({
       >
         <SliderPrimitive.Track
           data-slot="slider-track"
-          className="relative overflow-hidden rounded-full bg-input data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1 forced-colors:bg-[CanvasText]"
+          className="relative overflow-hidden rounded-lg bg-input data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1 forced-colors:bg-[CanvasText]"
         >
           <SliderPrimitive.Indicator
             data-slot="slider-range"
@@ -71,7 +72,7 @@ function Slider({
             {...(getValueText
               ? { getAriaValueText: (_formatted: string, at: number) => getValueText(at) }
               : {})}
-            className="block size-4 shrink-0 rounded-full border border-primary bg-background shadow-sm select-none after:absolute after:-inset-2 data-disabled:pointer-events-none forced-colors:border-[CanvasText]"
+            className="block size-4 shrink-0 rounded-lg border border-primary bg-background shadow-sm select-none after:absolute after:-inset-2 data-disabled:pointer-events-none forced-colors:border-[CanvasText]"
           />
         ))}
       </SliderPrimitive.Control>

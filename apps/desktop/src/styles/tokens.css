@@ -126,8 +126,8 @@
 
 /*
  * The Corner radius setting (#407), which lib/appearance.ts puts on the root. Every corner follows
- * --radius (theme.css), except what is round by its meaning: a switch, a radio button, a slider and
- * a status dot.
+ * --radius (theme.css), a slider's too (ADR 0114), except what is round by its meaning: a switch, a
+ * radio button and a status dot.
  */
 :root[data-corner-radius="none"] {
   --radius: 0rem;
