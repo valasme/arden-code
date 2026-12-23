@@ -131,6 +131,50 @@ async function transcriptStill() {
   });
 }
 
+/** Holds every animation frame back, as on a busy machine, until the function it returns is called. */
+function holdFrames(): () => void {
+  const late: FrameRequestCallback[] = [];
+  const frames = vi
+    .spyOn(window, "requestAnimationFrame")
+    .mockImplementation((callback) => late.push(callback));
+  const draw = () => {
+    frames.mockRestore();
+    for (const callback of late.splice(0)) requestAnimationFrame(callback);
+  };
+  onTestFinished(draw);
+  return draw;
+}
+
+/** Scrolls up from the end, lets the frames held back come, and returns how far they moved the view. */
+async function movedAfterScrollingUp(drawFrames: () => void): Promise<number> {
+  await waitFor(() => {
+    expect(distanceFromEnd()).toBeLessThan(2);
+  });
+  transcript().scrollTop -= 600;
+  const scrolledTo = distanceFromEnd();
+
+  drawFrames();
+  await transcriptStill();
+
+  return Math.abs(distanceFromEnd() - scrolledTo);
+}
+
+/** Makes the last turn 200 pixels taller, which the app follows in the next frame. */
+function growLastTurn(): HTMLElement {
+  const turn = [...rows()].at(-1);
+  if (!turn) throw new Error("no turn is drawn");
+  turn.style.minHeight = `${turn.offsetHeight + 200}px`;
+  return turn;
+}
+
+/** The first turn that the view shows the start of. */
+function turnInView(): HTMLElement {
+  const { top } = transcript().getBoundingClientRect();
+  const turn = [...rows()].find((row) => row.getBoundingClientRect().top >= top);
+  if (!turn) throw new Error("no turn is in view");
+  return turn;
+}
+
 describe("A long session", () => {
   it("draws only the messages that are on the screen, and opens at the end", async () => {
     openLongSession(2000);
@@ -141,6 +185,58 @@ describe("A long session", () => {
     expect(rows().length).toBeLessThan(40);
     expect(rows()[0]).toHaveAttribute("aria-setsize", "2000");
     expect(jump()).toBeNull();
+  });
+
+  it("leaves you where you scroll to right after it opens, before its first frames are drawn", async () => {
+    const drawFrames = holdFrames();
+    openLongSession(300);
+    await screen.findByText("Message number 300");
+
+    expect(await movedAfterScrollingUp(drawFrames)).toBeLessThan(2);
+  });
+
+  it("leaves you where you scroll to right after Jump to latest, before its frames are drawn", async () => {
+    openLongSession(300);
+    await screen.findByText("Message number 300");
+    await transcriptStill();
+    transcript().scrollTop = 0;
+    const button = await screen.findByRole("button", { name: "Jump to latest" });
+    await transcriptStill();
+
+    const drawFrames = holdFrames();
+    act(() => {
+      button.click();
+    });
+    await screen.findByText("Message number 300");
+
+    expect(await movedAfterScrollingUp(drawFrames)).toBeLessThan(2);
+  });
+
+  it("leaves you where you scroll to when the turns there are drawn before the scroll is reported", async () => {
+    const drawFrames = holdFrames();
+    const timers = vi.spyOn(window, "setTimeout");
+    onTestFinished(() => {
+      timers.mockRestore();
+    });
+    openLongSession(300);
+    await screen.findByText("Message number 300");
+    // The virtualizer looks where the view is this long after a scroll, whatever was reported since.
+    const look = await waitFor(() => {
+      const timer = timers.mock.calls.findLast(([, delay]) => delay === 150)?.[0];
+      if (typeof timer !== "function") throw new Error("the virtualizer has not seen a scroll");
+      return timer;
+    });
+
+    transcript().scrollTop -= 600;
+    const seen = turnInView();
+    const place = seen.getBoundingClientRect().top;
+    act(() => {
+      look();
+    });
+    drawFrames();
+    await transcriptStill();
+
+    expect(Math.abs(seen.getBoundingClientRect().top - place)).toBeLessThan(2);
   });
 
   it("shows Jump to latest once you scroll up, and brings you back to the end with it", async () => {
@@ -160,6 +256,42 @@ describe("A long session", () => {
     });
   });
 
+  it("leaves you where you scroll to when a turn has just grown, before that is drawn", async () => {
+    openLongSession(300);
+    await screen.findByText("Message number 300");
+    await transcriptStill();
+
+    const turn = growLastTurn();
+    // Called after the app's own observers, which are older, and before it draws the new size.
+    const scrolledTo = await new Promise<number>((resolve) => {
+      const sizes = new ResizeObserver(() => {
+        sizes.disconnect();
+        transcript().scrollTop -= 600;
+        resolve(distanceFromEnd());
+      });
+      sizes.observe(turn);
+    });
+    await transcriptStill();
+
+    expect(Math.abs(distanceFromEnd() - scrolledTo)).toBeLessThan(2);
+  });
+
+  it("keeps the end in view when a turn grows just as the view becomes taller", async () => {
+    openLongSession(300);
+    await screen.findByText("Message number 300");
+    await transcriptStill();
+
+    // As when a long message leaves the message box and its turn arrives: the browser moves the
+    // view up to fill it, and the end is further away by the time it reports that scroll.
+    transcript().style.top = "-200px";
+    expect(distanceFromEnd()).toBeLessThan(2);
+    growLastTurn();
+    await transcriptStill();
+
+    expect(distanceFromEnd()).toBeLessThan(2);
+    expect(jump()).toBeNull();
+  });
+
   it("keeps the end in view while a reply streams, and leaves you where you are once you scroll up", async () => {
     const user = userEvent.setup();
     const rust = openLongSession(300);
@@ -176,16 +308,11 @@ describe("A long session", () => {
     });
 
     // Up from the end, with the reply still drawn below the view, so what it is sent next is drawn
-    // too. On a busy machine a message that was just measured can bring the view back to the end
-    // before the scroll is noticed, so the scroll is repeated (to the same place) until it is.
-    const scrolledTo = transcript().scrollTop - 400;
-    await waitFor(
-      () => {
-        transcript().scrollTop = scrolledTo;
-        expect(jump()).not.toBeNull();
-      },
-      { timeout: 5000 },
-    );
+    // too.
+    transcript().scrollTop -= 400;
+    await waitFor(() => {
+      expect(jump()).not.toBeNull();
+    });
     // Messages that were just drawn are measured, which can move the view a little.
     await transcriptStill();
     const before = transcript().scrollTop;
@@ -204,10 +331,13 @@ function percentile(values: number[], p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0;
 }
 
-/** Scrolls from the top to the end in steps, one per frame, and returns how long each frame took. */
+/**
+ * Scrolls down for this many frames, a quarter of the view in each, which is as fast as a person
+ * scrolls, and returns how long each frame took.
+ */
 async function scrollThrough(element: HTMLElement, steps: number): Promise<number[]> {
   const durations: number[] = [];
-  const distance = Math.max(1, (element.scrollHeight - element.clientHeight) / steps);
+  const distance = element.clientHeight / 4;
   let last = performance.now();
   for (let step = 0; step < steps; step += 1) {
     // oxlint-disable-next-line no-await-in-loop -- each frame follows the one before
@@ -328,6 +458,8 @@ describe("Benchmark: a session of 10,000 messages", () => {
     transcript().scrollTop = 0;
     await screen.findByText("Message number 1");
     const frames = await act(() => scrollThrough(transcript(), 200));
+    // At the end already, there would be nothing left to scroll and every frame would be fast.
+    expect(distanceFromEnd()).toBeGreaterThan(transcript().scrollTop);
 
     const p50 = percentile(frames, 0.5);
     const p95 = percentile(frames, 0.95);
