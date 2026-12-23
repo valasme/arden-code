@@ -433,12 +433,13 @@ const emulateSystemMotion = (value: "reduce" | "no-preference") =>
 
 /** Makes the system ask for less motion, or for none less, until the test ends. */
 async function systemAsksForLessMotion(less: boolean) {
-  await emulateSystemMotion(less ? "reduce" : "no-preference");
   // Every test starts with "no-preference", from Playwright. Taking this one's away instead of giving
   // that back would leave the machine's own to the files after it, and GitHub's Windows asks for less.
+  // Registered first, so a test that runs into its limit waiting for the browser gives it back too.
   onTestFinished(async () => {
     await emulateSystemMotion("no-preference");
   });
+  await emulateSystemMotion(less ? "reduce" : "no-preference");
 }
 
 type ReduceMotion = Settings["appearance"]["reduceMotion"];
