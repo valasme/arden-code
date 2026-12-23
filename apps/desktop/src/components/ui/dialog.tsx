@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { focusBack, focusIsFree } from "@/lib/focusBack";
+import { focusFirst } from "@/lib/focusFirst";
 
 import { useLettingGo } from "./overlay";
 
@@ -71,8 +72,13 @@ function DialogPresence({ children }: { children: React.ReactElement | null }) {
   );
 }
 
-interface DialogContentProps extends Omit<DialogPrimitive.Popup.Props, "finalFocus"> {
+interface DialogContentProps extends Omit<
+  DialogPrimitive.Popup.Props,
+  "initialFocus" | "finalFocus"
+> {
   showCloseButton?: boolean;
+  /** What gets the focus as the dialog opens, or says so then: its first control otherwise. */
+  initialFocus?: React.RefObject<HTMLElement | null> | (() => HTMLElement | null);
   /**
    * Says what gets the focus back as the dialog closes, or a promise of it, given what had the
    * focus as it opened, which gets it otherwise. Nothing gets it when something else has taken it
@@ -101,6 +107,7 @@ function DialogPopup({
   className,
   children,
   showCloseButton = true,
+  initialFocus,
   returnFocus = theOpener,
   ...props
 }: DialogContentProps) {
@@ -116,11 +123,25 @@ function DialogPopup({
   };
   useLettingGo(isOpen, popup, giveFocusBack);
 
+  // Says whether Base UI still has to: when no control takes the focus, the dialog itself gets it.
+  const takeFocus = () => {
+    const chosen = typeof initialFocus === "function" ? initialFocus() : initialFocus?.current;
+    if (chosen) {
+      chosen.focus();
+      return false;
+    }
+    return !popup.current || !focusFirst(popup.current);
+  };
+
   return (
     <DialogPrimitive.Popup
       ref={popup}
       data-slot="dialog-content"
       inert={!isOpen}
+      // Base UI asks for this as soon as the dialog is on the page, but would move the focus itself
+      // only a frame later. A busy window draws that frame late, and what is typed until then would
+      // go to what had the focus before: into the message box, where Enter sends it (#428).
+      initialFocus={takeFocus}
       // For a dialog that goes at once with its page. Base UI's own way would give the focus to
       // something that had it earlier when the opener is gone, and could not wait for what the
       // dialog started.
