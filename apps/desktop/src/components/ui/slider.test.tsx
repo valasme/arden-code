@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { contrastOn, everyTheme, inTheme, surface } from "@/test/colors";
+import { drawnCornersOf, withCornerRadius } from "@/test/corners";
 
 import { Slider } from "./slider";
 
@@ -27,7 +28,7 @@ function ends() {
 }
 
 describe("Slider", () => {
-  it("is a thin rounded track with a round thumb", async () => {
+  it("is a thin track with a thumb over its middle", async () => {
     render(
       <>
         <span id="zoom">Zoom</span>
@@ -40,10 +41,31 @@ describe("Slider", () => {
 
     expect(thumb.width).toBe(16);
     expect(thumb.height).toBe(16);
-    expect(getComputedStyle(slot("slider-thumb")).borderTopLeftRadius).not.toBe("0px");
     expect(track.height).toBeLessThanOrEqual(4);
     expect(thumb.top + thumb.height / 2).toBeCloseTo(track.top + track.height / 2, 0);
   });
+
+  // Half of its height makes a track a pill, and half of its size a thumb a circle.
+  it.each([
+    { cornerRadius: "none", thumb: 0, track: 0 },
+    { cornerRadius: "small", thumb: 4, track: 2 },
+    { cornerRadius: "default", thumb: 7.2, track: 2 },
+    { cornerRadius: "large", thumb: 8, track: 2 },
+  ] as const)(
+    "has the corners of a corner radius of $cornerRadius (#432)",
+    async ({ cornerRadius, ...expected }) => {
+      withCornerRadius(cornerRadius);
+      render(<Slider aria-label="Zoom" min={80} max={200} value={[140]} />);
+      await screen.findByRole("slider", { name: "Zoom" });
+
+      const drawn = (name: string) => drawnCornersOf(slot(name));
+      expect(drawn("slider-thumb")).toEqual(Array(4).fill(expected.thumb));
+      expect(drawn("slider-track")).toEqual(Array(4).fill(expected.track));
+      // The filled part has no corners of its own: the track cuts it to its shape.
+      expect(drawn("slider-range")).toEqual([0, 0, 0, 0]);
+      expect(getComputedStyle(slot("slider-track")).overflow).toBe("hidden");
+    },
+  );
 
   it("keeps the thumb inside the track's ends, with the filled part up to it", async () => {
     const { rerender } = render(<Slider aria-label="Zoom" min={80} max={200} value={[80]} />);

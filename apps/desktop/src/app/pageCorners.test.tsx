@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 
 import { useLayoutStore } from "@/state/layout";
-import { cornersThatDoNotFit, isRound, roundedCornersIn } from "@/test/corners";
+import { cornersOf, cornersThatDoNotFit, isRound, roundedCornersIn } from "@/test/corners";
 import { everyPage, openPage } from "@/test/everyPage";
 
 import "@/styles/global.css";
@@ -25,6 +25,19 @@ describe("every page with a corner radius of None (#407)", () => {
     await openPage(route, { cornerRadius: "none" });
 
     expect(roundedCornersIn(document.body)).toEqual([]);
+  });
+
+  it("has square sliders in Appearance (#432)", async () => {
+    await openPage("/settings/appearance", { cornerRadius: "none" });
+
+    const parts = [
+      ...document.querySelectorAll(
+        "[data-slot=slider-track], [data-slot=slider-range], [data-slot=slider-thumb]",
+      ),
+    ];
+
+    expect(parts).toHaveLength(6);
+    expect(parts.flatMap((part) => cornersOf(part)).filter((corner) => corner > 0)).toEqual([]);
   });
 
   it("has square corners in what opens over a page", async () => {
@@ -74,7 +87,7 @@ describe("what is round by its meaning (#407)", () => {
 
     const shapes = [
       ...document.querySelectorAll(
-        "[data-slot=switch], [data-slot=switch-thumb], [data-slot=radio-group-item], [data-slot=slider-thumb]",
+        "[data-slot=switch], [data-slot=switch-thumb], [data-slot=radio-group-item]",
       ),
     ];
 

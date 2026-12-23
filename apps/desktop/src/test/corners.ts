@@ -25,6 +25,17 @@ export function cornersOf(element: Element, pseudo?: "::before" | "::after"): nu
   return corners.map((corner) => Number.parseFloat(style[corner]));
 }
 
+/**
+ * The radius of each corner as it is drawn, to a tenth of a CSS pixel: at most half of the shape's
+ * shorter side, which makes a circle or a pill of it.
+ */
+export function drawnCornersOf(element: Element): number[] {
+  const { width, height } = element.getBoundingClientRect();
+  return cornersOf(element).map(
+    (corner) => Math.round(Math.min(corner, width / 2, height / 2) * 10) / 10,
+  );
+}
+
 /** A corner this large makes a pill or a circle of anything: a round shape, by its meaning. */
 const round = 9999;
 

@@ -1,6 +1,6 @@
 # 0109. Black, the corner radius, and one page layout
 
-- Status: Accepted
+- Status: Accepted; a slider's round thumb superseded by [0114](0114-sliders-follow-the-corner-radius.md)
 - Date: 2026-12-22
 - Changes the themes and the radii of [0056](0056-the-stock-theme-and-a-lighter-accessibility-bar.md), the width of a
   settings page in [0032](0032-the-redesign.md), and where the inspector shows, with its empty state for no open
