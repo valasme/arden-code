@@ -206,12 +206,9 @@ export const settingDefinitions: readonly SettingDefinition[] = [
           max={zoomRange.max}
           step={5}
           format={(value) => t("settings.appearance.zoom.value", { value })}
-          onPreview={(value) => {
-            change.preview({ appearanceZoom: value });
-          }}
-          onCommit={(value) => {
-            change.mutate({ appearanceZoom: value });
-          }}
+          // No preview: the slider is sized and placed by the zoom, so the pointer would mean
+          // another value after each one it chose, and the window would jump between sizes (#431).
+          onCommit={(value) => change.mutateAsync({ appearanceZoom: value })}
         />
       );
     },
@@ -255,9 +252,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
           onPreview={(value) => {
             change.preview({ appearanceCodeFontSize: value });
           }}
-          onCommit={(value) => {
-            change.mutate({ appearanceCodeFontSize: value });
-          }}
+          onCommit={(value) => change.mutateAsync({ appearanceCodeFontSize: value })}
         />
       );
     },

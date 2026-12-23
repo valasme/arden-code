@@ -84,6 +84,12 @@ export class Element {
   }
 }
 
+/** A place in the page, in CSS pixels from the window's top left corner. */
+export interface Point {
+  x: number;
+  y: number;
+}
+
 /** A WebDriver session: one start of the app. */
 export class Session {
   private constructor(
@@ -144,6 +150,30 @@ export class Session {
     const found = await this.post("/elements", { using: "css selector", value: selector });
     const first: unknown = Array.isArray(found) ? found[0] : undefined;
     return first === undefined ? undefined : new Element(this, elementId(first));
+  }
+
+  /**
+   * Presses the mouse button at the first place, takes the pointer through the others and lets go at
+   * the last, through the web engine's own input. `held` runs before it lets go.
+   */
+  async drag([start, ...path]: [Point, ...Point[]], held?: () => Promise<void>): Promise<void> {
+    const move = ({ x, y }: Point) => ({
+      type: "pointerMove",
+      duration: 16,
+      origin: "viewport",
+      x: Math.round(x),
+      y: Math.round(y),
+    });
+    const perform = (actions: unknown[]) =>
+      this.post("/actions", {
+        actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }],
+      });
+    await perform([move(start), { type: "pointerDown", button: 0 }, ...path.map(move)]);
+    try {
+      await held?.();
+    } finally {
+      await perform([{ type: "pointerUp", button: 0 }]);
+    }
   }
 
   /** Ends the session, which closes the application. */

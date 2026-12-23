@@ -5,10 +5,14 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { page } from "vitest/browser";
+import { z } from "zod";
 
 import { noSessions } from "@/ipc/queries";
 import type { AppError, Settings, SystemPreferences } from "@/ipc/bindings";
+import { animationsDone } from "@/test/animations";
+import { mouse } from "@/test/mouse";
 import { settingsWith } from "@/test/settings";
+import { sizeWindow } from "@/test/windowSize";
 
 import { App } from "./App";
 
@@ -30,6 +34,7 @@ function startApp({
   notice = null,
   settings = settingsForTheme(theme),
   savedAs = settings,
+  save = () => savedAs,
   system = { textScalePercent: 100, locale: "en-US", numberLocale: "en-US" },
 }: {
   theme?: Settings["appearance"]["theme"];
@@ -37,17 +42,19 @@ function startApp({
   settings?: Settings;
   /** What saving a change answers with. */
   savedAs?: Settings;
+  /** What saving a change answers with, when that depends on what is saved. */
+  save?: (payload: unknown) => Settings;
   /** What Windows says about the text size and the regional format. */
   system?: SystemPreferences;
 } = {}) {
   Object.assign(globalThis, { isTauri: true });
   mockWindows("main");
   mockIPC(
-    (command) => {
+    (command, payload) => {
       if (command === "app_info") return { name: "Arden Code", version: "0.1.0" };
       if (command === "list_sessions") return noSessions;
       if (command === "get_settings") return settings;
-      if (command === "change_setting") return savedAs;
+      if (command === "change_setting") return save(payload);
       if (command === "take_settings_notice") return notice;
       if (command === "get_system_preferences") return system;
       return null;
@@ -414,6 +421,110 @@ describe("the appearance settings", () => {
     await emit("settings-changed", { settings: settingsWith(), notice: null });
 
     expect(await screen.findByRole("contentinfo")).toBeVisible();
+  });
+});
+
+/** The zoom the Zoom slider says, and where its thumb is drawn. */
+function zoomSlider() {
+  const input = screen.getByRole("slider", { name: "Zoom" });
+  const thumb = input.closest("[data-slot=slider-thumb]");
+  if (!thumb) throw new Error("the slider has no thumb");
+  return { zoom: Number(input.getAttribute("aria-valuenow")), box: thumb.getBoundingClientRect() };
+}
+
+const zoomChange = z.object({ change: z.object({ appearanceZoom: z.number() }) });
+
+/** Appearance in a wide window at 100%, saving the zoom as Rust does: answers with what it has saved. */
+async function openAppearance() {
+  const saved: number[] = [];
+  startApp({
+    save: (payload) => {
+      const zoom = zoomChange.parse(payload).change.appearanceZoom;
+      saved.push(zoom);
+      return settingsWith({ appearance: { zoom } });
+    },
+  });
+  await sizeWindow(1920, 1080);
+  onTestFinished(() => sizeWindow(1280, 800));
+  renderApp("/settings/appearance");
+  await screen.findByRole("slider", { name: "Zoom" });
+  await waitFor(() => {
+    expect(property("--zoom")).toBe("1");
+  });
+  await animationsDone(document.body);
+  return saved;
+}
+
+/** Presses the slider's thumb: answers with how to drag it, how to let it go, and what is saved. */
+async function takeHoldOfTheThumb() {
+  const saved = await openAppearance();
+  const { box } = zoomSlider();
+  const start = { x: Math.round(box.left + box.width / 2), y: box.top + box.height / 2 };
+  const pointer = mouse();
+  await pointer.move(start.x, start.y);
+  await pointer.press();
+  /** Moves the pointer `by` pixels from where it took hold, and answers with what is there then. */
+  const dragTo = async (by: number) => {
+    await pointer.move(start.x + by, start.y);
+    return { by, x: start.x + by, ...zoomSlider() };
+  };
+  return { dragTo, letGo: pointer.release, saved };
+}
+
+describe("the Zoom slider (#431)", () => {
+  it("follows a drag: it never turns back, and the thumb stays under the pointer", async () => {
+    const { dragTo } = await takeHoldOfTheThumb();
+
+    const steps = [];
+    // oxlint-disable-next-line no-await-in-loop -- one pixel after the other
+    for (let by = 1; by <= 40; by += 1) steps.push(await dragTo(by));
+
+    const zooms = steps.map(({ zoom }) => zoom);
+    expect(zooms).toEqual(zooms.toSorted((a, b) => a - b));
+    expect(zooms.at(-1)).toBeGreaterThan(100);
+    expect(steps.filter(({ x, box }) => x < box.left || x > box.right)).toEqual([]);
+  });
+
+  it("changes by one step at most when the pointer goes back and forth by a pixel", async () => {
+    const { dragTo } = await takeHoldOfTheThumb();
+    // oxlint-disable-next-line no-await-in-loop -- one pixel after the other
+    for (let by = 1; by <= 6; by += 1) await dragTo(by);
+
+    const zooms = [];
+    for (const by of [7, 8, 7, 8, 7, 8, 7, 8]) {
+      // oxlint-disable-next-line no-await-in-loop -- one pixel after the other
+      zooms.push((await dragTo(by)).zoom);
+    }
+
+    expect(Math.max(...zooms) - Math.min(...zooms)).toBeLessThanOrEqual(5);
+  });
+
+  it("is saved, and drawn, as it is shown when the thumb is let go", async () => {
+    const { dragTo, letGo, saved } = await takeHoldOfTheThumb();
+    await dragTo(10);
+    const { zoom } = await dragTo(30);
+    expect(saved).toEqual([]);
+
+    await letGo();
+
+    expect(saved).toEqual([zoom]);
+    expect(zoomSlider().zoom).toBe(zoom);
+    expect(property("--zoom")).toBe(String(zoom / 100));
+  });
+
+  it("zooms at once at each press of a key", async () => {
+    const user = userEvent.setup();
+    await openAppearance();
+    screen.getByRole("slider", { name: "Zoom" }).focus();
+
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => {
+      expect(property("--zoom")).toBe("1.05");
+    });
+    await user.keyboard("{PageUp}");
+    await waitFor(() => {
+      expect(property("--zoom")).toBe("1.55");
+    });
   });
 });
 

@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { RadioGroup, RadioGroupButton } from "@/components/ui/radio-group";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -65,10 +67,16 @@ interface RangeProps extends Described {
   step: number;
   /** Says a value the way people read it, such as "110%". */
   format: (value: number) => string;
-  /** Called on every step of a drag, to show the value before it is saved. */
-  onPreview: (value: number) => void;
-  /** Called when a drag ends, and for every key press, to save the value. */
-  onCommit: (value: number) => void;
+  /**
+   * Called on every step of a drag, to show the value before it is saved. Left out for a value that
+   * would move the slider itself under the pointer: only the number beside it follows the drag then.
+   */
+  onPreview?: (value: number) => void;
+  /**
+   * Called when a drag ends, and for every key press, to save the value. Settles once it is saved or
+   * has failed.
+   */
+  onCommit: (value: number) => Promise<unknown>;
 }
 
 /** A number between two limits, chosen with a slider, and shown beside it. */
@@ -82,6 +90,11 @@ export function RangeControl({
   onPreview,
   onCommit,
 }: RangeProps) {
+  // What is being chosen, from the first step of a drag until it is saved: the slider and its number
+  // show it, whether or not `value` follows meanwhile.
+  const [choice, setChoice] = useState<{ value: number }>();
+  const shown = choice?.value ?? value;
+
   return (
     <div className="flex items-center gap-3">
       <Slider
@@ -92,17 +105,26 @@ export function RangeControl({
         min={min}
         max={max}
         step={step}
-        value={[value]}
+        value={[shown]}
         onValueChange={([next]) => {
-          if (next !== undefined) onPreview(next);
+          if (next === undefined) return;
+          setChoice({ value: next });
+          onPreview?.(next);
         }}
         onValueCommitted={([next]) => {
-          if (next !== undefined) onCommit(next);
+          if (next === undefined) return;
+          const last = { value: next };
+          setChoice(last);
+          // Another drag or key press can have begun before this one is saved.
+          const settle = () => {
+            setChoice((now) => (now === last ? undefined : now));
+          };
+          onCommit(next).then(settle, settle);
         }}
       />
       {/* The slider announces its value itself; this is for people who can see it. */}
       <span aria-hidden className="w-12 text-end text-xs whitespace-nowrap tabular-nums">
-        {format(value)}
+        {format(shown)}
       </span>
     </div>
   );

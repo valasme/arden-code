@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { userEvent as pointer } from "vitest/browser";
@@ -111,7 +111,9 @@ function renderRange() {
             shown.push(at);
             setValue(at);
           }}
-          onCommit={(at) => saved.push(at)}
+          onCommit={async (at) => {
+            saved.push(at);
+          }}
         />
       </>
     );
@@ -155,5 +157,32 @@ describe("RangeControl", () => {
     await user.keyboard("{ArrowRight}{ArrowRight}{ArrowLeft}");
 
     expect(saved).toEqual([105, 110, 105]);
+  });
+
+  it("shows the value it had again when the one chosen cannot be saved", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <h2 id="zoom-label">Zoom</h2>
+        <RangeControl
+          id="zoom"
+          value={100}
+          min={80}
+          max={200}
+          step={5}
+          format={(at) => `${at}%`}
+          onCommit={() => Promise.reject(new Error("the disk is full"))}
+        />
+      </>,
+    );
+    const slider = await screen.findByRole("slider", { name: "Zoom" });
+
+    slider.focus();
+    await user.keyboard("{ArrowRight}");
+
+    await waitFor(() => {
+      expect(slider).toHaveAttribute("aria-valuetext", "100%");
+    });
+    expect(screen.getByText("100%")).toBeVisible();
   });
 });
