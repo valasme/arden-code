@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
-import { onTestFinished, vi } from "vitest";
+import { onTestFinished, TestRunner, vi } from "vitest";
 import { cdp } from "vitest/browser";
 
 /** Whether the browser draws what an animation moves. It lets one it does not draw wait, off the screen. */
@@ -15,6 +15,7 @@ function isDrawn({ effect }: Animation): boolean {
  * An overlay is first drawn where it starts from (`data-starting-style`), a frame before it moves.
  */
 export async function animationsDone(element: Element): Promise<void> {
+  const test = TestRunner.getCurrentTest()?.context;
   await waitFor(() => {
     const starting = "[data-starting-style]";
     const aboutToMove = element.matches(starting) || element.querySelector(starting) !== null;
@@ -27,6 +28,9 @@ export async function animationsDone(element: Element): Promise<void> {
       .filter(isDrawn)
       .map((animation) => animation.finished.catch(() => {})),
   );
+  // Nothing stops a test that runs into its limit here: cleaning up the page ends its wait, and it
+  // would go on beside the next test, and stop the clock on it (#446).
+  test?.signal.throwIfAborted();
 }
 
 /**
@@ -83,18 +87,47 @@ export function holdFrames(): () => void {
   };
 }
 
+const startTime = Object.getOwnPropertyDescriptor(Animation.prototype, "startTime");
+
 /**
- * Stops the page's animation clock until the test ends: whatever starts to move stays at its start,
- * so a test can look at it however slow the machine is. Await it before what moves.
+ * Has Motion's moves start at once after the page's animation clock was stopped. The clock goes on
+ * from where it stopped, so it stays behind `performance.now()` by all the time it stood still since
+ * the test file began. Motion starts a move at a `performance.now()` (its `startTime`), and each one
+ * would first wait until the clock gets there: for seconds, on a busy machine (#446).
+ */
+function startMovesByTheClock(): void {
+  const behind = performance.now() - Number(document.timeline.currentTime);
+  Object.defineProperty(Animation.prototype, "startTime", {
+    ...startTime,
+    set(this: Animation, time: number | null) {
+      startTime?.set?.call(this, time === null ? null : time - behind);
+    },
+  });
+}
+
+/**
+ * Stops the page's animation clock until the test ends, however it ends: whatever starts to move
+ * stays at its start, so a test can look at it however slow the machine is. Await it before what moves.
  */
 export async function holdMotion(): Promise<void> {
+  // A test that ran into its limit can still get here, once the steps it ends with are over.
+  TestRunner.getCurrentTest()?.context.signal.throwIfAborted();
   const session = cdp();
-  await session.send("Animation.enable");
-  await session.send("Animation.setPlaybackRate", { playbackRate: 0 });
-  onTestFinished(async () => {
-    await session.send("Animation.setPlaybackRate", { playbackRate: 1 });
-    await session.send("Animation.disable");
+  // Registered before the browser is asked: a test that waits for the answer until its limit gets no
+  // further than that.
+  onTestFinished(async ({ signal }) => {
+    // Sent together, so both come before whatever the next test sends, however late the answers are.
+    const running = Promise.all([
+      session.send("Animation.setPlaybackRate", { playbackRate: 1 }),
+      session.send("Animation.disable"),
+    ]).then(startMovesByTheClock);
+    // A browser so late that the test ran into its limit must not hold up the next one too.
+    if (!signal.aborted) await running;
   });
+  await Promise.all([
+    session.send("Animation.enable"),
+    session.send("Animation.setPlaybackRate", { playbackRate: 0 }),
+  ]);
 }
 
 /** What an animation of Motion's changes: its keyframes name it. */
@@ -229,17 +262,12 @@ export async function catchDisclosureMoves(): Promise<{ next: () => Promise<Disc
       });
     }
   };
-  // vitest opens its DevTools session on first use, and two calls at once can each open one: the
-  // first call is awaited, so the listener joins the session the domain was turned on in.
-  await session.send("Animation.enable");
   session.on("Animation.animationStarted", onStarted);
-  // A move stays at its start until it is caught, however long that takes.
-  await session.send("Animation.setPlaybackRate", { playbackRate: 0 });
-  onTestFinished(async () => {
+  onTestFinished(() => {
     session.off("Animation.animationStarted", onStarted);
-    await session.send("Animation.setPlaybackRate", { playbackRate: 1 });
-    await session.send("Animation.disable");
   });
+  // A move stays at its start until it is caught, however long that takes.
+  await holdMotion();
 
   /**
    * The page's own transitions that DevTools knows by these ids, held still where they are. One at a
