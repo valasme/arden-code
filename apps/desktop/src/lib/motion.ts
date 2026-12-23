@@ -4,7 +4,7 @@
  * transition comes from here.
  */
 
-import { animate } from "motion/react";
+import { animate, cancelFrame, frame } from "motion/react";
 
 /** A control's answer to the person: Fluent 2's easy ease curve. */
 export const answering = { duration: 0.1, ease: [0.33, 0, 0.67, 1] } as const;
@@ -93,5 +93,17 @@ export function count(from: number, to: number, show: (now: number) => void): ()
   const move = animate(from, to, { ...travelling, onUpdate: show });
   return () => {
     move.stop();
+  };
+}
+
+/**
+ * Calls `then` in the next frame, once what was just drawn in a new place has set off from the old
+ * one. Call what it answers to call it off.
+ */
+export function onceItSetsOff(then: () => void): () => void {
+  // Motion starts its moves in a frame's update, which comes before this step of it.
+  const step = frame.postRender(then);
+  return () => {
+    cancelFrame(step);
   };
 }

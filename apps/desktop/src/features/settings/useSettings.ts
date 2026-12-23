@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { commands, type SettingChange, type SettingKey, type Settings } from "@/ipc/bindings";
@@ -14,35 +14,39 @@ export function useSettings(): Settings {
   return useQuery(settingsQuery).data ?? defaultSettings;
 }
 
+/** Saves a change, shown from now on and taken back when it fails, which the person is told. */
+async function saveChange(client: QueryClient, change: SettingChange, slider: object) {
+  await client.cancelQueries({ queryKey: settingsQuery.queryKey });
+  const ticket = beginChange(client, change, slider);
+  try {
+    endChange(client, ticket, await commands.changeSetting(change));
+  } catch (error) {
+    endChange(client, ticket, undefined);
+    showErrorToast(toAppError(error));
+    throw error;
+  }
+}
+
 /**
  * Changes a setting. The screen shows the new value at once; if saving fails, that value is taken
- * back, and only that one, and the person is told, with the error code.
+ * back, and only that one, and the person is told, with the error code. `mutateAsync` settles once it
+ * is saved or has failed.
  *
  * `preview` shows a value without saving it, for a slider that is still being dragged. The next
  * `mutate` saves the final value, and a failure goes back to the value Rust has.
+ *
+ * It is no `useMutation`, which draws what uses it again as a save begins: a setting's own row would
+ * show the new value a moment before the rest of the page has it, and a frame can fall between (#433).
  */
 export function useChangeSetting() {
   const queryClient = useQueryClient();
   const [slider] = useState(() => ({}));
 
-  const mutation = useMutation({
-    mutationFn: (change: SettingChange) => commands.changeSetting(change),
-    onMutate: async (change) => {
-      await queryClient.cancelQueries({ queryKey: settingsQuery.queryKey });
-      return beginChange(queryClient, change, slider);
-    },
-    onError: (error, _change, ticket) => {
-      if (ticket) endChange(queryClient, ticket, undefined);
-      showErrorToast(toAppError(error));
-    },
-    onSuccess: (saved, _change, ticket) => {
-      endChange(queryClient, ticket, saved);
-    },
-  });
-
   return {
-    mutate: mutation.mutate,
-    mutateAsync: mutation.mutateAsync,
+    mutate: (change: SettingChange) => {
+      saveChange(queryClient, change, slider).catch(() => {});
+    },
+    mutateAsync: (change: SettingChange) => saveChange(queryClient, change, slider),
     preview: (change: SettingChange) => {
       previewChange(queryClient, slider, change);
     },

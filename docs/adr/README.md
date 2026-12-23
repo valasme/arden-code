@@ -115,8 +115,9 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0107](0107-the-app-always-draws-its-title-bar.md) | The app always draws its title bar | Accepted |
 | [0108](0108-base-ui-under-the-components.md) | Base UI under the components | Accepted |
 | [0109](0109-black-the-corner-radius-and-one-page-layout.md) | Black, the corner radius, and one page layout | Accepted; a slider's round thumb superseded by [0114](0114-sliders-follow-the-corner-radius.md) |
-| [0110](0110-motion-where-it-says-something.md) | Motion wherever it says something | Accepted |
+| [0110](0110-motion-where-it-says-something.md) | Motion wherever it says something | Accepted; the mark of the choice that reduces motion excepted by [0115](0115-the-choice-that-reduces-motion-lets-its-own-mark-arrive.md) |
 | [0111](0111-keeping-the-computer-awake-while-agents-work.md) | Keeping the computer awake while agents work | Accepted |
 | [0112](0112-a-start-gives-d-bus-a-limit-and-never-shares-the-folders.md) | A start gives D-Bus a limit, and never shares the folders | Accepted |
 | [0113](0113-the-window-is-named-after-a-desktop-entry.md) | The window is named after a desktop entry | Accepted |
 | [0114](0114-sliders-follow-the-corner-radius.md) | Sliders follow the corner radius | Accepted |
+| [0115](0115-the-choice-that-reduces-motion-lets-its-own-mark-arrive.md) | The choice that reduces motion lets its own mark arrive | Accepted |
