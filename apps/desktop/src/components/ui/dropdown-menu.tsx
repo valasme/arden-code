@@ -3,6 +3,8 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "cn";
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 
+import { focusIsFree } from "@/lib/focusBack";
+
 import { menuLook, useFocusBack, useOpen } from "./overlay";
 
 /** What the parts of a menu share. */
@@ -127,8 +129,13 @@ export function MenuPopup({
   useFocusBack({ isOpen, overlay: portal, opener, onClosing: doChosen });
   React.useEffect(() => {
     if (!isOpen || !onFirstItem) return undefined;
+    const before = document.activeElement;
     // The menu takes the focus itself as it opens, so this waits for that.
     const frame = requestAnimationFrame(() => {
+      // What opened over the menu meanwhile, such as a dialog, has the focus by now and keeps it (#445).
+      const focused = document.activeElement;
+      const inMenu = portal.current?.contains(focused) ?? false;
+      if (focused !== before && !inMenu && !focusIsFree()) return;
       const items = [...(portal.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
       const first = items.find((item) => !item.hasAttribute("data-disabled")) ?? items[0];
       first?.focus({ preventScroll: true });

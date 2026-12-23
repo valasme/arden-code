@@ -48,6 +48,42 @@ export async function frameDrawn(): Promise<void> {
 }
 
 /**
+ * The id of the last frame `holdFrames` held. Far above the browser's own, which count up from 1, and
+ * never used twice: what asked for a frame may cancel it again long after it came.
+ */
+let lastHeld = 1_000_000;
+
+/**
+ * Holds back every animation frame the page asks for from now on, as a busy window does, until the
+ * function it returns lets them come. A frame the page cancels meanwhile never comes.
+ */
+export function holdFrames(): () => void {
+  const held = new Map<number, FrameRequestCallback>();
+  const cancel = window.cancelAnimationFrame.bind(window);
+  const asked = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    lastHeld += 1;
+    held.set(lastHeld, callback);
+    return lastHeld;
+  });
+  const cancelled = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+    if (!held.delete(id)) cancel(id);
+  });
+  onTestFinished(() => {
+    asked.mockRestore();
+    cancelled.mockRestore();
+  });
+  return () => {
+    asked.mockRestore();
+    // One frame's callback can still cancel another's.
+    for (const [id, callback] of held) {
+      held.delete(id);
+      callback(performance.now());
+    }
+    cancelled.mockRestore();
+  };
+}
+
+/**
  * Stops the page's animation clock until the test ends: whatever starts to move stays at its start,
  * so a test can look at it however slow the machine is. Await it before what moves.
  */
