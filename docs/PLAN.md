@@ -633,7 +633,7 @@ This is the maintainer's neutral OKLCH theme, as supplied and weighed by [the co
   - The message box travels from the welcome state to its place in the session started there, with the focus, the cursor and what was written since; the session asks for no message while the first one is on its way.
   - Jump to latest fades in and out, and so do the status bar's words about the open session and an update when they change.
   - Never moves: the focus outline, the highlight the arrow keys move, text as it is typed or streamed, the window buttons, a drag, the first paint, and a change of theme, zoom or corners.
-  - All motion stops when Windows "Animation effects" is off or Reduce motion is on, except a spinner, which keeps turning while something is waited on.
+  - All motion stops when Windows "Animation effects" is off or Reduce motion is on, except a spinner, which keeps turning while something is waited on. The choice that turns Reduce motion on lets its own mark slide to it first (ADR 0115).
 - **Cursor:** every enabled button, link and control shows the pointer, except the window buttons (Minimize, Maximize or Restore, Close), which keep the arrow (ADR 0037).
 - **Density:** compact. Menus, lists and the command palette inset their rows, so a highlighted row shows its rounded corners. The minimum pointer target is 24×24 px.
 

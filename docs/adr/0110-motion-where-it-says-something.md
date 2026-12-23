@@ -1,6 +1,7 @@
 # 0110. Motion wherever it says something
 
-- Status: Accepted
+- Status: Accepted; the mark of the choice that reduces motion excepted by
+  [0115](0115-the-choice-that-reduces-motion-lets-its-own-mark-arrive.md)
 - Date: 2026-12-22
 - Supersedes [0054](0054-what-moves-and-how.md), and with it "no transitions on controls" in
   [0022](0022-high-contrast-and-component-adjustments.md); changes plan sections 5.3, 7.4 and 10 (issues #396 and #411

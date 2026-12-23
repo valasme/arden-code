@@ -4,14 +4,16 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
-import { page } from "vitest/browser";
+import { cdp, page } from "vitest/browser";
 import { z } from "zod";
 
 import { noSessions } from "@/ipc/queries";
 import type { AppError, Settings, SystemPreferences } from "@/ipc/bindings";
 import { animationsDone } from "@/test/animations";
+import { motionByTheFrame } from "@/test/motionByTheFrame";
 import { mouse } from "@/test/mouse";
 import { settingsWith } from "@/test/settings";
+import { boxOf, mark, markUntilOn } from "@/test/slidingMark";
 import { sizeWindow } from "@/test/windowSize";
 
 import { App } from "./App";
@@ -421,6 +423,137 @@ describe("the appearance settings", () => {
     await emit("settings-changed", { settings: settingsWith(), notice: null });
 
     expect(await screen.findByRole("contentinfo")).toBeVisible();
+  });
+});
+
+const emulateSystemMotion = (value: "reduce" | "no-preference") =>
+  cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value }],
+  });
+
+/** Makes the system ask for less motion, or for none less, until the test ends. */
+async function systemAsksForLessMotion(less: boolean) {
+  await emulateSystemMotion(less ? "reduce" : "no-preference");
+  // Every test starts with "no-preference", from Playwright. Taking this one's away instead of giving
+  // that back would leave the machine's own to the files after it, and GitHub's Windows asks for less.
+  onTestFinished(async () => {
+    await emulateSystemMotion("no-preference");
+  });
+}
+
+type ReduceMotion = Settings["appearance"]["reduceMotion"];
+const motionChange = z.object({
+  change: z.object({
+    appearanceReduceMotion: z.enum(["system", "on", "off"]).optional(),
+    appearanceCornerRadius: z.enum(["none", "small", "default", "large"]).optional(),
+  }),
+});
+
+/** Appearance with Reduce motion as it was set before, saving a choice as Rust does. */
+async function openMotion(reduceMotion: ReduceMotion) {
+  let settings = settingsWith({ appearance: { reduceMotion } });
+  startApp({
+    settings,
+    save: (payload) => {
+      const { change } = motionChange.parse(payload);
+      settings = settingsWith({
+        appearance: {
+          reduceMotion: change.appearanceReduceMotion ?? settings.appearance.reduceMotion,
+          cornerRadius: change.appearanceCornerRadius ?? settings.appearance.cornerRadius,
+        },
+      });
+      return settings;
+    },
+  });
+  renderApp("/settings/appearance");
+  await screen.findByRole("radiogroup", { name: "Reduce motion" });
+  await waitFor(() => {
+    expect(root.dataset["motion"]).toBe(
+      reduceMotion === "on" || (reduceMotion === "system" && systemReduces()) ? "reduce" : "full",
+    );
+  });
+  await animationsDone(document.body);
+  motionByTheFrame();
+}
+
+const systemReduces = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Chooses an option of a setting, and answers with where its mark was drawn between the two. */
+async function markOnItsWay(setting: string, name: string) {
+  const group = screen.getByRole("radiogroup", { name: setting });
+  const option = within(group).getByRole("radio", { name });
+  const before = mark(group);
+  // Watched from before the click, whose answer can come after the first frames of the slide.
+  const drawn = markUntilOn(() => option, group);
+  await userEvent.click(option);
+  const lefts = (await drawn).map(({ left }) => left);
+  const there = boxOf(option);
+  expect(mark(group).left, `the mark is on ${name}`).toBeCloseTo(there.left, 1);
+  return lefts
+    .filter((left) => left > Math.min(before.left, there.left) + 1)
+    .filter((left) => left < Math.max(before.left, there.left) - 1);
+}
+
+describe("the mark of Reduce motion (#433)", () => {
+  it.each([
+    { from: "off", to: "Reduce", system: false },
+    { from: "off", to: "Same as the system", system: true },
+    { from: "on", to: "Do not reduce", system: false },
+    { from: "system", to: "Do not reduce", system: true },
+  ] as const)(
+    "slides to $to, from $from, when the system asks for less motion: $system",
+    async ({ from, to, system }) => {
+      await systemAsksForLessMotion(system);
+      await openMotion(from);
+
+      const between = await markOnItsWay("Reduce motion", to);
+
+      expect(between.length, "frames on its way").toBeGreaterThan(5);
+      expect(root.dataset["motion"]).toBe(to === "Do not reduce" ? "full" : "reduce");
+    },
+  );
+
+  it("is the last to move: the choice made next is there at once", async () => {
+    await systemAsksForLessMotion(true);
+    await openMotion("off");
+    await markOnItsWay("Reduce motion", "Reduce");
+
+    expect(await markOnItsWay("Corner radius", "Large")).toEqual([]);
+    expect(await markOnItsWay("Reduce motion", "Same as the system")).toEqual([]);
+  });
+
+  it("is there at once when the system came to ask for less motion", async () => {
+    await systemAsksForLessMotion(false);
+    await openMotion("system");
+
+    await systemAsksForLessMotion(true);
+
+    await waitFor(() => {
+      expect(root.dataset["motion"]).toBe("reduce");
+    });
+    expect(await markOnItsWay("Corner radius", "Large")).toEqual([]);
+  });
+});
+
+describe("a setting chosen in Settings", () => {
+  // Drawn a moment apart, a slow machine or WebKitGTK shows a frame between the two (#433).
+  it("shows its choice and what it changes in one step", async () => {
+    await openMotion("off");
+    const none = within(screen.getByRole("radiogroup", { name: "Corner radius" })).getByRole(
+      "radio",
+      { name: "None" },
+    );
+    const cornersThen = new Promise<string | undefined>((resolve) => {
+      const observer = new MutationObserver(() => {
+        observer.disconnect();
+        resolve(root.dataset["cornerRadius"]);
+      });
+      observer.observe(none, { attributeFilter: ["aria-checked"] });
+    });
+
+    await userEvent.click(none);
+
+    expect(await cornersThen).toBe("none");
   });
 });
 
