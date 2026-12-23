@@ -129,6 +129,18 @@ describe("Dialog", () => {
     await expectFocusOn(button);
   });
 
+  it("takes the focus itself when it has no control that can", async () => {
+    render(
+      <Dialog open>
+        <DialogContent showCloseButton={false}>
+          <DialogTitle>Rename the session</DialogTitle>
+          <Input aria-label="Name" disabled />
+        </DialogContent>
+      </Dialog>,
+    );
+    await expectFocusOn(await theDialog());
+  });
+
   it("closes with a click outside, and with its close button", async () => {
     render(<PageWithDialog />);
     const button = screen.getByRole("button", { name: "Rename" });

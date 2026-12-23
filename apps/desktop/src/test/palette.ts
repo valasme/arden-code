@@ -5,9 +5,9 @@ import { expect } from "vitest";
 import { animationsDone } from "./animations";
 
 /**
- * Opens the command palette with its shortcut, ready to type in and to be seen. Its search line gets
- * the focus a frame after the palette is there: on a busy machine, what a test types before that is
- * lost. Nothing in it counts as visible at the start of its fade, when it is fully see-through.
+ * Opens the command palette with its shortcut, ready to type in and to be seen: its search line has
+ * the focus, and it has faded in. Nothing in it counts as visible at the start of its fade, when it
+ * is fully see-through.
  */
 export async function openPalette(user: UserEvent): Promise<HTMLElement> {
   await user.keyboard("{Control>}k{/Control}");
