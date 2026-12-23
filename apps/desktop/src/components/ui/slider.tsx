@@ -41,7 +41,14 @@ function Slider({
       )}
       {...props}
     >
-      <SliderPrimitive.Control className="flex h-4 w-full touch-none items-center select-none data-vertical:h-full data-vertical:w-4 data-vertical:justify-center">
+      <SliderPrimitive.Control
+        className="flex h-4 w-full touch-none items-center select-none data-vertical:h-full data-vertical:w-4 data-vertical:justify-center"
+        // WebKitGTK starts to select text at the press, and carries on over whatever text the drag
+        // passes: `select-none` keeps it from none of that (#431). The slider moves its focus itself.
+        onMouseDown={(event) => {
+          event.preventDefault();
+        }}
+      >
         <SliderPrimitive.Track
           data-slot="slider-track"
           className="relative overflow-hidden rounded-full bg-input data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1 forced-colors:bg-[CanvasText]"
