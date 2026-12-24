@@ -29,6 +29,7 @@ import type {
   RuleAdded,
   Session,
   SessionList,
+  SessionOpen,
   SessionSummary,
   SideAnswerEvent,
   Skills,
@@ -162,7 +163,7 @@ interface Options {
   /** What went wrong with the settings file when Rust started. */
   settingsNotice?: AppError | null;
   /** The session waiting for the page when it comes up, as one restored or opened from the terminal. */
-  pendingOpen?: string | null;
+  pendingOpen?: SessionOpen | null;
   /** The sessions Rust has when the page comes up, the oldest first. */
   sessions?: Session[];
   /** Commands that fail, each with the code it fails with. */
@@ -1094,7 +1095,7 @@ export function startSessionsRust({
      */
     async requestSession(session: Session) {
       sessions.push(structuredClone(session));
-      waitingToOpen = session.id;
+      waitingToOpen = { origin: "folder", id: session.id };
       await emit("session-requested", null);
     },
     /** The calls of one command, with what each was given. */

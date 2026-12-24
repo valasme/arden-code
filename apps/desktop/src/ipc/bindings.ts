@@ -689,7 +689,7 @@ export const commands = {
 	 * 
 	 *  Never fails today; it returns a `Result` like every command.
 	 */
-	takePendingOpen: () => __TAURI_INVOKE<string | null>("take_pending_open"),
+	takePendingOpen: () => __TAURI_INVOKE<{ origin: "restore"; id: string } | { origin: "folder"; id: string } | null>("take_pending_open"),
 	/**
 	 *  Changes the agent of a session that has had no message yet (ADR 0039).
 	 * 
@@ -2446,6 +2446,9 @@ export type SessionNamed = {
 	sessionId: string,
 	title: string,
 };
+
+/**  Only an automatic restore yields to navigation while the page starts. */
+export type SessionOpen = { origin: "restore"; id: string } | { origin: "folder"; id: string };
 
 /**
  *  Tells the page a session is waiting for it, such as the one made for a folder that was opened.
