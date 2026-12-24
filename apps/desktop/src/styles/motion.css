@@ -142,6 +142,14 @@ details[data-disclosure="still"] > summary [data-chevron] {
 }
 
 /*
+ * A panel's width changes in one step (ADR 0110). With the default transition-property of all,
+ * even the duration above holds flex-grow at its old value for the first frame (#429).
+ */
+:root[data-motion="reduce"] [data-panel] {
+  transition-property: none;
+}
+
+/*
  * Except a spinner, which keeps turning: it is the only sign that work is still going, and it turns
  * in place.
  */
