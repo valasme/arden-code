@@ -14,6 +14,7 @@ import {
   holdMotion,
   moveOf,
   expectFadesOutWithItsWords,
+  menuClosed,
   motionDone,
 } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
@@ -30,10 +31,7 @@ function renderApp(entry: string) {
 
 const sidebar = () => screen.getByRole("complementary", { name: "Sidebar" });
 const row = (name: string) => within(sidebar()).getByRole("link", { name });
-const noMenu = () =>
-  waitFor(() => {
-    expect(screen.queryByRole("menu")).toBeNull();
-  });
+
 /** A menu item, once its menu has faded in. */
 async function shownItem(name: RegExp) {
   const item = await screen.findByRole("menuitem", { name });
@@ -135,7 +133,7 @@ describe("A session's menu", () => {
     await user.pointer({ keys: "[MouseRight]", target: row("Write the docs") });
     await shownItem(/Rename/);
     await user.keyboard("{Escape}");
-    await noMenu();
+    await menuClosed();
 
     row("Write the docs").focus();
     await user.keyboard("{Shift>}{F10}{/Shift}");
@@ -144,7 +142,7 @@ describe("A session's menu", () => {
       expect(screen.getByRole("menuitem", { name: /New linked session/ })).toHaveFocus();
     });
     await user.keyboard("{Escape}");
-    await noMenu();
+    await menuClosed();
     await focusGoesTo(row("Write the docs"));
 
     await user.keyboard("{ContextMenu}");
@@ -168,7 +166,7 @@ describe("A session's menu", () => {
     });
     expect(menu.textContent).toBe(words);
     closing.end();
-    await noMenu();
+    await menuClosed();
   });
 
   it("opens for the open session from the button in its header", async () => {
@@ -372,6 +370,7 @@ describe("Pinning a session", () => {
     expect(listedUnder("Playground")).toEqual(["Write the docs"]);
     expect(rust.callsTo("set_session_pinned")).toEqual([{ id: "session-1", pinned: true }]);
 
+    await menuClosed();
     await user.click(within(sidebar()).getByRole("button", { name: "Actions for Fix the build" }));
     await user.click(await shownItem(/Unpin/));
 
@@ -523,6 +522,7 @@ describe("Deleting a session", () => {
     await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });
+    await menuClosed();
     await deleteFromTheMenu(user, "Write the docs");
     await user.keyboard("{Escape}");
     await waitFor(() => {
@@ -622,9 +622,12 @@ describe("Deleting a session", () => {
       await realInput.click(within(sidebar()).getByRole("button", { name: `Actions for ${name}` }));
       await realInput.click(await shownItem(/Delete/));
       await realInput.click(await screen.findByRole("button", { name: "Delete session" }));
-      await noDialog();
+      await waitFor(() => {
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+      });
     };
     await deleteWithClicks("Fix the build");
+    await menuClosed();
     await deleteWithClicks("Write the docs");
     await focusGoesTo(within(sidebar()).getByRole("button", { name: "New session" }));
 

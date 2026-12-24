@@ -202,6 +202,8 @@ describe("Background work is not stopped by accident (ADR 0077)", () => {
         expect(rust.callsTo("pick_folder")).toEqual([]);
         expect(rust.callsTo(changes)).toEqual([]);
 
+        // The menu can outlast the dialog. Its items still have the same names as it fades out.
+        await menuClosed();
         await ask(user, box, command);
         await user.click(within(await stopsDialog()).getByRole("button", { name: "Continue" }));
 
@@ -291,6 +293,7 @@ describe("Background work is not stopped by accident (ADR 0077)", () => {
       });
       expect(rust.callsTo("set_session_archived")).toEqual([]);
 
+      await menuClosed();
       await archive(user);
       await user.click(
         within(await screen.findByRole("alertdialog", { name: "Archive this session?" })).getByRole(
@@ -387,6 +390,7 @@ describe("Background work is not stopped by accident (ADR 0077)", () => {
       await waitFor(() => {
         expect(screen.queryByRole("alertdialog")).toBeNull();
       });
+      await menuClosed();
       await user.click(await screen.findByRole("button", { name: "Actions for “Fix the build”" }));
       await user.click(
         within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Rewind to here…" }),
