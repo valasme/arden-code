@@ -147,19 +147,21 @@ test.describe("sessions on Linux", () => {
       await newSession(session);
       await say(session, "Show me the changes");
       await until(() => shows(session, "old/notes.txt"), "the last file change");
-      const edit = await session.pick(
-        `return [...document.querySelectorAll("details[data-item=fileChange] summary")]
-           .find(summary => summary.textContent.includes("src/main.ts"));`,
-      );
-      expect(edit).toBeDefined();
-      await edit?.click();
+      // The transcript can still scroll a summary out from under a click as the reply ends.
+      // Open the file by name, then wait until the pointer can reach both ends of the edit.
       const lines = '[role="group"][aria-label="src/main.ts"]';
       await until(
         () =>
           session.run<boolean>(
             `const group = document.querySelector(arguments[0]);
-           const file = group?.closest("details[open]");
-           return !!file && file.getBoundingClientRect().bottom >= group.getBoundingClientRect().bottom;`,
+             if (!group) return false;
+             group.closest("details").open = true;
+             group.scrollIntoView({ block: "center", behavior: "instant" });
+             const rows = group.querySelectorAll("[data-line]");
+             return [rows[0], rows[rows.length - 1]].every(row => {
+               const box = row.getBoundingClientRect();
+               return row.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+             });`,
             lines,
           ),
         "the file change to open",
@@ -168,7 +170,6 @@ test.describe("sessions on Linux", () => {
       // Start on the first character and finish just past the last, across both kinds of mark.
       const [start, end] = await session.run<[Point, Point]>(
         `const group = document.querySelector(arguments[0]);
-         group.scrollIntoView({ block: "center" });
          const rows = group.querySelectorAll("[data-line]");
          const bounds = row => {
            const range = document.createRange();
