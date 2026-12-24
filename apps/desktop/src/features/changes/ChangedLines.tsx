@@ -84,7 +84,8 @@ function Line({ line }: { line: ChangeLine }) {
       <span data-marker aria-hidden className="inline-block w-3 select-none">
         {markers[line.kind]}
       </span>
-      {line.text}
+      {/* Without a selectable break, copying skips a row whose only content is its mark. */}
+      {line.text === "" ? <br /> : line.text}
     </div>
   );
 }

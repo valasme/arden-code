@@ -30,10 +30,10 @@ test.describe("Changes in the inspector (ADR 0070)", () => {
   }) => {
     const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-changes-"));
     git(folder, "init", "-q", "-b", "main");
-    writeFileSync(path.join(folder, "notes.txt"), "one\ntwo\n");
+    writeFileSync(path.join(folder, "notes.txt"), "one\n\ntwo\n");
     git(folder, "add", "-A");
     git(folder, "commit", "-q", "-m", "first");
-    writeFileSync(path.join(folder, "notes.txt"), "one\n  2\n");
+    writeFileSync(path.join(folder, "notes.txt"), "one\n\n  2\n");
     writeFileSync(path.join(folder, "todo.md"), "- ship it\n");
 
     const app = await launchApp({ env: { ARDEN_CODE_FOLDER_DIALOG_ANSWER: folder } });
@@ -59,7 +59,7 @@ test.describe("Changes in the inspector (ADR 0070)", () => {
       await list.getByRole("button", { name: "Changed notes.txt" }).click();
       const lines = inspector.getByRole("region", { name: "notes.txt" });
       const rows = lines.locator("[data-line]");
-      await expect(rows).toHaveText([" one", "Removed −two", "Added +  2"]);
+      await expect(rows).toHaveText([" one", " ", "Removed −two", "Added +  2"]);
       const spoken = await lines.ariaSnapshot();
       expect(spoken).toContain("Removed");
       expect(spoken).toContain("Added");
@@ -75,7 +75,7 @@ test.describe("Changes in the inspector (ADR 0070)", () => {
       const message = page.getByRole("textbox", { name: "Message" });
       await message.click();
       await page.keyboard.press("Control+v");
-      await expect(message).toHaveValue("one\ntwo\n  2");
+      await expect(message).toHaveValue("one\n\ntwo\n  2");
     } finally {
       app.kill();
       rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
