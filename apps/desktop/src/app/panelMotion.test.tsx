@@ -279,11 +279,21 @@ describe("A side panel (#412)", () => {
 /** How far right of its place over the session view the inspector is drawn, in pixels. */
 const aside = () => Math.round(drawn("inspector").left - drawn("session").left);
 
+/** Motion starts the inspector's slide in a frame of its own. */
+async function inspectorSlide() {
+  const cover = area("inspector").parentElement!;
+  await waitFor(() => {
+    expect(movesOf(cover)).toEqual([{ ...travel, property: "transform" }]);
+  });
+  return cover.getAnimations()[0]!;
+}
+
 describe("The inspector over the session view, in a small window (#412)", () => {
   it("comes in from the right over the session, and goes back there", async () => {
     await page.viewport(520, 800);
     const user = await openSession();
     screen.getByRole("textbox", { name: "Message" }).focus();
+    await holdMotion();
 
     await user.keyboard("{Control>}j{/Control}");
 
@@ -292,9 +302,15 @@ describe("The inspector over the session view, in a small window (#412)", () => 
       area("session").closest("[inert]"),
       "the session is out of reach at once",
     ).not.toBeNull();
+    const entering = await inspectorSlide();
+    entering.currentTime = 0;
     expect(aside(), "it starts beside the window").toBeGreaterThan(200);
+    expect(aside()).toBe(area("session").offsetWidth);
     expect(area("session"), "and what it comes over is still drawn").toBeVisible();
     expect(getComputedStyle(area("session")).isolation, "none of it above").toBe("isolate");
+
+    entering.finish();
+    for (const move of area("session").getAnimations()) move.finish();
     await waitFor(() => {
       expect(aside()).toBe(0);
     });
@@ -308,6 +324,8 @@ describe("The inspector over the session view, in a small window (#412)", () => 
     await user.click(toggle("Inspector"));
     expect(region("Inspector"), "it is gone for a screen reader").toBeNull();
     expect(area("session")).toBeVisible();
+    const leaving = await inspectorSlide();
+    leaving.finish();
     await waitFor(() => {
       expect(document.querySelectorAll("[data-area=inspector]")).toHaveLength(1);
     });
