@@ -319,6 +319,18 @@ describe("File changes", () => {
     await expectNoAccessibilityViolations(container);
   });
 
+  it("select only the chosen code in a backward selection through a reply's edit", () => {
+    renderItem(edit, false, vi.fn<AnswerHandler>(taken), "verbose");
+
+    const first = screen.getByText('import { greet } from "./greet";').lastChild!;
+    const last = screen.getByText('console.log("Done.");').lastChild!;
+    const selection = window.getSelection()!;
+    selection.setBaseAndExtent(last, "console.log".length, first, "import ".length);
+    expect(selection.toString()).toBe(
+      '{ greet } from "./greet";\ngreet("world");\ngreet(name);\nconsole.log',
+    );
+  });
+
   it("let the keyboard reach a line too long to fit, to scroll it", async () => {
     const long = "x".repeat(400);
     const wide: Item = {

@@ -183,9 +183,16 @@ test.describe("sessions on Linux", () => {
       );
       await session.drag([start, end]);
       const selected = await session.run<string>("return getSelection().toString();");
-      expect(selected).toContain('greet("world");');
-      expect(selected).toContain("greet(name);");
-      expect(selected).not.toMatch(/[+−]/u);
+      expect(selected).toBe(
+        [
+          'import { greet } from "./greet";',
+          "",
+          'greet("world");',
+          'const name = process.argv[2] ?? "world";',
+          "greet(name);",
+          'console.log("Done.");',
+        ].join("\n"),
+      );
     } finally {
       await app.close();
     }

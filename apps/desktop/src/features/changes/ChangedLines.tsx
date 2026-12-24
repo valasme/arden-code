@@ -79,7 +79,7 @@ function Line({ line }: { line: ChangeLine }) {
     <div data-line={line.kind} className={cn("whitespace-pre px-3", tints[line.kind])}>
       {/* The mark is seen; what it means is read out instead. */}
       {line.kind === "context" ? null : (
-        <span className="sr-only">{`${t(`changes.line.${line.kind}`)} `}</span>
+        <span className="sr-only select-none">{`${t(`changes.line.${line.kind}`)} `}</span>
       )}
       <span data-marker aria-hidden className="inline-block w-3 select-none">
         {markers[line.kind]}

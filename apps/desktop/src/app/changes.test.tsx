@@ -139,6 +139,20 @@ describe("Changes in the inspector (ADR 0070)", () => {
     expect(within(inspector).queryByRole("region", { name: "src/main.rs" })).toBeNull();
   });
 
+  it("selects just the code, including indentation, across removed and added lines", async () => {
+    const { user, inspector } = await inSession();
+    await user.click(await within(inspector).findByRole("button", { name: /src\/main\.rs/ }));
+    const lines = within(inspector).getByRole("region", { name: "src/main.rs" });
+    const first = within(lines).getByText("fn main() {");
+    const last = within(lines).getByText("}");
+    const selection = window.getSelection()!;
+    selection.setBaseAndExtent(first, 0, last, last.childNodes.length);
+
+    expect(selection.toString()).toBe(
+      'fn main() {\n    println!("hi");\n    println!("hello");\n    run();\n}',
+    );
+  });
+
   it("says so instead of showing the lines of a binary file or one with too many", async () => {
     const { user, inspector } = await inSession({
       changes: () =>

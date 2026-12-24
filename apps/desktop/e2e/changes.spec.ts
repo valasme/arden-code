@@ -25,13 +25,15 @@ function git(folder: string, ...args: string[]) {
 }
 
 test.describe("Changes in the inspector (ADR 0070)", () => {
-  test("shows a real repository's uncommitted changes once the project is trusted", async () => {
+  test("shows and copies a trusted project's uncommitted changes", async ({
+    clipboard: _clipboard,
+  }) => {
     const folder = mkdtempSync(path.join(tmpdir(), "arden-e2e-changes-"));
     git(folder, "init", "-q", "-b", "main");
     writeFileSync(path.join(folder, "notes.txt"), "one\ntwo\n");
     git(folder, "add", "-A");
     git(folder, "commit", "-q", "-m", "first");
-    writeFileSync(path.join(folder, "notes.txt"), "one\n2\n");
+    writeFileSync(path.join(folder, "notes.txt"), "one\n  2\n");
     writeFileSync(path.join(folder, "todo.md"), "- ship it\n");
 
     const app = await launchApp({ env: { ARDEN_CODE_FOLDER_DIALOG_ANSWER: folder } });
@@ -56,7 +58,24 @@ test.describe("Changes in the inspector (ADR 0070)", () => {
       });
       await list.getByRole("button", { name: "Changed notes.txt" }).click();
       const lines = inspector.getByRole("region", { name: "notes.txt" });
-      await expect(lines.locator("[data-line]")).toHaveText([" one", "Removed −two", "Added +2"]);
+      const rows = lines.locator("[data-line]");
+      await expect(rows).toHaveText([" one", "Removed −two", "Added +  2"]);
+      const spoken = await lines.ariaSnapshot();
+      expect(spoken).toContain("Removed");
+      expect(spoken).toContain("Added");
+
+      const first = await rows.first().locator("[data-marker]").boundingBox();
+      const last = await rows.last().boundingBox();
+      if (!first || !last) throw new Error("Changed lines are not visible");
+      await page.mouse.move(first.x + first.width + 1, first.y + first.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2, { steps: 5 });
+      await page.mouse.up();
+      await page.keyboard.press("Control+c");
+      const message = page.getByRole("textbox", { name: "Message" });
+      await message.click();
+      await page.keyboard.press("Control+v");
+      await expect(message).toHaveValue("one\ntwo\n  2");
     } finally {
       app.kill();
       rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
