@@ -38,6 +38,32 @@ function holdPendingOpen() {
   return reply.release;
 }
 
+function startWithDelayedRestore() {
+  const waiting = sessionNamed("s-waiting", "Restored session");
+  const rust = startSessionsRust({
+    sessions: [waiting],
+    pendingOpen: { origin: "restore", id: waiting.id },
+  });
+  const release = holdPendingOpen();
+  const history = createMemoryHistory({ initialEntries: ["/"] });
+  renderStrictApp(history);
+  return { history, release, rust };
+}
+
+async function holdRestoreRefresh() {
+  const { history, release, rust } = startWithDelayedRestore();
+  await screen.findByText("Restored session");
+  const list = commands.listSessions;
+  const refresh = holdReply();
+  const read = vi.spyOn(commands, "listSessions").mockImplementationOnce(async () => {
+    await refresh.promise;
+    return list();
+  });
+  release();
+  await waitFor(() => expect(read).toHaveBeenCalled());
+  return { history, rust, refresh };
+}
+
 const notice = (code: AppError["code"]): AppError => ({
   code,
   messageKey: `errors.${code}`,
@@ -52,11 +78,7 @@ afterEach(() => {
 describe("What waited for the page while it came up", () => {
   it("keeps Settings open when the last session arrives late", async () => {
     const user = userEvent.setup();
-    const waiting = sessionNamed("s-waiting", "Restored session");
-    startSessionsRust({ sessions: [waiting], pendingOpen: { origin: "restore", id: waiting.id } });
-    const release = holdPendingOpen();
-    const history = createMemoryHistory({ initialEntries: ["/"] });
-    renderStrictApp(history);
+    const { history, release } = startWithDelayedRestore();
     await user.click(await screen.findByRole("link", { name: "Settings" }));
     await screen.findByRole("link", { name: "Agents" });
     const changes = vi.fn<() => void>();
@@ -69,20 +91,7 @@ describe("What waited for the page while it came up", () => {
 
   it("keeps Plugins open when the session list finishes refreshing", async () => {
     const user = userEvent.setup();
-    const waiting = sessionNamed("s-waiting", "Restored session");
-    startSessionsRust({ sessions: [waiting], pendingOpen: { origin: "restore", id: waiting.id } });
-    const release = holdPendingOpen();
-    const history = createMemoryHistory({ initialEntries: ["/"] });
-    renderStrictApp(history);
-    await screen.findByText("Restored session");
-    const list = commands.listSessions;
-    const refresh = holdReply();
-    const read = vi.spyOn(commands, "listSessions").mockImplementationOnce(async () => {
-      await refresh.promise;
-      return list();
-    });
-    release();
-    await waitFor(() => expect(read).toHaveBeenCalled());
+    const { history, refresh } = await holdRestoreRefresh();
     await user.click(screen.getByRole("link", { name: "Plugins" }));
     const plugins = await screen.findByRole("heading", { level: 1, name: "Plugins" });
     await act(async () => refresh.release());
@@ -92,11 +101,7 @@ describe("What waited for the page while it came up", () => {
 
   it("keeps the welcome page after going to Settings and back during restoration", async () => {
     const user = userEvent.setup();
-    const waiting = sessionNamed("s-waiting", "Restored session");
-    startSessionsRust({ sessions: [waiting], pendingOpen: { origin: "restore", id: waiting.id } });
-    const release = holdPendingOpen();
-    const history = createMemoryHistory({ initialEntries: ["/"] });
-    renderStrictApp(history);
+    const { history, release } = startWithDelayedRestore();
     await user.click(await screen.findByRole("link", { name: "Settings" }));
     await screen.findByRole("link", { name: "Agents" });
     await act(async () => history.back());
@@ -106,6 +111,10 @@ describe("What waited for the page while it came up", () => {
     await act(async () => release());
     expect(history.location.pathname).toBe("/");
     expect(welcome).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "Restored session" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Restored session" }),
+    ).toBeVisible();
   });
 
   it("shows the notices about the sessions and settings files, once each", async () => {
@@ -156,23 +165,7 @@ describe("What waited for the page while it came up", () => {
   });
 
   it("goes straight to a requested folder when it overtakes a restore", async () => {
-    const waiting = sessionNamed("s-waiting", "Restored session");
-    const rust = startSessionsRust({
-      sessions: [waiting],
-      pendingOpen: { origin: "restore", id: waiting.id },
-    });
-    const release = holdPendingOpen();
-    const history = createMemoryHistory({ initialEntries: ["/"] });
-    renderStrictApp(history);
-    await screen.findByText("Restored session");
-    const list = commands.listSessions;
-    const refresh = holdReply();
-    const read = vi.spyOn(commands, "listSessions").mockImplementationOnce(async () => {
-      await refresh.promise;
-      return list();
-    });
-    release();
-    await waitFor(() => expect(read).toHaveBeenCalled());
+    const { history, rust, refresh } = await holdRestoreRefresh();
     const paths: string[] = [];
     history.subscribe(({ location }) => paths.push(location.pathname));
     await rust.requestSession(sessionNamed("s-folder", "From the terminal"));
