@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffectEvent, useRef } from "react";
 
-import { commands, events, type TurnEvent } from "@/ipc/bindings";
+import { commands, events, type SessionOpen, type TurnEvent } from "@/ipc/bindings";
 import {
   agentsQuery,
   backgroundWorkQuery,
@@ -28,11 +28,21 @@ import { applyTurnEvent, hasTurn, withTurnStarted } from "./turnEvents";
 export function SessionsSync() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const router = useRouter();
+  const folderRequested = useRef(false);
 
-  const show = useEffectEvent((id: string) => {
+  const show = useEffectEvent(({ id, origin }: SessionOpen) => {
+    // Refreshing for the folder can finish a previous invalidation before we navigate.
+    if (origin === "folder") folderRequested.current = true;
+    const canShow = () =>
+      origin === "folder" ||
+      (!folderRequested.current && router.options.context.canRestoreSession());
+    if (!canShow()) return;
     queryClient
       .invalidateQueries({ queryKey: sessionListQuery.queryKey })
-      .then(() => navigate({ to: "/session/$id", params: { id } }))
+      .then(() => {
+        return canShow() ? navigate({ to: "/session/$id", params: { id } }) : undefined;
+      })
       .catch(() => {});
   });
 
@@ -43,14 +53,15 @@ export function SessionsSync() {
   const showWaiting = useEffectEvent(() => {
     commands
       .takePendingOpen()
-      .then((id) => {
-        if (id !== null) show(id);
+      .then((request) => {
+        if (request !== null) show(request);
       })
       .catch(() => {});
   });
   useTauriListener(
     async () => {
       const stopListening = await events.sessionRequested.listen(() => {
+        folderRequested.current = true;
         showWaiting();
       });
       showWaiting();

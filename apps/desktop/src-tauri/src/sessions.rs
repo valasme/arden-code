@@ -1318,26 +1318,38 @@ pub fn send_message(
     Ok(snapshot)
 }
 
+/// Only an automatic restore yields to navigation while the page starts.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(tag = "origin", rename_all = "camelCase")]
+pub enum SessionOpen {
+    Restore { id: String },
+    Folder { id: String },
+}
+
 /// The session the page should open when it comes up, until it has asked for it: the session that
 /// was open last time, or the one made for a folder the app was asked to open. The page may not be
 /// there yet when the first launch is asked to open a folder.
 #[derive(Default)]
-pub struct PendingOpen(Mutex<Option<String>>);
+pub struct PendingOpen(Mutex<Option<SessionOpen>>);
 
 impl PendingOpen {
     /// The session to open at start: the one that was open last time, when the person asked for it
     /// to be restored. A folder opened from the terminal replaces it later.
     pub fn at_start(on_startup: OnStartup, sessions: &SessionStore) -> Self {
         let restored = match on_startup {
-            OnStartup::Restore => sessions.last_open(),
+            OnStartup::Restore => sessions.last_open().map(|id| SessionOpen::Restore { id }),
             OnStartup::Fresh => None,
         };
         Self(Mutex::new(restored))
     }
 
     /// The session waiting for the page, taken: it is never handed over twice.
-    fn take(&self) -> Option<String> {
+    fn take(&self) -> Option<SessionOpen> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+
+    fn request_folder(&self, id: String) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(SessionOpen::Folder { id });
     }
 }
 
@@ -1388,10 +1400,7 @@ fn open_folder_with(app: &tauri::AppHandle, folder: &std::path::Path, claude_ins
         }
     };
     tracing::info!(project = %session.project_id, session = %session.id, "a folder was opened as a project");
-    *app.state::<PendingOpen>()
-        .0
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner) = Some(session.id);
+    app.state::<PendingOpen>().request_folder(session.id);
     let _ = SessionRequested.emit(app);
 }
 
@@ -1406,7 +1415,7 @@ fn open_folder_with(app: &tauri::AppHandle, folder: &std::path::Path, claude_ins
 #[allow(clippy::unnecessary_wraps)]
 #[tauri::command]
 #[specta::specta]
-pub fn take_pending_open(pending: State<'_, PendingOpen>) -> Result<Option<String>, AppError> {
+pub fn take_pending_open(pending: State<'_, PendingOpen>) -> Result<Option<SessionOpen>, AppError> {
     Ok(pending.take())
 }
 
@@ -1518,8 +1527,23 @@ mod tests {
 
         let pending = PendingOpen::at_start(OnStartup::Restore, &store);
 
-        assert_eq!(pending.take(), Some(id));
+        assert_eq!(
+            serde_json::to_value(pending.take()).expect("serialized request"),
+            serde_json::json!({"origin": "restore", "id": id})
+        );
         assert_eq!(pending.take(), None, "it is handed over once");
+    }
+
+    #[test]
+    fn a_folder_replaces_the_restore_and_is_handed_over_once() {
+        let (store, _) = store_with_a_session_opened();
+        let pending = PendingOpen::at_start(OnStartup::Restore, &store);
+        pending.request_folder("folder-session".into());
+        assert_eq!(
+            serde_json::to_value(pending.take()).expect("serialized request"),
+            serde_json::json!({"origin": "folder", "id": "folder-session"})
+        );
+        assert_eq!(pending.take(), None);
     }
 
     fn approval(state: ApprovalState) -> TurnEvent {
