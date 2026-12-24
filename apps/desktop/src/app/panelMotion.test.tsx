@@ -5,6 +5,7 @@ import { onTestFinished } from "vitest";
 import { page } from "vitest/browser";
 
 import type { ReduceMotion } from "@/ipc/bindings";
+import { defaultSettings } from "@/ipc/defaults.gen";
 import { useLayoutStore } from "@/state/layout";
 import { animationsDone, frameDrawn, holdMotion, movesOf } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
@@ -47,13 +48,16 @@ async function slidesAt(ms: number | "end") {
   await act(frameDrawn);
 }
 
-/** The app with a session open and its panels measured. */
+/** The app with a session open, its panels measured and the motion setting applied. */
 async function openSession({ reduceMotion = "off" }: { reduceMotion?: ReduceMotion } = {}) {
   startSessionsRust({ sessions: [sessionNamed("session-1", "Fix the build")], reduceMotion });
   render(<App history={createMemoryHistory({ initialEntries: ["/session/session-1"] })} />);
   await screen.findByRole("textbox", { name: "Message" });
   await waitFor(() => {
     expect(useLayoutStore.getState().room).toBeLessThanOrEqual(window.innerWidth);
+    expect(document.documentElement.dataset["motion"]).toBe(
+      reduceMotion === "on" ? "reduce" : "full",
+    );
   });
   return userEvent.setup();
 }
@@ -225,20 +229,37 @@ describe("A side panel (#412)", () => {
     expect(region("Sidebar")).toBeVisible();
   });
 
-  it("is in its place on the next frame with reduced motion", async () => {
-    const user = await openSession({ reduceMotion: "on" });
+  it.each([
+    ["Sidebar", "closes"],
+    ["Sidebar", "opens"],
+    ["Inspector", "opens"],
+    ["Inspector", "closes"],
+  ] as const)(
+    "with reduced motion the %s %s and the session view fits at once",
+    async (name, action) => {
+      const user = await openSession({ reduceMotion: "on" });
+      const sidebar = name === "Sidebar";
+      const opens = action === "opens";
+      const side = sidebar ? "sidebar" : "inspector";
+      // The sidebar starts open and the inspector closed.
+      if (sidebar === opens) await user.click(toggle(name));
+      await animationsDone(document.body);
+      // Keep even a fraction of a millisecond's transition on its first frame (#429).
+      await holdMotion();
 
-    await user.click(toggle("Sidebar"));
-    expect(slides()).toEqual([]);
-    await act(frameDrawn);
-    expect(area("sidebar")).not.toBeVisible();
-    expect(drawn("session").left).toBe(1);
+      await user.click(toggle(name));
 
-    await user.click(toggle("Sidebar"));
-    expect(slides()).toEqual([]);
-    await act(frameDrawn);
-    expect(drawn("sidebar").left).toBe(0);
-  });
+      expect(slides()).toEqual([]);
+      const { sidebarWidth, inspectorWidth } = defaultSettings.layout;
+      const width = opens ? (sidebar ? sidebarWidth : inspectorWidth) : 0;
+      expect(area(side).checkVisibility({ visibilityProperty: true })).toBe(opens);
+      const left = opens && !sidebar ? window.innerWidth - width : 0;
+      expect(drawn(side)).toMatchObject({ left, right: left + width });
+      expect(drawn("session")).toMatchObject(
+        sidebar ? { left: width + 1 } : { right: window.innerWidth - width - 1 },
+      );
+    },
+  );
 
   it("brings its content as it is, also after a page was open", async () => {
     const user = await openSession();
