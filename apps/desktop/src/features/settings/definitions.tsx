@@ -14,6 +14,7 @@ import type {
 import { rowDetails } from "@/features/sessions/rowDetail";
 import { defaultSettings, zoomRange } from "@/ipc/defaults.gen";
 import { cornerRadii } from "@/lib/appearance";
+import { currentPlatform } from "@/lib/platform";
 import { themeModes } from "@/lib/theme";
 
 import { ChoiceControl, RangeControl, ToggleControl } from "./controls";
@@ -306,16 +307,32 @@ export const settingDefinitions: readonly SettingDefinition[] = [
     group: "motion",
     key: "appearanceSmoothScrolling",
     labelKey: "settings.appearance.smoothScrolling.label",
-    descriptionKey: "settings.appearance.smoothScrolling.description",
+    get descriptionKey() {
+      return currentPlatform() === "linux"
+        ? ("settings.appearance.smoothScrolling.liveDescription" as const)
+        : ("settings.appearance.smoothScrolling.description" as const);
+    },
     isDefault: (settings) =>
       settings.appearance.smoothScrolling === same.appearance.smoothScrolling,
     Control: function SmoothScrollingControl({ id, settings, change }) {
       const { t } = useTranslation();
+      const startedWith = useStartupSettings().appearance.smoothScrolling;
+      if (currentPlatform() === "linux") {
+        return (
+          <ToggleControl
+            id={id}
+            checked={settings.appearance.smoothScrolling}
+            onChange={(checked) => {
+              change.mutate({ appearanceSmoothScrolling: checked });
+            }}
+          />
+        );
+      }
       return (
         <RestartToggle
           id={id}
           checked={settings.appearance.smoothScrolling}
-          startedWith={useStartupSettings().appearance.smoothScrolling}
+          startedWith={startedWith}
           prompt={t("settings.appearance.smoothScrolling.restartPrompt")}
           onChange={(checked) => change.mutateAsync({ appearanceSmoothScrolling: checked })}
         />
@@ -323,6 +340,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
     },
     Note: function SmoothScrollingNote({ settings }) {
       const startedWith = useStartupSettings().appearance.smoothScrolling;
+      if (currentPlatform() === "linux") return null;
       return <RestartNote changed={settings.appearance.smoothScrolling !== startedWith} />;
     },
   },

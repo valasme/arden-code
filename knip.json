@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignoreBinaries": ["typos", "xprop"],
+  "ignoreBinaries": ["typos", "xdotool", "xprop"],
   "ignore": [".remember/**"],
   "ignoreExportsUsedInFile": true,
   "workspaces": {

@@ -10,6 +10,7 @@ import { z } from "zod";
 import { Toaster } from "@/components/Toaster";
 import type { SettingKey, Settings, SystemPreferences } from "@/ipc/bindings";
 import { defaultSettings } from "@/ipc/defaults.gen";
+import { PLATFORM_GLOBAL } from "@/lib/platform";
 import { animationsDone } from "@/test/animations";
 import { expectNoAccessibilityViolations } from "@/test/axe";
 import { settingsWith } from "@/test/settings";
@@ -514,6 +515,23 @@ describe("Appearance → the switches and Reduce motion", () => {
 });
 
 describe("Appearance → Smooth scrolling", () => {
+  it("applies on Linux without a restart", async () => {
+    vi.stubGlobal(PLATFORM_GLOBAL, "linux");
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const calls = startApp();
+    const user = userEvent.setup();
+    renderTab("appearance");
+    await user.click(await screen.findByRole("switch", { name: "Smooth scrolling" }));
+    await waitFor(() => {
+      expect(savedChange(calls)).toEqual({ change: { appearanceSmoothScrolling: false } });
+    });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByText("Restart Arden Code to apply this.")).toBeNull();
+    expect(screen.getByText(/^Glide when scrolling/)).not.toHaveTextContent("restart");
+  });
+
   it("is on by default, right after Reduce motion", async () => {
     startApp();
     renderTab("appearance");
