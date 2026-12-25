@@ -734,6 +734,7 @@
     },
     "thinking": {
       "done": "Thinking",
+      "summary": "Thinking summary",
       "running": "Thinking…"
     },
     "tool": {
@@ -1586,6 +1587,7 @@
       "smoothScrolling": {
         "description": "Glide when scrolling with the mouse wheel or the keyboard. Turn it off to jump straight there. It takes a restart.",
         "label": "Smooth scrolling",
+        "liveDescription": "Glide when scrolling with the mouse wheel or the keyboard. Turn it off to jump straight there. Changes take effect immediately.",
         "restartPrompt": "Smooth scrolling changes the next time Arden Code starts."
       },
       "theme": {

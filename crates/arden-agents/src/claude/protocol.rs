@@ -506,7 +506,15 @@ pub fn reload_skills(id: &str) -> String {
 /// Asks Claude Code to name a session from what the person asked, as Claude's own apps name theirs
 /// (ADR 0050). The name is not kept in Claude Code's conversation: Arden Code keeps it.
 #[must_use]
-pub fn generate_session_title(id: &str, description: &str) -> String {
+pub fn generate_session_title(id: &str, prompt: &str) -> String {
+    // A plugin command names the skill, its arguments say what the session is about.
+    let description = prompt
+        .trim_start()
+        .strip_prefix('/')
+        .and_then(|command| command.split_once(char::is_whitespace))
+        .filter(|(name, words)| !name.is_empty() && !name.contains('/') && !words.trim().is_empty())
+        .map_or(prompt, |(_, words)| words.trim());
+
     control_request(
         id,
         &json!({ "subtype": "generate_session_title", "description": description, "persist": false }),

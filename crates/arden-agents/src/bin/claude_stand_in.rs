@@ -11,7 +11,7 @@
 //! (ADR 0079). It answers `reload_skills`, as every request it does not know, with nothing.
 //!
 //! It names a session when asked (`generate_session_title`, ADR 0050): "Named:" and the first four
-//! words of what it is given.
+//! words of what it is given, unless `title` gives the answer (including null).
 //!
 //! It answers `plugin list --json` (with `--available`, the catalog too) from `plugins` in
 //! `stand-in.json`: `installed` and `available`, as Claude Code prints them, and `delayMs`, how
@@ -69,6 +69,7 @@ const CHECKPOINTING: &str = "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING";
 struct Settings {
     version: String,
     signed_in: bool,
+    title: Option<Value>,
     /// The answer to `get_usage`: by default, no plan limits, as for an API key.
     usage: Value,
     /// The answer to `get_context_usage`: by default, a window of 200,000 tokens, 13% full. Without
@@ -95,6 +96,7 @@ fn settings() -> Settings {
         .unwrap_or(Value::Null);
     Settings {
         version: written["version"].as_str().unwrap_or("2.1.286").to_owned(),
+        title: written.get("title").cloned(),
         signed_in: written["signedIn"].as_bool().unwrap_or(true),
         usage: match &written["usage"] {
             Value::Null => {
@@ -999,6 +1001,10 @@ impl Conversation {
             Some("rewind_files") => self.rewind_files(frame),
             // A name for the session (ADR 0050): "Named:" and the first four words asked.
             Some("generate_session_title") => {
+                if let Some(title) = &self.settings.title {
+                    respond(frame, &json!({ "title": title }));
+                    return;
+                }
                 let words: Vec<&str> = frame["request"]["description"]
                     .as_str()
                     .unwrap_or_default()

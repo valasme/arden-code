@@ -302,16 +302,69 @@ pub fn apply_engine_settings(
             settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
         }
         use_page_scrolling(&settings);
-        settings.set_enable_smooth_scrolling(smooth_scrolling);
-        eprintln!(
-            "PROBE smooth={} gtk={:?}",
-            settings.enables_smooth_scrolling(),
-            gtk::Settings::default().map(|settings| gtk::prelude::ObjectExt::property::<bool>(
-                &settings,
-                "gtk-enable-animations"
-            ))
-        );
+        set_smooth_scrolling(&settings, smooth_scrolling);
     })
+}
+
+/// The scrolling thread keeps the preference from when the page was created.
+/// Let overflow areas use the page's live preference instead (#434).
+#[cfg(target_os = "linux")]
+#[allow(unsafe_code)]
+fn use_page_scrolling(settings: &webkit2gtk::Settings) {
+    use gtk::glib::object::ObjectType;
+    use std::ffi::{CStr, c_char, c_void};
+    unsafe extern "C" {
+        fn webkit_settings_get_all_features() -> *mut c_void;
+        fn webkit_feature_list_get_length(list: *mut c_void) -> usize;
+        fn webkit_feature_list_get(list: *mut c_void, index: usize) -> *mut c_void;
+        fn webkit_feature_get_identifier(feature: *mut c_void) -> *const c_char;
+        fn webkit_settings_set_feature_enabled(
+            settings: *mut c_void,
+            feature: *mut c_void,
+            enabled: i32,
+        );
+        fn webkit_feature_list_unref(list: *mut c_void);
+    }
+    // SAFETY: On the GTK thread, the settings and owned list outlive all calls.
+    // The feature and its identifier are borrowed from the list (WebKitGTK 2.42).
+    unsafe {
+        let list = webkit_settings_get_all_features();
+        for index in 0..webkit_feature_list_get_length(list) {
+            let feature = webkit_feature_list_get(list, index);
+            if CStr::from_ptr(webkit_feature_get_identifier(feature)) == c"AsyncOverflowScrolling" {
+                webkit_settings_set_feature_enabled(settings.as_ptr().cast(), feature, 0);
+                break;
+            }
+        }
+        webkit_feature_list_unref(list);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn set_smooth_scrolling(settings: &webkit2gtk::Settings, enabled: bool) {
+    use webkit2gtk::SettingsExt;
+    settings.set_enable_smooth_scrolling(enabled);
+    if settings.enables_smooth_scrolling() != enabled {
+        tracing::warn!(
+            enabled,
+            "WebKitGTK did not accept the smooth scrolling setting"
+        );
+    }
+}
+
+/// Apply changes from the switch, reset or settings file to the open page.
+#[cfg(target_os = "linux")]
+pub fn apply_smooth_scrolling(app: &tauri::AppHandle, enabled: bool) {
+    use webkit2gtk::WebViewExt;
+    if let Some(window) = app.get_webview_window("main")
+        && let Err(error) = window.with_webview(move |webview| {
+            if let Some(settings) = webview.inner().settings() {
+                set_smooth_scrolling(&settings, enabled);
+            }
+        })
+    {
+        tracing::warn!(%error, "Could not apply smooth scrolling");
+    }
 }
 
 /// `WebView2` gets these choices as its arguments, when it starts (`browser_arguments`).
@@ -813,39 +866,5 @@ mod tests {
         // Alt+F4 closes the window and Alt+Left goes back in the app: neither is a browser shortcut.
         assert!(!is_browser_shortcut(key::F5, false, false, true));
         assert!(!is_browser_shortcut(key::R, true, false, true));
-    }
-}
-
-/// The scrolling thread keeps the preference from when the page was created.
-/// Let overflow areas use the page's live preference instead (#434).
-#[cfg(target_os = "linux")]
-#[allow(unsafe_code)]
-fn use_page_scrolling(settings: &webkit2gtk::Settings) {
-    use gtk::glib::object::ObjectType;
-    use std::ffi::{CStr, c_char, c_void};
-    unsafe extern "C" {
-        fn webkit_settings_get_all_features() -> *mut c_void;
-        fn webkit_feature_list_get_length(list: *mut c_void) -> usize;
-        fn webkit_feature_list_get(list: *mut c_void, index: usize) -> *mut c_void;
-        fn webkit_feature_get_identifier(feature: *mut c_void) -> *const c_char;
-        fn webkit_settings_set_feature_enabled(
-            settings: *mut c_void,
-            feature: *mut c_void,
-            enabled: i32,
-        );
-        fn webkit_feature_list_unref(list: *mut c_void);
-    }
-    // SAFETY: On the GTK thread, the settings and owned list outlive all calls.
-    // The feature and its identifier are borrowed from the list (WebKitGTK 2.42).
-    unsafe {
-        let list = webkit_settings_get_all_features();
-        for index in 0..webkit_feature_list_get_length(list) {
-            let feature = webkit_feature_list_get(list, index);
-            if CStr::from_ptr(webkit_feature_get_identifier(feature)) == c"AsyncOverflowScrolling" {
-                webkit_settings_set_feature_enabled(settings.as_ptr().cast(), feature, 0);
-                break;
-            }
-        }
-        webkit_feature_list_unref(list);
     }
 }

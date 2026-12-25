@@ -167,6 +167,9 @@ fn arguments(start: &Start) -> Vec<Arg> {
         Arg::Literal("stream-json"),
         Arg::Literal("--verbose"),
         Arg::Literal("--include-partial-messages"),
+        // Request summaries without changing the model or effort (ADR 0117).
+        Arg::Literal("--thinking-display"),
+        Arg::Literal("summarized"),
         // Each message comes back with its id, which a rewind takes (ADR 0071).
         Arg::Literal("--replay-user-messages"),
         Arg::Literal("--permission-prompt-tool"),

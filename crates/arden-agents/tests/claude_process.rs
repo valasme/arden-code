@@ -36,6 +36,10 @@ fn store_for(project: &Path, driver: Arc<ClaudeDriver>) -> SessionStore {
 
 /// Sends a message to a new Claude session in `project`, with the stand-in in `bin`.
 fn send(bin: &Path, project: &Path, prompt: &str) -> Turn {
+    first_reply(bin, project, prompt).0
+}
+
+fn first_reply(bin: &Path, project: &Path, prompt: &str) -> (Turn, Option<String>) {
     let logs = tempfile::tempdir().expect("a folder");
     let supervisor = Arc::new(Supervisor::new(logs.path()).expect("a supervisor"));
     let launcher = ProgramLauncher::with_search_path(supervisor, bin.as_os_str().to_owned());
@@ -47,7 +51,17 @@ fn send(bin: &Path, project: &Path, prompt: &str) -> Turn {
     store
         .stream_reply(&session.id, &turn, |_| true)
         .expect("saved");
-    store.session(&session.id).expect("the session").turns[0].clone()
+    let saved = store.session(&session.id).expect("the session");
+    (saved.turns[0].clone(), saved.title)
+}
+
+#[test]
+fn a_null_title_leaves_the_first_message_as_the_name() {
+    let project = tempfile::tempdir().expect("a folder");
+    let bin = claude_on_path(&json!({"title":null}));
+    let (turn, name) = first_reply(bin.path(), project.path(), "Fix login on CI");
+    assert_eq!(turn.status, TurnStatus::Done);
+    assert_eq!(name.as_deref(), Some("Fix login on CI"));
 }
 
 #[test]
@@ -86,6 +100,7 @@ fn claude_answers_through_a_real_process_started_in_the_projects_folder() {
     for (flag, value) in [
         ("--input-format", "stream-json"),
         ("--output-format", "stream-json"),
+        ("--thinking-display", "summarized"),
         ("--permission-prompt-tool", "stdio"),
         ("--permission-mode", "default"),
     ] {

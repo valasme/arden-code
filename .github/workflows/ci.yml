@@ -61,19 +61,9 @@ jobs:
       - name: WebKitGTK version
         run: |
           pkg-config --modversion webkit2gtk-4.1
-          python3 - <<'PY'
-          import ctypes as c
-          w=c.CDLL('libwebkit2gtk-4.1.so.0')
-          w.webkit_settings_get_all_features.restype=c.c_void_p
-          w.webkit_feature_list_get.restype=c.c_void_p
-          w.webkit_feature_get_identifier.restype=c.c_char_p
-          features=c.c_void_p(w.webkit_settings_get_all_features())
-          for i in range(w.webkit_feature_list_get_length(features)):
-              name=w.webkit_feature_get_identifier(c.c_void_p(w.webkit_feature_list_get(features,i)))
-              if b'Scroll' in name: print(name)
-          PY
+          cargo clippy -p arden-desktop --lib -- -D warnings
 
       - name: End-to-end test against the real app
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" dbus-run-session -- pnpm test:e2e:linux -g "Jump to latest|scroll probe" --repeat-each "$REPEAT_EACH"
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" dbus-run-session -- pnpm test:e2e:linux -g "Jump to latest|Smooth scrolling changes|Dialogs on Linux" --repeat-each "$REPEAT_EACH"
         env:
           REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
