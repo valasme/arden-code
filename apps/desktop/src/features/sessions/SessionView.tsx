@@ -729,7 +729,7 @@ export function SessionView({ id }: { id: string }) {
         <div
           inert={atEnd}
           aria-hidden={atEnd || undefined}
-          className={cn("absolute bottom-3 left-1/2 -translate-x-1/2", atEnd ? fadesOut : fadesIn)}
+          className={cn("absolute inset-x-0 bottom-3 mx-auto w-max", atEnd ? fadesOut : fadesIn)}
         >
           <Button variant="outline" className="bg-background shadow-sm" onClick={scrollToEnd}>
             <ArrowDownIcon aria-hidden className="size-4" strokeWidth={1.5} />

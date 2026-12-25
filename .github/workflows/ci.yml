@@ -74,6 +74,6 @@ jobs:
           PY
 
       - name: End-to-end test against the real app
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" dbus-run-session -- pnpm test:e2e:linux -g "Jump to latest" --repeat-each "$REPEAT_EACH"
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" dbus-run-session -- pnpm test:e2e:linux -g "Jump to latest|scroll probe" --repeat-each "$REPEAT_EACH"
         env:
           REPEAT_EACH: ${{ inputs.repeat-each || 1 }}

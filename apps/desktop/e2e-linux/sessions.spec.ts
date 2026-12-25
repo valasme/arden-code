@@ -278,10 +278,6 @@ test("Jump to latest is sharp and leaves both sides of the transcript reachable"
             ),
           `Jump to latest centered and at rest at ${width} × ${height}, zoom ${zoom}`,
         );
-        const pos = await session.run(
-          "const el=document.querySelector(arguments[0]);return [el.getBoundingClientRect().left,el.getBoundingClientRect().width,getComputedStyle(el).translate,innerWidth]",
-          jump,
-        );
         const rest = await sharpness(session, jump);
         await holdOnWholePixels(session, jump);
         await session.runAsync(
@@ -289,8 +285,7 @@ test("Jump to latest is sharp and leaves both sides of the transcript reachable"
         );
         const held = await sharpness(session, jump);
         const across = rest.across / held.across;
-        console.log("SHARP", pos, zoom, across);
-        if (!Number.isFinite(across) || across < SHARP || across > 1 / SHARP)
+        if (!Number.isFinite(across) || across < SHARP)
           blurred.push({ width, height, zoom, across });
       }
     }

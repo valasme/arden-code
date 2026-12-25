@@ -301,6 +301,7 @@ pub fn apply_engine_settings(
         if !hardware_acceleration {
             settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
         }
+        use_page_scrolling(&settings);
         settings.set_enable_smooth_scrolling(smooth_scrolling);
         eprintln!(
             "PROBE smooth={} gtk={:?}",
@@ -812,5 +813,39 @@ mod tests {
         // Alt+F4 closes the window and Alt+Left goes back in the app: neither is a browser shortcut.
         assert!(!is_browser_shortcut(key::F5, false, false, true));
         assert!(!is_browser_shortcut(key::R, true, false, true));
+    }
+}
+
+/// The scrolling thread keeps the preference from when the page was created.
+/// Let overflow areas use the page's live preference instead (#434).
+#[cfg(target_os = "linux")]
+#[allow(unsafe_code)]
+fn use_page_scrolling(settings: &webkit2gtk::Settings) {
+    use gtk::glib::object::ObjectType;
+    use std::ffi::{CStr, c_char, c_void};
+    unsafe extern "C" {
+        fn webkit_settings_get_all_features() -> *mut c_void;
+        fn webkit_feature_list_get_length(list: *mut c_void) -> usize;
+        fn webkit_feature_list_get(list: *mut c_void, index: usize) -> *mut c_void;
+        fn webkit_feature_get_identifier(feature: *mut c_void) -> *const c_char;
+        fn webkit_settings_set_feature_enabled(
+            settings: *mut c_void,
+            feature: *mut c_void,
+            enabled: i32,
+        );
+        fn webkit_feature_list_unref(list: *mut c_void);
+    }
+    // SAFETY: On the GTK thread, the settings and owned list outlive all calls.
+    // The feature and its identifier are borrowed from the list (WebKitGTK 2.42).
+    unsafe {
+        let list = webkit_settings_get_all_features();
+        for index in 0..webkit_feature_list_get_length(list) {
+            let feature = webkit_feature_list_get(list, index);
+            if CStr::from_ptr(webkit_feature_get_identifier(feature)) == c"AsyncOverflowScrolling" {
+                webkit_settings_set_feature_enabled(settings.as_ptr().cast(), feature, 0);
+                break;
+            }
+        }
+        webkit_feature_list_unref(list);
     }
 }
