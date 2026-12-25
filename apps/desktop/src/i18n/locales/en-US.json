@@ -734,6 +734,7 @@
     },
     "thinking": {
       "done": "Thinking",
+      "summary": "Thinking summary",
       "running": "Thinking…"
     },
     "tool": {

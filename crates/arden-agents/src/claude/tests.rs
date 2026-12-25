@@ -124,6 +124,37 @@ fn texts(turn: &Turn) -> Vec<(&'static str, String)> {
         .collect()
 }
 
+// T3 Code recordings, trimmed to one block and anonymized (docs/research/claude-thinking.md).
+#[test]
+fn thinking_reaches_the_page_as_it_arrives_even_when_the_deltas_have_no_words() {
+    for (frames, expected) in [
+        (
+            include_str!("fixtures/thinking-2.1.355.ndjson"),
+            r#"Now I'll call the export tool with folder "docs" and seconds 20."#,
+        ),
+        (include_str!("fixtures/thinking-2.1.268.ndjson"), ""),
+    ] {
+        let mut script = handshake();
+        script.push(message("Start"));
+        script.extend(frames.lines().map(|line| Step::PlayLine(line.to_owned())));
+        script.push(success("Done"));
+        let (scripted, driver) = claude(vec![Ok(script)]);
+        let store = store(&driver);
+        let session = claude_session(&store);
+        let events = send(&store, &session, "Start");
+        scripted.assert_followed();
+        let live: String = events
+            .iter()
+            .filter_map(|event| match event {
+                TurnEvent::TextDelta { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(live, expected);
+        assert!(texts(&turn(&store, &session, 0)).contains(&("thinking", expected.to_owned())));
+    }
+}
+
 #[test]
 fn claude_streams_its_thinking_and_text_and_ends_with_its_result() {
     let mut script = handshake();

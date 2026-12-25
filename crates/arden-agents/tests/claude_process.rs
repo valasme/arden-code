@@ -100,6 +100,7 @@ fn claude_answers_through_a_real_process_started_in_the_projects_folder() {
     for (flag, value) in [
         ("--input-format", "stream-json"),
         ("--output-format", "stream-json"),
+        ("--thinking-display", "summarized"),
         ("--permission-prompt-tool", "stdio"),
         ("--permission-mode", "default"),
     ] {

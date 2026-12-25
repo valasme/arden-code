@@ -370,6 +370,22 @@ describe("File changes", () => {
 });
 
 describe("Thinking", () => {
+  it.each(["normal", "thinking", "verbose"] as const)(
+    "never opens an empty thought in %s",
+    (view) => {
+      const item = { type: "thinking", id: "t" } as const;
+      const tree = (streaming: boolean, text: string) =>
+        itemTree({ ...item, text }, streaming, undefined, view);
+      const { container, rerender } = render(tree(true, ""));
+      expect(screen.getByText("Thinking…")).toBeVisible();
+      expect(container.querySelector("details")).toBeNull();
+      rerender(tree(true, "The user wants me to"));
+      expect(container.querySelector("details")?.open).toBe(view !== "normal");
+      rerender(tree(false, " "));
+      expect(container).toBeEmptyDOMElement();
+    },
+  );
+
   it("is folded away until it is opened", async () => {
     const user = userEvent.setup();
     renderItem({ type: "thinking", id: "t", text: "First I will read the file." });
