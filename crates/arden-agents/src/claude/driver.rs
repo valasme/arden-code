@@ -871,13 +871,13 @@ impl Hearing {
                 match (error, answer.get("title")) {
                     (Some(_), _) => tracing::warn!("Claude Code rejected the session name request"),
                     (None, Some(serde_json::Value::Null)) => {
-                        tracing::warn!("Claude Code returned a null session name")
+                        tracing::warn!("Claude Code returned a null session name");
                     }
                     (None, Some(serde_json::Value::String(title))) if title.trim().is_empty() => {
-                        tracing::warn!("Claude Code returned an empty session name")
+                        tracing::warn!("Claude Code returned an empty session name");
                     }
                     (None, Some(serde_json::Value::String(title))) => {
-                        tell(Some(SessionChange::Named(title.trim().to_owned())))
+                        tell(Some(SessionChange::Named(title.trim().to_owned())));
                     }
                     _ => tracing::warn!("Claude Code returned no valid session name"),
                 }
@@ -1730,6 +1730,19 @@ impl ClaudeDriver {
             "{USAGE_REQUEST}{}",
             self.requests.fetch_add(1, Ordering::Relaxed) + 1
         )
+    }
+
+    fn ask_for_name(&self, live: &Live, prompt: &str) {
+        let id = format!(
+            "{TITLE_REQUEST}{}",
+            self.requests.fetch_add(1, Ordering::Relaxed) + 1
+        );
+        if live
+            .write(&protocol::generate_session_title(&id, prompt))
+            .is_err()
+        {
+            tracing::warn!("Could not send Claude Code the request for a session name");
+        }
     }
 
     /// A new id for a request for the context window.
@@ -2808,16 +2821,7 @@ impl AgentDriver for ClaudeDriver {
                 )
             {
                 needs_name = false;
-                let id = format!(
-                    "{TITLE_REQUEST}{}",
-                    self.requests.fetch_add(1, Ordering::Relaxed) + 1
-                );
-                if live
-                    .write(&protocol::generate_session_title(&id, request.prompt))
-                    .is_err()
-                {
-                    tracing::warn!("Could not send Claude Code the request for a session name");
-                }
+                self.ask_for_name(&live, request.prompt);
             }
             match turn.on(event, emit) {
                 Next::Continue => {}
