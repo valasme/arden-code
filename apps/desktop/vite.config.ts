@@ -126,6 +126,8 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     target: "chrome120",
+    // WebKitGTK needs -webkit-user-select. A Chromium-only CSS build drops Tailwind's prefix.
+    cssTarget: ["chrome120", "safari16.4"],
     // Every file of the page is built into the app. A release ships no source maps (F-361): they
     // are three times the size of the code. The debug build, the one for diagnosing a problem and
     // the one the end-to-end tests run, keeps them, so its stack traces read as the source.

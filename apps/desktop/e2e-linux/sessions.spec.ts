@@ -13,7 +13,7 @@ import {
   until,
   type RunningApp,
 } from "./fixtures";
-import { ENTER, type Element, type Session } from "./webdriver";
+import { ENTER, type Element, type Point, type Session } from "./webdriver";
 
 /** Whether the page shows this text anywhere. */
 function shows(session: Session, text: string): Promise<boolean> {
@@ -135,6 +135,65 @@ test.describe("sessions on Linux", () => {
       await until(() => shows(app.session, "This is the Demo agent."), "the Demo agent's reply");
       expect(existsSync(path.join(app.dataDir, "local", "playground"))).toBe(true);
       expect(existsSync(path.join(app.dataDir, "local", "sessions.db"))).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+
+  test("dragging across a file change selects the code without its marks", async () => {
+    const app = await launchApp();
+    const { session } = app;
+    try {
+      await newSession(session);
+      await say(session, "Show me the changes");
+      await until(() => shows(session, "old/notes.txt"), "the last file change");
+      // The transcript can still scroll a summary out from under a click as the reply ends.
+      // Open the file by name, then wait until the pointer can reach both ends of the edit.
+      const lines = '[role="group"][aria-label="src/main.ts"]';
+      await until(
+        () =>
+          session.run<boolean>(
+            `const group = document.querySelector(arguments[0]);
+             if (!group) return false;
+             group.closest("details").open = true;
+             group.scrollIntoView({ block: "center", behavior: "instant" });
+             const rows = group.querySelectorAll("[data-line]");
+             return [rows[0], rows[rows.length - 1]].every(row => {
+               const box = row.getBoundingClientRect();
+               return row.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+             });`,
+            lines,
+          ),
+        "the file change to open",
+      );
+
+      // Start on the first character and finish just past the last, across both kinds of mark.
+      const [start, end] = await session.run<[Point, Point]>(
+        `const group = document.querySelector(arguments[0]);
+         const rows = group.querySelectorAll("[data-line]");
+         const bounds = row => {
+           const range = document.createRange();
+           range.selectNodeContents(row.lastChild);
+           return range.getBoundingClientRect();
+         };
+         const first = bounds(rows[0]);
+         const last = bounds(rows[rows.length - 1]);
+         return [{ x: first.left + 1, y: first.top + first.height / 2 },
+                 { x: last.right + 1, y: last.top + last.height / 2 }];`,
+        lines,
+      );
+      await session.drag([start, end]);
+      const selected = await session.run<string>("return getSelection().toString();");
+      expect(selected).toBe(
+        [
+          'import { greet } from "./greet";',
+          "",
+          'greet("world");',
+          'const name = process.argv[2] ?? "world";',
+          "greet(name);",
+          'console.log("Done.");',
+        ].join("\n"),
+      );
     } finally {
       await app.close();
     }
