@@ -3522,10 +3522,27 @@ fn title_request(description: &str) -> Step {
 #[test]
 fn claude_code_names_a_session_from_its_first_message() {
     let prompt = "Why does my login test time out on CI but pass on my laptop?";
+    named_from(prompt, prompt);
+}
+
+#[test]
+fn a_first_slash_command_asks_for_a_name_from_its_arguments() {
+    named_from(
+        "/team:inspect   Login test timeout in CI",
+        "Login test timeout in CI",
+    );
+}
+
+fn named_from(prompt: &str, description: &str) {
     let mut script = handshake();
     script.extend([
         message(prompt),
-        title_request(prompt),
+        // Claude Code can ask a question before accepting the message. A request
+        // for its name before the replay would have no message to work from.
+        Step::Play(json!({"type":"control_request","request_id":"early","request":{"subtype":"unknown"}})),
+        Step::Expect(json!({"type":"control_response","response":{"request_id":"early"}})),
+        replayed(prompt,"first"),
+        title_request(description),
         // The real Claude Code 2.1.292's answer.
         Step::Answer(json!({
             "type": "control_response",
@@ -3552,17 +3569,12 @@ fn claude_code_names_a_session_from_its_first_message() {
 #[test]
 fn only_the_first_message_asks_claude_code_for_a_name() {
     let mut script = handshake();
-    script.extend([message("First"), title_request("First")]);
+    script.extend([message("First"), success("One."), title_request("First")]);
     script.push(Step::Answer(json!({
         "type": "control_response",
         "response": { "subtype": "success", "response": { "title": "A name" } }
     })));
-    script.extend([
-        success("One."),
-        asks_for_context(),
-        message("Second"),
-        success("Two."),
-    ]);
+    script.extend([asks_for_context(), message("Second"), success("Two.")]);
     let (scripted, driver) = claude(vec![Ok(script)]);
     let store = store(&driver);
     let session = claude_session(&store);
@@ -3586,6 +3598,7 @@ fn a_claude_code_that_cannot_name_a_session_changes_nothing() {
     let mut script = handshake();
     script.extend([
         message("First"),
+        replayed("First","first"),
         title_request("First"),
         Step::Answer(json!({
             "type": "control_response",

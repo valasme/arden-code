@@ -867,11 +867,19 @@ impl Hearing {
             }
             // One a Claude Code could not give changes nothing.
             Frame::Response { id, error, answer } if id.starts_with(TITLE_REQUEST) => {
-                let title = answer["title"].as_str().map(str::trim);
-                if let (None, Some(title)) = (error, title)
-                    && !title.is_empty()
-                {
-                    tell(Some(SessionChange::Named(title.to_owned())));
+                // The error may quote the person's message. Only log the kind of failure.
+                match (error, answer.get("title")) {
+                    (Some(_), _) => tracing::warn!("Claude Code rejected the session name request"),
+                    (None, Some(serde_json::Value::Null)) => {
+                        tracing::warn!("Claude Code returned a null session name")
+                    }
+                    (None, Some(serde_json::Value::String(title))) if title.trim().is_empty() => {
+                        tracing::warn!("Claude Code returned an empty session name")
+                    }
+                    (None, Some(serde_json::Value::String(title))) => {
+                        tell(Some(SessionChange::Named(title.trim().to_owned())))
+                    }
+                    _ => tracing::warn!("Claude Code returned no valid session name"),
                 }
                 true
             }
@@ -2767,14 +2775,7 @@ impl AgentDriver for ClaudeDriver {
             );
             return;
         }
-        // The session's first message names it, while Claude works on the reply (ADR 0050).
-        if request.names {
-            let id = format!(
-                "{TITLE_REQUEST}{}",
-                self.requests.fetch_add(1, Ordering::Relaxed) + 1
-            );
-            let _ = live.write(&protocol::generate_session_title(&id, request.prompt));
-        }
+        let mut needs_name = request.names;
         let mut turn = Answering {
             driver: self,
             live: &live,
@@ -2798,6 +2799,26 @@ impl AgentDriver for ClaudeDriver {
                 Err(RecvTimeoutError::Timeout) => continue,
                 Err(RecvTimeoutError::Disconnected) => return,
             };
+            // Wait for Claude Code to accept the message. A command may finish
+            // without a replay, so the result is the last chance to ask (ADR 0116).
+            if needs_name
+                && matches!(
+                    event,
+                    Event::Frame(Frame::UserMessage { .. } | Frame::Result { .. })
+                )
+            {
+                needs_name = false;
+                let id = format!(
+                    "{TITLE_REQUEST}{}",
+                    self.requests.fetch_add(1, Ordering::Relaxed) + 1
+                );
+                if live
+                    .write(&protocol::generate_session_title(&id, request.prompt))
+                    .is_err()
+                {
+                    tracing::warn!("Could not send Claude Code the request for a session name");
+                }
+            }
             match turn.on(event, emit) {
                 Next::Continue => {}
                 Next::Over => {
