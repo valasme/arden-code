@@ -32,22 +32,35 @@ area.innerHTML='<div style="height:6000px">scroll</div>';document.body.append(ar
           .split("\n")
           .at(-1)!;
         execFileSync("xdotool", ["windowfocus", id, "mousemove", "--window", id, "300", "300"]);
+        await session.runAsync(
+          "const done=arguments[0]; requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(()=>done(true),500)))",
+        );
         const counts = [];
         /* oxlint-disable no-await-in-loop -- one input at a time */
-        for (const input of [
-          ["click", "5"],
-          ["key", "Page_Down"],
-        ]) {
-          await session.run(`const el=document.querySelector("#probe");el.focus();el.scrollTop=0;window.framesSeen=[];
-const start=performance.now();function frame(t){framesSeen.push(el.scrollTop);if(t-start<800)requestAnimationFrame(frame)}requestAnimationFrame(frame);`);
-          execFileSync("xdotool", input);
-          const frames = await session.runAsync<number[]>(
-            "const done=arguments[0];setTimeout(()=>done(framesSeen),900)",
-          );
-          console.log(animations, smoothScrolling, input, frames.join(","));
-          counts.push(new Set(frames.filter((x) => x > 0)).size);
+        for (const blocking of [false, true]) {
+          if (blocking)
+            await session.run("document.addEventListener('wheel',()=>{}, {passive:false})");
+          for (const input of [
+            ["click", "5"],
+            ["key", "Page_Down"],
+          ]) {
+            await session.run(`const el=document.querySelector("#probe");el.focus();el.scrollTop=0;window.framesSeen=[];
+function frame(){framesSeen.push(el.scrollTop);window.nextFrame=requestAnimationFrame(frame)}requestAnimationFrame(frame);`);
+            execFileSync("xdotool", input);
+            const frames = await session.runAsync<number[]>(
+              "const done=arguments[0];setTimeout(()=>{cancelAnimationFrame(nextFrame);done(framesSeen)},900)",
+            );
+            console.log(
+              animations,
+              smoothScrolling,
+              blocking,
+              input,
+              [...new Set(frames)].join(","),
+            );
+            counts.push(new Set(frames.filter((x) => x > 0)).size);
+          }
         }
-        expect(counts.map((n) => n > 1)).toEqual([smoothScrolling, smoothScrolling]);
+        expect(counts.map((n) => n > 1)).toEqual(Array(4).fill(smoothScrolling));
       } finally {
         await app.close();
       }
