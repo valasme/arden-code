@@ -290,7 +290,8 @@ test("Jump to latest is sharp and leaves both sides of the transcript reachable"
         const held = await sharpness(session, jump);
         const across = rest.across / held.across;
         console.log("SHARP", pos, zoom, across);
-        if (!(across >= SHARP)) blurred.push({ width, height, zoom, across });
+        if (!Number.isFinite(across) || across < SHARP || across > 1 / SHARP)
+          blurred.push({ width, height, zoom, across });
       }
     }
     /* oxlint-enable no-await-in-loop */

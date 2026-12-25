@@ -36,8 +36,9 @@ export async function holdOnWholePixels(session: Session, selector: string) {
   await session.run(
     `const element = document.querySelector(arguments[0]);
      const { left, top } = element.getBoundingClientRect();
+     const parent = getComputedStyle(element).position === "fixed" ? {left:0,top:0} : element.offsetParent.getBoundingClientRect();
      Object.assign(element.style, {
-       inset: "auto", left: Math.round(left) + "px", top: Math.round(top) + "px",
+       inset: "auto", left: (Math.round(left) - parent.left) + "px", top: (Math.round(top) - parent.top) + "px",
        margin: "0", translate: "none",
      });`,
     selector,
@@ -45,7 +46,7 @@ export async function holdOnWholePixels(session: Session, selector: string) {
 }
 
 /**
- * The least of its best sharpness a element at rest has. One between two pixels had 0.26 to 0.41 of
+ * The least of its best sharpness an element at rest has. One between two pixels had 0.26 to 0.41 of
  * it, across or down. One on whole pixels had 0.88 to 1.05: its letters can still start between two
  * pixels across, as any text does, and each is drawn a little sharper or softer for it.
  */
