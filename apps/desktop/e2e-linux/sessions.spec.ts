@@ -13,6 +13,7 @@ import {
   until,
   type RunningApp,
 } from "./fixtures";
+import { sharpness, holdOnWholePixels, SHARP } from "./sharpness";
 import { ENTER, type Element, type Point, type Session } from "./webdriver";
 
 /** Whether the page shows this text anywhere. */
@@ -236,5 +237,57 @@ test.describe("agent programs end with the app on Linux", () => {
         claude.remove();
       }
     });
+  }
+});
+
+test("Jump to latest is sharp and leaves both sides of the transcript reachable", async () => {
+  const app = await launchApp();
+  const { session } = app;
+  const jump = "main:has([role=feed]) + div";
+  try {
+    await newSession(session);
+    await say(session, "Show me the changes. ".repeat(12));
+    await until(() => shows(session, "old/notes.txt"), "the last file change");
+    const blurred = [];
+    /* oxlint-disable no-await-in-loop -- one window at a time */
+    for (const [width, height] of [
+      [1280, 640],
+      [901, 601],
+    ] as const) {
+      await session.resize(width, height);
+      for (const zoom of ["0.95", "1", "1.05", "1.1", "1.25"]) {
+        await session.run(
+          `document.querySelector(arguments[0]).removeAttribute("style");
+          document.documentElement.style.setProperty("--zoom", arguments[1]);`,
+          jump,
+          zoom,
+        );
+        await until(
+          () =>
+            session.run<boolean>(
+              `
+          const jump = document.querySelector(arguments[0]);
+          const view = jump.previousElementSibling;
+          view.scrollTop = 0;
+          const {left,right,top,height} = jump.querySelector("button").getBoundingClientRect();
+          const box = view.getBoundingClientRect();
+          return !jump.inert && getComputedStyle(jump).opacity === "1" && !jump.getAnimations().length &&
+            Math.abs(left + right - box.left - box.right) <= 2 &&
+            [left-5,right+5].every(x => view.contains(document.elementFromPoint(x,top+height/2)));`,
+              jump,
+            ),
+          `Jump to latest centered and at rest at ${width} × ${height}, zoom ${zoom}`,
+        );
+        const rest = await sharpness(session, jump);
+        await holdOnWholePixels(session, jump);
+        const held = await sharpness(session, jump);
+        const across = rest.across / held.across;
+        if (!(across >= SHARP)) blurred.push({ width, height, zoom, across });
+      }
+    }
+    /* oxlint-enable no-await-in-loop */
+    expect(blurred).toEqual([]);
+  } finally {
+    await app.close();
   }
 });

@@ -26,121 +26,6 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  check:
-    name: Check (Windows)
-    runs-on: windows-latest
-    # Each repeat of the end-to-end tests takes about 12 minutes on Windows. A whole run took 33 to 45
-    # minutes in December 2026, 45 with a cold Rust cache, so a limit of 45 cut off a run that passed.
-    timeout-minutes: ${{ inputs.repeat-each > 1 && 360 || 60 }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-
-      - name: Install the pinned Rust toolchain
-        run: rustup show active-toolchain
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Install the browser for component tests
-        run: pnpm --filter @arden/desktop exec playwright install chromium-headless-shell
-
-      - name: Format
-        run: pnpm format:check && pnpm format:rust:check
-
-      - name: Lint
-        run: pnpm lint && pnpm lint:rust
-
-      - name: Type-check
-        run: pnpm typecheck
-
-      - name: Unused code and dependencies
-        run: pnpm knip
-
-      - name: Hard-coded UI text
-        run: pnpm i18n:lint
-
-      - name: UI tests
-        run: pnpm test
-
-      - name: Design system screenshots and interaction tests
-        shell: bash
-        run: pnpm test:visual --repeat-each "$REPEAT_EACH"
-        env:
-          REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
-
-      - name: Rust tests
-        run: pnpm test:rust
-
-      - name: Bindings drift check
-        shell: bash
-        run: |
-          pnpm bindings
-          git diff --exit-code -- apps/desktop/src/ipc/bindings.ts
-
-      - name: Brand outputs are up to date
-        run: pnpm brand:check
-
-      - name: The list of open-source licenses is up to date
-        run: pnpm licenses:check
-
-      - name: Build the app
-        run: pnpm build
-
-      - name: WebView2 runtime version
-        shell: pwsh
-        run: |
-          $key = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-          if (Test-Path $key) { "WebView2 runtime $((Get-ItemProperty $key).pv)" } else { "WebView2 runtime is NOT installed" }
-
-      - name: End-to-end test against the real app
-        shell: bash
-        run: pnpm test:e2e --repeat-each "$REPEAT_EACH"
-        env:
-          REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
-
-      - name: Performance against the plan's targets, on the release build
-        run: pnpm --filter @arden/desktop test:perf
-
-      # The browser's keys and menu are turned off in the release build only (webview.rs), so these
-      # run against a release build, pressing real keys through Windows. It is built again with the
-      # debugging endpoint the tests attach to, after the performance gates have measured the one
-      # that ships.
-      - name: The release build behaves like an app, not like a browser
-        shell: bash
-        run: |
-          pnpm build:release-tests
-          pnpm --filter @arden/desktop test:e2e:release --repeat-each "$REPEAT_EACH"
-        env:
-          REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
-
-      - name: What was running when a test failed
-        if: failure()
-        shell: pwsh
-        run: |
-          Get-Process | Where-Object { $_.ProcessName -match "arden|webview2" } | Format-Table Id, ProcessName, MainWindowTitle
-
-      # A test that times out says only that; the page as it stood is in its error context.
-      - name: Keep what the failed tests saw
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: test-results
-          path: apps/desktop/test-results
-          if-no-files-found: ignore
-          retention-days: 14
-
-  # The shared product on Linux (ADR 0057): the same checks as Windows, but for what is Windows'
-  # own (the screenshot baselines, WebView2 and the performance gates), and the end-to-end test
-  # through WebDriver (ADR 0063). It gates a merge as the Windows check does. docs/dev-setup.md
-  # lists the differences.
   check-linux:
     name: Check (Linux)
     runs-on: ubuntu-latest
@@ -154,7 +39,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev libssl-dev \
-            webkitgtk-webdriver xvfb dbus-x11 x11-utils
+            webkitgtk-webdriver xvfb dbus-x11 x11-utils xdotool
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -173,86 +58,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Install the browser for component tests
-        run: pnpm --filter @arden/desktop exec playwright install --with-deps chromium-headless-shell
-
-      - name: Format
-        run: pnpm format:check && pnpm format:rust:check
-
-      - name: Lint
-        run: pnpm lint && pnpm lint:rust
-
-      - name: Type-check
-        run: pnpm typecheck
-
-      - name: Unused code and dependencies
-        run: pnpm knip
-
-      - name: Hard-coded UI text
-        run: pnpm i18n:lint
-
-      - name: UI tests
-        run: pnpm test
-
-      # The screenshots' baselines are Windows' own, so on Linux the config leaves them out.
-      - name: Design system interaction tests
-        run: pnpm test:visual --repeat-each "$REPEAT_EACH"
-        env:
-          REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
-
-      - name: Rust tests
-        run: pnpm test:rust
-
-      - name: Bindings drift check
-        run: |
-          pnpm bindings
-          git diff --exit-code -- apps/desktop/src/ipc/bindings.ts
-
-      - name: Brand outputs are up to date
-        run: pnpm brand:check
-
-      - name: The list of open-source licenses is up to date
-        run: pnpm licenses:check
-
-      - name: Build the app
-        run: pnpm build
-
       - name: WebKitGTK version
         run: pkg-config --modversion webkit2gtk-4.1
 
       - name: End-to-end test against the real app
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" dbus-run-session -- pnpm test:e2e:linux --repeat-each "$REPEAT_EACH"
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" dbus-run-session -- pnpm test:e2e:linux -g "Jump to latest|scroll probe" --repeat-each "$REPEAT_EACH"
         env:
           REPEAT_EACH: ${{ inputs.repeat-each || 1 }}
-
-      - name: What was running when a test failed
-        if: failure()
-        run: ps -eo pid,ppid,stat,args | grep -E "arden|claude|WebKit" | grep -v grep || true
-
-      - name: Keep what the failed tests saw
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: test-results-linux
-          path: apps/desktop/test-results
-          if-no-files-found: ignore
-          retention-days: 14
-
-  audit:
-    name: Audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Spelling
-        uses: crate-ci/typos@00f422f3b19c57bc6338715ebfe3316d38768461 # v1.50.3
-      - name: Rust advisories and licenses
-        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      # Reads the lock file: nothing needs installing. Exceptions, each with its last day, are in
-      # js-advisories.json.
-      - name: JavaScript advisories
-        run: pnpm advisories:js

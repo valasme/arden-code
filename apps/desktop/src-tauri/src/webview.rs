@@ -302,6 +302,14 @@ pub fn apply_engine_settings(
             settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
         }
         settings.set_enable_smooth_scrolling(smooth_scrolling);
+        eprintln!(
+            "PROBE smooth={} gtk={:?}",
+            settings.enables_smooth_scrolling(),
+            gtk::Settings::default().map(|settings| gtk::prelude::ObjectExt::property::<bool>(
+                &settings,
+                "gtk-enable-animations"
+            ))
+        );
     })
 }
 
