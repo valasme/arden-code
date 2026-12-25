@@ -121,3 +121,6 @@ To add a record, copy [the template](0000-template.md) and give it the next numb
 | [0113](0113-the-window-is-named-after-a-desktop-entry.md) | The window is named after a desktop entry | Accepted |
 | [0114](0114-sliders-follow-the-corner-radius.md) | Sliders follow the corner radius | Accepted |
 | [0115](0115-the-choice-that-reduces-motion-lets-its-own-mark-arrive.md) | The choice that reduces motion lets its own mark arrive | Accepted |
+| [0116](0116-ask-for-a-name-on-replay.md) | Ask for a name when Claude Code accepts the first message | Accepted |
+| [0117](0117-request-thinking-summaries.md) | Request thinking summaries | Accepted |
+| [0118](0118-smooth-scrolling-in-the-open-view.md) | Smooth scrolling in the open view | Accepted |

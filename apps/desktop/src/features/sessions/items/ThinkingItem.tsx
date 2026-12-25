@@ -9,7 +9,7 @@ import { TranscriptViewContext } from "../transcriptView";
 import { itemLine } from "./itemLine";
 
 /**
- * The agent's reasoning: folded away until the person opens it in the Normal view, and open in the
+ * The agent's thinking summary: folded away until the person opens it in the Normal view, and open in the
  * Thinking and Verbose views (ADR 0051).
  */
 export function ThinkingItem({ text, streaming }: { text: string; streaming: boolean }) {
@@ -17,9 +17,16 @@ export function ThinkingItem({ text, streaming }: { text: string; streaming: boo
   const view = use(TranscriptViewContext);
   const disclosure = useDisclosure(view !== "normal");
 
+  if (!text.trim()) {
+    return <p className={cn(itemLine, "text-muted-foreground")}>{t("items.thinking.running")}</p>;
+  }
+
   return (
     <details {...disclosure} data-item="thinking" className={cn(itemLine, "text-muted-foreground")}>
-      <summary className="flex min-h-6 list-none items-center gap-2 select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+      <summary
+        title={t("items.thinking.summary")}
+        className="flex min-h-6 list-none items-center gap-2 select-none hover:text-foreground [&::-webkit-details-marker]:hidden"
+      >
         <Chevron />
         {streaming ? t("items.thinking.running") : t("items.thinking.done")}
       </summary>

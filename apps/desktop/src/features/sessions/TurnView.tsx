@@ -175,11 +175,14 @@ export const TurnView = memo(function TurnView({
           {t(`agents.${agent}.name`)}
         </h3>
         <div className={replyItems}>
-          {turn.items.map((item) => (
+          {turn.items.map((item, index) => (
             <ItemView
               key={item.id}
               item={item}
-              streaming={turn.status === "running"}
+              streaming={
+                turn.status === "running" &&
+                (item.type !== "thinking" || index === turn.items.length - 1)
+              }
               isNew={!firstItems.has(item.id)}
               agent={agent}
               onAnswer={onAnswer}

@@ -136,6 +136,8 @@ export function ItemView({ isNew = false, ...props }: ItemViewProps) {
   // An item keeps the box it came in, whatever is drawn in it later, so it comes in once.
   const [comes] = useState(isNew && !streams);
 
+  if (props.item.type === "thinking" && !props.streaming && !props.item.text.trim()) return null;
+
   return (
     <div className={cn(comes && "comes-in")}>
       <ItemContent {...props} />

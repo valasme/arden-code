@@ -332,11 +332,13 @@ const DEBUG_PORT_VARIABLE: &str = "ARDEN_CODE_DEBUG_PORT";
 fn browser_arguments(settings: &Settings, debug_port: Option<&str>) -> String {
     let mut arguments =
         String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    arguments.push_str(if settings.appearance.smooth_scrolling {
+        " --enable-smooth-scrolling"
+    } else {
+        " --disable-smooth-scrolling"
+    });
     if !settings.advanced.hardware_acceleration {
         arguments.push_str(" --disable-gpu");
-    }
-    if !settings.appearance.smooth_scrolling {
-        arguments.push_str(" --disable-smooth-scrolling");
     }
     if let Some(port) = debug_port {
         arguments.push_str(" --remote-debugging-port=");
@@ -814,6 +816,8 @@ pub fn run() {
             settings.subscribe(move |settings, notice| {
                 window::apply_native_theme(&handle, settings.appearance.theme);
                 window::apply_developer_mode(&handle, settings.advanced.developer_mode);
+                #[cfg(target_os = "linux")]
+                webview::apply_smooth_scrolling(&handle, settings.appearance.smooth_scrolling);
                 logging::set_level(ui_level(settings.advanced.log_level));
                 tracing::debug!("settings changed");
                 let _ = settings::SettingsChanged {
@@ -877,10 +881,10 @@ mod tests {
     }
 
     #[test]
-    fn the_web_engine_gets_tauris_own_arguments_and_nothing_else_by_default() {
+    fn smooth_scrolling_is_explicit_even_when_windows_animations_are_off() {
         assert_eq!(
             browser_arguments(&Settings::default(), None),
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-smooth-scrolling"
         );
     }
 
